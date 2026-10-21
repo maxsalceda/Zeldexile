@@ -123,7 +123,7 @@ namespace Zeldexile.World.Atmosphere
                 case WeatherKind.Cloudy: cover = 0.58f; darken = 0.82f; fogNear = 55f; fogFar = 230f; rain = 0f; break;
                 case WeatherKind.Rain: cover = 0.82f; darken = 0.6f; fogNear = 25f; fogFar = 150f; rain = 0.7f; break;
                 case WeatherKind.Storm: cover = 0.93f; darken = 0.55f; fogNear = 18f; fogFar = 120f; rain = 1f; break;
-                default: cover = 0.3f; darken = 1f; fogNear = 70f; fogFar = 280f; rain = 0f; break;
+                default: cover = 0.4f; darken = 1f; fogNear = 70f; fogFar = 280f; rain = 0f; break;
             }
 
             var k = instant ? 1f : Mathf.Clamp01(dt / transitionSeconds);

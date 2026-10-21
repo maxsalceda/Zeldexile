@@ -41,6 +41,7 @@ Shader "Zeldexile/Grass"
                 float3 world : TEXCOORD0;
                 float height : TEXCOORD1;
                 float tint : TEXCOORD2;
+                float3 patch : TEXCOORD3;
             };
 
             v2f vert (appdata v)
@@ -72,13 +73,16 @@ Shader "Zeldexile/Grass"
                 o.pos = UnityWorldToClipPos(world);
                 o.height = h;
                 o.tint = ZxHash(root.xz);
+                float warm;
+                float patch = ZxGroundPatch(root.xz, warm);
+                o.patch = patch * lerp(float3(1, 1, 1), float3(1.07, 1.03, 0.82), warm * 0.45);
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
                 float3 col = lerp(_BaseColor.rgb, _TipColor.rgb, i.height);
-                col *= lerp(0.85, 1.12, i.tint);
+                col *= lerp(0.9, 1.08, i.tint) * i.patch;
                 col *= lerp(1.0, 0.72, _ZxWetness);
 
                 float day = max(_ZxSunDir.w, 0.0);

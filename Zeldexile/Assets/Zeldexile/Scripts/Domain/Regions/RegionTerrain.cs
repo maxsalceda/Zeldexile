@@ -92,10 +92,16 @@ namespace Zeldexile.Domain.Regions
         private readonly List<BridgeSpan> _bridges = new List<BridgeSpan>();
         private readonly SegmentIndex _streamIndex;
         private readonly SegmentIndex _pathIndex;
+        /// <summary>Paths and streams, reaching as far as the terraces keep off them.</summary>
+        private readonly SegmentIndex _smoothIndex;
+        private readonly P2[] _smoothSpots;
         private readonly Func<float, float, float?> _neighborEdgeY;
         // One hit list per thread: the height field bakes rows in parallel.
         [ThreadStatic] private static List<SegmentIndex.Hit> _threadHits;
         private static List<SegmentIndex.Hit> Hits => _threadHits ??= new List<SegmentIndex.Hit>();
+        // Separate list: the relief is sampled while other queries may still be read.
+        [ThreadStatic] private static List<SegmentIndex.Hit> _threadSmoothHits;
+        private static List<SegmentIndex.Hit> SmoothHits => _threadSmoothHits ??= new List<SegmentIndex.Hit>();
 
         /// <param name="neighborEdgeY">
         /// Edge contract: world Y of an existing neighbor region at a point on this region's border (world X, Z),
@@ -114,11 +120,19 @@ namespace Zeldexile.Domain.Regions
                 _streams.Add(new StreamLine { Data = s, Line = new Polyline(pts) });
             }
 
-            foreach (var st in _streams) BuildStreamProfile(st);
-            _streamIndex = new SegmentIndex(_streams.ConvertAll(s => s.Line), 40f);
-
             foreach (var p in data.paths)
                 _paths.Add(new PathLine { Data = p, Line = new Polyline(p.points, p.loop), Kind = KindOf(p.kind) });
+
+            // The relief (terraces) already needs to know where paths, streams and landmarks run.
+            var lines = _paths.ConvertAll(p => p.Line);
+            lines.AddRange(_streams.ConvertAll(s => s.Line));
+            _smoothIndex = new SegmentIndex(lines, Math.Max(1f, data.relief.terraceClearance), 48f);
+            _smoothSpots = new P2[data.pois.Length + 1];
+            for (var i = 0; i < data.pois.Length; i++) _smoothSpots[i] = new P2(data.pois[i].u, data.pois[i].v);
+            _smoothSpots[data.pois.Length] = new P2(data.spawn.u, data.spawn.v);
+
+            foreach (var st in _streams) BuildStreamProfile(st);
+            _streamIndex = new SegmentIndex(_streams.ConvertAll(s => s.Line), 40f);
             _pathIndex = new SegmentIndex(_paths.ConvertAll(p => p.Line), 16f);
 
             BuildBridges();
@@ -165,6 +179,7 @@ namespace Zeldexile.Domain.Regions
                     + r.undulationAmplitude * RegionMath.Fbm(p.u / r.undulationWavelength, p.v / r.undulationWavelength, _seed + 23, 2)
                     + r.detailAmplitude * RegionMath.Fbm(p.u / r.detailWavelength, p.v / r.detailWavelength, _seed + 37, 2);
 
+            var lift = 0f;
             for (var i = 0; i < Data.hills.Length; i++)
             {
                 var hill = Data.hills[i];
@@ -172,13 +187,15 @@ namespace Zeldexile.Domain.Regions
                 d *= 1f + hill.warp * RegionMath.Fbm(p.u / 140f, p.v / 140f, _seed + 1000 + i * 17, 2);
                 if (d >= 1f) continue;
                 var f = 1f - RegionMath.SmoothStep(0f, 1f, d);
-                h += hill.height * (float)Math.Pow(f, hill.sharpness);
+                lift += hill.height * (float)Math.Pow(f, hill.sharpness);
             }
+
+            cliff = 0f;
+            h += Terrace(p, lift, ref cliff);
 
             // Soft ceiling, so stacked hills never spike.
             if (h > r.maxHeight * 0.85f) h = r.maxHeight * 0.85f + (h - r.maxHeight * 0.85f) * 0.35f;
 
-            cliff = 0f;
             for (var i = 0; i < Data.plateaus.Length; i++)
             {
                 var pl = Data.plateaus[i];
@@ -197,6 +214,44 @@ namespace Zeldexile.Domain.Regions
             }
 
             return h;
+        }
+
+        /// <summary>
+        /// Hill lift cut into flat treads and steep rock walls, with wandering step levels. Near paths, streams and
+        /// landmarks the hill stays smooth, so those corridors become the ramps between the steps; so does the
+        /// band along the region's border.
+        /// </summary>
+        private float Terrace(P2 p, float lift, ref float cliff)
+        {
+            var r = Data.relief;
+            if (r.terraceStep <= 0f || lift <= r.terraceStart) return lift;
+            var mask = RegionMath.SmoothStep(r.terraceStart, r.terraceStart + 6f, lift);
+            mask *= RegionMath.SmoothStep(r.terraceClearance * 0.45f, r.terraceClearance, SmoothDistance(p));
+            // Smooth along the region's border, where a neighbor region blends in.
+            var border = Math.Min(Math.Min(p.u, Data.sizeU - p.u), Math.Min(p.v, Data.sizeV - p.v));
+            mask *= RegionMath.SmoothStep(0f, r.edgeBand, border);
+            if (mask <= 0f) return lift;
+
+            var warp = r.terraceWarp * RegionMath.Fbm(p.u / 60f, p.v / 60f, _seed + 2500, 2);
+            var level = (lift + warp) / r.terraceStep;
+            var step = (float)Math.Floor(level);
+            var f = level - step;
+            var riser = RegionMath.Clamp(r.terraceRiser, 0.02f, 0.9f);
+            var g = f * r.terraceFlat + (1f - r.terraceFlat) * RegionMath.SmoothStep(1f - riser, 1f, f);
+            var stepped = (step + g) * r.terraceStep - warp;
+            if (mask > 0.5f && f > 1f - riser * 1.1f) cliff = 1f;
+            return RegionMath.Lerp(lift, stepped, mask);
+        }
+
+        /// <summary>Distance to the nearest path, stream or landmark (capped at the terrace clearance).</summary>
+        private float SmoothDistance(P2 p)
+        {
+            var best = Data.relief.terraceClearance;
+            foreach (var spot in _smoothSpots) best = Math.Min(best, P2.Distance(p, spot));
+            var hits = SmoothHits;
+            _smoothIndex.Query(p, hits);
+            foreach (var hit in hits) best = Math.Min(best, hit.Distance);
+            return best;
         }
 
         private static float Ledges(float t, int ledges)

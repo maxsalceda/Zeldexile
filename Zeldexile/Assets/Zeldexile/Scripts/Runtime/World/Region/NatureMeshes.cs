@@ -19,8 +19,16 @@ namespace Zeldexile.World.Region
         public static Mesh Get(string name)
         {
             if (Cache.TryGetValue(name, out var cached)) return cached;
-            var prefab = ModelLibrary.Load(Folder + name);
             Mesh mesh = null;
+            // Trees (broadleaf, orchard, pines, the ancient tree) are generated in code, not loaded from Blender.
+            mesh = StylizedTree.ForModel(name);
+            if (mesh != null)
+            {
+                Cache[name] = mesh;
+                return mesh;
+            }
+
+            var prefab = ModelLibrary.Load(Folder + name);
             if (prefab != null) mesh = Merge(prefab, name);
             Cache[name] = mesh;
             return mesh;

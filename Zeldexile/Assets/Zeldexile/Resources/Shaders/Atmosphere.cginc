@@ -40,6 +40,17 @@ float ZxClouds(float2 uv)
     return ZxNoise(uv) * 0.6 + ZxNoise(uv * 2.17 + 17.0) * 0.28 + ZxNoise(uv * 4.9 + 3.0) * 0.12;
 }
 
+// Painterly brightness patches of the meadows (about 0.9..1.1), shared by the terrain and the grass blades
+// so both drift lighter and darker together; warm is where the patch also turns a little yellow.
+float ZxGroundPatch(float2 xz, out float warm)
+{
+    float a = ZxNoise(xz * 0.031);
+    float b = ZxNoise(xz * 0.093 + 7.3);
+    float c = ZxNoise(xz * 0.37 + 3.1);
+    warm = smoothstep(0.58, 0.82, a * 0.7 + b * 0.3);
+    return 0.88 + a * 0.15 + b * 0.07 + c * 0.03;
+}
+
 // 1 = full sun, lower under a cloud shadow sweeping over the ground.
 float ZxCloudShadow(float3 worldPos)
 {

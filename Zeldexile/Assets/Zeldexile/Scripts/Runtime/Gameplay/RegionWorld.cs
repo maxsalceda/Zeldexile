@@ -65,7 +65,8 @@ namespace Zeldexile.Gameplay
             BuildPlayer();
             Mark("jogador");
 
-            RegionTerrainBuilder.Build(_root, Field, Grid, Palette.Solid(Color.white));
+            var groundShader = Shader.Find("Zeldexile/Terrain");
+            RegionTerrainBuilder.Build(_root, Field, Grid, groundShader != null ? new Material(groundShader) : Palette.Solid(Color.white));
             PathRibbonBuilder.Build(_root, Terrain, Field, Palette.Solid(Color.white));
             Mark("terreno e trilhas");
             Water = RegionWaterBuilder.Build(_root, Terrain, Field);
@@ -201,6 +202,9 @@ namespace Zeldexile.Gameplay
                     break;
             }
 
+            // The code-built trees read as soft masses: no contour, like the trees of anime open worlds.
+            if (family == "arvore" || family == "laranjeira" || family == "pereira" || family == "cipreste") kind.Outline = false;
+
             if (lod)
             {
                 kind.Outline = false;
@@ -315,10 +319,10 @@ namespace Zeldexile.Gameplay
         {
             switch (layer)
             {
-                case ScatterCatalog.BroadTree: return 7f;
-                case ScatterCatalog.Cypress: return 5.5f;
+                case ScatterCatalog.BroadTree: return 8.5f;
+                case ScatterCatalog.Cypress: return 6.5f;
                 case ScatterCatalog.OrangeTree:
-                case ScatterCatalog.PearTree: return 3.6f;
+                case ScatterCatalog.PearTree: return 4.2f;
                 case ScatterCatalog.Boulder: return 1.2f;
                 case ScatterCatalog.Log: return 3f;
                 case ScatterCatalog.Reed: return 1f;

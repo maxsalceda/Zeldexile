@@ -52,6 +52,18 @@ namespace Zeldexile.Domain.Regions
         public float detailAmplitude = 0.35f;
         public float detailWavelength = 9f;
         public float maxHeight = 130f;
+        /// <summary>
+        /// Terraces cut into the hills: height of each step (m, 0 = smooth hills), share of a step taken by its
+        /// rock wall (lower = steeper), slope left on the flat treads, how much the step levels wander (m), the hill
+        /// lift where terraces begin (m), and how far from paths, streams and landmarks the ground stays smooth (m),
+        /// so trails climb between the steps on natural ramps.
+        /// </summary>
+        public float terraceStep;
+        public float terraceRiser = 0.14f;
+        public float terraceFlat = 0.1f;
+        public float terraceWarp = 3f;
+        public float terraceStart = 3f;
+        public float terraceClearance = 26f;
         /// <summary>Width of the band along an edge that blends into a neighbor region's edge.</summary>
         public float edgeBand = 60f;
     }

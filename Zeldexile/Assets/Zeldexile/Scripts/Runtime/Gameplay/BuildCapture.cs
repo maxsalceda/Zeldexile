@@ -37,7 +37,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxclips") >= 0 ? ClipSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxvistas") >= 0 ? ViewSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxclips") >= 0 ? ClipSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxwalk") >= 0 ? WalkSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxdev") >= 0 ? DevMenuShot(args[index + 1])
                 : Capture(args[index + 1]);
@@ -151,6 +152,52 @@ namespace Zeldexile.Gameplay
             Zeldexile.Player.PlayerInputReader.ScriptedMove = null;
             Zeldexile.Player.PlayerInputReader.ScriptedSprint = false;
             yield return new WaitForSecondsRealtime(1f);
+            Application.Quit();
+        }
+
+        /// <summary>
+        /// "-zxshot path.png -zxvistas": every documented camera spot of the open-world region (entrance, valley,
+        /// woods, lookout...) at 10 h with clear sky, saved as path-{id}.png at 1600 x 900, then the game quits.
+        /// </summary>
+        private static IEnumerator ViewSequence(string path)
+        {
+            var stem = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path) ?? "", System.IO.Path.GetFileNameWithoutExtension(path));
+            yield return new WaitForSecondsRealtime(4f);
+            var world = RegionWorld.Current;
+            var main = Camera.main;
+            if (world != null && main != null)
+            {
+                Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(10f, Zeldexile.Domain.WeatherKind.Clear);
+                yield return new WaitForSecondsRealtime(0.5f);
+                var cam = Instantiate(main.gameObject).GetComponent<Camera>();
+                foreach (var b in cam.GetComponents<MonoBehaviour>())
+                    if (b.GetType().Name != "PostProcessLayer")
+                        Destroy(b);
+                foreach (var l in cam.GetComponents<AudioListener>()) Destroy(l);
+                cam.enabled = false;
+                cam.farClipPlane = 3000f;
+                yield return null;
+                var rt = new RenderTexture(1600, 900, 24);
+                var tex = new Texture2D(1600, 900, TextureFormat.RGB24, false);
+                foreach (var s in world.Data.shots)
+                {
+                    cam.fieldOfView = s.fov;
+                    cam.transform.SetPositionAndRotation(world.WorldAt(s.u, s.v, s.above), Quaternion.Euler(s.pitch, s.yaw, 0f));
+                    cam.targetTexture = rt;
+                    world.RenderFor(cam);
+                    cam.targetTexture = null;
+                    RenderTexture.active = rt;
+                    tex.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
+                    tex.Apply();
+                    RenderTexture.active = null;
+                    System.IO.File.WriteAllBytes(stem + "-" + s.id + ".png", tex.EncodeToPNG());
+                    yield return null;
+                }
+
+                rt.Release();
+            }
+
+            yield return new WaitForSecondsRealtime(0.5f);
             Application.Quit();
         }
 

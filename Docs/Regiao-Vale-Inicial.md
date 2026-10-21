@@ -33,7 +33,7 @@ com sementes fixas: toda execução produz o mesmo vale.
 | Referência de altura | superfície do lago = **Y 20** no mundo. Alturas do relevo são relativas a ela |
 | Envelope medido (no motor) | **1.000,00 m × 1.000,00 m = 1,000 km²** (soma dos limites dos 25 setores de terreno) |
 | Desnível | de −7,2 m (fundo do lago) a +120,4 m (topo da Mesa Norte) em relação ao lago |
-| Grade do terreno | 2,5 m (401 × 401 amostras), faces chapadas com cor por face, no estilo do projeto |
+| Grade do terreno | 2,5 m (401 × 401 amostras); prado com sombreamento suave, rocha em facetas chapadas (`Zeldexile/Terrain`) |
 | Setores | 25 setores lógicos de 200 × 200 m, ids estáveis `s{X}_{Z}` (aceitam negativos: `s-1_3`) |
 
 Cada setor é uma malha + colisor próprio (`Setor s2_3`), construído das mesmas amostras compartilhadas nas
@@ -64,11 +64,11 @@ Cada célula conta uma vez, pela cobertura dominante (`CoverStats`):
 
 | Cobertura | Plano | Implementado |
 |---|---:|---:|
-| Campos, prados e clareiras | 42% | 48,8% |
-| Bosques | 20% | 18,7% |
-| Pomares | 16% | 12,4% |
+| Campos, prados e clareiras | 42% | 47,3% |
+| Bosques | 20% | 17,1% |
+| Pomares | 16% | 12,2% |
 | Água | 11% | 10,3% |
-| Encostas rochosas e afloramentos | 11% | 9,8% |
+| Encostas rochosas e afloramentos | 11% | 13,1% |
 
 Os pomares ficaram abaixo do plano: os maiores pomares encostam no lago e nas trilhas, onde não se planta.
 Aumentar `pomar_*` em `vale_inicial.json` sobe a participação sem mexer em código.
@@ -78,7 +78,10 @@ Aumentar `pomar_*` em `vale_inicial.json` sobe a participação sem mexer em có
 O modelo (`Domain/Regions/RegionTerrain.cs`) monta o chão em camadas, sempre a partir dos dados:
 
 1. **Escala grande**: base ondulada (ruído em 3 oitavas), 13 colinas com contorno irregular, 4 platôs de
-   calcário com penhascos em degraus (`plateaus`).
+   calcário com penhascos em degraus (`plateaus`). As colinas são cortadas em **patamares** de 15 m com paredões
+   de rocha quase verticais (`relief.terrace*`), no estilo dos mundos abertos anime. A 18 m das trilhas, dos
+   riachos, dos pontos de interesse e da entrada, e na faixa da borda da região, a colina continua suave: esses
+   corredores são as rampas entre os patamares, e toda trilha segue caminhável.
 2. **Escala média**: ondulação dos campos (70 m), barrancos, transição colina–planície pelas próprias colinas.
 3. **Escala pequena**: rugosidade de 9 m, irregularidades junto às trilhas, raízes e pedras semienterradas
    (as pedras afundam 12–45% do tamanho no chão).
@@ -137,10 +140,10 @@ Distribuição por regras (`ScatterCatalog`), de acordo com altura, inclinação
 trilhas e as áreas de cobertura dos dados. Objetos sólidos guardam o próprio raio de distância das trilhas e
 pontes (teste `SolidObjectsKeepOffPathsAndBridges`). Cerca de **40 mil objetos** desenhados com GPU instancing:
 
-| Camada | Modelos (Blender) | Regras principais |
+| Camada | Modelos | Regras principais |
 |---|---|---|
 | Árvores de copa | `arvore_copa_0..2` | bosques, bordas de bosque, margem arborizada, poucas isoladas nos campos |
-| Ciprestes | `cipreste_0..1` | em grupos, perto do lago, em encostas e afloramentos |
+| Pinheiros | `cipreste_0..1` (pinheiros em camadas, gerados em código) | em grupos, perto do lago, em encostas e afloramentos |
 | Laranjeiras / pereiras | `laranjeira_0..3`, `pereira_0..3` | pomares; algumas soltas junto às trilhas. Jovem, adulta, aberta (galho baixo escalável), inclinada |
 | Arbustos | `arbusto_0..2` | transição bosque–campo, pé de pedras, margens de riacho |
 | Rochas | `rocha_0..2`, `rocha_grande_0..2`, `seixo_0..2` | afloramentos, penhascos, pés de cachoeira, margens rochosas, riachos; parcialmente enterradas |
@@ -268,8 +271,15 @@ cobertura, pontos de interesse, conexões, entrada e pontos de captura.
 **Shaders** — `Resources/Shaders/`: `Foliage`, `FoliageOutline`, `Foliage.cginc`, `Stream`, `SoftParticle`.
 Materiais salvos (variantes de instancing no build): `Resources/Materials/Folhagem`, `FolhagemContorno`, `Riacho`.
 
+**Árvores** — geradas em código por `Scripts/Runtime/World/Region/StylizedTree.cs`, sem modelo nem textura:
+árvores de copa (`arvore_copa_0..2`), laranjeiras e pereiras (`laranjeira_0..3`, `pereira_0..3`, com as frutas na
+copa), pinheiros (`cipreste_0..1`) e a Árvore Anciã (`arvore_ancia`), cada uma com sua versão `_lod`. Copas são
+lóbulos irregulares com sombreamento de copa inteira, sem contorno. Os `.fbx` dessas árvores continuam na pasta,
+mas o jogo não os usa mais.
+
 **Modelos** — `Tools/Blender/build_nature.py` gera `Resources/Models/Nature/*.fbx` (67 modelos, incluindo versões
-`_lod`) e as fontes editáveis em `Art/Blender/Natureza/*.blend`:
+`_lod`; o jogo usa os de arbustos, rochas, troncos, plantas, frutas soltas e pontes) e as fontes editáveis em
+`Art/Blender/Natureza/*.blend`:
 
 ```
 "E:\Steam\steamapps\common\Blender\blender.exe" -b --factory-startup -P Tools/Blender/build_nature.py -- "Zeldexile/Assets/Zeldexile/Resources/Models" "Art/Blender/Natureza"

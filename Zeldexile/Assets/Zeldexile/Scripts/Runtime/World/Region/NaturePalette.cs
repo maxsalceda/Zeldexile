@@ -15,16 +15,16 @@ namespace Zeldexile.World.Region
         {
             { "bark", new Color(0.50f, 0.33f, 0.21f) },
             { "barkdark", new Color(0.36f, 0.24f, 0.16f) },
-            { "leaf", new Color(0.38f, 0.66f, 0.21f) },
-            { "leafdark", new Color(0.22f, 0.49f, 0.20f) },
-            { "leaflight", new Color(0.56f, 0.78f, 0.27f) },
+            { "leaf", new Color(0.29f, 0.57f, 0.22f) },
+            { "leafdark", new Color(0.13f, 0.35f, 0.21f) },
+            { "leaflight", new Color(0.54f, 0.77f, 0.28f) },
             { "cypress", new Color(0.16f, 0.40f, 0.22f) },
             { "orange", new Color(1.00f, 0.56f, 0.12f) },
             { "pear", new Color(0.96f, 0.80f, 0.24f) },
             { "fruitleaf", new Color(0.30f, 0.58f, 0.20f) },
-            { "stone", new Color(0.83f, 0.81f, 0.74f) },
-            { "stonelight", new Color(0.91f, 0.89f, 0.82f) },
-            { "stonedark", new Color(0.68f, 0.66f, 0.60f) },
+            { "stone", new Color(0.70f, 0.72f, 0.75f) },
+            { "stonelight", new Color(0.80f, 0.82f, 0.84f) },
+            { "stonedark", new Color(0.54f, 0.57f, 0.62f) },
             { "moss", new Color(0.44f, 0.60f, 0.23f) },
             { "woodcut", new Color(0.87f, 0.70f, 0.46f) },
             { "fern", new Color(0.30f, 0.60f, 0.24f) },
@@ -72,8 +72,8 @@ namespace Zeldexile.World.Region
 
         // ---------------- ground
 
-        private static readonly Color GrassA = new Color(0.40f, 0.66f, 0.22f);
-        private static readonly Color GrassB = new Color(0.50f, 0.73f, 0.27f);
+        private static readonly Color GrassA = new Color(0.37f, 0.63f, 0.22f);
+        private static readonly Color GrassB = new Color(0.47f, 0.71f, 0.26f);
         private static readonly Color GrassHigh = new Color(0.55f, 0.70f, 0.32f);
         private static readonly Color GrassDry = new Color(0.62f, 0.70f, 0.30f);
         private static readonly Color ForestFloor = new Color(0.27f, 0.46f, 0.19f);
@@ -85,14 +85,13 @@ namespace Zeldexile.World.Region
         private static readonly Color LakeBedShallow = new Color(0.78f, 0.72f, 0.52f);
         private static readonly Color LakeBedDeep = new Color(0.36f, 0.42f, 0.32f);
         private static readonly Color StreamBed = new Color(0.66f, 0.62f, 0.50f);
-        private static readonly Color Rock = new Color(0.80f, 0.78f, 0.71f);
-        private static readonly Color RockDark = new Color(0.66f, 0.64f, 0.58f);
-        private static readonly Color RockWarm = new Color(0.84f, 0.79f, 0.68f);
+        private static readonly Color RockDark = new Color(0.58f, 0.60f, 0.62f);
         private static readonly Color Mud = new Color(0.48f, 0.44f, 0.30f);
 
         /// <summary>
-        /// Color of one terrain face from the land data at its center, its steepness and a per-face hash.
-        /// Paths read as packed earth with grassy, irregular edges; shores turn to sand; cliffs show strata.
+        /// Soil color at a terrain point from the land data, its steepness and a hash; alpha is how rocky it is
+        /// (0 soil, 1 bare stone). The terrain shader paints the stone itself, so the soil underneath stays clean.
+        /// Paths read as packed earth with grassy, irregular edges; shores turn to sand.
         /// </summary>
         public static Color Ground(in TerrainSample s, float h, float normalY, float hash)
         {
@@ -101,16 +100,14 @@ namespace Zeldexile.World.Region
             {
                 var depth = Mathf.Clamp01(-h / 5f);
                 var bed = Color.Lerp(LakeBedShallow, LakeBedDeep, depth);
-                return Vary(Color.Lerp(bed, RockDark, s.RockyShore * 0.5f), hash, 0.08f);
+                return WithRock(Vary(Color.Lerp(bed, RockDark, s.RockyShore * 0.5f), hash, 0.08f), 0f);
             }
 
-            if (s.Water == WaterKind.Stream) return Vary(Color.Lerp(StreamBed, RockDark, hash * 0.5f), hash, 0.1f);
+            if (s.Water == WaterKind.Stream) return WithRock(Vary(Color.Lerp(StreamBed, RockDark, hash * 0.5f), hash, 0.1f), 0f);
 
-            // Steep faces and cliffs: pale limestone in horizontal bands.
+            // Steep faces and cliffs: bare stone.
             var steep = Mathf.InverseLerp(0.8f, 0.62f, normalY);
             var rockiness = Mathf.Max(steep, Mathf.Max(s.Cliff, s.Falls * 0.7f));
-            var band = Mathf.Repeat(h * 0.55f, 1f) < 0.5f ? Rock : RockWarm;
-            var rock = Color.Lerp(band, RockDark, hash * 0.45f);
 
             // Grass: lighter in the open, warmer on dry heights, darker under trees.
             var grass = Color.Lerp(GrassA, GrassB, Mathf.SmoothStep(0f, 1f, s.Variation));
@@ -131,7 +128,7 @@ namespace Zeldexile.World.Region
             var c = grass;
             c = Color.Lerp(c, Mud, muddy * (1f - s.RockyShore));
             c = Color.Lerp(c, shore, beach);
-            c = Color.Lerp(c, rock, Mathf.Max(rockiness, nearLake * s.RockyShore));
+            var stone = Mathf.Max(rockiness, nearLake * s.RockyShore);
 
             // Under paths: trampled, yellowed grass. The earth itself is the path strip drawn on top
             // (PathRibbonBuilder), whose smooth edge the terrain faces could not draw.
@@ -141,8 +138,10 @@ namespace Zeldexile.World.Region
                 c = Color.Lerp(c, dirt, s.Path * 0.7f);
             }
 
-            return Vary(c, hash, 0.045f);
+            return WithRock(Vary(c, hash, 0.045f), stone);
         }
+
+        private static Color WithRock(Color c, float rock) => new Color(c.r, c.g, c.b, Mathf.Clamp01(rock));
 
         private static Color Vary(Color c, float hash, float amount)
         {

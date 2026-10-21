@@ -111,7 +111,8 @@ namespace Zeldexile.Tests
         public void SectorEdgesMatchExactly()
         {
             var meshes = new Dictionary<string, Mesh>();
-            foreach (Transform s in GameObject.Find("Terreno").transform) meshes[s.name.Replace("Setor ", "")] = s.GetComponent<MeshFilter>().sharedMesh;
+            // The collider's mesh: the render one may be merged into a static batch, the ground walked on never is.
+            foreach (Transform s in GameObject.Find("Terreno").transform) meshes[s.name.Replace("Setor ", "")] = s.GetComponent<MeshCollider>().sharedMesh;
             var mismatches = 0;
             foreach (var pair in meshes)
             {

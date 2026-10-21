@@ -178,7 +178,7 @@ namespace Zeldexile.World.Region
         {
             if (_lake != null) return _lake;
             _lake = new Material(Shader.Find("Zeldexile/Water"));
-            _lake.SetColor("_Shallow", new Color(0.45f, 0.86f, 0.88f, 0.42f));
+            _lake.SetColor("_Shallow", new Color(0.36f, 0.86f, 0.82f, 0.6f));
             _lake.SetColor("_Deep", new Color(0.11f, 0.45f, 0.72f, 0.9f));
             _lake.SetFloat("_DepthRange", 4.5f);
             _lake.SetFloat("_WaveHeight", 0.1f);
