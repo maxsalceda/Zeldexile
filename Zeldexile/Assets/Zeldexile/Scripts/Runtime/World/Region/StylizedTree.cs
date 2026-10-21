@@ -65,8 +65,10 @@ namespace Zeldexile.World.Region
             public int Ring = 6, Tops = 3, Hangs = 2;
             public float Reach = 0.56f, LobeSize = 0.45f, Core = 0.62f;
             public bool Limbs = true;
+            public bool Trunk = true;
             public string Fruit;
             public int FruitCount;
+            public float FruitSize = 0.13f;
             public Color Dark, Mid, Light;
         }
 
@@ -84,6 +86,7 @@ namespace Zeldexile.World.Region
                 case "laranjeira_": return Crowned(Orchard(false, variant), far, name);
                 case "pereira_": return Crowned(Orchard(true, variant), far, name);
                 case "cipreste_": return Pine(variant, far, name);
+                case "arbusto_": return Crowned(Bush(variant), far, name);
                 default: return null;
             }
         }
@@ -135,6 +138,32 @@ namespace Zeldexile.World.Region
                 Dark = pear ? Leaf("leafdark", 1.05f, 1.05f, 0.9f) : Leaf("leafdark", 0.85f, 0.9f, 0.95f),
                 Mid = pear ? Leaf("leaf", 1.12f, 1.05f, 0.9f) : Leaf("leaf", 0.82f, 0.9f, 0.95f),
                 Light = pear ? Leaf("leaflight", 1.06f, 1.02f, 0.85f) : Leaf("leaflight", 0.88f, 0.94f, 0.95f)
+            };
+        }
+
+        /// <summary>Bushes (variants 0..2): a low crown of a few lobes sitting on the ground; the last one blossoms.</summary>
+        private static CrownSpec Bush(int variant)
+        {
+            variant = Mathf.Clamp(variant, 0, 2);
+            return new CrownSpec
+            {
+                Seed = 1500 + variant * 3,
+                TrunkHeight = 0f,
+                CrownRadius = new[] { 0.8f, 0.95f, 1.1f }[variant],
+                Squash = 0.66f,
+                Lean = 0.05f,
+                Ring = new[] { 3, 4, 5 }[variant],
+                Reach = 0.55f,
+                LobeSize = 0.52f,
+                Core = 0.7f,
+                Tops = 1,
+                Hangs = 0,
+                Limbs = false,
+                Trunk = false,
+                Fruit = variant == 2 ? "petal" : null,
+                FruitCount = 12,
+                FruitSize = 0.08f,
+                Dark = Leaf("leafdark", 1f, 1.05f, 1f), Mid = Leaf("leaf"), Light = Leaf("leaflight")
             };
         }
 
@@ -226,7 +255,7 @@ namespace Zeldexile.World.Region
                 trunkRadii.Add(trunkRadius * (k == 0 ? spec.Flare : Mathf.Lerp(1.15f, 0.62f, t)));
             }
 
-            Tube(b, trunkPoints, trunkRadii, sides, barkDark, bark);
+            if (spec.Trunk) Tube(b, trunkPoints, trunkRadii, sides, barkDark, bark);
             if (!far && spec.Limbs)
             {
                 var scale = crownRadius / 4.8f;
@@ -252,7 +281,7 @@ namespace Zeldexile.World.Region
             var pear = spec.Fruit == "pear";
             var color = NaturePalette.Slot(spec.Fruit);
             color.a = 1f;
-            var size = 0.13f * Mathf.Clamp(spec.CrownRadius / 2.2f, 1f, 1.6f);
+            var size = spec.FruitSize * Mathf.Clamp(spec.CrownRadius / 2.2f, 1f, 1.6f);
             var radii = pear ? new Vector3(size * 0.85f, size * 1.15f, size * 0.85f) : Vector3.one * size;
             var sphere = UnitSphere(far ? 0 : 1);
             var count = far ? spec.FruitCount / 2 : spec.FruitCount;

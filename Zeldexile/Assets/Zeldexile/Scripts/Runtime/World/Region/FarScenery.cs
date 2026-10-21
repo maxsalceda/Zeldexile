@@ -24,12 +24,24 @@ namespace Zeldexile.World.Region
 
             var vertices = new List<Vector3>();
             var colors = new List<Color>();
+            var triangles = new List<int>();
             var n = Mathf.CeilToInt((data.sizeU + 2f * Reach) / Cell);
             var m = Mathf.CeilToInt((data.sizeV + 2f * Reach) / Cell);
             var heights = new float[n + 1, m + 1];
             for (var i = 0; i <= n; i++)
             for (var j = 0; j <= m; j++)
                 heights[i, j] = Height(field, -Reach + i * Cell, -Reach + j * Cell);
+
+            // Shared corners with smooth normals: ranges read as big soft masses with crisp ridges.
+            for (var j = 0; j <= m; j++)
+            for (var i = 0; i <= n; i++)
+            {
+                var p = new Vector3(-Reach + i * Cell, heights[i, j], -Reach + j * Cell);
+                var dx = (heights[Mathf.Min(n, i + 1), j] - heights[Mathf.Max(0, i - 1), j]) / (2f * Cell);
+                var dz = (heights[i, Mathf.Min(m, j + 1)] - heights[i, Mathf.Max(0, j - 1)]) / (2f * Cell);
+                vertices.Add(p);
+                colors.Add(Tint(p, new Vector3(-dx, 1f, -dz).normalized.y));
+            }
 
             for (var i = 0; i < n; i++)
             for (var j = 0; j < m; j++)
@@ -38,20 +50,17 @@ namespace Zeldexile.World.Region
                 var v = -Reach + j * Cell;
                 // Leave the region itself (its own terrain is there), with a one-cell tuck under its edge.
                 if (u >= Cell && v >= Cell && u + Cell <= data.sizeU - Cell && v + Cell <= data.sizeV - Cell) continue;
-                var a = new Vector3(u, heights[i, j], v);
-                var b = new Vector3(u, heights[i, j + 1], v + Cell);
-                var c = new Vector3(u + Cell, heights[i + 1, j + 1], v + Cell);
-                var d = new Vector3(u + Cell, heights[i + 1, j], v);
-                Face(vertices, colors, a, b, c);
-                Face(vertices, colors, a, c, d);
+                var a = j * (n + 1) + i;
+                var b = (j + 1) * (n + 1) + i;
+                var c = (j + 1) * (n + 1) + i + 1;
+                var d = j * (n + 1) + i + 1;
+                triangles.AddRange(new[] { a, b, c, a, c, d });
             }
 
             var mesh = new Mesh { name = "Horizonte", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
-            var idx = new int[vertices.Count];
-            for (var k = 0; k < idx.Length; k++) idx[k] = k;
-            mesh.SetTriangles(idx, 0);
+            mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             root.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -92,28 +101,26 @@ namespace Zeldexile.World.Region
             if (outside <= 0f) return edge - 3f;
             var rolling = 6f * RegionMath.Fbm(u / 180f, v / 180f, data.seed + 91, 3);
             var ridges = 1f - Mathf.Abs(RegionMath.Fbm(u / 520f, v / 520f, data.seed + 93, 3));
-            var mountains = Mathf.Pow(Mathf.Max(0f, ridges), 2.2f) * 230f + 40f * RegionMath.Fbm(u / 260f, v / 260f, data.seed + 95, 2);
+            var mountains = Mathf.Pow(Mathf.Max(0f, ridges), 2.6f) * 300f + 40f * RegionMath.Fbm(u / 260f, v / 260f, data.seed + 95, 2);
             var t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(40f, 900f, outside));
             // Near the edge it follows the region (minus a little, tucked under its border), then lifts away.
             return Mathf.Lerp(edge - 0.5f + rolling * Mathf.InverseLerp(0f, 120f, outside), Mathf.Max(edge, 10f) + mountains, t);
         }
 
-        private static void Face(List<Vector3> vertices, List<Color> colors, Vector3 a, Vector3 b, Vector3 c)
+        /// <summary>
+        /// Color of a horizon point: green foothills, cool blue-gray rock on steep and high ground, and snow on the
+        /// gentler faces of the peaks (so caps follow the ridges instead of a flat line).
+        /// </summary>
+        private static Color Tint(Vector3 p, float normalY)
         {
-            var normal = Vector3.Cross(b - a, c - a).normalized;
-            var center = (a + b + c) / 3f;
-            var hash = Mathf.Abs(Mathf.Sin(center.x * 12.9898f + center.z * 78.233f) * 43758.5453f) % 1f;
-            var green = Color.Lerp(new Color(0.30f, 0.52f, 0.22f), new Color(0.40f, 0.62f, 0.25f), hash);
-            var rock = Color.Lerp(new Color(0.74f, 0.72f, 0.66f), new Color(0.84f, 0.82f, 0.75f), hash);
-            var snowline = Mathf.InverseLerp(170f, 230f, center.y);
-            var c0 = Color.Lerp(green, rock, Mathf.Max(Mathf.InverseLerp(0.82f, 0.6f, normal.y), Mathf.InverseLerp(80f, 160f, center.y)));
-            c0 = Color.Lerp(c0, new Color(0.93f, 0.95f, 0.97f), snowline * 0.8f);
-            vertices.Add(a);
-            vertices.Add(b);
-            vertices.Add(c);
-            colors.Add(c0);
-            colors.Add(c0);
-            colors.Add(c0);
+            var hash = Mathf.Abs(Mathf.Sin(p.x * 12.9898f + p.z * 78.233f) * 43758.5453f) % 1f;
+            var green = Color.Lerp(new Color(0.27f, 0.50f, 0.24f), new Color(0.36f, 0.60f, 0.26f), hash);
+            var rock = Color.Lerp(new Color(0.50f, 0.56f, 0.66f), new Color(0.60f, 0.65f, 0.74f), hash);
+            var rocky = Mathf.Max(Mathf.InverseLerp(0.85f, 0.62f, normalY), Mathf.InverseLerp(70f, 150f, p.y));
+            var c = Color.Lerp(green, rock, rocky);
+            var snow = Mathf.InverseLerp(235f, 290f, p.y) * Mathf.InverseLerp(0.45f, 0.7f, normalY);
+            c = Color.Lerp(c, new Color(0.95f, 0.97f, 1f), Mathf.Clamp01(snow * 1.4f));
+            return new Color(c.r, c.g, c.b, 1f);
         }
     }
 }

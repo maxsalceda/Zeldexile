@@ -42,7 +42,7 @@ half4 LightingToon (SurfaceOutput s, half3 lightDir, half3 viewDir, half atten)
     half shadow = smoothstep(0.35, 0.65, atten) * s.Gloss;
     half lit = smoothstep(-0.02, _BandSoftness, ndl) * shadow;
 
-    half3 shadowSide = s.Albedo * _ShadowTint.rgb * ZxAmbient();
+    half3 shadowSide = s.Albedo * _ShadowTint.rgb * ZxAmbientFor(s.Normal);
     half3 litSide = s.Albedo * _LightColor0.rgb;
     half3 c = lerp(shadowSide, litSide, lit);
     c += litSide * smoothstep(0.6, 0.6 + _BandSoftness, ndl) * 0.08 * shadow;

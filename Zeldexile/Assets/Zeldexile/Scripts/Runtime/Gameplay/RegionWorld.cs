@@ -203,7 +203,7 @@ namespace Zeldexile.Gameplay
             }
 
             // The code-built trees read as soft masses: no contour, like the trees of anime open worlds.
-            if (family == "arvore" || family == "laranjeira" || family == "pereira" || family == "cipreste") kind.Outline = false;
+            if (family == "arvore" || family == "laranjeira" || family == "pereira" || family == "cipreste" || family == "arbusto") kind.Outline = false;
 
             if (lod)
             {

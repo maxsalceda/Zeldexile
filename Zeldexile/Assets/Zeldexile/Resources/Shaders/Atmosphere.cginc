@@ -11,6 +11,8 @@ float4 _ZxAerialTint;   // rgb distant haze color, a strength
 float4 _ZxSunColor;
 float4 _ZxSunDir;       // xyz direction toward the sun, w = 1 by day
 float4 _ZxAmbient;      // rgb multiplier for the shadow side, a = 1 when set
+float4 _ZxHemiSky;      // rgb fill from the sky on shadowed faces looking up, a = 1 when set
+float4 _ZxHemiGround;   // rgb light bounced off the ground onto shadowed faces looking down
 float4 _ZxCloudParams;  // x coverage, y scale, z speed, w shadow strength
 float4 _ZxWind;         // xy direction, z strength, w gust time
 float _ZxWetness;
@@ -90,6 +92,15 @@ float3 ZxApplyAtmosphere(float3 color, float3 worldPos)
 float3 ZxAmbient()
 {
     return _ZxAmbient.a > 0.0 ? _ZxAmbient.rgb : float3(1, 1, 1);
+}
+
+// Shadow-side light that varies with the face direction: bluish sky above, warm green bounce below,
+// so shade reads as filled by the world around it instead of one flat tint.
+float3 ZxAmbientFor(float3 normal)
+{
+    float3 a = ZxAmbient();
+    if (_ZxHemiSky.a <= 0.0) return a;
+    return a * lerp(_ZxHemiGround.rgb, _ZxHemiSky.rgb, saturate(normal.y * 0.5 + 0.5));
 }
 
 #endif
