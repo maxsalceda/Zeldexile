@@ -5,13 +5,15 @@ using Zeldexile.Domain.Regions;
 namespace Zeldexile.World.Region
 {
     /// <summary>
-    /// The trodden surface of every path, drawn as a thin strip laid on the terrain: smooth curves and a ragged,
-    /// grassy edge that the 2.5 m terrain faces alone cannot draw. Packed earth in the middle, darker and greener
-    /// toward the edges, wetter near water. Purely visual: the walkable ground is the graded terrain under it.
+    /// The trodden surface of every path, drawn as a thin strip laid on the terrain: smooth curves and a ragged
+    /// edge that the 2.5 m terrain faces alone cannot draw. Packed earth in the middle; past the path's width the
+    /// strip keeps going and fades, in patches, into the exact color of the ground beside it, so earth gives way to
+    /// grass gradually. Drawn with the terrain's own shader. Purely visual: the walkable ground is the terrain.
     /// </summary>
     public static class PathRibbonBuilder
     {
-        private static readonly float[] Across = { -1f, -0.6f, 0f, 0.6f, 1f };
+        // Across the path, in half widths; |a| <= 1 is the trodden earth, beyond it the fade into the ground.
+        private static readonly float[] Across = { -1.55f, -1.25f, -1f, -0.7f, -0.35f, 0f, 0.35f, 0.7f, 1f, 1.25f, 1.55f };
 
         public static GameObject Build(Transform parent, RegionTerrain terrain, HeightField field, Material material)
         {
@@ -61,8 +63,11 @@ namespace Zeldexile.World.Region
                 for (var k = 0; k < Across.Length; k++)
                 {
                     var a = Across[k];
-                    // Ragged edges: the outer vertices wander in and out along the path.
-                    var edge = Mathf.Abs(a) > 0.99f ? RegionMath.Noise(s / 1.7f, a * 5f, seed) * 0.32f + RegionMath.Noise(s / 6f, a * 9f, seed + 1) * 0.25f : 0f;
+                    // Ragged edges: the vertices past the middle wander in and out along the path.
+                    // One wander per side, growing outward, so the rows never fold over each other.
+                    var side = Mathf.Sign(a);
+                    var edge = (RegionMath.Noise(s / 1.7f, side * 5f, seed) * 0.32f + RegionMath.Noise(s / 6f, side * 9f, seed + 1) * 0.25f) *
+                               Mathf.InverseLerp(0.35f, 1f, Mathf.Abs(a));
                     var off = a * half * 1.05f + Mathf.Sign(a) * edge;
                     var u = p.u + left.u * off;
                     var v = p.v + left.v * off;
@@ -72,7 +77,7 @@ namespace Zeldexile.World.Region
                         v = Mathf.Clamp(v, 0f, field.Data.sizeV);
                     }
 
-                    vertices.Add(new Vector3(u, field.Height(u, v) + lift * (Mathf.Abs(a) > 0.99f ? 0.6f : 1f), v));
+                    vertices.Add(new Vector3(u, field.Height(u, v) + lift * Mathf.Lerp(1f, 0.35f, Mathf.InverseLerp(0.7f, 1.55f, Mathf.Abs(a))), v));
                     normals.Add(Normal(field, u, v));
                     colors.Add(SurfaceColor(field, u, v, a, s, seed));
                 }
@@ -127,13 +132,12 @@ namespace Zeldexile.World.Region
         }
 
         private static readonly Color Center = new Color(0.80f, 0.65f, 0.43f);
-        private static readonly Color Middle = new Color(0.74f, 0.59f, 0.38f);
-        private static readonly Color Edge = new Color(0.56f, 0.58f, 0.30f);
+        private static readonly Color Middle = new Color(0.76f, 0.61f, 0.40f);
         private static readonly Color Wet = new Color(0.56f, 0.45f, 0.30f);
 
         private static Color SurfaceColor(HeightField field, float u, float v, float across, float s, int seed)
         {
-            var c = Mathf.Abs(across) > 0.99f ? Edge : Mathf.Abs(across) > 0.1f ? Middle : Center;
+            var c = Color.Lerp(Center, Middle, Mathf.Abs(across));
             // Patches of lighter dust and darker packed earth along the way.
             var patch = RegionMath.Noise(s / 4f, across * 2f, seed + 7) * 0.06f;
             c = new Color(c.r + patch, c.g + patch, c.b + patch * 0.6f);
@@ -141,8 +145,16 @@ namespace Zeldexile.World.Region
             var wet = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 5f, Mathf.Min(sample.StreamDistance, sample.LakeDistance)));
             c = Color.Lerp(c, Wet, wet * 0.7f);
             var shade = Mathf.Max(sample.Forest, sample.SparseForest * 0.5f);
-            var dark = new Color(c.r * 0.8f, c.g * 0.8f, c.b * 0.8f, 1f);
-            return Color.Lerp(c, dark, shade);
+            c = Color.Lerp(c, new Color(c.r * 0.8f, c.g * 0.8f, c.b * 0.8f), shade);
+
+            // How much earth shows: all of it on the trodden width, then fading out in irregular tongues.
+            var reach = Mathf.Abs(across);
+            var tongues = RegionMath.Noise(s / 2.3f, across * 3f, seed + 11) * 0.35f + RegionMath.Noise(s / 0.9f, across * 7f, seed + 13) * 0.15f;
+            var earth = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.75f, 1.5f, reach + tongues));
+            var ground = NaturePalette.Ground(sample, field.Height(u, v), field.NormalY(u, v), 0.5f);
+            var result = Color.Lerp(ground, c, earth);
+            result.a = 0f;
+            return result;
         }
     }
 }

@@ -96,32 +96,66 @@ namespace Zeldexile.World.Terrain
         }
 
         /// <summary>A clump of thin triangular blades. uv.y is 0 at the root and 1 at the tip (drives sway and color).</summary>
-        public static Mesh BuildClump(int blades, int seed)
+        /// <summary>
+        /// A clump of grass blades. Each blade is a thin strip in <paramref name="segments"/> pieces that tapers to a
+        /// point and curves over to one side, so a clump reads as soft grass instead of flat triangles. UV.y is the
+        /// height along the blade (0 root, 1 tip), UV.x a per-blade random value the shader uses for its shade.
+        /// </summary>
+        public static Mesh BuildClump(int blades, int seed, float halfWidth = 0.016f, int segments = 3)
         {
             var random = new System.Random(seed + 77);
             var vertices = new List<Vector3>();
             var uvs = new List<Vector2>();
             var triangles = new List<int>();
+            segments = Mathf.Max(1, segments);
             for (var b = 0; b < blades; b++)
             {
                 var angle = (float)random.NextDouble() * Mathf.PI * 2f;
-                var radius = (float)random.NextDouble() * 0.35f;
+                // Denser toward the clump's middle, so clumps read as tufts.
+                var radius = Mathf.Sqrt((float)random.NextDouble()) * 0.32f;
                 var root = new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
                 var facing = (float)random.NextDouble() * Mathf.PI;
-                var side = new Vector3(Mathf.Cos(facing), 0f, Mathf.Sin(facing)) * 0.05f;
-                var height = 0.22f + (float)random.NextDouble() * 0.22f;
-                var lean = new Vector3((float)random.NextDouble() - 0.5f, 0f, (float)random.NextDouble() - 0.5f) * 0.18f;
+                var side = new Vector3(Mathf.Cos(facing), 0f, Mathf.Sin(facing));
+                var height = 0.28f + (float)random.NextDouble() * 0.34f;
+                // Blades lean outward from the clump and curl over at the top.
+                var outward = radius > 1e-3f ? root / radius : side;
+                var bendDir = (outward + new Vector3((float)random.NextDouble() - 0.5f, 0f, (float)random.NextDouble() - 0.5f) * 0.8f).normalized;
+                var bend = height * (0.15f + (float)random.NextDouble() * 0.45f);
+                var width = halfWidth * (0.7f + (float)random.NextDouble() * 0.6f);
+                var shade = (float)random.NextDouble();
 
                 var i = vertices.Count;
-                vertices.Add(root - side);
-                vertices.Add(root + side);
-                vertices.Add(root + lean + Vector3.up * height);
-                uvs.Add(new Vector2(0f, 0f));
-                uvs.Add(new Vector2(1f, 0f));
-                uvs.Add(new Vector2(0.5f, 1f));
-                triangles.Add(i);
-                triangles.Add(i + 2);
-                triangles.Add(i + 1);
+                for (var k = 0; k <= segments; k++)
+                {
+                    var t = k / (float)segments;
+                    var center = root + Vector3.up * height * t * (1f - 0.18f * t * t) + bendDir * bend * t * t;
+                    var w = width * Mathf.Pow(1f - t, 0.8f);
+                    if (k < segments)
+                    {
+                        vertices.Add(center - side * w);
+                        vertices.Add(center + side * w);
+                        uvs.Add(new Vector2(shade, t));
+                        uvs.Add(new Vector2(shade, t));
+                    }
+                    else
+                    {
+                        vertices.Add(center);
+                        uvs.Add(new Vector2(shade, 1f));
+                    }
+                }
+
+                for (var k = 0; k < segments; k++)
+                {
+                    var a = i + k * 2;
+                    if (k < segments - 1)
+                    {
+                        triangles.AddRange(new[] { a, a + 2, a + 1, a + 1, a + 2, a + 3 });
+                    }
+                    else
+                    {
+                        triangles.AddRange(new[] { a, a + 2, a + 1 });
+                    }
+                }
             }
 
             var mesh = new Mesh { name = "Tufo de grama" };

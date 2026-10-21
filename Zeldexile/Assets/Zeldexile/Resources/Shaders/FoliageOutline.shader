@@ -38,6 +38,7 @@ Shader "Zeldexile/FoliageOutline"
             {
                 float4 vertex : POSITION;
                 float4 color : COLOR;
+                float2 mark : TEXCOORD0;
                 float4 center : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -53,6 +54,7 @@ Shader "Zeldexile/FoliageOutline"
                 UNITY_SETUP_INSTANCE_ID(v);
                 v2f o;
                 float3 root = ZxFoliageRoot();
+                v.vertex.xyz = ZxFruitVertex(v.vertex.xyz, v.mark, v.center.xyz, root);
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float3 center = mul(unity_ObjectToWorld, float4(v.center.xyz, 1)).xyz;
                 float3 wind = ZxFoliageWind(root, world, v.color.a);
@@ -84,6 +86,7 @@ Shader "Zeldexile/FoliageOutline"
         void FoliageVert(inout appdata_full v)
         {
             float3 root = ZxFoliageRoot();
+            v.vertex.xyz = ZxFruitVertex(v.vertex.xyz, v.texcoord.xy, v.texcoord1.xyz, root);
             float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
             float3 offset = ZxFoliageWind(root, world, v.color.a);
             v.vertex.xyz += mul((float3x3)unity_WorldToObject, offset);

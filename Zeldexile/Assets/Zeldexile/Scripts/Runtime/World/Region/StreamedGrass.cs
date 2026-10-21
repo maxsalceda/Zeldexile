@@ -16,9 +16,11 @@ namespace Zeldexile.World.Region
         public Transform Player;
 
         [SerializeField] private float cellSize = 16f;
-        [SerializeField] private float clumpsPerSquareMeter = 1.7f;
+        [SerializeField] private float clumpsPerSquareMeter = 2.6f;
         [SerializeField] private float drawDistance = 75f;
-        [SerializeField] private int bladesPerClump = 10;
+        [SerializeField] private int bladesPerClump = 26;
+        /// <summary>Beyond this, cells draw a lighter clump (fewer, wider blades in one piece).</summary>
+        [SerializeField] private float detailDistance = 30f;
 
         private sealed class Cell
         {
@@ -30,6 +32,7 @@ namespace Zeldexile.World.Region
         private Vector3 _origin;
         private int _seed;
         private Mesh _clump;
+        private Mesh _farClump;
         private Material _material;
         private readonly Dictionary<(int, int), Cell> _cells = new Dictionary<(int, int), Cell>();
         private readonly Stack<Cell> _pool = new Stack<Cell>();
@@ -80,7 +83,8 @@ namespace Zeldexile.World.Region
             _field = field;
             _seed = seed;
             _origin = new Vector3(field.Data.originX, field.Data.lakeLevel, field.Data.originZ);
-            _clump = GrassField.BuildClump(bladesPerClump, seed);
+            _clump = GrassField.BuildClump(bladesPerClump, seed, 0.0105f, 3);
+            _farClump = GrassField.BuildClump(bladesPerClump / 2, seed, 0.022f, 1);
             if (!SystemInfo.supportsInstancing) return;
             var saved = Resources.Load<Material>("Materials/Grama");
             var shader = Shader.Find("Zeldexile/Grass");
@@ -164,14 +168,15 @@ namespace Zeldexile.World.Region
                 ref var s = ref _field.Nearest(u, v);
                 var density = Density(s);
                 var contact = ContactAt(u, v);
-                density *= 1f - contact * 0.75f;
+                var stand = Stand(s, u, v, out var growth);
+                density *= (1f - contact * 0.75f) * stand;
                 if (density <= 0f || RegionMath.Hash01(_seed, cx, cz, i * 4 + 2) > density) continue;
                 if (_field.NormalY(u, v) < 0.82f) continue;
                 var y = _origin.y + _field.Height(u, v) - 0.04f;
                 var r = RegionMath.Hash01(_seed, cx, cz, i * 4 + 3);
                 // Taller in open meadows, shorter by paths and under trees.
                 var tall = Mathf.Lerp(0.85f, 1.5f, (1f - s.Path) * (1f - s.Forest * 0.5f) * Mathf.Clamp01(s.Variation * 1.3f));
-                var scale = tall * (0.75f + r * 0.4f) * (1f - contact * 0.5f);
+                var scale = tall * growth * (0.75f + r * 0.4f) * (1f - contact * 0.5f);
                 var rotation = Quaternion.Euler(0f, r * 360f * 7.3f, 0f);
                 cell.Instances.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(scale, scale * (0.85f + r * 0.45f), scale)));
                 minY = Mathf.Min(minY, y);
@@ -182,13 +187,36 @@ namespace Zeldexile.World.Region
             cell.Bounds = cell.Instances.Count == 0 ? new Bounds(c, Vector3.zero) : new Bounds(c, new Vector3(cellSize + 1f, maxY - minY + 2f, cellSize + 1f));
         }
 
+        /// <summary>
+        /// How the meadow varies across the map (0..~1.3 density, and a height factor): broad patches of thick tall
+        /// tussocks and thin short turf from low-frequency noise, fuller and taller by water, short and open in the
+        /// flower meadows, sparse and low in the woods' shade, thinning and shortening toward the paths.
+        /// </summary>
+        private float Stand(in TerrainSample s, float u, float v, out float growth)
+        {
+            var patches = RegionMath.Fbm(u / 38f, v / 38f, _seed + 700, 2) * 0.5f + 0.5f;
+            var tufts = RegionMath.Noise(u / 7f, v / 7f, _seed + 711) * 0.5f + 0.5f;
+            var thick = RegionMath.SmoothStep(0.25f, 0.75f, patches);
+            var density = Mathf.Lerp(0.4f, 1.3f, thick) * Mathf.Lerp(0.75f, 1.1f, tufts);
+            growth = Mathf.Lerp(0.72f, 1.3f, thick) * Mathf.Lerp(0.9f, 1.1f, tufts);
+            density *= Mathf.Lerp(1f, 1.2f, s.Moisture);
+            growth *= Mathf.Lerp(1f, 1.15f, s.Moisture);
+            density *= 1f - s.Flowers * 0.35f;
+            growth *= 1f - s.Flowers * 0.3f;
+            var shade = Mathf.Max(s.Forest, s.SparseForest * 0.6f) * (1f - s.Clearing);
+            growth *= 1f - shade * 0.3f;
+            var trail = RegionMath.SmoothStep(0f, 0.35f, s.Path);
+            growth *= 1f - trail * 0.45f;
+            return density;
+        }
+
         /// <summary>Where grass grows and how thick: open dry ground, thinner under trees, none on paths or rock.</summary>
         public static float Density(in TerrainSample s)
         {
             if (s.Water != WaterKind.None || s.Cliff > 0.3f) return 0f;
             if (s.LakeDistance < 1.5f || s.StreamDistance < 0.4f) return 0f;
             if (s.Beach > 0.5f && s.LakeDistance < 14f) return 0f;
-            var d = 1f - RegionMath.SmoothStep(0.15f, 0.55f, s.Path);
+            var d = 1f - RegionMath.SmoothStep(0.05f, 0.6f, s.Path);
             d *= 1f - s.Rock * 0.6f;
             d *= 1f - s.Forest * (1f - s.Clearing) * 0.55f;
             return d;
@@ -212,7 +240,8 @@ namespace Zeldexile.World.Region
                     layer = gameObject.layer,
                     camera = exclusive ? cam : null
                 };
-                Graphics.RenderMeshInstanced(rp, _clump, 0, cell.Instances);
+                var near = cell.Bounds.SqrDistance(eye) < detailDistance * detailDistance;
+                Graphics.RenderMeshInstanced(rp, near ? _clump : _farClump, 0, cell.Instances);
             }
         }
     }

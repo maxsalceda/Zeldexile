@@ -26,6 +26,7 @@ Shader "Zeldexile/Foliage"
         void FoliageVert(inout appdata_full v)
         {
             float3 root = ZxFoliageRoot();
+            v.vertex.xyz = ZxFruitVertex(v.vertex.xyz, v.texcoord.xy, v.texcoord1.xyz, root);
             float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
             float3 offset = ZxFoliageWind(root, world, v.color.a);
             v.vertex.xyz += mul((float3x3)unity_WorldToObject, offset);

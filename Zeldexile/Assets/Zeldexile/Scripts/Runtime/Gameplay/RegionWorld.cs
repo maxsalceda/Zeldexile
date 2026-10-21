@@ -69,8 +69,10 @@ namespace Zeldexile.Gameplay
             Mark("jogador");
 
             var groundShader = Shader.Find("Zeldexile/Terrain");
-            _terrain = RegionTerrainBuilder.Build(_root, Field, Grid, groundShader != null ? new Material(groundShader) : Palette.Solid(Color.white));
-            PathRibbonBuilder.Build(_root, Terrain, Field, Palette.Solid(Color.white));
+            var ground = groundShader != null ? new Material(groundShader) : Palette.Solid(Color.white);
+            _terrain = RegionTerrainBuilder.Build(_root, Field, Grid, ground);
+            // The paths share the ground's shader, so their faded edges match the meadow beside them.
+            PathRibbonBuilder.Build(_root, Terrain, Field, ground);
             Mark("terreno e trilhas");
             Water = RegionWaterBuilder.Build(_root, Terrain, Field);
             Mark("água");
@@ -93,6 +95,7 @@ namespace Zeldexile.Gameplay
             Grass.Setup(Field, Data.seed);
             Grass.SetContacts(_contacts);
             FarScenery.Build(_root, Field, Nature, new[] { Kind("arvore_copa_0_lod"), Kind("arvore_copa_1_lod"), Kind("cipreste_0_lod") });
+            BuildFootprints();
             BuildLimits();
             BuildFallSpray();
             Mark("horizonte e limites");
@@ -108,6 +111,36 @@ namespace Zeldexile.Gameplay
         private void Mark(string stage)
         {
             Timings.Add((stage, _clock.ElapsedMilliseconds));
+        }
+
+        /// <summary>Characters leave prints on the dirt of the paths and on beach sand; the hero is the first.</summary>
+        private void BuildFootprints()
+        {
+            var trail = new GameObject("Pegadas").AddComponent<FootprintTrail>();
+            trail.transform.SetParent(_root, false);
+            trail.Soft = SoftGround;
+            if (Player == null) return;
+            var maker = Player.gameObject.AddComponent<FootprintMaker>();
+            if (Motor != null) maker.Grounded = () => Motor.IsGrounded;
+        }
+
+        /// <summary>Soft ground at a world point (path earth or dry sand), its surface height and normal.</summary>
+        public bool SoftGround(Vector3 world, out float y, out Vector3 normal)
+        {
+            var u = world.x - Origin.x;
+            var v = world.z - Origin.z;
+            y = world.y;
+            normal = Vector3.up;
+            if (!Field.Contains(u, v)) return false;
+            ref var s = ref Field.Nearest(u, v);
+            if (s.Water != WaterKind.None) return false;
+            var path = s.Path > 0.3f;
+            var sand = s.Beach > 0.5f && s.LakeDistance > 0.5f && s.LakeDistance < 14f;
+            if (!path && !sand) return false;
+            // On a path the print lies on the earth strip, a few centimeters above the terrain.
+            y = Origin.y + Field.Height(u, v) + (path ? 0.07f : 0f);
+            normal = GroundNormal(u, v);
+            return true;
         }
 
         /// <summary>World position of a region spot, on the ground, plus a lift.</summary>
@@ -166,7 +199,7 @@ namespace Zeldexile.Gameplay
                     kind.OutlineDistance = 60f;
                     break;
                 case "rocha":
-                    kind.LodDistance = 9999f;
+                    kind.LodDistance = model.StartsWith("rocha_grande") ? 140f : 70f;
                     kind.DrawDistance = model.StartsWith("rocha_grande") ? 2000f : 450f;
                     kind.OutlineDistance = model.StartsWith("rocha_grande") ? 160f : 70f;
                     kind.WindStrength = 0f;

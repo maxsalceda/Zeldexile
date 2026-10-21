@@ -42,6 +42,7 @@ Shader "Zeldexile/Grass"
                 float height : TEXCOORD1;
                 float tint : TEXCOORD2;
                 float3 patch : TEXCOORD3;
+                float blade : TEXCOORD4;
             };
 
             v2f vert (appdata v)
@@ -73,6 +74,7 @@ Shader "Zeldexile/Grass"
                 o.pos = UnityWorldToClipPos(world);
                 o.height = h;
                 o.tint = ZxHash(root.xz);
+                o.blade = v.uv.x;
                 float warm;
                 float patch = ZxGroundPatch(root.xz, warm);
                 o.patch = patch * lerp(float3(1, 1, 1), float3(1.07, 1.03, 0.82), warm * 0.45);
@@ -83,6 +85,11 @@ Shader "Zeldexile/Grass"
             {
                 float3 col = lerp(_BaseColor.rgb, _TipColor.rgb, i.height);
                 col *= lerp(0.9, 1.08, i.tint) * i.patch * lerp(ZxContactShade(i.world, float3(0, 1, 0)), 1.0, i.height * 0.6);
+                // Blade by blade: some darker and deeper, some lighter, a few dry yellow tips, so a clump has depth.
+                col *= lerp(0.78, 1.14, i.blade);
+                col = lerp(col, col * float3(1.12, 1.06, 0.72), step(0.88, i.blade) * i.height);
+                // Deep in the clump the blades shade each other.
+                col *= lerp(0.72, 1.0, smoothstep(0.0, 0.45, i.height));
                 col *= lerp(1.0, 0.72, _ZxWetness);
 
                 float day = max(_ZxSunDir.w, 0.0);

@@ -21,20 +21,23 @@ namespace Zeldexile.World.Region
             public Vector3 Radii;
         }
 
-        private sealed class Builder
+        internal sealed class Builder
         {
             public readonly List<Vector3> Vertices = new List<Vector3>();
             public readonly List<Vector3> Normals = new List<Vector3>();
             public readonly List<Color> Colors = new List<Color>();
             public readonly List<Vector4> Centers = new List<Vector4>();
+            /// <summary>TEXCOORD0: x = a fruit's rank among the tree's fruit (0..1), y = 1 on fruit, 0 elsewhere.</summary>
+            public readonly List<Vector2> Marks = new List<Vector2>();
             public readonly List<int> Triangles = new List<int>();
 
-            public int Add(Vector3 p, Vector3 n, Color c, Vector4 center)
+            public int Add(Vector3 p, Vector3 n, Color c, Vector4 center, Vector2 mark = default)
             {
                 Vertices.Add(p);
                 Normals.Add(n);
                 Colors.Add(c);
                 Centers.Add(center);
+                Marks.Add(mark);
                 return Vertices.Count - 1;
             }
 
@@ -275,7 +278,11 @@ namespace Zeldexile.World.Region
             return Finish(b, name);
         }
 
-        /// <summary>Fruit sitting on the crown's outer surface, in small clusters, never inside another lobe.</summary>
+        /// <summary>
+        /// Fruit resting on the crown: each one sits on the lobe's real (lumpy) surface and sinks a little into the
+        /// leaves, clusters included, so none floats or hides. Each fruit carries its rank, and the foliage shader
+        /// shows only as many as a tree's own density allows (some trees laden, some nearly bare).
+        /// </summary>
         private static void AddFruit(Builder b, System.Random rng, List<Lobe> lobes, CrownSpec spec, bool far)
         {
             var pear = spec.Fruit == "pear";
@@ -283,35 +290,63 @@ namespace Zeldexile.World.Region
             color.a = 1f;
             var size = spec.FruitSize * Mathf.Clamp(spec.CrownRadius / 2.2f, 1f, 1.6f);
             var radii = pear ? new Vector3(size * 0.85f, size * 1.15f, size * 0.85f) : Vector3.one * size;
-            var sphere = UnitSphere(far ? 0 : 1);
+            var sphere = UnitSphere(far ? 1 : 2);
             var count = far ? spec.FruitCount / 2 : spec.FruitCount;
             var placed = 0;
+            var taken = new List<Vector3>();
             for (var attempt = 0; placed < count && attempt < count * 40; attempt++)
             {
                 var lobe = lobes[rng.Next(lobes.Count)];
                 var a = Range(rng, 0f, Mathf.PI * 2f);
                 var y = Range(rng, -0.6f, 0.45f);
-                var r = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
-                var dir = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
-                var p = lobe.Center + Vector3.Scale(dir, lobe.Radii) * 1.04f;
-                if (Buried(p, lobe, lobes)) continue;
                 var group = rng.NextDouble() < 0.35 ? 1 : rng.Next(2, 4);
-                for (var g = 0; g < group && placed < count; g++, placed++)
+                for (var g = 0; g < group && placed < count; g++)
                 {
-                    var at = p + new Vector3(Range(rng, -1f, 1f), Range(rng, -1.2f, 0.2f), Range(rng, -1f, 1f)) * size * 1.6f;
+                    // Cluster mates sit on the same lobe, a fruit's width or so apart.
+                    var spread = g == 0 ? 0f : 2.2f * size / Mathf.Max(0.3f, lobe.Radii.x);
+                    var ga = a + Range(rng, -spread, spread);
+                    var gy = Mathf.Clamp(y + Range(rng, -spread, spread * 0.4f), -0.75f, 0.55f);
+                    var r = Mathf.Sqrt(Mathf.Max(0f, 1f - gy * gy));
+                    var dir = new Vector3(Mathf.Cos(ga) * r, gy, Mathf.Sin(ga) * r);
+                    var surface = LobeSurface(lobe, dir, far, out var normal);
+                    var at = surface + normal * size * 0.45f;
+                    if (Buried(at, lobe, lobes) || Crowded(at, taken, size * 2.1f)) continue;
+                    taken.Add(at);
+                    var mark = new Vector2((placed + 0.5f) / Mathf.Max(1, count), 1f);
                     var start = b.Vertices.Count;
                     foreach (var u in sphere.Vertices)
                     {
-                        // Pears swell toward the bottom.
+                        // Pears swell smoothly toward the bottom (no crease at the waist).
                         var q = Vector3.Scale(u, radii);
-                        if (pear && u.y < 0f) q = new Vector3(q.x * 1.25f, q.y, q.z * 1.25f);
-                        b.Add(at + q, u, color, new Vector4(at.x, at.y, at.z, 0.4f));
+                        if (pear)
+                        {
+                            var swell = 1f + 0.32f * Mathf.Pow(0.5f - 0.5f * u.y, 2f);
+                            q = new Vector3(q.x * swell, q.y, q.z * swell);
+                        }
+                        b.Add(at + q, u, color, new Vector4(at.x, at.y, at.z, 0.4f), mark);
                     }
 
                     for (var t = 0; t < sphere.Triangles.Count; t += 3)
                         b.Tri(start + sphere.Triangles[t], start + sphere.Triangles[t + 1], start + sphere.Triangles[t + 2], at);
+                    placed++;
                 }
             }
+        }
+
+        private static bool Crowded(Vector3 p, List<Vector3> taken, float gap)
+        {
+            foreach (var q in taken)
+                if ((p - q).sqrMagnitude < gap * gap) return true;
+            return false;
+        }
+
+        /// <summary>A point on a lobe's displaced surface along a unit direction, and its outward normal.</summary>
+        private static Vector3 LobeSurface(Lobe lobe, Vector3 dir, bool far, out Vector3 normal)
+        {
+            var raw = lobe.Center + Vector3.Scale(dir, lobe.Radii);
+            var bump = (Noise(raw * 0.42f) - 0.5f) * 0.34f + (Noise(raw * 1.25f + Vector3.one * 7.1f) - 0.5f) * 0.2f;
+            normal = new Vector3(dir.x / lobe.Radii.x, dir.y / lobe.Radii.y, dir.z / lobe.Radii.z).normalized;
+            return lobe.Center + Vector3.Scale(dir, lobe.Radii) * (1f + bump * (far ? 0.6f : 1f));
         }
 
         /// <summary>
@@ -401,13 +436,14 @@ namespace Zeldexile.World.Region
             return c;
         }
 
-        private static Mesh Finish(Builder b, string name)
+        internal static Mesh Finish(Builder b, string name)
         {
             var mesh = new Mesh { name = "Natureza " + name };
             if (b.Vertices.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(b.Vertices);
             mesh.SetNormals(b.Normals);
             mesh.SetColors(b.Colors);
+            mesh.SetUVs(0, b.Marks);
             mesh.SetUVs(1, b.Centers);
             mesh.SetTriangles(b.Triangles, 0);
             mesh.RecalculateBounds();
@@ -509,7 +545,7 @@ namespace Zeldexile.World.Region
 
         // ---------------------------------------------------------------- unit icosphere
 
-        private sealed class Sphere
+        internal sealed class Sphere
         {
             public readonly List<Vector3> Vertices = new List<Vector3>();
             public readonly List<int> Triangles = new List<int>();
@@ -517,7 +553,7 @@ namespace Zeldexile.World.Region
 
         private static readonly Dictionary<int, Sphere> Spheres = new Dictionary<int, Sphere>();
 
-        private static Sphere UnitSphere(int subdivisions)
+        internal static Sphere UnitSphere(int subdivisions)
         {
             if (Spheres.TryGetValue(subdivisions, out var cached)) return cached;
             var s = new Sphere();
@@ -565,7 +601,7 @@ namespace Zeldexile.World.Region
 
         // ---------------------------------------------------------------- noise
 
-        private static float Range(System.Random rng, float min, float max) => min + (float)rng.NextDouble() * (max - min);
+        internal static float Range(System.Random rng, float min, float max) => min + (float)rng.NextDouble() * (max - min);
 
         private static float Hash(int x, int y, int z)
         {
@@ -578,7 +614,7 @@ namespace Zeldexile.World.Region
         }
 
         /// <summary>Smooth 3D value noise in 0..1.</summary>
-        private static float Noise(Vector3 p)
+        internal static float Noise(Vector3 p)
         {
             var x = Mathf.FloorToInt(p.x);
             var y = Mathf.FloorToInt(p.y);

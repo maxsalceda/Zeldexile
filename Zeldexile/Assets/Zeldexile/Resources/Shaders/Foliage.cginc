@@ -25,6 +25,21 @@ float3 ZxFoliageWind(float3 root, float3 world, float weight)
     return float3(_ZxWind.x, 0, _ZxWind.y) * sway * bend + float3(flutter, 0, flutter * 0.6) * bend * 0.35;
 }
 
+// How laden a tree is (0..1): its own roll plus a slow drift across the orchards. Fruit whose rank (TEXCOORD0.x)
+// is above it collapses into its own center and disappears, so trees sharing a mesh carry different amounts.
+float ZxFruitDensity(float3 root)
+{
+    float own = ZxHash(floor(root.xz * 0.37) + 1.7);
+    float drift = ZxNoise(root.xz * 0.02 + 3.3);
+    return saturate(lerp(0.15, 1.0, own) * lerp(0.7, 1.2, drift));
+}
+
+// Object-space position of a vertex after hiding the fruit this tree does not carry.
+float3 ZxFruitVertex(float3 vertex, float2 mark, float3 center, float3 root)
+{
+    return mark.y > 0.5 && mark.x > ZxFruitDensity(root) ? center : vertex;
+}
+
 // Small per-instance tint so a field of the same model never looks stamped.
 float3 ZxFoliageTint(float3 root)
 {
