@@ -16,7 +16,19 @@ float4 _ZxHemiGround;   // rgb light bounced off the ground onto shadowed faces 
 float4 _ZxCloudParams;  // x coverage, y scale, z speed, w shadow strength
 float4 _ZxWind;         // xy direction, z strength, w gust time
 float _ZxWetness;
-float4 _ZxPlayerPos;
+float4 _ZxPlayerPos;    // xyz the hero's feet, w = 1 when set
+
+// Contact shade under the hero: a soft dark pool on ground-facing surfaces right below the feet (a capsule
+// stand-in for ambient occlusion), fading as the hero leaves the ground. 1 = no shade.
+float ZxContactShade(float3 worldPos, float3 normal)
+{
+    if (_ZxPlayerPos.w <= 0.0) return 1.0;
+    float d = distance(worldPos.xz, _ZxPlayerPos.xz);
+    float below = _ZxPlayerPos.y - worldPos.y;
+    float pool = 1.0 - smoothstep(0.15, 0.85, d);
+    float near = (1.0 - smoothstep(0.0, 2.2, below)) * step(-0.35, below);
+    return 1.0 - 0.45 * pool * near * saturate(normal.y * 1.5 - 0.2);
+}
 
 float ZxHash(float2 p)
 {

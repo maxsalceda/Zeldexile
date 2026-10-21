@@ -20,7 +20,7 @@ struct Input
 void ToonSurf (Input IN, inout SurfaceOutput o)
 {
     float up = saturate(IN.worldNormal.y);
-    float3 albedo = _Color.rgb * IN.color.rgb;
+    float3 albedo = _Color.rgb * IN.color.rgb * ZxContactShade(IN.worldPos, IN.worldNormal);
     albedo *= lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
     o.Albedo = albedo;
     o.Gloss = ZxCloudShadow(IN.worldPos);

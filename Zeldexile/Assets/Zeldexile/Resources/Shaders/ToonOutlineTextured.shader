@@ -11,6 +11,7 @@ Shader "Zeldexile/ToonOutlineTextured"
         _ShadowTint ("Shadow Tint", Color) = (0.66,0.58,0.72,1)
         _BandOffset ("Band Offset (N.L)", Range(-0.5,0.5)) = -0.12
         _BandSoftness ("Band Softness", Range(0.001,0.2)) = 0.012
+        _RimStrength ("Rim Strength", Range(0,1)) = 0.22
         _OutlineColor ("Outline Color", Color) = (0.07,0.05,0.06,1)
         _OutlineWidth ("Outline Width (m)", Range(0,0.05)) = 0.008
         _OutlineMinPx ("Outline Min (px)", Range(0,4)) = 1.2
@@ -87,6 +88,7 @@ Shader "Zeldexile/ToonOutlineTextured"
         fixed4 _ShadowTint;
         half _BandSoftness;
         half _BandOffset;
+        half _RimStrength;
 
         struct Input
         {
@@ -125,9 +127,16 @@ Shader "Zeldexile/ToonOutlineTextured"
         #else
             half shadow = smoothstep(0.4, 0.6, atten) * s.Gloss;
             half lit = smoothstep(_BandOffset - _BandSoftness, _BandOffset + _BandSoftness, ndl) * shadow;
-            half3 shadowSide = s.Albedo * _ShadowTint.rgb * ZxAmbient();
+            // The world's own fill (sky above, ground bounce below) reaches the shadow side, so the hero belongs
+            // to the place and the hour; a thin rim, sky-colored in shade and sun-colored in light, keeps the
+            // silhouette apart from the background.
+            half3 shadowSide = s.Albedo * _ShadowTint.rgb * ZxAmbientFor(s.Normal);
             half3 litSide = s.Albedo * _LightColor0.rgb;
-            return half4(lerp(shadowSide, litSide, lit), s.Alpha);
+            half3 c = lerp(shadowSide, litSide, lit);
+            half rim = smoothstep(0.68, 0.82, 1.0 - saturate(dot(normalize(viewDir), s.Normal)));
+            half3 rimColor = lerp(_ZxSkyHorizon.rgb * ZxAmbient(), _LightColor0.rgb, lit);
+            c += rimColor * rim * _RimStrength * (0.45 + 0.55 * lit);
+            return half4(c, s.Alpha);
         #endif
         }
         ENDCG

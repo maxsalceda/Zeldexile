@@ -82,7 +82,7 @@ Shader "Zeldexile/Grass"
             fixed4 frag (v2f i) : SV_Target
             {
                 float3 col = lerp(_BaseColor.rgb, _TipColor.rgb, i.height);
-                col *= lerp(0.9, 1.08, i.tint) * i.patch;
+                col *= lerp(0.9, 1.08, i.tint) * i.patch * lerp(ZxContactShade(i.world, float3(0, 1, 0)), 1.0, i.height * 0.6);
                 col *= lerp(1.0, 0.72, _ZxWetness);
 
                 float day = max(_ZxSunDir.w, 0.0);

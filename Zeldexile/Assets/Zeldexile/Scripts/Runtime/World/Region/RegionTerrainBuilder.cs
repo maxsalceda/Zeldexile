@@ -99,6 +99,57 @@ namespace Zeldexile.World.Region
             return mesh;
         }
 
+        /// <summary>A spot where something stands on the ground: region position, reach (m) and darkening (0..1).</summary>
+        public struct ContactSpot
+        {
+            public float U, V, Radius, Strength;
+        }
+
+        /// <summary>
+        /// Baked contact shade: darkens the ground's shared corners around trunks, boulders and bushes, so they sit
+        /// on the ground instead of floating on it. Run after the scatter, before the first frame.
+        /// </summary>
+        public static void ShadeContacts(Transform terrain, HeightField field, List<ContactSpot> spots)
+        {
+            var cell = field.Cell;
+            foreach (Transform sector in terrain)
+            {
+                var mesh = sector.GetComponent<MeshFilter>()?.sharedMesh;
+                if (mesh == null || !mesh.isReadable) continue;
+                var bounds = mesh.bounds;
+                var i0 = Mathf.RoundToInt(bounds.min.x / cell);
+                var j0 = Mathf.RoundToInt(bounds.min.z / cell);
+                var row = Mathf.RoundToInt(bounds.size.x / cell) + 1;
+                var rows = Mathf.RoundToInt(bounds.size.z / cell) + 1;
+                var colors = new List<Color>();
+                mesh.GetColors(colors);
+                var changed = false;
+                foreach (var spot in spots)
+                {
+                    if (spot.U + spot.Radius < bounds.min.x || spot.U - spot.Radius > bounds.max.x ||
+                        spot.V + spot.Radius < bounds.min.z || spot.V - spot.Radius > bounds.max.z) continue;
+                    for (var j = Mathf.FloorToInt((spot.V - spot.Radius) / cell); j <= Mathf.CeilToInt((spot.V + spot.Radius) / cell); j++)
+                    for (var i = Mathf.FloorToInt((spot.U - spot.Radius) / cell); i <= Mathf.CeilToInt((spot.U + spot.Radius) / cell); i++)
+                    {
+                        var li = i - i0;
+                        var lj = j - j0;
+                        if (li < 0 || lj < 0 || li >= row || lj >= rows) continue;
+                        var d = Mathf.Sqrt((i * cell - spot.U) * (i * cell - spot.U) + (j * cell - spot.V) * (j * cell - spot.V));
+                        if (d >= spot.Radius) continue;
+                        var k = lj * row + li;
+                        var shade = 1f - spot.Strength * (1f - Mathf.SmoothStep(0f, 1f, d / spot.Radius));
+                        var c = colors[k];
+                        colors[k] = new Color(Mathf.Max(c.r * shade, c.r * 0.5f), Mathf.Max(c.g * shade, c.g * 0.5f), Mathf.Max(c.b * shade, c.b * 0.5f), c.a);
+                        changed = true;
+                    }
+                }
+
+                if (!changed) continue;
+                mesh.SetColors(colors);
+                mesh.UploadMeshData(false);
+            }
+        }
+
         /// <summary>Soil triangles reuse the shared corners; rocky ones get a facet of their own.</summary>
         private static void Triangle(List<Vector3> vertices, List<Vector3> normals, List<Color> colors, List<int> triangles, int a, int b, int c)
         {

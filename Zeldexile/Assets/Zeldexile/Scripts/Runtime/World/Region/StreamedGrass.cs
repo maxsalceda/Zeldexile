@@ -40,6 +40,41 @@ namespace Zeldexile.World.Region
 
         public int LiveInstances { get; private set; }
 
+        private const float ContactBucket = 8f;
+        private readonly Dictionary<(int, int), List<RegionTerrainBuilder.ContactSpot>> _contacts = new Dictionary<(int, int), List<RegionTerrainBuilder.ContactSpot>>();
+
+        /// <summary>
+        /// Trunks, boulders and bushes: grass thins out and stays short around their base, so the baked contact
+        /// shade of the ground shows there. Call before the first cells grow.
+        /// </summary>
+        public void SetContacts(List<RegionTerrainBuilder.ContactSpot> spots)
+        {
+            _contacts.Clear();
+            foreach (var spot in spots)
+            {
+                for (var bz = Mathf.FloorToInt((spot.V - spot.Radius) / ContactBucket); bz <= Mathf.FloorToInt((spot.V + spot.Radius) / ContactBucket); bz++)
+                for (var bx = Mathf.FloorToInt((spot.U - spot.Radius) / ContactBucket); bx <= Mathf.FloorToInt((spot.U + spot.Radius) / ContactBucket); bx++)
+                {
+                    if (!_contacts.TryGetValue((bx, bz), out var list)) _contacts[(bx, bz)] = list = new List<RegionTerrainBuilder.ContactSpot>();
+                    list.Add(spot);
+                }
+            }
+        }
+
+        /// <summary>0 in the open, up to 1 right at the foot of a trunk, boulder or bush.</summary>
+        private float ContactAt(float u, float v)
+        {
+            if (!_contacts.TryGetValue((Mathf.FloorToInt(u / ContactBucket), Mathf.FloorToInt(v / ContactBucket)), out var list)) return 0f;
+            var best = 0f;
+            foreach (var spot in list)
+            {
+                var d = Mathf.Sqrt((u - spot.U) * (u - spot.U) + (v - spot.V) * (v - spot.V));
+                if (d < spot.Radius) best = Mathf.Max(best, 1f - Mathf.SmoothStep(0f, 1f, d / spot.Radius));
+            }
+
+            return best;
+        }
+
         public void Setup(HeightField field, int seed)
         {
             _field = field;
@@ -61,7 +96,7 @@ namespace Zeldexile.World.Region
         {
             var cam = Camera.main;
             if (cam == null || _material == null) return;
-            if (Player != null) Shader.SetGlobalVector(PlayerPosId, Player.position);
+            if (Player != null) Shader.SetGlobalVector(PlayerPosId, new Vector4(Player.position.x, Player.position.y, Player.position.z, 1f));
             // A few new cells per frame while moving keeps the frame time flat; the rest follow next frames.
             Refresh(cam.transform.position, 6);
             Draw(cam, false);
@@ -128,13 +163,15 @@ namespace Zeldexile.World.Region
                 if (!_field.Contains(u, v)) continue;
                 ref var s = ref _field.Nearest(u, v);
                 var density = Density(s);
+                var contact = ContactAt(u, v);
+                density *= 1f - contact * 0.75f;
                 if (density <= 0f || RegionMath.Hash01(_seed, cx, cz, i * 4 + 2) > density) continue;
                 if (_field.NormalY(u, v) < 0.82f) continue;
                 var y = _origin.y + _field.Height(u, v) - 0.04f;
                 var r = RegionMath.Hash01(_seed, cx, cz, i * 4 + 3);
                 // Taller in open meadows, shorter by paths and under trees.
                 var tall = Mathf.Lerp(0.85f, 1.5f, (1f - s.Path) * (1f - s.Forest * 0.5f) * Mathf.Clamp01(s.Variation * 1.3f));
-                var scale = tall * (0.75f + r * 0.4f);
+                var scale = tall * (0.75f + r * 0.4f) * (1f - contact * 0.5f);
                 var rotation = Quaternion.Euler(0f, r * 360f * 7.3f, 0f);
                 cell.Instances.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(scale, scale * (0.85f + r * 0.45f), scale)));
                 minY = Mathf.Min(minY, y);

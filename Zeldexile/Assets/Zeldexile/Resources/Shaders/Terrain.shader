@@ -43,7 +43,7 @@ Shader "Zeldexile/Terrain"
 
             float rock = IN.color.a;
             float up = saturate(IN.worldNormal.y);
-            float3 albedo = lerp(soil, stone, rock) * _Color.rgb;
+            float3 albedo = lerp(soil, stone, rock) * _Color.rgb * ZxContactShade(w, IN.worldNormal);
             albedo *= lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
             o.Albedo = albedo;
             o.Gloss = ZxCloudShadow(w);

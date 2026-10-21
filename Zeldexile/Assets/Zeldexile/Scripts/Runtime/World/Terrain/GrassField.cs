@@ -82,7 +82,7 @@ namespace Zeldexile.World.Terrain
         private void Update()
         {
             if (_material == null) return;
-            if (Player != null) Shader.SetGlobalVector(PlayerPosId, Player.position);
+            if (Player != null) Shader.SetGlobalVector(PlayerPosId, new Vector4(Player.position.x, Player.position.y, Player.position.z, 1f));
 
             var cam = Camera.main;
             if (cam == null) return;

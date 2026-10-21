@@ -44,6 +44,9 @@ namespace Zeldexile.Gameplay
         public int PickupCount { get; private set; }
 
         private Transform _root;
+        private Transform _terrain;
+        /// <summary>Where trunks, boulders and bushes meet the ground (baked contact shade).</summary>
+        private readonly List<RegionTerrainBuilder.ContactSpot> _contacts = new List<RegionTerrainBuilder.ContactSpot>();
         private readonly Dictionary<string, InstancedNature.Kind> _kinds = new Dictionary<string, InstancedNature.Kind>();
         private Stopwatch _clock;
 
@@ -66,7 +69,7 @@ namespace Zeldexile.Gameplay
             Mark("jogador");
 
             var groundShader = Shader.Find("Zeldexile/Terrain");
-            RegionTerrainBuilder.Build(_root, Field, Grid, groundShader != null ? new Material(groundShader) : Palette.Solid(Color.white));
+            _terrain = RegionTerrainBuilder.Build(_root, Field, Grid, groundShader != null ? new Material(groundShader) : Palette.Solid(Color.white));
             PathRibbonBuilder.Build(_root, Terrain, Field, Palette.Solid(Color.white));
             Mark("terreno e trilhas");
             Water = RegionWaterBuilder.Build(_root, Terrain, Field);
@@ -81,12 +84,14 @@ namespace Zeldexile.Gameplay
             Mark("vegetação e rochas");
             BuildLandmarks();
             BuildCamp();
+            RegionTerrainBuilder.ShadeContacts(_terrain, Field, _contacts);
             Mark("marcos");
 
             Grass = new GameObject("Grama").AddComponent<StreamedGrass>();
             Grass.transform.SetParent(_root, false);
             Grass.Player = Player != null ? Player.transform : null;
             Grass.Setup(Field, Data.seed);
+            Grass.SetContacts(_contacts);
             FarScenery.Build(_root, Field, Nature, new[] { Kind("arvore_copa_0_lod"), Kind("arvore_copa_1_lod"), Kind("cipreste_0_lod") });
             BuildLimits();
             BuildFallSpray();
@@ -272,6 +277,9 @@ namespace Zeldexile.Gameplay
                 if (kind.Near == null) continue;
                 Nature.Add(kind, Matrix4x4.TRS(position, rotation, Vector3.one * inst.Scale), RadiusOf(layer) * inst.Scale);
                 AddCollider(colliders, layer, inst, id, position, rotation, kind);
+                var contact = ContactOf(layer);
+                if (contact.x > 0f)
+                    _contacts.Add(new RegionTerrainBuilder.ContactSpot { U = inst.U, V = inst.V, Radius = contact.x * inst.Scale, Strength = contact.y });
 
                 // Ripe fruit fallen under some orchard trees.
                 if ((layer == ScatterCatalog.OrangeTree || layer == ScatterCatalog.PearTree) && hash < 0.3f)
@@ -313,6 +321,21 @@ namespace Zeldexile.Gameplay
             var dx = (Field.Height(u + e, v) - Field.Height(u - e, v)) / (2f * e);
             var dz = (Field.Height(u, v + e) - Field.Height(u, v - e)) / (2f * e);
             return new Vector3(-dx, 1f, -dz).normalized;
+        }
+
+        /// <summary>Reach (m, at scale 1) and strength of the contact shade a layer leaves on the ground; 0 = none.</summary>
+        private static Vector2 ContactOf(string layer)
+        {
+            switch (layer)
+            {
+                case ScatterCatalog.BroadTree: return new Vector2(2.8f, 0.5f);
+                case ScatterCatalog.Cypress: return new Vector2(1.8f, 0.45f);
+                case ScatterCatalog.OrangeTree:
+                case ScatterCatalog.PearTree: return new Vector2(1.8f, 0.45f);
+                case ScatterCatalog.Boulder: return new Vector2(2.6f, 0.5f);
+                case ScatterCatalog.Bush: return new Vector2(1.5f, 0.4f);
+                default: return Vector2.zero;
+            }
         }
 
         private static float RadiusOf(string layer)
@@ -415,6 +438,7 @@ namespace Zeldexile.Gameplay
                 var kind = Kind("arvore_ancia");
                 var p = WorldAt(poi.u, poi.v, -0.3f);
                 Nature.Add(kind, Matrix4x4.TRS(p, Quaternion.Euler(0f, 30f, 0f), Vector3.one), 12f);
+                _contacts.Add(new RegionTerrainBuilder.ContactSpot { U = poi.u, V = poi.v, Radius = 5f, Strength = 0.35f });
                 var trunk = new GameObject(poi.id).AddComponent<CapsuleCollider>();
                 trunk.transform.SetParent(_root, false);
                 trunk.transform.position = p;
