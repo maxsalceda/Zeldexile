@@ -49,6 +49,7 @@ namespace Zeldexile.Gameplay
                 : Array.IndexOf(args, "-zxgrove") >= 0 ? GroveSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxpilgrim") >= 0 ? Pilgrim(args[index + 1])
                 : Array.IndexOf(args, "-zxcontrols") >= 0 ? Controls(args[index + 1])
+                : Array.IndexOf(args, "-zxcompass") >= 0 ? CompassSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxchase") >= 0 ? Chase(args[index + 1])
                 : Array.IndexOf(args, "-zxsquall") >= 0 ? Squall(args[index + 1])
                 : Array.IndexOf(args, "-zxsky") >= 0 ? SkySequence(args[index + 1])
@@ -1841,6 +1842,38 @@ namespace Zeldexile.Gameplay
             Time.captureFramerate = 0;
             Pilot.ScriptedMove = null;
             yield return new WaitForSecondsRealtime(0.55f);
+            Application.Quit();
+        }
+
+        // "-zxcompass": compare frames 000 and 059 for camera independence.
+        // With the camera held still, 060/090/120/150/180 face N/L/S/O/N.
+        private static IEnumerator CompassSequence(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            Time.captureFramerate = 30;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 42; i++) yield return null;
+            var motor = RegionWorld.Current?.Motor;
+            if (motor == null || motor.CameraRig == null)
+            {
+                Debug.LogError("Compass capture requires the valley hero and camera.");
+                Application.Quit(1);
+                yield break;
+            }
+            World.Atmosphere.AtmosphereController.Current?.Set(10f, WeatherKind.Clear);
+            motor.transform.rotation = Quaternion.identity;
+            for (int frame = 0; frame <= 180; ++frame)
+            {
+                Pilot.ScriptedLook = frame >= 15 && frame < 45 ? new Vector2(1.875f, 0f) : Vector2.zero;
+                if (frame >= 60) motor.transform.rotation = Quaternion.Euler(0f, 3f * (frame - 60), 0f);
+                if (frame == 0 || frame == 59 || frame >= 60 && frame % 15 == 0)
+                    Debug.Log($"Compass {frame:D3} hero={motor.transform.eulerAngles.y:F1} camera={motor.CameraRig.Yaw:F1}");
+                ScreenCapture.CaptureScreenshot(stem + "-" + frame.ToString("D3") + ".png");
+                yield return null;
+            }
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.5f);
             Application.Quit();
         }
 

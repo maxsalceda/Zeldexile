@@ -176,6 +176,8 @@ namespace Zeldexile.UI
 
         // The pouch keeps its own GUILayout styles.
         private HudInk _ink;
+        private GUIStyle _bearing;
+        private static readonly string[] Cardinals = { "N", "L", "S", "O" };
         private GUIStyle _body, _caption, _name, _clock, _prompt, _message, _key, _help, _wrap, _action;
         private float _scale, _width, _height, _panelBottom;
         private const float Margin = 18f;
@@ -222,6 +224,7 @@ namespace Zeldexile.UI
                 if (_ink == null)
                 {
                     _ink = new HudInk();
+                    _bearing = Letter(16, true, TextAnchor.MiddleCenter);
                     _body = Letter(13);
                     _caption = Letter(11, true);
                     _name = Letter(14, true);
@@ -254,6 +257,7 @@ namespace Zeldexile.UI
                     DrawStaminaWheel();
                     DrawEquipment(DrawHearts());
                     DrawWorldPanel();
+                    if (_screen == Screen.None) DrawCompass();
                     DrawBanner();
                     DrawLog();
                     if (_screen == Screen.None) DrawPromptsAndCrosshair();
@@ -282,6 +286,48 @@ namespace Zeldexile.UI
         {
             float w = Measure(value, style) + 1f;
             Text(new Rect(right - w, y, w, h), value, style, color);
+        }
+
+        private void DrawCompass()
+        {
+            if (Motor == null) return;
+            // Sector coordinates grow north along +Z and east along +X.
+            // Use body facing even when strafing or orbiting the camera.
+            var forward = Motor.transform.forward;
+            float heading = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            float center = _width * 0.5f;
+            const float top = 12f, middle = top + 21f;
+            _ink.Compass(center, top);
+
+            // Six intervals per quadrant. Wrap each mark behind the hero,
+            // outside the visible strip, so north and south scroll seamlessly.
+            for (int i = 0; i < 24; ++i)
+            {
+                float offset = Mathf.DeltaAngle(heading, i * 15f) * (120f / 90f);
+                float distance = Mathf.Abs(offset);
+                if (distance >= 166f) continue;
+                float opacity = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(121f, 166f, distance));
+                float x = center + offset;
+                if (i % 6 == 0)
+                {
+                    var color = Color.Lerp(Gold, Paper, Mathf.InverseLerp(5f, 32f, distance));
+                    color.a = opacity;
+                    Text(new Rect(x - 12f, middle - 11f, 24f, 22f), Cardinals[i / 6], _bearing, color);
+                }
+                else if (i % 3 == 0)
+                {
+                    var color = Gold;
+                    color.a = 0.91f * opacity;
+                    _ink.Badge(Mark.Diamond, new Rect(x - 4f, middle - 6f, 8f, 12f), color);
+                }
+                else
+                {
+                    float height = i % 2 == 0 ? 6f : 3f;
+                    var color = Muted;
+                    color.a = 0.8f * opacity;
+                    Fill(new Rect(x - 0.75f, middle - height * 0.5f, 1.5f, height), color);
+                }
+            }
         }
 
         // Gem hearts preserve the original quarter-heart values including temporary life.

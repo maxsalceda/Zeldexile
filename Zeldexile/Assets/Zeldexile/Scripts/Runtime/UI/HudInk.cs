@@ -25,6 +25,7 @@ namespace Zeldexile.UI
             Plate(450, 128, 572, 130, 18);
             for (int i = 0; i <= 8; i++) Heart(i);
             Symbols();
+            CompassStrip();
             Rings();
             _sheet = new Texture2D(Width, Height, TextureFormat.RGBA32, true)
             {
@@ -53,6 +54,9 @@ namespace Zeldexile.UI
         internal void Panel(Rect r, bool tall = false) =>
             Draw(r, tall ? 0 : 450, 128, tall ? 448 : 572, tall ? 324 : 130, Color.white);
 
+        internal void Compass(float center, float top) =>
+            Draw(new Rect(center - 180f, top, 360f, 40f), 4, 464, 360, 40, Color.white);
+
         internal void Ring(Rect r, int count, Color tint)
         {
             if (count > 0) Draw(r, 450 + count % 9 * 64, 276 + count / 9 * 64, 60, 60, tint);
@@ -79,6 +83,33 @@ namespace Zeldexile.UI
                 else if (edge < 5f) c = Color.Lerp(c, Brass, side < cut * 2 ? 0.81f : 0.23f);
                 else if (edge < 10f && side < cut + 3 && end < cut + 3) c = Color.Lerp(c, Brass, 0.47f);
                 Put(x0 + x, y0 + y, c);
+            }
+        }
+
+        // The ribbon and fixed brass point occupy the space below the equipment
+        // plate. Fade the ends into the sky instead of framing another panel.
+        private void CompassStrip()
+        {
+            for (int x = 0; x < 360; ++x)
+            {
+                float d = Mathf.Abs(x - 179.5f);
+                float fade = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(126f, 180f, d));
+                for (int y = 0; y < 40; ++y)
+                {
+                    float edge = Mathf.Min(y - 5, 36 - y);
+                    Color c = Color.clear;
+                    if (edge >= 0)
+                    {
+                        c = Color.Lerp(new Color32(17, 46, 55, 200), Ink, y / 62f);
+                        if (edge == 0) c = Ink;
+                        if (edge == 1) c = Color.Lerp(c, Brass, 0.27f + 0.56f * Mathf.Clamp01(1f - d / 58f));
+                        c.a *= fade;
+                    }
+                    if (y >= 1 && d + y <= 13f) c = Ink;
+                    if (y >= 3 && d + y <= 11.5f)
+                        c = x < 180 ? new Color32(255, 234, 174, 255) : Brass;
+                    Put(4 + x, 464 + y, c);
+                }
             }
         }
 
