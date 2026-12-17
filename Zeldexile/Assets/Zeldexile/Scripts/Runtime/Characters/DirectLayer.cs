@@ -22,6 +22,8 @@ namespace Zeldexile.Characters
 
         private DirectClip _clip;
         private float _time;
+        private float _strideTime;
+        private float _slopeLift;
         private bool _loop;
         private float _speed = 1f;
         private float _weight;
@@ -78,7 +80,8 @@ namespace Zeldexile.Characters
             }
 
             _clip = clip;
-            _time = start;
+            if (_weight <= 0f) _slopeLift = 0f;
+            _strideTime = _time = start;
             _loop = loop;
             _speed = speed;
             _target = 1f;
@@ -93,6 +96,24 @@ namespace Zeldexile.Characters
             _fadeRate = fade > 0f ? 1f / fade : 1000f;
         }
 
+        private static float SprintSupportHeight(CharacterRig rig, Vector3 strideOffset)
+        {
+            var sole = Vector3.up * float.MaxValue;
+            foreach (var (bone, local) in rig.Contacts)
+            {
+                if (bone == rig.KneeL || bone == rig.KneeR) continue;
+                var point = bone.TransformPoint(local);
+                if (point.y < sole.y) sole = point;
+            }
+            if (sole.y == float.MaxValue) return 0f;
+            var plane = rig.transform.TransformPoint(Vector3.up * rig.GroundY).y;
+            var origin = sole + strideOffset;
+            origin.y = plane + 0.42f;
+            if (!Physics.Raycast(origin, Vector3.down, out var hit, 0.84f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.65f) return 0f;
+            return Mathf.Clamp(hit.point.y - plane, -0.12f, 0.16f);
+        }
+
         private void OnDestroy()
         {
             foreach (var clip in _owned) clip.Dispose();
@@ -104,7 +125,16 @@ namespace Zeldexile.Characters
             var dt = UnityEngine.Time.deltaTime;
             if (_clip != null)
             {
-                _time += dt * _speed;
+                if (_loop && GroundRig != null && _clip == GroundRig.Sprint)
+                {
+                    // Equal distances advance equal strides. Spend slightly longer in
+                    // flight to let the supporting foot travel back at ground speed.
+                    _strideTime = Mathf.Repeat(_strideTime + dt * _speed, _clip.Duration);
+                    var phase = _strideTime / _clip.Duration;
+                    var angle = (phase + 0.018f) * (4f * Mathf.PI);
+                    _time = _strideTime + _clip.Duration * 0.012f * Mathf.Sin(angle);
+                }
+                else _time += dt * _speed;
                 // A one-shot that reached its end holds its last frame while it fades out.
                 if (!_loop && _time >= _clip.Duration && _target > 0f) _target = 0f;
             }
@@ -157,8 +187,18 @@ namespace Zeldexile.Characters
                 // The retargeted sprint has a raised root. Remove the excess height while
                 // retaining the airborne beat and all authored joint rotations.
                 float height = GroundRig.LowestContactHeight();
-                float lift = Mathf.Max(0f, height - 0.025f);
-                var delta = GroundRig.transform.TransformVector(Vector3.up * ((lift - height) * w));
+                var stepAngle = _time / _clip.Duration * 4f * Mathf.PI;
+                // Let the foot lift as the forefoot pushes off. A small fore-aft
+                // excursion cancels residual support drift after retargeting.
+                float push = Mathf.SmoothStep(0f, 1f, -Mathf.Cos(stepAngle - 0.2f));
+                float lift = Mathf.Max(0.043f * push, height - 0.025f);
+                var travel = -0.047f * Mathf.Sin(stepAngle - 0.08f) + 0.011f * Mathf.Sin(2f * stepAngle - 0.28f);
+                var delta = GroundRig.transform.TransformVector(new Vector3(0f, lift - height, travel) * w);
+                // Match the contact on inclined ground without retwisting the authored
+                // knees. The root filter prevents steps at collider seams.
+                var surface = SprintSupportHeight(GroundRig, delta);
+                _slopeLift = Mathf.Lerp(_slopeLift, surface, 1f - Mathf.Exp(-32f * dt));
+                delta.y += w * _slopeLift;
                 hipsBone.position += delta;
                 GroundRig.Hips.position += delta;
             }

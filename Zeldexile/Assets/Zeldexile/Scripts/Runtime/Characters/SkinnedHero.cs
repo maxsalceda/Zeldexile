@@ -462,7 +462,7 @@ namespace Zeldexile.Characters
                 var offset = rig.transform.InverseTransformVector(renderer.transform.position - anchor.position);
                 // The borrowed rib cage starts much lower than Spine2 on the skinned skeleton.
                 // Lower the whole assembly together, including the straps, to clear the hair.
-                if (part == GearPart.ShieldBack) offset += new Vector3(-0.03f, -0.26f, -0.025f);
+                if (part == GearPart.ShieldBack) offset += new Vector3(-0.03f, -0.26f, 0.015f);
                 if (part == GearPart.BowBack || part == GearPart.SwordBack) offset.y -= 0.23f;
                 if (part == GearPart.ShieldBack || part == GearPart.ShieldHand)
                     EnamelShield(renderer);

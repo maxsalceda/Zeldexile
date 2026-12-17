@@ -144,12 +144,14 @@ namespace Zeldexile.Tests
             for (var i = 0; i < 20; i++) yield return null;
 
             Time.captureFramerate = Fps;
-            var csv = new StringBuilder("t;trecho;estado;x;y;z;vel;yaw;yaw_vel;erro_frente;giro_s;pe_e_alt;pe_d_alt;pe_e_vel;pe_d_vel;apoio_desliza;pose_salto\n");
+            var csv = new StringBuilder("t;trecho;estado;x;y;z;vel;yaw;yaw_vel;erro_frente;giro_s;pe_e_alt;pe_d_alt;pe_e_vel;pe_d_vel;apoio_desliza;pose_salto;apoio_vfrente;apoio_vlado;apoio_id;fase_sprint;apoio_local_z\n");
             var labels = new StringBuilder();
+            bool capture = System.Environment.GetEnvironmentVariable("ZX_METRICS_ONLY") != "1";
+            var lastContacts = new Vector3[rig.Contacts.Count];
             var joints = new[] { rig.Hips, rig.Torso, rig.LegL, rig.LegR, rig.KneeL, rig.KneeR, rig.ArmL, rig.ArmR, rig.AnkleL, rig.AnkleR };
             var lastRot = new Quaternion[joints.Length];
             for (var j = 0; j < joints.Length; j++) lastRot[j] = joints[j].rotation;
-            Vector3? lastL = null, lastR = null;
+
             float lastHL = 0f, lastHR = 0f;
             var lastYaw = motor.transform.eulerAngles.y;
             var summary = new Dictionary<string, Stats>();
@@ -190,14 +192,27 @@ namespace Zeldexile.Tests
                     lastYaw = yaw;
                     var velYaw = speed > 0.2f ? Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg : yaw;
                     var facingError = speed > 0.5f ? Mathf.Abs(Mathf.DeltaAngle(yaw, velYaw)) : 0f;
-                    var footL = Lowest(rig, rig.AnkleL, rig.ToesL);
-                    var footR = Lowest(rig, rig.AnkleR, rig.ToesR);
+                    var footL = Lowest(rig, rig.AnkleL, rig.ToesL, out int pointL);
+                    var footR = Lowest(rig, rig.AnkleR, rig.ToesR, out int pointR);
                     var hL = Height(footL);
                     var hR = Height(footR);
-                    var sL = lastL.HasValue ? Flat(footL - lastL.Value).magnitude / dt : 0f;
-                    var sR = lastR.HasValue ? Flat(footR - lastR.Value).magnitude / dt : 0f;
-                    lastL = footL;
-                    lastR = footR;
+                    // Rolling from heel to toe changes which point is lowest. Measure the
+                    // same material point across frames so a roll is not counted as sliding.
+                    Vector3 Travel(Vector3 foot, int index) => n == 0 || index < 0 ? Vector3.zero
+                        : Flat(foot - lastContacts[index]) / dt;
+                    var velocityL = Travel(footL, pointL);
+                    var velocityR = Travel(footR, pointR);
+                    var sL = velocityL.magnitude;
+                    var sR = velocityR.magnitude;
+                    for (int j = 0; j < rig.Contacts.Count; j++)
+                    {
+                        var (bone, localPoint) = rig.Contacts[j];
+                        lastContacts[j] = bone.TransformPoint(localPoint);
+                    }
+                    var support = motor.transform.InverseTransformDirection(hL < hR ? velocityL : velocityR);
+                    var z = motor.transform.InverseTransformPoint(hL < hR ? footL : footR).z;
+                    var sprintPhase = rig.Direct != null && rig.Sprint != null && rig.Direct.Current == rig.Sprint
+                        ? Mathf.Repeat(rig.Direct.Time / rig.Sprint.Duration, 1f) : float.NaN;
                     // The planted foot: the lower one, when the other is clearly up.
                     // Planted: the lower foot, clearly below the other and not rising or falling.
                     var slide = float.NaN;
@@ -219,9 +234,10 @@ namespace Zeldexile.Tests
                     stats.Add(t - legStart, speed, facingError, Mathf.Abs(turnRate), Mathf.Min(hL, hR), slide, pop, motor.IsGrounded);
                     var p = motor.transform.position;
                     csv.AppendLine(string.Join(";", F(t), leg.Name, motor.Current, F(p.x), F(p.y), F(p.z), F(speed), F(yaw), F(velYaw),
-                        F(facingError), F(turnRate), F(hL), F(hR), F(sL), F(sR), F(slide), F(pop)));
+                        F(facingError), F(turnRate), F(hL), F(hR), F(sL), F(sR), F(slide), F(pop),
+                        F(support.z), F(support.x), hL < hR ? pointL : pointR, F(sprintPhase), F(z)));
 
-                    Save(camera, Path.Combine(frames, $"f{n:0000}.jpg"));
+                    if (capture) Save(camera, Path.Combine(frames, $"f{n:0000}.jpg"));
                     labels.AppendLine($"{Tag} — {name}: {leg.Name}  {speed:0.0} m/s");
                     n++;
                 }
@@ -295,14 +311,16 @@ namespace Zeldexile.Tests
         }
 
         /// <summary>The lowest contact point (heel, sole, ball, toe tip) of one foot, in world space.</summary>
-        private static Vector3 Lowest(CharacterRig rig, Transform ankle, Transform toes)
+        private static Vector3 Lowest(CharacterRig rig, Transform ankle, Transform toes, out int index)
         {
             var best = new Vector3(0f, float.MaxValue, 0f);
-            foreach (var (bone, local) in rig.Contacts)
+            index = -1;
+            for (int i = 0; i < rig.Contacts.Count; i++)
             {
+                var (bone, local) = rig.Contacts[i];
                 if (bone != ankle && bone != toes) continue;
                 var w = bone.TransformPoint(local);
-                if (w.y < best.y) best = w;
+                if (w.y < best.y) { best = w; index = i; }
             }
 
             return best.y == float.MaxValue ? ankle.position : best;

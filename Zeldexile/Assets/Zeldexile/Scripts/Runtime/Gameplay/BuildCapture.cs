@@ -86,7 +86,16 @@ namespace Zeldexile.Gameplay
             }
 
             Zeldexile.Player.PlayerInputReader.ScriptedMove = Vector2.zero;
-            yield return new WaitForSecondsRealtime(1f);
+            // Hold the profile through deceleration and the trailing foot's last step.
+            Time.captureFramerate = 30;
+            for (int i = 1; i <= 12; i++)
+            {
+                yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-frear-" + i.ToString("D2") + ".png");
+                yield return null;
+            }
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.35f);
             // Standing: swing the camera round to the hero's front, so stance and breathing show.
             Zeldexile.Player.PlayerInputReader.ScriptedLook = new Vector2(1.6f, 0f);
             yield return new WaitForSecondsRealtime(0.5f);

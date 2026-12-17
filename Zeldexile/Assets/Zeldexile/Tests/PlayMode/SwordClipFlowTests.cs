@@ -19,13 +19,16 @@ namespace Zeldexile.Tests
     /// </summary>
     public sealed class SwordClipFlowTests
     {
-        private GameObject _world;
+        private PrototypeWorld _world;
 
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            _world = new GameObject("Zeldexile");
-            _world.AddComponent<PrototypeWorld>();
+            // Clear the previous circuit and its player before driving the island.
+            UnityEngine.SceneManagement.SceneManager.LoadScene("Prototype");
+            yield return null;
+            _world = Object.FindAnyObjectByType<PrototypeWorld>();
+            Assert.That(_world, Is.Not.Null);
             yield return new WaitForSeconds(1f);
         }
 
@@ -65,7 +68,7 @@ namespace Zeldexile.Tests
         [UnityTest]
         public IEnumerator SprintDrawComboAndSheathe()
         {
-            var combat = Object.FindAnyObjectByType<PlayerCombat>();
+            var combat = _world.Player.GetComponent<PlayerCombat>();
             var motor = combat.Motor;
             var rig = combat.Rig;
             var log = new StringBuilder();
@@ -114,23 +117,44 @@ namespace Zeldexile.Tests
             yield return null;
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Draw));
             Assert.That(rig.Direct.Current, Is.EqualTo(rig.DrawSword));
+            var shields = rig.GetComponentsInChildren<Renderer>(true)
+                .Where(r => r.name.Contains("Escudo") && r.name.Contains("Aro")).ToArray();
+            Assert.That(shields.Length, Is.EqualTo(2), "both shield anchors are available");
+            Vector3 ShieldPosition() => shields.Single(r => r.enabled).transform.position;
+            var previousShield = ShieldPosition();
+            var biggestTransfer = 0f;
+            var biggestTwist = 0f;
+            var previousBlade = blade.rotation;
             var lastBlade = blade.position;
             var biggestJump = 0f;
             var drawStart = Time.time;
+            var sampledDraw = 0;
+            // Check the current pose before yielding: the next Update can already
+            // have selected Attack1 while the last rendered pose is still Draw.
             while (combat.CurrentClip == PlayerCombat.ClipAction.Draw && Time.time - drawStart < 5f)
             {
-                yield return null;
                 if (rig.Direct.Weight >= 1f)
                 {
+                    Assert.That(rig.Direct.Current, Is.SameAs(rig.DrawSword));
+                    sampledDraw++;
                     var err = PoseError(rig);
                     Assert.That(err, Is.LessThan(0.05f), "draw bones are the clip's");
                 }
 
+                var shield = ShieldPosition();
+                biggestTransfer = Mathf.Max(biggestTransfer, Vector3.Distance(shield, previousShield));
+                previousShield = shield;
+                biggestTwist = Mathf.Max(biggestTwist, Quaternion.Angle(previousBlade, blade.rotation));
+                previousBlade = blade.rotation;
                 biggestJump = Mathf.Max(biggestJump, (blade.position - lastBlade).magnitude);
                 lastBlade = blade.position;
+                yield return null;
             }
+            Assert.That(sampledDraw, Is.Positive, "draw must reach its authored pose");
 
             log.AppendLine($"draw: grab at {F(combat.DrawGrabTime())} s, biggest blade step per frame {F(biggestJump)} m");
+            log.AppendLine($"draw: biggest shield step {F(biggestTransfer)} m, blade angle {F(biggestTwist)} deg");
+            Assert.That(biggestTransfer, Is.LessThan(0.4f), "shield should travel around the shoulder");
             Assert.That(combat.Sword, Is.EqualTo(PlayerCombat.SwordState.Drawn));
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Attack1), "the queued swing follows the draw");
             Assert.That(blade.parent.name, Is.Not.EqualTo("Bainha"), "the sword is in the hand");

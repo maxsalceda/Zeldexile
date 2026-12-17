@@ -11,6 +11,7 @@ namespace Zeldexile.Characters
     /// in a fight, shield on the arm while guarding, bow in hand while aiming), scales the blade to the
     /// weapon class, and feeds the held stances to the animator.
     /// </summary>
+    [DefaultExecutionOrder(1150)] // After the clip's skeleton, before the pennant simulation.
     public sealed class HeroPresenter : MonoBehaviour
     {
         public PlayerCharacter Character;
@@ -33,6 +34,9 @@ namespace Zeldexile.Characters
         private Transform _bladeRoot;
         /// <summary>The joint the held sword hangs on, and the place on the hips where it rests in its sheath.</summary>
         private Transform _gripParent, _sheath;
+        private Vector3 _gripOffset;
+        private Transform _shield, _backSocket, _armSocket, _pennant;
+        private float _reach;
         private int _clipSerial = -1;
 
         private void Start()
@@ -46,16 +50,36 @@ namespace Zeldexile.Characters
                 list.Add(r);
             }
 
+            if (_parts.TryGetValue(GearPart.ShieldBack, out var back) &&
+                _parts.TryGetValue(GearPart.ShieldHand, out var arm))
+            {
+                _backSocket = ShieldSocket(back);
+                _armSocket = ShieldSocket(arm);
+                if (_backSocket != null && _armSocket != null && Rig.ElbowL != null)
+                {
+                    _shield = new GameObject("Escudo em trânsito").transform;
+                    _shield.SetParent(_backSocket, false);
+                    foreach (var piece in back)
+                    {
+                        if (piece.name.Contains("Fita")) _pennant = piece.transform;
+                        piece.transform.SetParent(_shield, true);
+                    }
+                }
+            }
+
             // The blade scales by weapon class around the fist, so every sword part shares one pivot.
             if (_parts.TryGetValue(GearPart.SwordHand, out var sword) && sword.Count > 0)
             {
                 // Pivot at the grip (the fist), on the forearm bone that carries the sword.
-                var grip = sword.Find(r => r.name.Contains("Arma Punho")) ?? sword[0];
+                var grip = sword.Find(r => ModelLibrary.SlotOf(r.name) == "grip")
+                    ?? sword.Find(r => r.name.Contains("Arma Cabo") || r.name.Contains("Arma Punho"))
+                    ?? sword[0];
                 _bladeRoot = new GameObject("Empunhadura").transform;
                 _bladeRoot.SetParent(grip.transform.parent, false);
                 _bladeRoot.position = grip.transform.position;
                 foreach (var r in sword) r.transform.SetParent(_bladeRoot, true);
                 _gripParent = _bladeRoot.parent;
+                _gripOffset = _bladeRoot.localPosition;
                 PlaceSheath();
             }
         }
@@ -109,10 +133,11 @@ namespace Zeldexile.Characters
             _sheath.localScale = place.lossyScale;
 
             var best = float.MaxValue;
-            var target = (Vector3)held.GetColumn(3);
+            var target = place.MultiplyPoint3x4(hilt);
+            var inHand = grip.MultiplyPoint3x4(hilt);
             for (var t = sheathe.Duration * 0.5f; t <= sheathe.Duration; t += DirectClip.TrackStep)
             {
-                var d = ((Vector3)HandOnHips(sheathe, t).GetColumn(3) - target).sqrMagnitude;
+                var d = (HandOnHips(sheathe, t).MultiplyPoint3x4(inHand) - target).sqrMagnitude;
                 if (d >= best) continue;
                 best = d;
                 SheatheRelease = t;
@@ -190,7 +215,7 @@ namespace Zeldexile.Characters
                 Show(GearPart.SwordHand, hasWeapon);
                 Show(GearPart.SwordBack, false);
                 var parent = drawn ? _gripParent : _sheath;
-                if (_bladeRoot.parent != parent) _bladeRoot.SetParent(parent, false);
+                if (_bladeRoot.parent != parent) _bladeRoot.SetParent(parent, true);
             }
             else
             {
@@ -198,8 +223,16 @@ namespace Zeldexile.Characters
                 Show(GearPart.SwordBack, hasWeapon && !drawn);
             }
 
-            Show(GearPart.ShieldHand, hasShield && (guarding || drawn));
-            Show(GearPart.ShieldBack, hasShield && !(guarding || drawn));
+            var carried = guarding || drawn;
+            if (!hasShield) _reach = 0f;
+            else if (_shield == null) _reach = carried ? 1f : 0f;
+            else
+            {
+                var duration = guarding ? 0.14f : carried ? 0.27f : 0.32f;
+                _reach = Mathf.MoveTowards(_reach, carried ? 1f : 0f, Time.deltaTime / duration);
+            }
+            Show(GearPart.ShieldHand, hasShield && _reach >= 1f);
+            Show(GearPart.ShieldBack, hasShield && _reach < 1f);
             Show(GearPart.BowHand, hasBow && aiming);
             Show(GearPart.BowBack, hasBow && !aiming);
 
@@ -260,10 +293,71 @@ namespace Zeldexile.Characters
             if (sprint)
             {
                 direct.GroundRig = Rig;
-                if (direct.Current != Rig.Sprint || !direct.Playing) direct.Play(Rig.Sprint, true, 0.2f);
-                direct.SetLoopRate(Mathf.Clamp(speed / 6.55f, 0.81f, 1.12f));
+                if (direct.Current != Rig.Sprint || !direct.Playing) direct.Play(Rig.Sprint, true, 0.2f, Animator.SprintStart * Rig.Sprint.Duration);
+                direct.SetLoopRate(Mathf.Clamp(speed / 4.90f, 0.86f, 1.49f));
             }
             else if (direct.Playing) direct.Stop(0.2f);
+        }
+
+        // Each copy was baked in a different orientation. Construct matching frames
+        // from the rim centre, boss and first rivet, even when the renderer is hidden.
+        private static Transform ShieldSocket(List<Renderer> parts)
+        {
+            var rim = parts.Find(p => p.name.Contains("Aro"));
+            var boss = parts.Find(p => p.name.Contains("Umbo"));
+            var rivet = parts.Find(p => p.name.Contains("Rebite 0"));
+            if (rim == null || boss == null || rivet == null) return null;
+            var center = rim.transform.position;
+            var normal = boss.transform.position - center;
+            var radial = rivet.transform.position - center;
+            if (Vector3.Cross(normal, radial).sqrMagnitude < 1e-9f) return null;
+            var socket = new GameObject("Encaixe do escudo").transform;
+            socket.SetParent(rim.transform.parent, false);
+            socket.SetPositionAndRotation(center, Quaternion.LookRotation(normal, radial));
+            return socket;
+        }
+
+        private void LateUpdate()
+        {
+            if (Character == null) return;
+            if (_shield != null && _reach < 1f)
+            {
+                // Both attachment points follow the current frame. On interruption the
+                // shield retraces the same outward arc instead of jumping to a socket.
+                var t = Mathf.SmoothStep(0f, 1f, _reach);
+                var lift = 4f * t * (1f - t);
+                var body = Rig.transform;
+                // The rim passes just outside the elbow. Adapt the arc to the
+                // current arm pose so a relaxed arm never leaves a gap to the grip.
+                var elbow = body.InverseTransformPoint(Rig.ElbowL.position);
+                var socket = body.InverseTransformPoint(_armSocket.position);
+                var reach = Mathf.Clamp(-elbow.x + 0.052f + socket.x * 0.5f, 0.095f, 0.20f);
+                var path = Vector3.Lerp(_backSocket.position, _armSocket.position, t)
+                    + body.TransformVector(new Vector3(-reach, 0.036f, -0.128f)) * lift;
+                var start = _backSocket.rotation;
+                var corner = Quaternion.FromToRotation(_backSocket.forward, -body.right) * start;
+                var a = Quaternion.Slerp(start, corner, t);
+                var b = Quaternion.Slerp(corner, _armSocket.rotation, t);
+                _shield.SetPositionAndRotation(path, Quaternion.Slerp(a, b, t));
+                if (_pennant != null) _pennant.localScale = Vector3.one * (1f - t);
+            }
+
+            // Keep the blade pivot at the grip through both parent changes. Its
+            // direction eases out of the sheath, and into it before the hand releases.
+            if (_sheath == null || Combat == null || !Combat.UsesSheath) return;
+            var hand = _bladeRoot.parent == _gripParent;
+            var time = Time.time - Combat.ClipStart;
+            var amount = hand ? 1f : 0f;
+            if (hand && Combat.CurrentClip == PlayerCombat.ClipAction.Draw)
+                amount = Mathf.SmoothStep(0f, 1f, (time - DrawGrab) / 0.115f);
+            else if (hand && Combat.CurrentClip == PlayerCombat.ClipAction.Sheathe)
+                amount = Mathf.SmoothStep(0f, 1f, (SheatheRelease - time) / 0.12f);
+            _bladeRoot.localPosition = _gripOffset;
+            _bladeRoot.localRotation = Quaternion.identity;
+            if (!hand || amount >= 1f) return;
+            if (Combat.CurrentClip == PlayerCombat.ClipAction.Sheathe)
+                _bladeRoot.position = Vector3.Lerp(_sheath.TransformPoint(_gripOffset), _bladeRoot.position, amount);
+            _bladeRoot.rotation = Quaternion.Slerp(_sheath.rotation, _gripParent.rotation, amount);
         }
 
         private void Show(GearPart part, bool visible)
