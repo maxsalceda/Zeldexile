@@ -9,7 +9,9 @@ float4 _ZxFogColor;
 float4 _ZxFogParams;    // x start (m), y end (m), z height falloff (1/m), w max density
 float4 _ZxAerialTint;   // rgb distant haze color, a strength
 float4 _ZxSunColor;
-float4 _ZxSunDir;       // xyz direction toward the sun, w = 1 by day
+float4 _ZxSunDir;       // xyz direction toward the sun, w fades from night to day
+float4 _ZxSkyTime;      // local hour, blood moon, rain, twilight
+float4 _ZxKeyLight;     // x direct light, y intensity, z overcast, w controller active
 float4 _ZxAmbient;      // rgb multiplier for the shadow side, a = 1 when set
 float4 _ZxHemiSky;      // rgb fill from the sky on shadowed faces looking up, a = 1 when set
 float4 _ZxHemiGround;   // rgb light bounced off the ground onto shadowed faces looking down
@@ -18,6 +20,8 @@ float4 _ZxWind;         // xy direction, z strength, w gust time
 float _ZxWetness;
 float4 _ZxPlayerPos;    // xyz the hero's feet, w = 1 when set
 
+#include "BootShade.cginc"
+
 // Contact shade under the hero: a soft dark pool on ground-facing surfaces right below the feet (a capsule
 // stand-in for ambient occlusion), fading as the hero leaves the ground. 1 = no shade.
 float ZxContactShade(float3 worldPos, float3 normal)
@@ -25,9 +29,10 @@ float ZxContactShade(float3 worldPos, float3 normal)
     if (_ZxPlayerPos.w <= 0.0) return 1.0;
     float d = distance(worldPos.xz, _ZxPlayerPos.xz);
     float below = _ZxPlayerPos.y - worldPos.y;
-    float pool = 1.0 - smoothstep(0.15, 0.85, d);
-    float near = (1.0 - smoothstep(0.0, 2.2, below)) * step(-0.35, below);
-    return 1.0 - 0.45 * pool * near * saturate(normal.y * 1.5 - 0.2);
+    float pool = 1.0 - smoothstep(0.10, 0.65, d);
+    float near = (1.0 - smoothstep(0.0, 0.92, below)) * smoothstep(-0.35, -0.12, below);
+    float body = 1.0 - 0.174 * pool * near * saturate(normal.y * 1.5 - 0.2);
+    return ZxBootShade(worldPos, normal, body);
 }
 
 float ZxHash(float2 p)
@@ -68,11 +73,12 @@ float ZxGroundPatch(float2 xz, out float warm)
 // 1 = full sun, lower under a cloud shadow sweeping over the ground.
 float ZxCloudShadow(float3 worldPos)
 {
-    if (_ZxCloudParams.w <= 0.0) return 1.0;
+    float direct = _ZxKeyLight.w > 0 ? _ZxKeyLight.x : 1.0;
+    if (_ZxCloudParams.w <= 0.0) return direct;
     float2 uv = worldPos.xz * _ZxCloudParams.y - _ZxWind.xy * _Time.y * _ZxCloudParams.z;
     float n = ZxClouds(uv);
     float cover = smoothstep(1.0 - _ZxCloudParams.x, 1.0 - _ZxCloudParams.x + 0.12, n);
-    return 1.0 - cover * _ZxCloudParams.w;
+    return direct * (1.0 - cover * _ZxCloudParams.w);
 }
 
 float ZxFogAmount(float3 worldPos)
@@ -86,8 +92,13 @@ float ZxFogAmount(float3 worldPos)
 
 float3 ZxFogColorFor(float3 viewDir)
 {
-    float sun = pow(saturate(dot(viewDir, _ZxSunDir.xyz)), 6.0);
-    return lerp(_ZxFogColor.rgb, _ZxSunColor.rgb, sun * 0.45);
+    float dotSun = dot(viewDir, _ZxSunDir.xyz);
+    float sun = pow(saturate(dotSun), 6.0);
+    float moon = pow(saturate(-dotSun), 8.0);
+    float day = _ZxSunDir.w;
+    float3 tint = lerp(_ZxFogColor.rgb, _ZxSunColor.rgb, sun * (0.42 + _ZxSkyTime.w * 0.26) * day);
+    tint = lerp(tint, _ZxSkyHorizon.rgb, (1.0-day)*moon*0.64);
+    return tint;
 }
 
 // Aerial perspective (distant shapes drift toward a blue haze) followed by fog colored by the sky.

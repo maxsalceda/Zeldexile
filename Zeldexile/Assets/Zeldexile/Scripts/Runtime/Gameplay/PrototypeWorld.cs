@@ -163,6 +163,7 @@ namespace Zeldexile.Gameplay
             cam.clearFlags = CameraClearFlags.Skybox;
             // The water shader reads scene depth for its shore foam and depth color.
             cam.depthTextureMode |= DepthTextureMode.Depth;
+            if (!cam.TryGetComponent<SunShafts>(out _)) cam.gameObject.AddComponent<SunShafts>();
             if (!cam.TryGetComponent<ThirdPersonCamera>(out var rig)) rig = cam.gameObject.AddComponent<ThirdPersonCamera>();
             rig.Target = go.transform;
             rig.Input = input;
@@ -237,6 +238,7 @@ namespace Zeldexile.Gameplay
             presenter.Animator = animator;
             presenter.Rig = visual;
             BladeRibbon.Attach(visual, animator, combat);
+            BootShade.Attach(visual, motor);
             presenter.Kneeling = () => hud.Kneeling;
             presenter.Crouching = () => motor.Crouching;
             presenter.Sprinting = () => motor.Sprinting;

@@ -267,6 +267,14 @@ Shader "Zeldexile/ToonOutlineTextured"
             half rim = smoothstep(0.68, 0.82, 1.0 - saturate(dot(normalize(viewDir), s.Normal)));
             half3 rimColor = lerp(_ZxSkyHorizon.rgb * ZxAmbient(), _LightColor0.rgb, lit);
             c += rimColor * rim * _RimStrength * (0.45 + 0.55 * lit);
+            // At dusk the horizon alone is too dark for the back of the jacket.
+            // Catch cool skylight across the shoulders and the upper hair fringe.
+            half night = (1.0 - _ZxSunDir.w) * _ZxKeyLight.w;
+            half upper = smoothstep(-0.38,0.56,s.Normal.y);
+            half edge = 1.0 - saturate(dot(normalize(viewDir),s.Normal));
+            half3 skyFill = lerp(_ZxSunColor.rgb, _ZxSkyHorizon.rgb, 0.37);
+            c += night * skyFill * ((0.088 + upper * 0.114) * s.Albedo +
+                _RimStrength * smoothstep(0.46,0.91,edge) * (0.146 + 0.59 * upper));
             return half4(c, s.Alpha);
         #endif
         }

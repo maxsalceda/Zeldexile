@@ -14,11 +14,14 @@ Shader "Zeldexile/TrialGrass"
 
         Pass
         {
+            Tags { "LightMode"="ForwardBase" }
             CGPROGRAM
+            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.5
             #include "UnityCG.cginc"
+            #include "AutoLight.cginc"
             #include "Atmosphere.cginc"
 
             sampler2D _Burn;
@@ -34,6 +37,7 @@ Shader "Zeldexile/TrialGrass"
             struct MeadowSample
             {
                 float4 pos : SV_POSITION;
+                SHADOW_COORDS(6)
                 float3 world : TEXCOORD0;
                 float4 tint : TEXCOORD1;
                 float3 light : TEXCOORD2;
@@ -59,7 +63,7 @@ Shader "Zeldexile/TrialGrass"
                 float h = v.blade.y;
                 float day = _ZxSunDir.w;
                 float lit = ZxCloudShadow(root) * lerp(0.49, 1.0, day);
-                float3 sun = _ZxSunColor.rgb * lerp(0.49, 1.0, day);
+                float3 sun = _ZxSunColor.rgb * _ZxKeyLight.y;
                 float3 shade = float3(0.55,0.60,0.82) * ZxAmbientFor(float3(0,1,0));
                 o.light = lerp(shade, sun, lit * lerp(0.66, 1.0, saturate(h)));
                 o.tint = float4(0,0,0,h);
@@ -95,6 +99,7 @@ Shader "Zeldexile/TrialGrass"
                     o.light *= lerp(ZxContactShade(root, float3(0,1,0)),1.0,h * 0.62);
                 }
                 o.pos = UnityWorldToClipPos(p);
+                TRANSFER_SHADOW_WPOS(o, p)
                 o.world = p;
                 return o;
             }
@@ -120,7 +125,9 @@ Shader "Zeldexile/TrialGrass"
                     ember = burn.y * heat * (float3(0.95,0.27,0.013) * fleck + float3(0.18,0.048,0.008));
                     alpha = burn.x;
                 }
-                col *= i.light * lerp(1.0,0.72,_ZxWetness);
+                float3 canopy = float3(0.55,0.60,0.82) * ZxAmbientFor(float3(0,1,0));
+                float3 lit = lerp(canopy, i.light, lerp(0.12, 1.0, SHADOW_ATTENUATION(i)));
+                col *= lit * lerp(1.0,0.72,_ZxWetness);
                 return half4(ZxApplyAtmosphere(col + ember, i.world), alpha);
             }
             ENDCG

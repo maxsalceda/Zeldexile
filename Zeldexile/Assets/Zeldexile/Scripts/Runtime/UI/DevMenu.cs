@@ -108,7 +108,7 @@ namespace Zeldexile.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()
         {
-            if (FindFirstObjectByType<DevMenu>() != null) return;
+            if (FindAnyObjectByType<DevMenu>() != null) return;
             var go = new GameObject("Menu dev");
             DontDestroyOnLoad(go);
             go.AddComponent<DevMenu>();
@@ -186,7 +186,7 @@ namespace Zeldexile.UI
         private void FindPlayer()
         {
             if (_animator != null) return;
-            _player = FindFirstObjectByType<PlayerCharacter>();
+            _player = FindAnyObjectByType<PlayerCharacter>();
             if (_player == null) return;
             _animator = _player.GetComponent<CharacterAnimator>();
             _input = _player.GetComponent<PlayerInputReader>();

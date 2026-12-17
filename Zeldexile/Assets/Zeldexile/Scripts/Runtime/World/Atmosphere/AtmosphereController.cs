@@ -51,6 +51,8 @@ namespace Zeldexile.World.Atmosphere
         private static readonly int FogParamsId = Shader.PropertyToID("_ZxFogParams");
         private static readonly int AerialId = Shader.PropertyToID("_ZxAerialTint");
         private static readonly int SunColorId = Shader.PropertyToID("_ZxSunColor");
+        private static readonly int SkyTimeId = Shader.PropertyToID("_ZxSkyTime");
+        private static readonly int KeyId = Shader.PropertyToID("_ZxKeyLight");
         private static readonly int SunDirId = Shader.PropertyToID("_ZxSunDir");
         private static readonly int AmbientId = Shader.PropertyToID("_ZxAmbient");
         private static readonly int CloudId = Shader.PropertyToID("_ZxCloudParams");
@@ -82,7 +84,17 @@ namespace Zeldexile.World.Atmosphere
 
         private void OnDestroy()
         {
-            if (Current == this) Current = null;
+            if (Current == this)
+            {
+                Current = null;
+                Shader.SetGlobalVector(KeyId, Vector4.zero);
+                Shader.SetGlobalVector(SkyTimeId, Vector4.zero);
+            }
+            if (_sky != null)
+            {
+                if (RenderSettings.skybox == _sky) RenderSettings.skybox = null;
+                Destroy(_sky);
+            }
         }
 
         /// <summary>Debug and tests: jump to an hour and/or force the weather.</summary>
@@ -138,63 +150,89 @@ namespace Zeldexile.World.Atmosphere
                 : rain > 0f ? Mathf.MoveTowards(Wetness, 1f, dt / 20f) : Mathf.MoveTowards(Wetness, 0f, dt / 90f);
             _flash = Mathf.MoveTowards(_flash, 0f, dt * 4f);
 
-            // Sun path: cycle 0 = sunrise (east), 0.25 = noon, 0.5 = sunset, 0.75 = midnight.
-            var cycle = Clock.SunCycle;
-            var angle = cycle * 360f;
-            SunHeight = Mathf.Sin(cycle * Mathf.PI * 2f);
-            var sunRotation = Quaternion.Euler(angle, -60f, 0f);
-            var toSun = -(sunRotation * Vector3.forward);
-            var isDay = SunHeight > -0.05f;
+            // Azimuth is shared with the sundials and the moon. Keep the physical
+            // sunrise at six and sunset at eighteen. Sky colours and indirect light
+            // last longer than the light that can still throw a shadow.
+            var angle = Clock.SunCycle * 360f;
+            var toSun = -(Quaternion.Euler(angle, -60f, 0f) * Vector3.forward);
+            SunHeight = toSun.y;
+            var morning = toSun.x > 0f;
+            var day = Ease(-0.215f, 0.135f, SunHeight);
+            var high = Ease(0.018f, 0.54f, SunHeight);
+            var sunset = Ease(-0.33f, -0.022f, SunHeight) * (1f - Ease(0.015f, 0.48f, SunHeight));
+            var sunBeam = Ease(-0.05f, 0.165f, SunHeight);
+            var moonBeam = 1f - Ease(-0.305f, -0.16f, SunHeight);
+            var key = sunBeam + moonBeam * 0.92f;
+            var transition = Ease(-0.16f, -0.05f, SunHeight);
+            var blood = IsBloodMoonNight ? Ease(23.5f, 23.65f, Clock.Hour < 1f ? Clock.Hour + 24f : Clock.Hour)
+                * (1f - Ease(0.10f, 0.25f, Clock.Hour > 1f ? Clock.Hour - 24f : Clock.Hour)) : 0f;
+            var overcast = Mathf.InverseLerp(1f, 0.55f, _darken);
+            var haze = sunset * (1f - 0.77f * overcast);
 
-            var zenith = Tri(new Color(0.035f, 0.065f, 0.18f), new Color(0.24f, 0.32f, 0.58f), new Color(0.065f, 0.39f, 0.81f));
-            var horizon = Tri(new Color(0.11f, 0.17f, 0.32f), new Color(0.98f, 0.62f, 0.42f), new Color(0.72f, 0.90f, 0.98f));
-            var sunColor = Tri(new Color(0.55f, 0.65f, 0.95f), new Color(1f, 0.62f, 0.38f), new Color(1f, 0.97f, 0.90f));
-            var ambient = Tri(new Color(0.42f, 0.52f, 0.73f), new Color(0.85f, 0.80f, 0.85f), Color.white);
-            var intensity = Mathf.Lerp(0.46f, 0.67f, Mathf.InverseLerp(-0.16f, 0.08f, SunHeight))
-                          + 0.38f * Mathf.InverseLerp(0.08f, 0.42f, SunHeight);
+            var zenith = Sky(new Color(0.030f, 0.055f, 0.171f), new Color(0.185f, 0.218f, 0.495f),
+                new Color(0.057f, 0.345f, 0.764f));
+            var horizon = Sky(new Color(0.165f, 0.265f, 0.470f),
+                morning ? new Color(0.985f, 0.648f, 0.512f) : new Color(1.0f, 0.55f, 0.302f),
+                new Color(0.683f, 0.879f, 0.989f));
+            var sunColor = Sky(new Color(0.608f, 0.747f, 1.00f),
+                morning ? new Color(1.00f, 0.715f, 0.517f) : new Color(1.00f, 0.623f, 0.383f),
+                new Color(1.00f, 0.979f, 0.928f));
+            var ambient = Sky(new Color(0.458f, 0.578f, 0.806f), new Color(0.865f, 0.771f, 0.907f), Color.white);
+            var intensity = Mathf.Lerp(0.524f, 0.864f, day) + 0.195f * high;
 
-            // Overcast: gray the sky, dim the light.
-            var gray = new Color(0.55f, 0.58f, 0.62f) * Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(SunHeight + 0.4f));
-            var overcast = 1f - _darken;
-            zenith = Color.Lerp(zenith, gray * 0.85f, overcast * 1.2f);
-            horizon = Color.Lerp(horizon, gray, overcast * 1.2f);
-            intensity *= _darken;
+            // Keep a little chromatic separation between the ground, weather
+            // front and high sky even when the cloud deck is completely closed.
+            var gray = new Color(0.59f, 0.67f, 0.755f) * Mathf.Lerp(0.31f, 1f, 0.82f * day + 0.18f * high);
+            zenith = Color.Lerp(zenith, gray * 0.68f, overcast * 0.89f);
+            horizon = Color.Lerp(horizon, gray, overcast * 0.83f);
+            sunColor = Color.Lerp(sunColor, new Color(0.83f, 0.90f, 0.985f), 0.52f * overcast);
+            ambient *= 1f - overcast * 0.236f;
+            intensity *= Mathf.Lerp(1f, 0.608f, overcast);
+            if (blood > 0f)
+            {
+                zenith = Color.Lerp(zenith, new Color(0.208f, 0.042f, 0.116f), blood);
+                horizon = Color.Lerp(horizon, new Color(0.552f, 0.116f, 0.162f), blood);
+                sunColor = Color.Lerp(sunColor, new Color(1f, 0.404f, 0.288f), blood * 0.87f);
+                ambient = Color.Lerp(ambient, new Color(0.771f, 0.427f, 0.561f), blood * 0.82f);
+            }
 
             if (Sun != null)
             {
-                // At night the same light becomes the moon, from the opposite direction. The elevation is
-                // kept between 12 and 168 degrees so shadows never stretch across the whole map.
-                var elevation = Mathf.Repeat(isDay ? angle : angle + 180f, 360f);
-                elevation = Mathf.Clamp(elevation > 180f ? 12f : elevation, 12f, 168f);
-                Sun.transform.rotation = Quaternion.Euler(elevation, -60f, 0f);
-                Sun.color = Color.Lerp(sunColor, Color.white, 0.1f);
+                // A single directional light hands over to the moon while only
+                // skylight is visible. Never flip a lit shadow at the horizon.
+                float a = angle > 270f ? angle - 360f : angle;
+                float solar = Mathf.Clamp(a, 9f, 171f);
+                float lunar = Mathf.Clamp(a < 90f ? a + 180f : a - 180f, 12f, 168f);
+                Sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(lunar, solar, transition), -60f, 0f);
+                Sun.color = Color.Lerp(sunColor, Color.white, 0.06f);
                 Sun.intensity = intensity + _flash * 1.5f;
-                Sun.shadowStrength = Mathf.Lerp(0.5f, 0.9f, _darken);
+                Sun.shadowStrength = key * Mathf.Lerp(0.91f, 0.44f, overcast);
             }
 
-            if (IsBloodMoonNight)
-            {
-                var red = new Color(0.55f, 0.08f, 0.10f);
-                zenith = Color.Lerp(zenith, red * 0.6f, 0.6f);
-                horizon = Color.Lerp(horizon, red, 0.6f);
-                sunColor = Color.Lerp(sunColor, new Color(1f, 0.35f, 0.3f), 0.7f);
-            }
-
-            var fogColor = Color.Lerp(horizon, zenith, 0.25f);
+            var fogColor = Color.Lerp(horizon, zenith, 0.241f + haze * 0.178f);
+            var filter = Color.Lerp(new Color(0.102f, 0.186f, 0.412f), new Color(0.302f, 0.514f, 0.818f), day);
+            filter = Color.Lerp(filter, new Color(0.563f, 0.383f, 0.591f), haze);
+            filter = Color.Lerp(filter, horizon, overcast * 0.53f);
+            var density = Mathf.Lerp(0.59f, 0.91f, overcast) + haze * 0.109f;
             Shader.SetGlobalColor(ZenithId, zenith);
-            Shader.SetGlobalColor(HorizonId, new Color(horizon.r, horizon.g, horizon.b, 1f));
-            Shader.SetGlobalColor(GroundId, Color.Lerp(horizon, new Color(0.2f, 0.22f, 0.2f), 0.5f));
+            Shader.SetGlobalColor(HorizonId, Opaque(horizon));
+            Shader.SetGlobalColor(GroundId, Color.Lerp(horizon, gray * 0.43f, 0.61f));
             Shader.SetGlobalColor(FogColorId, fogColor);
-            Shader.SetGlobalVector(FogParamsId, new Vector4(_fogNear * FogDistanceScale, _fogFar * FogDistanceScale, 0.015f / FogDistanceScale, Mathf.Lerp(0.56f, 0.83f, overcast)));
-            Shader.SetGlobalColor(AerialId, new Color(0.25f, 0.45f, 0.79f, Mathf.Lerp(0.72f, 0.25f, overcast)));
-            Shader.SetGlobalColor(SunColorId, sunColor);
-            Shader.SetGlobalVector(SunDirId, new Vector4(toSun.x, toSun.y, toSun.z, isDay ? 1f : 0f));
-            Shader.SetGlobalColor(AmbientId, new Color(ambient.r * Mathf.Lerp(0.8f, 1f, _darken), ambient.g * Mathf.Lerp(0.8f, 1f, _darken), ambient.b, 1f));
-            var hemiSky = Tri(Color.white, new Color(1f, 0.92f, 0.96f), new Color(0.8f, 0.93f, 1.14f));
-            var hemiGround = Tri(Color.white, new Color(0.98f, 0.88f, 0.8f), new Color(0.94f, 0.95f, 0.78f));
-            Shader.SetGlobalColor(HemiSkyId, new Color(hemiSky.r, hemiSky.g, hemiSky.b, 1f));
+            var scale = Mathf.Max(0.01f, FogDistanceScale);
+            Shader.SetGlobalVector(FogParamsId, new Vector4(_fogNear * scale * (0.85f - haze * 0.32f),
+                _fogFar * scale, 0.011f / scale, density));
+            Shader.SetGlobalColor(AerialId, new Color(filter.r, filter.g, filter.b, Mathf.Lerp(0.69f, 0.25f, overcast)));
+            Shader.SetGlobalColor(SunColorId, Opaque(sunColor));
+            Shader.SetGlobalVector(SunDirId, new Vector4(toSun.x, toSun.y, toSun.z, day));
+            Shader.SetGlobalVector(SkyTimeId, new Vector4(Clock.Hour, blood, RainIntensity, haze));
+            Shader.SetGlobalVector(KeyId, new Vector4(key, intensity, overcast, 1f));
+            Shader.SetGlobalColor(AmbientId, Opaque(ambient));
+            var hemiSky = Sky(new Color(0.81f, 0.94f, 1.091f), new Color(0.92f, 0.924f, 1.104f), new Color(0.825f, 0.953f, 1.132f));
+            var hemiGround = Sky(new Color(0.955f, 0.924f, 0.978f), new Color(1.13f, 0.914f, 0.805f), new Color(0.97f, 0.969f, 0.816f));
+            Shader.SetGlobalColor(HemiSkyId, Opaque(hemiSky));
             Shader.SetGlobalColor(HemiGroundId, hemiGround);
-            Shader.SetGlobalVector(CloudId, new Vector4(_cloudCover, 0.008f, 0.014f, isDay ? Mathf.Lerp(0.35f, 0.1f, overcast) : 0f));
+            Shader.SetGlobalVector(CloudId, new Vector4(_cloudCover, 0.008f, 0.014f,
+                sunBeam * Mathf.Lerp(0.364f, 0.12f, overcast)));
             var gust = Mathf.PerlinNoise(Time.time * 0.18f, 9.7f);
             Shader.SetGlobalVector(WindId, new Vector4(0.8f, 0.6f, Mathf.Lerp(0.22f + gust * 0.6f, 1f, RainIntensity), gust));
             Shader.SetGlobalFloat(WetId, Wetness);
@@ -205,10 +243,13 @@ namespace Zeldexile.World.Atmosphere
             RenderSettings.ambientEquatorColor = horizon;
             RenderSettings.ambientGroundColor = gray * 0.4f;
 
-            Color Tri(Color night, Color dawn, Color day) =>
-                SunHeight < 0f
-                    ? Color.Lerp(night, dawn, 1f - Mathf.Clamp01(-SunHeight / 0.25f))
-                    : Color.Lerp(dawn, day, Mathf.Clamp01(SunHeight / 0.35f));
+            Color Sky(Color night, Color edge, Color noon) =>
+                Color.Lerp(Color.Lerp(night, edge, Ease(-0.32f, 0.0f, SunHeight)), noon, high);
         }
+
+        private static float Ease(float start, float end, float value) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, value));
+
+        private static Color Opaque(Color c) => new(c.r, c.g, c.b, 1f);
     }
 }

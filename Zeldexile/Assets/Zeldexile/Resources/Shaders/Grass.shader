@@ -18,12 +18,15 @@ Shader "Zeldexile/Grass"
 
         Pass
         {
+            Tags { "LightMode"="ForwardBase" }
             CGPROGRAM
+            #pragma multi_compile_fwdbase nolightmap nodirlightmap nodynlightmap novertexlight
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
             #pragma multi_compile_local __ ZX_BLOOM
             #include "UnityCG.cginc"
+            #include "AutoLight.cginc"
             #include "Atmosphere.cginc"
 
             fixed4 _BaseColor, _TipColor, _ShadowTint;
@@ -40,6 +43,7 @@ Shader "Zeldexile/Grass"
             struct v2f
             {
                 float4 pos : SV_POSITION;
+                SHADOW_COORDS(6)
                 float3 world : TEXCOORD0;
                 float height : TEXCOORD1;
                 float tint : TEXCOORD2;
@@ -106,6 +110,7 @@ Shader "Zeldexile/Grass"
                 #endif
                 o.world = world;
                 o.pos = UnityWorldToClipPos(world);
+                TRANSFER_SHADOW_WPOS(o, world)
                 o.height = h;
                 o.blade = saturate(v.uv.x);
                 float warm;
@@ -130,7 +135,11 @@ Shader "Zeldexile/Grass"
 
                 float day = max(_ZxSunDir.w, 0.0);
                 float lit = ZxCloudShadow(i.world) * lerp(0.49, 1.0, day);
-                float3 sun = _ZxSunColor.rgb * lerp(0.49, 1.0, day);
+                // Receive the directional map without submitting every thin blade
+                // as a shadow caster. A little transmission stays at the tips.
+                float transmission = lerp(0.03, 0.19, i.height);
+                lit *= lerp(transmission, 1.0, SHADOW_ATTENUATION(i));
+                float3 sun = _ZxSunColor.rgb * _ZxKeyLight.y;
                 col *= lerp(_ShadowTint.rgb * ZxAmbientFor(float3(0, 1, 0)), sun, lit * lerp(0.6, 1.0, i.height));
 
                 return fixed4(ZxApplyAtmosphere(col, i.world), 1);

@@ -460,7 +460,7 @@ namespace Zeldexile.World.Region
                 {
                     worldBounds = cell.Bounds,
                     shadowCastingMode = ShadowCastingMode.Off,
-                    receiveShadows = false,
+                    receiveShadows = true,
                     layer = gameObject.layer,
                     camera = exclusive ? cam : null
                 };

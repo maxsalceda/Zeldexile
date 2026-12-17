@@ -45,6 +45,9 @@ namespace Zeldexile.Gameplay
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
             var routine = Array.IndexOf(args, "-zxpickup") >= 0 ? JumpSequence(args[index + 1], pickup: true)
+                : Array.IndexOf(args, "-zxstride") >= 0 ? JumpSequence(args[index + 1], stride: true)
+                : Array.IndexOf(args, "-zxgrove") >= 0 ? GroveSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxsky") >= 0 ? SkySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxrunas") >= 0 ? Runes(args[index + 1])
                 : Array.IndexOf(args, "-zximpact") >= 0 ? JumpSequence(args[index + 1], impact: true)
                 : Array.IndexOf(args, "-zxorchard") >= 0 ? Orchard(args[index + 1])
@@ -684,7 +687,7 @@ namespace Zeldexile.Gameplay
         // "-zxshot jump.png -zxjump": three profile jumps followed by a reversal and
         // slow walk. Approach the first straight of Circuito do Vale using the stick,
         // preserving the controller contacts, stamina and animation history.
-        private static IEnumerator JumpSequence(string path, bool sneak = false, bool pickup = false, bool impact = false)
+        private static IEnumerator JumpSequence(string path, bool sneak = false, bool pickup = false, bool impact = false, bool stride = false)
         {
             Time.captureFramerate = 24;
             Pilot.ScriptedMove = Vector2.zero;
@@ -720,6 +723,11 @@ namespace Zeldexile.Gameplay
             for (var i = 0; i < 36; i++) yield return null;
 
             var stem = System.IO.Path.ChangeExtension(path, null);
+            if (stride)
+            {
+                yield return StrideSequence(stem, motor, rig);
+                yield break;
+            }
             if (impact)
             {
                 yield return Impacts(stem, motor, rig);
@@ -1455,6 +1463,192 @@ namespace Zeldexile.Gameplay
         }
 
         // Arrival at the camp. Approach the pot on foot and rest by the fire at dusk.
+        // Same side view and same six sole probes through the start, brake and
+        // reversal of each gait. Read after IK and the late direct-clip pass.
+        private static IEnumerator StrideSequence(string stem, Player.PlayerMotor motor, CharacterRig rig)
+        {
+            var sample = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxsample") >= 0;
+            var cam = Camera.main;
+            var yaw = motor.CameraRig.Yaw;
+            motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            World.Atmosphere.AtmosphereController.Current?.Set(9.38f, WeatherKind.Clear);
+            var csv = new System.Text.StringBuilder(158000);
+            csv.Append("i,axis,sprint,speed,x,y,z,yaw,hipsY,headY,grounded");
+            for (int k = 0; k < rig.Contacts.Count; k++)
+                csv.Append($",x{k},y{k},z{k},gap{k}");
+            csv.AppendLine();
+            Time.captureFramerate = 30;
+            var end = new WaitForEndOfFrame();
+            cam.fieldOfView = 42f;
+            for (int i = -15; i < 516; i++)
+            {
+                float axis = i switch
+                {
+                    < 8 => 0f, < 63 => 0.5f, < 84 => 0f, < 126 => 1f, < 147 => 0f,
+                    < 188 => 1f, < 214 => 0f, < 259 => 0.5f, < 319 => -0.5f,
+                    < 340 => 0f, < 386 => -1f, < 438 => 1f, < 480 => -1f, _ => 0f
+                };
+                Pilot.ScriptedMove = Vector2.right * axis;
+                Pilot.ScriptedSprint = (i >= 147 && i < 188) || (i >= 410 && i < 480);
+                yield return null;
+                var body = motor.transform;
+                var p = body.position;
+                var view = Quaternion.Euler(5f, yaw, 0f);
+                cam.transform.SetPositionAndRotation(p + Vector3.up * 0.876f - view * Vector3.forward * 3.54f, view);
+                if (i >= 0 && (!sample || i % 6 == 0))
+                    ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                if (i < 0) continue;
+                var v = motor.Velocity;
+                var speed = new Vector2(v.x,v.z).magnitude;
+                csv.Append(FormattableString.Invariant($"{i},{axis},{(Pilot.ScriptedSprint ? 1 : 0)},{speed:F5},{p.x:F5},{p.y:F5},{p.z:F5},{body.eulerAngles.y:F3},{rig.Hips.position.y-p.y:F5},{rig.Head.position.y-p.y:F5},{(motor.IsGrounded ? 1 : 0)}"));
+                foreach (var (joint, local) in rig.Contacts)
+                {
+                    var pt = joint.TransformPoint(local);
+                    float gap = Physics.Raycast(pt + Vector3.up * 0.48f, Vector3.down, out var hit, 3f,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? pt.y - hit.point.y : float.NaN;
+                    csv.Append(FormattableString.Invariant($",{pt.x:F5},{pt.y:F5},{pt.z:F5},{gap:F5}"));
+                }
+                csv.AppendLine();
+            }
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            Time.captureFramerate = 0;
+            Pilot.ScriptedMove = null;
+            Pilot.ScriptedSprint = false;
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit();
+        }
+
+        private static IEnumerator GroveSequence(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var args = Environment.GetCommandLineArgs();
+            var sample = Array.IndexOf(args, "-zxsample") >= 0;
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 52; i++) yield return null;
+            var world = RegionWorld.Current;
+            var cam = Camera.main;
+            var sky = World.Atmosphere.AtmosphereController.Current;
+            var tree = Array.Find(FindObjectsByType<CapsuleCollider>(), c => c.name.EndsWith("/pereira/51_14"));
+            if (world?.Motor == null || tree == null || cam == null || sky == null)
+            {
+                Debug.LogError("Grove camera requires ValeInicial and the entrance orchard.");
+                Application.Quit(1);
+                yield break;
+            }
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            world.Motor.CameraRig.enabled = false;
+            var rays = cam.GetComponent<World.Atmosphere.SunShafts>();
+            if (rays != null) rays.enabled = Array.IndexOf(args, "-zxplain") < 0;
+            var end = new WaitForEndOfFrame();
+            var forward = Quaternion.Euler(0f, 120f, 0f) * Vector3.forward;
+            var right = Vector3.Cross(Vector3.up, forward);
+            var trunk = tree.transform.position;
+            cam.fieldOfView = 61f;
+            for (int i = -18; i < 120; i++)
+            {
+                yield return null;
+                sky.Set(7.72f, WeatherKind.Clear);
+                float t = Mathf.SmoothStep(0f, 1f, i / 119f);
+                var view = Quaternion.Euler(-14f - 6f * t, 110f + 19f * t, 0f);
+                var pos = trunk + Vector3.up * 0.94f - forward * (4.83f - t * 1.06f) + right * (4.05f * t - 2.13f);
+                cam.transform.SetPositionAndRotation(pos, view);
+                if (i >= 0 && (!sample || i % 6 == 0))
+                    ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+            }
+            Time.captureFramerate = 0;
+            Pilot.ScriptedMove = null;
+            yield return new WaitForSecondsRealtime(0.55f);
+            Application.Quit();
+        }
+
+        // Fixed-step sky and exposure comparison across the two light handovers.
+        private static IEnumerator SkySequence(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var sample = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxsample") >= 0;
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 52; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world?.Motor;
+            var cam = Camera.main;
+            var sky = World.Atmosphere.AtmosphereController.Current;
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            if (motor == null || cam == null || sky == null)
+            {
+                Debug.LogError("Use -zxsky in ValeInicial.");
+                Application.Quit(1);
+                yield break;
+            }
+            motor.CameraRig.enabled = false;
+            var end = new WaitForEndOfFrame();
+            var heading = Quaternion.Euler(0, -motor.CameraRig.Yaw, 0) * Vector3.right;
+            var metrics = new System.Text.StringBuilder("frame,hour,sunHeight,ambientR,ambientG,ambientB,intensity,shadow,lightX,lightY,lightZ,weather\n");
+            for (int i = 0; i < 528; i++)
+            {
+                int shot = i / 96;
+                float t = (i % 96) / 95f;
+                if (sample && shot != 4 && i % 6 != 0 && i % 96 != 95) continue;
+                Pilot.ScriptedMove = shot == 4 ? new Vector2(heading.x, heading.z) * 0.5f : Vector2.zero;
+                yield return null;
+                float hour = shot switch
+                {
+                    0 => 5.2f + 3.3f * t,
+                    1 => 9f + 6f * t,
+                    2 => 15.7f + 3.3f * t,
+                    3 => 18.1f + 3.8f * t,
+                    4 => 16.3f + 3.4f * t,
+                    _ => 23.77f
+                };
+                var kind = i < 492 ? WeatherKind.Clear : i < 504 ? WeatherKind.Cloudy : i < 516 ? WeatherKind.Rain : WeatherKind.Storm;
+                if (shot == 5)
+                {
+                    sky.Clock.Set(i < 492 ? 4 : 0, hour);
+                    if (i >= 492) hour = 11.3f;
+                }
+                sky.Set(hour, kind);
+                cam.fieldOfView = shot == 4 ? 42f : 60f;
+                var pos = shot switch
+                {
+                    0 => world.WorldAt(562f, 716f, 26f),
+                    1 => world.WorldAt(563.3f, 880.6f, 44f),
+                    2 => world.Origin + new Vector3(756f, 2.3f, 315f),
+                    3 => world.WorldAt(562f, 716f, 26f),
+                    _ => world.WorldAt(560f, 713f, 40f)
+                };
+                var view = shot switch
+                {
+                    0 => Quaternion.Euler(-11f, 103f + 25f * t, 0f),
+                    1 => Quaternion.Euler(-16f, 313f + 54f * t, 0f),
+                    2 => Quaternion.Euler(-9f, -79f + 32f * t, 0f),
+                    3 => Quaternion.Euler(-9f - t * 37f, 110f + 18f * t, 0f),
+                    4 => Quaternion.Euler(5f, -28f + 68f * t, 0f),
+                    _ => Quaternion.Euler(i < 492 ? -82f : -14f, 120f, 0f)
+                };
+                if (shot == 4) pos = motor.transform.position + Vector3.up * 0.87f - view * Vector3.forward * 3.78f;
+                cam.transform.SetPositionAndRotation(pos, view);
+                if (!sample || i % 6 == 0 || i % 96 == 95)
+                    ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                var light = sky.Sun;
+                var dir = -light.transform.forward;
+                var ambient = Shader.GetGlobalColor("_ZxAmbient");
+                metrics.AppendLine(FormattableString.Invariant($"{i},{hour:F4},{sky.SunHeight:F4},{ambient.r:F4},{ambient.g:F4},{ambient.b:F4},{light.intensity:F4},{light.shadowStrength:F4},{dir.x:F4},{dir.y:F4},{dir.z:F4},{kind}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", metrics.ToString());
+            Time.captureFramerate = 0;
+            Pilot.ScriptedMove = null;
+            yield return new WaitForSecondsRealtime(0.55f);
+            Application.Quit();
+        }
+
         private static IEnumerator CampSequence(string path)
         {
             var stem = System.IO.Path.ChangeExtension(path, null);
