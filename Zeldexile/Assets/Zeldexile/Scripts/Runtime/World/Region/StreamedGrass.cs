@@ -114,7 +114,7 @@ namespace Zeldexile.World.Region
 
         // UV.x encodes leaf shade (0..1), petals and pollen (2..4) or grain (5..6).
         // Vertices at each joint share UV.y so gusts and trampling cannot detach a leaf or head.
-        private static Mesh BuildCluster(bool grain)
+        internal static Mesh BuildCluster(bool grain)
         {
             var vertices = new List<Vector3>();
             var uv = new List<Vector2>();

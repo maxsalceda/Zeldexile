@@ -45,14 +45,16 @@ namespace Zeldexile.World.Region
         internal CampCraft(RegionWorld world, Vector3 fire)
         {
             _world = world;
-            _origin = fire - world.Origin;
-            _rng = new System.Random(world.Data.seed + 113);
+            _origin = world != null ? fire - world.Origin : fire;
+            _rng = new System.Random(world != null ? world.Data.seed + 113 : 113);
         }
 
         // The trampled earth at the entrance is 16 mm above the heightfield.
         private Vector3 Ground(Vector3 p, float rise = 0f)
         {
-            p.y = _world.Field.Height(_origin.x + p.x, _origin.z + p.z) - _origin.y + 0.016f + rise;
+            float x = _origin.x + p.x, z = _origin.z + p.z;
+            float surface = _world != null ? _world.Field.Height(x,z) + 0.016f : IslandGround.At(x,z);
+            p.y = surface - _origin.y + rise;
             return p;
         }
 
@@ -99,8 +101,9 @@ namespace Zeldexile.World.Region
         internal void Air()
         {
             Glow(Y * 0.386f, new Color(1f, 0.28f, 0.03f), new Vector4(1.12f, 0.90f, 0.38f, 0.36f));
-            Glow(LampPosition, new Color(1f, 0.51f, 0.12f), new Vector4(0.83f, 0.83f, 0.18f, 0.49f));
             Contact(Vector3.zero, 1.20f, 1.20f, 0.66f, 8);
+            if (_world == null) return;
+            Glow(LampPosition, new Color(1f, 0.51f, 0.12f), new Vector4(0.83f, 0.83f, 0.18f, 0.49f));
             for (int i = -1; i <= 1; i += 2)
             for (int j = -1; j <= 1; j += 2)
                 Contact(At(i * Half, 0f, j * Depth), 0.25f, 0.25f, 0.52f, 2);

@@ -32,7 +32,7 @@ namespace Zeldexile.Tests
             Assert.That(actor.RainGuard, Is.GreaterThan(0.98f), "No response to the continuing storm at rest.");
         }
 
-        private static float LoopLevel(WeatherEffects weather)
+        private static float LoopLevel(Component weather)
         {
             // Batch mode may have no audio device. Observe the actual loop mix,
             // including the canvas layer, independently of hardware playback.
@@ -66,6 +66,8 @@ namespace Zeldexile.Tests
                 Assert.That(weather, Is.Not.Null);
                 Assert.That(weather.Target, Is.EqualTo(motor.transform));
                 Assert.That(actor.Armed, Is.False);
+                var ambience = GameObject.Find("Sons da paisagem");
+                Assert.That(ambience, Is.Not.Null);
                 var sky = weather.Atmosphere;
                 var ridge = Shader.GetGlobalVector("_ZxCanopy");
                 Assert.That(ridge.w, Is.Positive, "The entrance canopy must be registered.");
@@ -102,6 +104,7 @@ namespace Zeldexile.Tests
                 Debug.Log($"RainFlow 30 Hz, walked {travelled:F2} m, min {slowest:F2} m/s, raised {shaded} frames, wrist {furthest:F3} m.");
                 Assert.That(Exposure, Is.GreaterThan(0.98f));
                 Assert.That(LoopLevel(weather), Is.GreaterThan(0.02f));
+                Assert.That(LoopLevel(ambience.transform), Is.Zero, "Dry ambience continued under the storm.");
                 Assert.That(travelled, Is.GreaterThan(3.3f));
                 Assert.That(slowest, Is.GreaterThan(1.1f), "The hand gesture interrupted the walk.");
                 Assert.That(shaded, Is.GreaterThanOrEqualTo(6));
@@ -130,6 +133,7 @@ namespace Zeldexile.Tests
                 Assert.That(Exposure, Is.Zero);
                 Assert.That(actor.RainGuard, Is.Zero);
                 Assert.That(LoopLevel(weather), Is.Zero);
+                Assert.That(LoopLevel(ambience.transform), Is.Positive, "Fair-weather ambience failed to return.");
 
                 // Enter the physical canvas in the same storm as outside.
                 sky.Set(16.5f, WeatherKind.Storm);

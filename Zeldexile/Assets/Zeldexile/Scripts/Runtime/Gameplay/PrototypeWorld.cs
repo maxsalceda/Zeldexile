@@ -6,6 +6,7 @@ using Zeldexile.Player;
 using Zeldexile.UI;
 using Zeldexile.World;
 using Zeldexile.World.Terrain;
+using Zeldexile.World.Region;
 using Zeldexile.World.Atmosphere;
 
 namespace Zeldexile.Gameplay
@@ -48,6 +49,12 @@ namespace Zeldexile.Gameplay
 
             BuildTerrain();
             var player = BuildPlayer(OnGround(0f, -2f, 0.1f));
+            var motor = player.GetComponent<PlayerMotor>();
+            motor.CameraRig.IslandCutouts = _cutouts;
+            var trail = new GameObject("Pegadas na trilha").AddComponent<FootprintTrail>();
+            trail.transform.SetParent(_root, false);
+            trail.Soft = IslandGround.Print;
+            player.AddComponent<FootprintMaker>().Grounded = () => motor.IsGrounded;
             BuildCamp();
             BuildGrassField(new Vector3(-14f, 0f, -40f), 13, 6);
             BuildMesaAlta();
@@ -83,7 +90,7 @@ namespace Zeldexile.Gameplay
             }
 
             field.Build(Rect.MinMaxRect(IslandShape.MinX + 6f, IslandShape.MinZ + 6f, IslandShape.MaxX - 6f, IslandShape.MaxZ - 6f),
-                IslandShape.Height,
+                IslandGround.At,
                 Grassy, 19);
         }
 
@@ -240,6 +247,7 @@ namespace Zeldexile.Gameplay
             BladeRibbon.Attach(visual, animator, combat);
             BootShade.Attach(visual, motor);
             presenter.Kneeling = () => hud.Kneeling;
+            presenter.Praying = () => hud.Praying;
             presenter.Crouching = () => motor.Crouching;
             presenter.Sprinting = () => motor.Sprinting;
             combat.DrawGrabTime = () => presenter.DrawGrab;
@@ -257,6 +265,10 @@ namespace Zeldexile.Gameplay
             var weather = new GameObject("Clima").AddComponent<WeatherEffects>();
             weather.Atmosphere = _atmosphere;
             weather.Target = go.transform;
+            // Fair-weather layers and the storm have independent lifetimes.
+            var ambience = new GameObject("Sons da paisagem");
+            ambience.transform.SetParent(weather.transform.parent, false);
+            ambience.AddComponent<ValleySound>().Target = go.transform;
             weather.TargetCarriesMetal = () => _player.CarriesMetal;
             weather.Log = _player.AddLog;
             _atmosphere.BloodMoonRose += () => _player.Announce("A Lua de Sangue renasceu os monstros.");
@@ -284,13 +296,12 @@ namespace Zeldexile.Gameplay
             fireCol.radius = 1.2f;
             fireCol.isTrigger = true;
             fire.AddComponent<Campfire>();
-            var stones = Effects.Primitive(PrimitiveType.Cylinder, fire.transform, Palette.Outlined(Palette.Stone));
-            stones.transform.localPosition = Vector3.up * 0.1f;
-            stones.transform.localScale = new Vector3(1.4f, 0.1f, 1.4f);
-            Effects.Flames(fire.transform, fireBase.y + 0.2f);
-            var pot = Effects.Primitive(PrimitiveType.Sphere, fire.transform, Palette.Outlined(new Color(0.25f, 0.25f, 0.28f)));
-            pot.transform.localPosition = Vector3.up * 0.75f;
-            pot.transform.localScale = new Vector3(0.9f, 0.6f, 0.9f);
+            CampfireLook.Build(fire.transform, null);
+            var tripod = fire.AddComponent<CapsuleCollider>();
+            tripod.center = Vector3.up * 0.76f;
+            tripod.height = 1.52f;
+            tripod.radius = 0.57f;
+            _cutouts.Add(tripod);
             fire.AddComponent<CookingPot>().Range = 2.8f;
 
             // Goddess statue: prayer trades Spirit Orbs for hearts or stamina.
@@ -300,12 +311,7 @@ namespace Zeldexile.Gameplay
             statue.transform.position = statueBase;
             statue.AddComponent<BoxCollider>().size = new Vector3(0.9f, 2.4f, 0.9f);
             statue.GetComponent<BoxCollider>().center = Vector3.up * 1.2f;
-            var pedestal = Effects.Primitive(PrimitiveType.Cube, statue.transform, Palette.Outlined(Palette.Stone));
-            pedestal.transform.localPosition = Vector3.up * 0.25f;
-            pedestal.transform.localScale = new Vector3(1.2f, 0.5f, 1.2f);
-            var figure = Effects.Primitive(PrimitiveType.Capsule, statue.transform, Palette.Outlined(Palette.Statue));
-            figure.transform.localPosition = Vector3.up * 1.4f;
-            figure.transform.localScale = new Vector3(0.7f, 0.9f, 0.7f);
+            TrialShrine.Build(statue.transform);
             statue.AddComponent<GoddessStatue>().Range = 3f;
 
             // Weapons left in the world (back after a blood moon) and things to eat.
@@ -491,6 +497,7 @@ namespace Zeldexile.Gameplay
         /// <summary>Low-poly trees and rocks, placed with a fixed seed away from the trial areas.</summary>
         private void BuildScenery()
         {
+            _grove = _root.gameObject.AddComponent<InstancedNature>();
             var random = new System.Random(19);
             var blocked = new[]
             {
@@ -522,16 +529,71 @@ namespace Zeldexile.Gameplay
             }
         }
 
+        private readonly System.Collections.Generic.HashSet<Collider> _cutouts = new();
+        private readonly System.Collections.Generic.Dictionary<string, InstancedNature.Kind> _kinds = new();
+        private InstancedNature _grove;
+
+        // Keep the old seed, fruit locations and collision sizes. Extra growth
+        // uses only local seeds so it cannot move a trial or change the loot.
+        private void Scatter(string key, Vector3 p, float yaw, Vector3 scale, bool sway)
+        {
+            if (!_kinds.TryGetValue(key, out var kind))
+            {
+                bool tall = key.StartsWith(StylizedTree.Prefix) || key.StartsWith("cipreste_");
+                var detail = NatureMeshes.Get(key);
+                bool small = key.StartsWith("samambaia_") || key.StartsWith("cogumelos") || key.StartsWith("folhas");
+                kind = _grove.AddKind(new InstancedNature.Kind
+                {
+                    Name = key, Near = detail, Outline = false, WindStrength = sway ? 1f : 0f,
+                    Far = small ? null : NatureMeshes.Get(key + "_lod"),
+                    CastShadows = !small, DrawDistance = small ? 48f : 265f,
+                    LodDistance = tall ? 73f : 46f
+                });
+                _kinds.Add(key, kind);
+            }
+            var size = kind.Near.bounds.size;
+            _grove.Add(kind, Matrix4x4.TRS(p, Quaternion.Euler(0, yaw, 0), scale),
+                Mathf.Max(size.x * scale.x, size.y * scale.y, size.z * scale.z) * 0.75f);
+        }
+
+        private void Understory(Vector3 foot, float yaw, float scale)
+        {
+            var rng = new System.Random(1972 + Mathf.RoundToInt(yaw*87f));
+            for (int i = 0; i < 13; i++)
+            {
+                var offset = Quaternion.Euler(0f, yaw + i*137.5f, 0f) * Vector3.forward;
+                float reach = (0.54f + 1.52f*(float)rng.NextDouble()) * scale;
+                var point = foot + offset * reach;
+                point.y = IslandGround.At(point.x, point.z);
+                if (Mathf.Abs(point.y - foot.y) > 0.46f || !IslandShape.IsGrassy(point.x,point.z)) continue;
+                string model = i == 0 ? "cogumelos_mel" : i < 5 ? "folhas_cobre" : i == 5 ? "arbusto_0" :
+                    i % 2 == 0 ? "samambaia_1" : "samambaia_0";
+                float growth = 0.72f + (float)rng.NextDouble() * 0.45f;
+                Scatter(model, point, (float)rng.NextDouble()*360f, Vector3.one * growth, i >= 5);
+            }
+        }
+
         private void Tree(Vector3 position, System.Random random)
         {
             var model = random.NextDouble() < 0.5 ? "pinheiro" : "arvore";
             var scale = 0.8f + (float)random.NextDouble() * 0.6f;
-            var go = ModelLibrary.SpawnProp(model, _root, position, (float)random.NextDouble() * 360f, scale);
-            if (go == null) return;
+            float yaw = (float)random.NextDouble() * 360f;
+            var go = new GameObject(model);
+            go.transform.SetParent(_root, false);
+            go.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            go.transform.localScale = Vector3.one * scale;
+            bool pine = model == "pinheiro";
+            int variant = Mathf.FloorToInt(yaw / 180f);
+            string key = pine ? "cipreste_" + variant : StylizedTree.Prefix + variant;
+            var ground = new Vector3(position.x, IslandGround.At(position.x,position.z), position.z);
+            Scatter(key, ground, yaw, (pine ? new Vector3(1.14f, 0.72f, 1.14f) :
+                new Vector3(0.68f, 0.76f, 0.68f)) * scale, true);
+            Understory(ground, yaw, scale);
             var col = go.AddComponent<CapsuleCollider>();
             col.center = new Vector3(0f, 1.5f, 0f);
             col.height = 3f;
             col.radius = 0.3f;
+            _cutouts.Add(col);
             // Fruit trees: an apple at the foot of some of them.
             if (model == "arvore" && random.NextDouble() < 0.5)
                 MaterialPickup.Spawn(MaterialCatalog.Find("maca"), OnGround(position.x + 0.9f, position.z + 0.3f)).transform.SetParent(_root, true);
@@ -540,8 +602,13 @@ namespace Zeldexile.Gameplay
         private void Rock(Vector3 position, System.Random random)
         {
             var size = 1f + (float)random.NextDouble() * 2.5f;
-            var go = ModelLibrary.SpawnProp("pedra_" + random.Next(3), _root, position, (float)random.NextDouble() * 360f, size);
-            if (go == null) return;
+            string key = "rocha_" + random.Next(3);
+            float yaw = (float)random.NextDouble() * 360f;
+            var go = new GameObject(key);
+            go.transform.SetParent(_root, false);
+            go.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
+            go.transform.localScale = Vector3.one * size;
+            Scatter(key, position, yaw, new Vector3(0.66f, 0.84f, 0.77f) * size, false);
             var col = go.AddComponent<SphereCollider>();
             col.center = new Vector3(0f, 0.25f, 0f);
             col.radius = 0.42f;

@@ -48,8 +48,12 @@ namespace Zeldexile.UI
         private Screen _screen;
         private int _tab;
         private Vector2 _scroll;
+        private Vector2 _ingredients;
         private readonly List<MaterialDefinition> _pot = new List<MaterialDefinition>();
+        private readonly Dictionary<MaterialDefinition, (int left, string amount, string detail)> _labels = new();
+        private static readonly string[] Portions = { "0", "1", "2", "3", "4", "5" };
         private CookedDish _lastDish;
+        private string _recipe, _blessing;
         private Texture2D _white;
         private GUIStyle _label;
         private GUIStyle _small;
@@ -95,7 +99,7 @@ namespace Zeldexile.UI
 
         private void OnDamaged(Health target, float amount, ElementalImpact impact, bool special)
         {
-            if (_hidden || (Character != null && target == Character.Health)) return;
+            if (_hidden || Kneeling || (Character != null && target == Character.Health)) return;
             var color = ColorUtility.ToHtmlStringRGB(World.Palette.ForElement(impact.Element));
             var text = special ? $"<color=#ffd84a><b>{amount:0}!</b></color>" : $"<color=#{color}><b>{amount:0}</b></color>";
             _popups.Add(new Popup { World = target.transform.position + Vector3.up * 2f, Text = text, Born = Time.unscaledTime });
@@ -111,12 +115,16 @@ namespace Zeldexile.UI
 
         /// <summary>The hero kneels at the pot and at the statue while their screens are open.</summary>
         public bool Kneeling => _screen == Screen.Cooking || _screen == Screen.Statue;
+        internal bool Praying => _screen == Screen.Statue;
 
         private void Open(Screen screen)
         {
             _screen = screen;
+            if (Motor != null) Motor.RestAt = Kneeling ? Interactor?.Current?.transform : null;
             _pot.Clear();
             _lastDish = null;
+            _ingredients = Vector2.zero;
+            _recipe = _blessing = null;
             Input.GameplayBlocked = screen != Screen.None;
         }
 
@@ -166,9 +174,9 @@ namespace Zeldexile.UI
             _button = new GUIStyle(GUI.skin.button) { richText = true, alignment = TextAnchor.MiddleLeft, fontSize = 13 };
         }
 
-        // The pouch and the other GUILayout screens keep their own layout and styles.
+        // The pouch keeps its own GUILayout styles.
         private HudInk _ink;
-        private GUIStyle _body, _caption, _name, _clock, _prompt, _message, _key, _help;
+        private GUIStyle _body, _caption, _name, _clock, _prompt, _message, _key, _help, _wrap, _action;
         private float _scale, _width, _height, _panelBottom;
         private const float Margin = 18f;
         private static readonly Color Paper = new Color32(255, 249, 233, 255);
@@ -204,11 +212,12 @@ namespace Zeldexile.UI
             return style;
         }
 
+        internal bool CaptureWithoutUI;
         private void OnGUI()
         {
-            if (Character == null || (_hidden && _screen == Screen.None)) return;
+            if (CaptureWithoutUI || Character == null || (_hidden && _screen == Screen.None)) return;
             EnsureStyles();
-            if (!_hidden && Event.current.type == EventType.Repaint)
+            if (Kneeling || (!_hidden && Event.current.type == EventType.Repaint))
             {
                 if (_ink == null)
                 {
@@ -221,9 +230,17 @@ namespace Zeldexile.UI
                     _message = Letter(18, true, TextAnchor.MiddleCenter);
                     _key = Letter(13, false, TextAnchor.MiddleCenter);
                     _help = Letter(13, false, TextAnchor.MiddleCenter);
+                    _wrap = Letter(13);
+                    _wrap.wordWrap = true;
+                    _action = Letter(14, true, TextAnchor.MiddleCenter);
                 }
                 var w = UnityEngine.Screen.width;
                 var h = UnityEngine.Screen.height;
+                if (Kneeling)
+                {
+                    DrawRest(w, h);
+                    return;
+                }
                 _scale = Mathf.Min(Mathf.Min(w / 948f, h / 536f), Mathf.Max(1f, Mathf.Min(w / 1580f, h / 910f)));
                 _width = w / _scale;
                 _height = h / _scale;
@@ -243,12 +260,7 @@ namespace Zeldexile.UI
                 }
                 finally { GUI.matrix = previous; }
             }
-            switch (_screen)
-            {
-                case Screen.Pouch: DrawPouch(); break;
-                case Screen.Cooking: DrawCooking(); break;
-                case Screen.Statue: DrawStatue(); break;
-            }
+            if (_screen == Screen.Pouch) DrawPouch();
         }
 
         private float Measure(string value, GUIStyle style)
@@ -839,82 +851,216 @@ namespace Zeldexile.UI
             }
         }
 
-        // ---------- Cooking ----------
+        // ---------- Cooking and prayer ----------
 
-        private void DrawCooking()
+        // Keep the centre of the camera clear. IMGUI needs the same transform
+        // for input, the scroll view and the artwork, including at 960 x 540.
+        private void DrawRest(float width, float height)
         {
-            var rect = new Rect(UnityEngine.Screen.width / 2f - 430, 60, 860, UnityEngine.Screen.height - 160);
-            Fill(rect, new Color(0.08f, 0.06f, 0.05f, 0.95f));
-            GUILayout.BeginArea(new Rect(rect.x + 16, rect.y + 12, rect.width - 32, rect.height - 24));
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Panela", _title);
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Fechar (Tab)", GUILayout.Width(110), GUILayout.Height(30))) Open(Screen.None);
-            GUILayout.EndHorizontal();
-
-            var atmosphere = AtmosphereController.Current;
-            var bloodWindow = atmosphere != null && Cooking.InBloodMoonWindow(atmosphere.Clock.Hour, atmosphere.IsBloodMoonNight);
-            GUILayout.Label($"Até {Cooking.MaxIngredients} ingredientes. Um efeito por prato; dois efeitos diferentes se anulam. Criaturinha + parte de monstro = elixir." +
-                            (bloodWindow ? " <color=#f66><b>Lua de Sangue: sucesso crítico garantido.</b></color>" : ""), _small);
-            GUILayout.Space(6);
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Na panela: " + (_pot.Count == 0 ? "<color=#999>vazia</color>" : string.Join(", ", _pot.Select(m => m.Name))), _label, GUILayout.Width(560));
-            GUI.enabled = _pot.Count > 0;
-            if (GUILayout.Button("Cozinhar", GUILayout.Width(100), GUILayout.Height(28)))
+            if (width <= 0f || height <= 0f) return;
+            float scale = Mathf.Min(Mathf.Min(width / 960f, height / 540f),
+                Mathf.Max(1f, Mathf.Min(width / 1360f, height / 765f)));
+            float w = Mathf.Round(Mathf.Min(600f, width * 0.406f / scale));
+            float h = Praying ? 350f : Mathf.Min(height / scale - 44f, 308f + 45f * Mathf.Clamp(Character.Materials.Count, 4, 9));
+            float x = width / scale - w - Margin;
+            float y = Mathf.Round((height / scale - h) * 0.5f);
+            var previous = GUI.matrix;
+            GUI.matrix = previous * Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            if (!_hidden && Event.current.type == EventType.Repaint) DrawHearts();
+            GUI.BeginGroup(new Rect(x, y, w, h));
+            try
             {
-                var critical = bloodWindow || Random.value < Cooking.CriticalChance;
-                _lastDish = Character.Cook(_pot.ToList(), critical);
-                _pot.Clear();
+                _ink.Panel(new Rect(0, 0, w, h), true);
+                _ink.Badge(Mark.Seal, new Rect(22, 18, 46, 46), Color.white);
+                _ink.Badge(Praying ? Mark.Sun : Mark.Fire, new Rect(30, 26, 30, 30), Praying ? Gold : Hot);
+                Text(new Rect(78, 19, w - 202, 16), Praying ? "ORAÇÃO" : "COZINHA", _caption, Gold);
+                Text(new Rect(78, 34, w - 202, 28), Praying ? "Estátua da Deusa" : "Panela de viagem", _clock, Paper);
+                if (RestButton(new Rect(w - 118, 26, 94, 31), "Fechar   " + Key + "Tab" + End, true, style: _key))
+                {
+                    Open(Screen.None);
+                    return;
+                }
+                Rule(76f, w);
+                if (Praying) DrawStatue(w);
+                else DrawCooking(w, h);
             }
-            if (GUILayout.Button("Esvaziar", GUILayout.Width(90), GUILayout.Height(28))) _pot.Clear();
-            GUI.enabled = true;
-            GUILayout.EndHorizontal();
-            if (_lastDish != null) GUILayout.Label($"<color=#fd9>Saiu: <b>{_lastDish.Name}</b> — {_lastDish.Describe()}{(_lastDish.Critical ? " (crítico!)" : "")}</color>", _small);
-            GUILayout.Space(8);
-
-            _scroll = GUILayout.BeginScrollView(_scroll);
-            foreach (var pair in Character.Materials.ToList())
+            finally
             {
-                var m = pair.Key;
-                var inPot = _pot.Count(x => x == m);
-                var left = pair.Value - inPot;
-                if (left <= 0 && inPot == 0) continue;
-                GUILayout.BeginHorizontal();
-                var effect = m.Effect != FoodEffect.None ? $" · {Cooking.EffectName(m.Effect)} {m.Potency}" : "";
-                var kind = m.Inedible ? " · <color=#f86>não é comida</color>" : m.IsCritter ? " · criaturinha" : m.IsMonsterPart ? " · parte de monstro" : "";
-                GUILayout.Label($"<b>{m.Name}</b> ×{left}  <size=12>cura {m.HealPoints / 4f:0.##}{effect}{kind}</size>", _small, GUILayout.Width(560));
-                GUI.enabled = left > 0 && _pot.Count < Cooking.MaxIngredients;
-                if (GUILayout.Button("+", GUILayout.Width(36))) _pot.Add(m);
-                GUI.enabled = inPot > 0;
-                if (GUILayout.Button("−", GUILayout.Width(36))) _pot.Remove(m);
-                GUI.enabled = true;
-                GUILayout.EndHorizontal();
+                GUI.EndGroup();
+                GUI.matrix = previous;
             }
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
         }
 
-        // ---------- Statue ----------
-
-        private void DrawStatue()
+        private void Rule(float y, float w)
         {
-            var rect = new Rect(UnityEngine.Screen.width / 2f - 300, 120, 600, 220);
-            Fill(rect, new Color(0.05f, 0.06f, 0.10f, 0.95f));
-            GUILayout.BeginArea(new Rect(rect.x + 16, rect.y + 12, rect.width - 32, rect.height - 24));
-            GUILayout.Label("Estátua da Deusa", _title);
-            GUILayout.Label($"Orbes Espirituais: <b>{Character.SpiritOrbs}</b>. Quatro orbes valem um coração ou um quinto de roda de stamina.", _small);
-            GUILayout.Label($"Corações: {Character.Life.Containers}/{LifeModel.MaxHearts} · Rodas: {Character.Stamina.Wheels:0.##}/{StaminaModel.MaxWheels}", _small);
-            GUILayout.Space(10);
-            GUILayout.BeginHorizontal();
-            GUI.enabled = Character.CanPray && Character.Life.Containers < LifeModel.MaxHearts;
-            if (GUILayout.Button("Coração (4 orbes)", GUILayout.Height(30))) Character.Pray(true);
-            GUI.enabled = Character.CanPray && Character.Stamina.Vessels < StaminaModel.MaxVessels;
-            if (GUILayout.Button("Stamina (4 orbes)", GUILayout.Height(30))) Character.Pray(false);
-            GUI.enabled = true;
-            if (GUILayout.Button("Fechar", GUILayout.Width(100), GUILayout.Height(30))) Open(Screen.None);
-            GUILayout.EndHorizontal();
-            GUILayout.EndArea();
+            Fill(new Rect(23, y, w - 46f, 1), new Color32(225, 190, 126, 125));
+            _ink.Badge(Mark.Diamond, new Rect(w * 0.5f - 5, y - 4.5f, 10, 10), Gold);
+        }
+
+        private bool RestButton(Rect r, string label, bool available, bool primary = false, GUIStyle style = null)
+        {
+            bool before = GUI.enabled;
+            GUI.enabled = before && available;
+            bool clicked = GUI.Button(r, GUIContent.none, GUIStyle.none);
+            GUI.enabled = before;
+            if (Event.current.type != EventType.Repaint) return clicked;
+
+            bool hover = available && r.Contains(Event.current.mousePosition);
+            Color line = !available ? new Color32(91, 111, 115, 172) : hover ? Paper : Gold;
+            Color face = !available ? new Color32(27, 45, 51, 219)
+                : primary ? (hover ? Paper : Gold)
+                : hover ? new Color32(31, 87, 89, 255) : new Color32(19, 52, 62, 243);
+            Fill(new Rect(r.x + 1, r.y + 1, r.width - 2, r.height - 2), line);
+            Fill(new Rect(r.x + 3, r.y, r.width - 6, r.height), line);
+            Fill(new Rect(r.x, r.y + 3, r.width, r.height - 6), line);
+            Fill(new Rect(r.x + 3, r.y + 1, r.width - 6, r.height - 2), face);
+            Fill(new Rect(r.x + 1, r.y + 3, r.width - 2, r.height - 6), face);
+            Text(r, label, style ?? (label.Length == 1 ? _message : _action), available ? primary ? Dark : Paper : Muted);
+            return clicked;
+        }
+
+        private void DrawCooking(float w, float h)
+        {
+            var sky = AtmosphereController.Current;
+            bool blood = sky != null && Cooking.InBloodMoonWindow(sky.Clock.Hour, sky.IsBloodMoonNight);
+            float inner = w - 48f;
+            Text(new Rect(24, 86, inner - 120, 21), "INGREDIENTES", _caption, Gold);
+
+            string note = _recipe ?? "Use até cinco ingredientes. Efeitos diferentes se anulam.\nElixires levam uma criaturinha e uma parte de monstro.";
+            _content.text = note;
+            float actions = h - 61;
+            float tray = actions - 39f - Mathf.Max(64f, Mathf.Ceil(_wrap.CalcHeight(_content, inner)) + 2);
+            DrawIngredients(new Rect(24, 111, inner, tray - 124));
+
+            // A click on an ingredient may just have started the next dish.
+            bool empty = _pot.Count == 0;
+            bool served = empty && _lastDish != null;
+            Rule(tray, w);
+            Text(new Rect(24, tray + 10, inner - 86, 20),
+                served ? _lastDish.Critical ? "SUCESSO CRÍTICO" : "PRATO PRONTO" :
+                blood ? "LUA DE SANGUE   ·   CRÍTICO GARANTIDO" : "PREPARO", _caption, served ? Mint : blood ? Hot : Gold);
+            if (!served)
+            {
+                for (var i = 0; i < Cooking.MaxIngredients; i++)
+                {
+                    var slot = new Rect(w - 24 - 17 * (Cooking.MaxIngredients - i), tray + 13, 14, 14);
+                    bool used = i < _pot.Count;
+                    _ink.Badge(Mark.Diamond, slot, used ? Gold : Muted);
+                    _ink.Badge(Mark.Diamond, new Rect(slot.x + 2, slot.y + 2, 10, 10), used ? Gold : Dark);
+                    if (used) Fill(new Rect(slot.x + 5, slot.y + 5, 4, 4), Paper);
+                }
+            }
+            Text(new Rect(24, tray + 31, inner, actions - tray - 35), note, _wrap, served || !empty ? Paper : Muted);
+            float half = (inner - 12f) * 0.5f;
+            if (RestButton(new Rect(24, actions, half, 37), "Esvaziar", !empty))
+            {
+                _pot.Clear();
+                _recipe = null;
+            }
+            if (RestButton(new Rect(36 + half, actions, half, 37), "Cozinhar", !empty, true))
+            {
+                // All ingredient rows have finished iterating the inventory.
+                _lastDish = Character.Cook(_pot, blood || Random.value < Cooking.CriticalChance);
+                _pot.Clear();
+                _recipe = _lastDish == null ? null : $"<b>{_lastDish.Name}</b>\n{_lastDish.Describe()}";
+            }
+        }
+
+        private void DrawIngredients(Rect view)
+        {
+            int count = Character.Materials.Count;
+            if (count == 0)
+            {
+                Text(view, "Colha frutas, ervas ou cogumelos para cozinhar.", _key, Muted);
+                return;
+            }
+            int fit = Mathf.Max(1, Mathf.FloorToInt(view.height / 44f));
+            float stride = view.height / fit;
+            float width = view.width - (count > fit ? 22 : 1);
+            Right(view.x + width - 113, 86, "Na bolsa", _caption, Muted, 21);
+            Right(view.x + width - 24, 86, "Na panela", _caption, Muted, 21);
+            var area = new Rect(0f, 0f, width, count * stride);
+            _ingredients = GUI.BeginScrollView(view, _ingredients, area);
+            float y = 0f;
+            foreach (var pair in Character.Materials)
+            {
+                var m = pair.Key;
+                int selected = 0;
+                foreach (var item in _pot) if (item == m) selected++;
+                int left = pair.Value - selected;
+                var row = new Rect(0f, y, width, stride - 2f);
+                float top = y + (stride - 32f) * 0.5f;
+                if (Event.current.type == EventType.Repaint && row.yMax >= _ingredients.y && y <= _ingredients.y + view.height)
+                {
+                    if (!_labels.TryGetValue(m, out var label) || label.left != left)
+                    {
+                        string kind = m.Inedible ? "Não comestível" : m.IsCritter ? "Criaturinha"
+                            : m.IsMonsterPart ? "Parte de monstro" : m.IsFood ? $"Cura {m.HealPoints / 4f:0.##}" : "Parte de dragão";
+                        string effect = m.Effect == FoodEffect.None ? "" : $"   ·   {Cooking.EffectName(m.Effect)} {m.Potency}";
+                        _labels[m] = label = (left, $"×{left}", kind + effect);
+                    }
+                    Fill(row, selected > 0 ? new Color32(39, 99, 94, 184) : new Color32(8, 26, 35, 143));
+                    if (selected > 0) Fill(new Rect(0, y + 3, 2, stride - 8), Mint);
+                    float room = width - 128 - Measure(label.amount, _body);
+                    Text(new Rect(9, top - 3, room, 20), m.Name, Measure(m.Name, _name) > room ? _body : _name, selected > 0 ? Mint : Paper);
+                    Right(width - 113, top - 3, label.amount, _body, Muted, 20);
+                    Text(new Rect(9, top + 15, width - 121, 18), label.detail, _body, m.Inedible ? Hot : Muted);
+                    Text(new Rect(width - 70, top, 32, 31), Portions[selected], _action, selected > 0 ? Gold : Muted);
+                }
+                bool minus = RestButton(new Rect(width - 101f, top, 31, 31), "−", selected > 0);
+                bool plus = RestButton(new Rect(width - 38f, top, 31, 31), "+", left > 0 && _pot.Count < Cooking.MaxIngredients);
+                if (plus || minus)
+                {
+                    if (plus) _pot.Add(m);
+                    else _pot.Remove(m);
+                    _lastDish = null;
+                    _recipe = _pot.Count == 0 ? null : string.Join("   ·   ", _pot.Select(item => item.Name));
+                }
+                y += stride;
+            }
+            GUI.EndScrollView();
+        }
+
+        private void DrawStatue(float w)
+        {
+            int orbs = Character.SpiritOrbs;
+            const int cost = LifeModel.OrbsPerUpgrade;
+            var life = Character.Life;
+            var stamina = Character.Stamina;
+            bool lifeFull = life.Containers >= LifeModel.MaxHearts;
+            bool staminaFull = stamina.Vessels >= StaminaModel.MaxVessels;
+            Text(new Rect(24, 91, w - 180, 24), orbs == 1 ? "1 orbe espiritual" : $"{orbs} orbes espirituais", _name, Paper);
+            Text(new Rect(24, 114, w - 180, 19), $"Cada bênção custa {cost} orbes.", _body, Muted);
+            for (int i = 0; i < cost; i++)
+            {
+                float x = w - 22f - (cost - i) * 31f;
+                _ink.Badge(Mark.Seal, new Rect(x, 97, 28, 28), Color.white);
+                _ink.Badge(Mark.Diamond, new Rect(x + 5, 102, 18, 18), i < orbs ? Mint : new Color32(61, 83, 98, 255));
+            }
+
+            bool Offering(float y, bool heart, bool full, string name, string progress)
+            {
+                Fill(new Rect(24, y, w - 48, 65), new Color32(9, 28, 37, 172));
+                var icon = new Rect(34, y + 14, 37, 37);
+                if (heart) _ink.Badge(Mark.Ruby4, icon, Color.white);
+                else
+                {
+                    _ink.Ring(icon, HudInk.Steps, Mint);
+                    _ink.Badge(Mark.Leaf, new Rect(43, y + 23, 19, 19), Mint);
+                }
+                Text(new Rect(82, y + 11, w - 221, 23), name, _name, Paper);
+                Text(new Rect(82, y + 33, w - 221, 20), progress, _body, Muted);
+                return RestButton(new Rect(w - 134, y + 15, 100, 35), full ? "Máximo" : "Oferecer",
+                    Character.CanPray && !full, true);
+            }
+
+            if (Offering(147, true, lifeFull, "Mais um coração", $"{life.Containers} de {LifeModel.MaxHearts} corações") &&
+                Character.Pray(true)) _blessing = "Você ganhou um coração.";
+            if (Offering(220, false, staminaFull, "1/5 de roda de fôlego", $"{stamina.Wheels:0.##} de {StaminaModel.MaxWheels} rodas") &&
+                Character.Pray(false)) _blessing = "Seu fôlego aumentou.";
+            string note = lifeFull && staminaFull ? "Você recebeu todas as bênçãos."
+                : _blessing ?? (Character.CanPray ? "Escolha uma bênção." : "Conclua as provas para reunir mais orbes.");
+            Text(new Rect(24, 297, w - 48, 30), note, _prompt, _blessing != null ? Mint : Gold);
         }
 
         // ---------- helpers ----------

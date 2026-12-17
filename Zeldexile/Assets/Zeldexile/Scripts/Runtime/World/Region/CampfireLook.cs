@@ -15,7 +15,7 @@ namespace Zeldexile.World.Region
         {
             var model = new CampCraft(world, fire.position);
             model.Hearth();
-            model.Shelter();
+            if (world != null) model.Shelter();
             model.Air();
             var look = fire.gameObject.AddComponent<Firelight>();
             look.Material = new Material(Shader.Find("Zeldexile/Camp")) { name = "Lona, cobre e brasa" };
@@ -24,9 +24,10 @@ namespace Zeldexile.World.Region
             look.Flame = Mount(fire, model.Flames, look.Material, "Labaredas", false);
             look.Glow = Mount(fire, model.Haze, look.AirMaterial, "Halo das brasas", false);
             look.Fire = Lamp(fire, "Luz da fogueira", Vector3.up * 0.57f, 6.5f, new Color(1f, 0.52f, 0.19f));
-            look.Lantern = Lamp(fire, "Lampião do abrigo", model.LampPosition, 3.6f, new Color(1f, 0.70f, 0.33f));
+            if (world != null) look.Lantern = Lamp(fire, "Lampião do abrigo", model.LampPosition, 3.6f, new Color(1f, 0.70f, 0.33f));
             look.Sparks = Plume(fire, false);
             look.Steam = Plume(fire, true);
+            if (world == null) return 0;
             Canopy = CampCraft.Canopy(fire.position);
             Shader.SetGlobalVector("_ZxCanopy", Canopy);
             Shader.SetGlobalVector("_ZxAwning", CampCraft.Dimensions);
@@ -108,7 +109,7 @@ namespace Zeldexile.World.Region
                 float night = sky == null ? 0f : Mathf.InverseLerp(0.28f, -0.08f, sky.SunHeight);
                 float pulse = Mathf.PerlinNoise(Time.time * 5f, 0.33f);
                 Fire.intensity = Mathf.Lerp(0.17f, 1.84f, night) * (0.77f + pulse * 0.50f);
-                Lantern.intensity = night * (1.12f + 0.11f * Mathf.Sin(Time.time * 3f));
+                if (Lantern != null) Lantern.intensity = night * (1.12f + 0.11f * Mathf.Sin(Time.time * 3f));
             }
 
             private void OnDestroy()

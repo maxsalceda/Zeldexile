@@ -47,6 +47,7 @@ namespace Zeldexile.Gameplay
             var routine = Array.IndexOf(args, "-zxpickup") >= 0 ? JumpSequence(args[index + 1], pickup: true)
                 : Array.IndexOf(args, "-zxstride") >= 0 ? JumpSequence(args[index + 1], stride: true)
                 : Array.IndexOf(args, "-zxgrove") >= 0 ? GroveSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxpilgrim") >= 0 ? Pilgrim(args[index + 1])
                 : Array.IndexOf(args, "-zxcontrols") >= 0 ? Controls(args[index + 1])
                 : Array.IndexOf(args, "-zxchase") >= 0 ? Chase(args[index + 1])
                 : Array.IndexOf(args, "-zxsquall") >= 0 ? Squall(args[index + 1])
@@ -1351,6 +1352,92 @@ namespace Zeldexile.Gameplay
             Debug.Log($"Orchard {label} start={start} take={taken} increase={delta}.");
             yield return new WaitForSecondsRealtime(0.6f);
             Application.Quit(taken > 0 && delta > 0 ? 0 : 1);
+        }
+
+        // Walk to both places of rest with the same controls as the player.
+        // Keep menu logic live so entering and leaving a pose is tested too.
+        private static IEnumerator Pilgrim(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var sample = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxsample") >= 0;
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 44; i++) yield return null;
+            var motor = FindAnyObjectByType<Player.PlayerMotor>();
+            var shrine = FindAnyObjectByType<World.GoddessStatue>();
+            var pot = FindAnyObjectByType<World.CookingPot>();
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            var view = Camera.main;
+            if (motor == null || shrine == null || pot == null || hud == null || view == null)
+            {
+                Debug.LogError("Use -zxpilgrim with -ilha.");
+                Application.Quit(1);
+                yield break;
+            }
+            var visit = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxvisit") >= 0;
+            hud.CaptureWithoutUI = !visit;
+            var sky = World.Atmosphere.AtmosphereController.Current;
+            var input = motor.GetComponent<World.PlayerInteractor>();
+            var keys = InputSystem.AddDevice<Keyboard>();
+            var anim = motor.GetComponent<CharacterAnimator>();
+            var rig = anim.Rig;
+            var basis = Quaternion.Euler(0f, -motor.CameraRig.Yaw, 0f);
+            if (!visit) motor.CameraRig.enabled = false;
+            var end = new WaitForEndOfFrame();
+            var data = new System.Text.StringBuilder("frame,open,range,speed,hip,head,kneeL,kneeR,heelL,heelR,toeL,toeR,hands,wrist,look\n");
+            int prayer = 0, cooking = 0;
+            using var mix = new CaptureMix(stem);
+            for (int i = -20; i < 396; i++)
+            {
+                bool first = i < 176;
+                var place = first ? shrine.transform.position : pot.transform.position;
+                var d = place - motor.transform.position;
+                d.y = 0f;
+                if (visit) basis = Quaternion.Euler(0f, -motor.CameraRig.Yaw, 0f);
+                var axis = basis * d.normalized;
+                float speed = Mathf.Clamp((d.magnitude - (first ? 1.32f : 1.45f)) * 1.25f, 0f, first ? 0.5f : 0.74f);
+                Pilot.ScriptedMove = i < 0 ? Vector2.zero : new Vector2(axis.x, axis.z) * speed;
+                InputSystem.QueueStateEvent(keys, i == 94 || i == 237 ? new KeyboardState(Key.E)
+                    : i == 152 || i == 321 ? new KeyboardState(Key.Escape) : new KeyboardState());
+                yield return null;
+                if (i == 95 || i == 238) Debug.Log($"Pilgrim E {input.Current?.name}, menu={hud.Kneeling}");
+                if (hud.Kneeling && input.Current == shrine) prayer++;
+                if (hud.Kneeling && input.Current == pot) cooking++;
+                var actor = motor.transform.position;
+                float S(float a, float b) => Mathf.SmoothStep(0f, 1f, (i - a) / (b - a));
+                float enter = S(0, 88);
+                float change = S(150, 229);
+                float rest = S(90, 106) - S(150, 167) + S(231, 252) - S(320, 344);
+                float exit = S(324,395);
+                var focus = Vector3.Lerp(actor, Vector3.Lerp(shrine.transform.position, pot.transform.position, change),
+                    0.49f * enter) + Vector3.up * (1.05f - 0.11f * rest + exit * 1.85f);
+                var orbit = Quaternion.Euler(10f - 7f * enter + 5f * change + 14f * exit,
+                    -20f + 43f * S(0,140) - 17f * change - 31f * S(222,333) + exit * 79f, 0f);
+                float reach = 5.76f - 1.47f * enter - 0.67f * change + exit * 10f;
+                if (!visit)
+                {
+                    view.fieldOfView = 47f - 3f * enter + 8f * exit;
+                    view.transform.SetPositionAndRotation(focus - orbit * Vector3.forward * reach, orbit);
+                }
+                sky.Set(10.5f + 8.82f * S(150, 324), WeatherKind.Clear);
+                if (i >= 0 && (!sample || i % 4 == 0))
+                    ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                mix.Render(i >= 0);
+                if (i < 0) continue;
+                var v = motor.Velocity;
+                float Height(Transform bone) => bone.position.y - actor.y;
+                float hands = Vector3.Distance(rig.WristL.position,rig.WristR.position);
+                data.AppendLine(FormattableString.Invariant($"{i},{(hud.Kneeling?1:0)},{d.magnitude:F3},{new Vector2(v.x,v.z).magnitude:F3},{Height(rig.Hips):F4},{Height(rig.Head):F4},{Height(rig.KneeL):F4},{Height(rig.KneeR):F4},{Height(rig.AnkleL):F4},{Height(rig.AnkleR):F4},{Height(rig.ToesL):F4},{Height(rig.ToesR):F4},{hands:F4},{Height(rig.WristL):F3},{Vector3.Angle(motor.transform.forward,d):F3}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", data.ToString());
+            Debug.Log($"Pilgrim prayer={prayer}, cooking={cooking}, free={!motor.Input.GameplayBlocked}");
+            mix.Dispose();
+            InputSystem.RemoveDevice(keys);
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.7f);
+            Application.Quit(prayer > 48 && cooking > 72 && !motor.Input.GameplayBlocked ? 0 : 1);
         }
 
         private static IEnumerator IslandLoot(string path)

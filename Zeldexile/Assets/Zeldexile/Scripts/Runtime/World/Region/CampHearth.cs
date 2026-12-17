@@ -52,7 +52,7 @@ namespace Zeldexile.World.Region
             Tongue(Y * 0.122f, Back, 0.24f, 0.41f);
             Tripod();
             Kettle();
-            Seats();
+            if (_world != null) Seats();
         }
 
         // Tapered three-dimensional tongues have independent timing. The shader

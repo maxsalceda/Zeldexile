@@ -148,6 +148,7 @@ namespace Zeldexile.Player
         public float MaxGroundSpeed => sprintSpeed;
         /// <summary>Intent before acceleration and alignment limit the first step.</summary>
         public float RequestedGroundSpeed { get; private set; }
+        internal Transform RestAt { get; set; }
         public float TurnRequest { get; private set; }
         private bool _brakingTurn;
         public bool IsGrounded => Current == State.Grounded;
@@ -390,6 +391,7 @@ namespace Zeldexile.Player
                 Sprinting = true;
             }
 
+            if (RestAt != null && Input.GameplayBlocked) Face(RestAt.position - transform.position, dt, 465f);
             BlendStance(Crouching, dt);
             target *= SpeedFactor();
             RequestedGroundSpeed = target;

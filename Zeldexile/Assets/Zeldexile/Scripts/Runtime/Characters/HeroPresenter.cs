@@ -20,6 +20,7 @@ namespace Zeldexile.Characters
         public CharacterRig Rig;
         /// <summary>True while a menu that kneels the hero is open (cooking, prayer).</summary>
         public System.Func<bool> Kneeling;
+        public System.Func<bool> Praying;
         /// <summary>The motor's crouch toggle; the animator walks crouched while it holds.</summary>
         public System.Func<bool> Crouching;
         /// <summary>The motor's sprint (run button held on the ground): the sprint clip plays while it holds.</summary>
@@ -34,7 +35,9 @@ namespace Zeldexile.Characters
         private Transform _bladeRoot;
         /// <summary>The joint the held sword hangs on, and the place on the hips where it rests in its sheath.</summary>
         private Transform _gripParent, _sheath;
-        private Vector3 _gripOffset;
+        private Vector3 _gripOffset, _hangOrigin, _hangPivot, _hangAxis;
+        private Quaternion _hangRotation;
+        private bool _raisedSheath;
         private Transform _shield, _backSocket, _armSocket, _pennant, _medallion, _harness;
         private MeshFilter _weaponMesh, _scabbard;
         internal MeshFilter EquippedMesh => _weaponMesh;
@@ -171,6 +174,10 @@ namespace Zeldexile.Characters
             _sheath.localPosition = place.GetColumn(3);
             _sheath.localRotation = place.rotation;
             _sheath.localScale = place.lossyScale;
+            _hangOrigin = _sheath.localPosition;
+            _hangPivot = place.MultiplyPoint3x4(hilt);
+            _hangAxis = hipsBone.InverseTransformDirection(transform.right);
+            _hangRotation = _sheath.localRotation;
 
             if (axis.sqrMagnitude > 1e-12f)
             {
@@ -352,6 +359,7 @@ namespace Zeldexile.Characters
                 Animator.AimPitch = aiming && camera != null ? camera.Pitch : 0f;
                 Animator.Tracking = Combat != null && Combat.Targeting != null && Combat.Targeting.Target != null;
                 Animator.Kneeling = kneeling;
+                Animator.Praying = kneeling && Praying != null && Praying();
                 Animator.Crouching = Crouching != null && Crouching();
                 Animator.Hearth = _climate != null && Animator.Crouching && !drawn && !fighting && !guarding &&
                     !aiming && !kneeling && !Animator.Tracking ? _climate.Hearth : null;
@@ -457,6 +465,16 @@ namespace Zeldexile.Characters
             // Keep the blade pivot at the grip through both parent changes. Its
             // direction eases out of the sheath, and into it before the hand releases.
             if (_sheath == null || Combat == null || !Combat.UsesSheath) return;
+            // Tip the belt loop about the hilt so the point clears the dirt
+            // when the hero settles on one knee. Restore the exact draw grip.
+            var load = Animator != null ? Animator.KneeLoad : 0f;
+            if (load > 0f || _raisedSheath)
+            {
+                var tilt = Quaternion.AngleAxis(22f * load, _hangAxis);
+                _sheath.localPosition = _hangPivot + tilt * (_hangOrigin - _hangPivot);
+                _sheath.localRotation = tilt * _hangRotation;
+                _raisedSheath = load > 0f;
+            }
             var hand = _bladeRoot.parent == _gripParent;
             var time = Time.time - Combat.ClipStart;
             var amount = hand ? 1f : 0f;

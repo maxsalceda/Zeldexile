@@ -27,6 +27,7 @@ namespace Zeldexile.World.Region
 
         public SurfaceQuery Soft;
 
+        private Material _printMaterial;
         private Mesh _mesh;
         private Vector3[] _vertices;
         private Color[] _colors;
@@ -70,7 +71,7 @@ namespace Zeldexile.World.Region
             gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
             var r = gameObject.AddComponent<MeshRenderer>();
             var shader = Shader.Find("Zeldexile/Footprint");
-            r.sharedMaterial = shader != null ? new Material(shader) : null;
+            r.sharedMaterial = _printMaterial = shader != null ? new Material(shader) : null;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
         }
@@ -78,6 +79,8 @@ namespace Zeldexile.World.Region
         private void OnDestroy()
         {
             if (Current == this) Current = null;
+            if (_printMaterial != null) Destroy(_printMaterial);
+            if (_mesh != null) Destroy(_mesh);
         }
 
         /// <summary>Presses a print at a foot position, facing along the walk. False where the ground is not soft.</summary>
@@ -348,7 +351,20 @@ namespace Zeldexile.World.Region
         private void Step(Vector3 p, float strength, bool landing)
         {
             var world = RegionWorld.Current;
-            if (world == null || world.Field == null) return;
+            if (world == null)
+            {
+                var water = _motor.SwimWater ?? WaterVolume.At(p);
+                bool wading = water != null && p.y <= water.SurfaceY + 0.08f;
+                if (wading)
+                {
+                    p.y = water.HeightAt(p);
+                    Ripple(p);
+                }
+                if (wading || Mathf.Abs(p.y - IslandGround.At(p.x,p.z)) < 0.42f)
+                    PlayStep(p, strength, landing, wading, IslandGround.Soil(p));
+                return;
+            }
+            if (world.Field == null) return;
             var local = p - world.Origin;
             if (!world.Field.Contains(local.x, local.z)) return;
             ref var ground = ref world.Field.Nearest(local.x, local.z);
@@ -362,6 +378,11 @@ namespace Zeldexile.World.Region
                 Ripple(p);
             }
             else if (Mathf.Abs(local.y - world.Field.Height(local.x, local.z)) > 0.4f) return;
+            PlayStep(p, strength, landing, wet, earth);
+        }
+
+        private void PlayStep(Vector3 p, float strength, bool landing, bool wet, bool earth)
+        {
             var kind = wet ? 4 : earth ? 2 : 0;
             _steps.pitch = (landing ? 0.78f : 0.83f + 0.17f * strength) + Mathf.Sin(_step * 2.323f) * 0.065f;
             _steps.PlayOneShot(Sound(kind), strength * 0.43f);

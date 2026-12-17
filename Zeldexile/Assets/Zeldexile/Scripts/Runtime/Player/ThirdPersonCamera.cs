@@ -50,8 +50,12 @@ namespace Zeldexile.Player
         // Never filter walls, cliffs, bridge decks or low ceilings.
         private readonly RaycastHit[] _obstructions = new RaycastHit[16];
         private readonly Collider[] _nearby = new Collider[12];
+        internal System.Collections.Generic.HashSet<Collider> IslandCutouts;
+        private System.Collections.Generic.HashSet<Collider> Cutouts =>
+            IslandCutouts ?? Gameplay.RegionWorld.Current?.CameraCutouts;
         private float _freeShoulder = 1f;
         private float _inside, _duel;
+        private float _visit, _visitYaw, _visitShift;
         private Vector3 _lastPivot, _lastBack, _detour;
         private bool _tracking;
 
@@ -61,14 +65,14 @@ namespace Zeldexile.Player
             int count = Physics.SphereCastNonAlloc(from, radius, direction, _obstructions, length,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (count == 0) return length;
-            var world = Gameplay.RegionWorld.Current;
+            var cutouts = Cutouts;
             if (count == _obstructions.Length && Physics.SphereCast(from, radius, direction, out var nearest,
                     length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return Mathf.Max(0f, nearest.distance - 0.02f);
             for (int i = 0; i < count; i++)
             {
                 var hit = _obstructions[i];
-                if (world != null && world.CameraCutouts.Contains(hit.collider)) continue;
+                if (cutouts != null && cutouts.Contains(hit.collider)) continue;
                 length = Mathf.Min(length, Mathf.Max(0f, hit.distance - 0.02f));
             }
             return length;
@@ -76,8 +80,8 @@ namespace Zeldexile.Player
 
         private Vector3 ClearLens(Vector3 eye, Vector3 pivot, float dt)
         {
-            var world = Gameplay.RegionWorld.Current;
-            if (world == null) return eye;
+            var cutouts = Cutouts;
+            if (cutouts == null) return eye;
             // Retain the previous side of the trunk as we pass it. A soft margin
             // outside the near plane starts the deflection before actual contact.
             var push = _detour * Mathf.Exp(-9f * dt);
@@ -86,7 +90,7 @@ namespace Zeldexile.Player
             for (int i = 0; i < count; i++)
             {
                 var item = _nearby[i];
-                if (!world.CameraCutouts.Contains(item)) continue;
+                if (!cutouts.Contains(item)) continue;
                 var probe = eye + push;
                 var delta = probe - item.ClosestPoint(probe);
                 var gap = delta.magnitude;
@@ -189,6 +193,21 @@ namespace Zeldexile.Player
 
             distance = Mathf.Lerp(distance, _targetDistance, 1f - Mathf.Exp(-zoomSmoothing * dt));
 
+            // Compose the hero and the shrine / pot to the left of the open
+            // panel. Keep the player's chosen orbit and wheel distance intact.
+            var activity = _motor != null ? _motor.RestAt : null;
+            if (activity != null)
+            {
+                var to = activity.position - Target.position;
+                to.y = 0f;
+                var delta = Mathf.DeltaAngle(_yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+                float side = delta < 0f ? -1f : 1f;
+                _visitYaw = delta - side * 74f;
+                _visitShift = side * Mathf.Min(0.94f, to.magnitude * 0.48f);
+            }
+            _visit = Mathf.MoveTowards(_visit, activity != null ? 1f : 0f, dt * (activity != null ? 1.42f : 1.98f));
+            float visit = Mathf.SmoothStep(0f, 1f, _visit);
+
             var targetY = Target.position.y;
             if (_tracking && (Target.position - _lastPivot).sqrMagnitude > 64f)
             {
@@ -222,7 +241,7 @@ namespace Zeldexile.Player
             _flying = Mathf.Lerp(_flying, glide ? wide : 0f, 1f - Mathf.Exp(-(drawing ? 12f : 4f) * dt));
             var pace = free ? Mathf.InverseLerp(4f, 7f, velocity.magnitude) * wide : 0f;
             if (_view != null)
-                _view.fieldOfView = Mathf.Lerp(_view.fieldOfView, _baseFov + pace * 4f - _aim * 9f, 1f - Mathf.Exp(-(4f + _aim * 5f) * dt));
+                _view.fieldOfView = Mathf.Lerp(_view.fieldOfView, Mathf.Lerp(_baseFov + pace * 4f - _aim * 9f, 44f, visit), 1f - Mathf.Exp(-(4f + _aim * 5f) * dt));
             // Look across turns, but keep a close portrait and lock-on centred.
             var ahead = free ? Vector3.ClampMagnitude(velocity * 0.085f, 0.56f) * wide : Vector3.zero;
             _lead = Vector3.Lerp(_lead, ahead, 1f - Mathf.Exp(-6f * dt));
@@ -246,7 +265,7 @@ namespace Zeldexile.Player
             _inside = _tracking ? Mathf.Lerp(_inside, cover, 1f - Mathf.Exp(-13f * dt)) : cover;
             var lowRoof = _inside * (1f - _aim);
             float stance = Mathf.Lerp(0.24f * _duel, 0.54f, lowRoof);
-            var center = followed + Vector3.up * (pivotHeight + _heightOffset - dip + 0.30f * _flying - stance);
+            var center = followed + Vector3.up * Mathf.Lerp(pivotHeight + _heightOffset - dip + 0.30f * _flying - stance, 1.04f, visit);
             // Check the far end of the orbit too. From dry sand the camera can
             // already be in the lake when the player looks up at the hills.
             if (water == null && _pitch < 0f)
@@ -261,11 +280,13 @@ namespace Zeldexile.Player
             // Ease the constraint away on the dry side without erasing mouse input.
             _waterOrbit = Mathf.Max(minOrbit, Mathf.MoveTowards(_waterOrbit, minPitch, 95f * dt));
             var tilt = _pitch - Mathf.Clamp(_pitch - 2.3f, 0f, 10f) * lowRoof;
-            var rotation = Quaternion.Euler(Mathf.Max(tilt, _waterOrbit), _yaw, 0f);
+            var rotation = Quaternion.Euler(Mathf.Max(Mathf.Lerp(tilt, 5.8f, visit), _waterOrbit), _yaw + _visitYaw * visit, 0f);
             var shoulder = Mathf.Lerp(shoulderOffset * Mathf.Lerp(0.55f, 1f, wide), 0.76f, _aim);
             // Offset the two silhouettes while guarding. This also clears
             // the interaction prompt from the hero's boots at medium zoom.
             shoulder += 0.49f * _duel * (1f - _aim);
+            float aspect = _view != null ? _view.aspect : 1.78f;
+            shoulder = Mathf.Lerp(shoulder, _visitShift + 0.54f * Mathf.Clamp(aspect, 1.2f, 1.85f), visit);
             var lateral = rotation * Vector3.right * (shoulder * (1f - _flying * 0.8f)) + _lead;
             // A shoulder or lead offset must never put the cast origin behind a wall.
             lateral *= 1f - lowRoof * 0.34f;
@@ -281,6 +302,7 @@ namespace Zeldexile.Player
             wanted = Mathf.Lerp(wanted, Mathf.Max(3.60f, wanted), _duel * (1f - _aim));
             wanted = Mathf.Lerp(wanted, Mathf.Min(wanted, 4.7f), _swimZoom);
             wanted = Mathf.Lerp(wanted, Mathf.Min(wanted, 3.47f), lowRoof);
+            wanted = Mathf.Lerp(wanted, 3.68f, visit);
             _currentDistance = FollowDistance(pivot, back, wanted, dt);
 
             // Shake: trauma squared drives smooth noise, so small hits barely move and big ones jolt.

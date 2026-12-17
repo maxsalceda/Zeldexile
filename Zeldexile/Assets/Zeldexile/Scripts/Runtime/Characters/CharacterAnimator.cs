@@ -89,6 +89,10 @@ namespace Zeldexile.Characters
         private bool FacingTarget => Tracking || Guarding || Aiming;
         private readonly DuelFootwork _duel = new DuelFootwork();
         public bool Kneeling { get; set; }
+        internal bool Praying { get; set; }
+        private bool _prayer;
+        private float _rest;
+        internal float KneeLoad => Mathf.SmoothStep(0f, 1f, (_rest - 0.45f) / 0.55f);
         /// <summary>Sword in hand: the right forearm stays raised so the blade never drags on the ground.</summary>
         public bool Armed { get; set; }
         /// <summary>Shield on the left forearm: at rest it hangs at the side, face out, as in the reference.</summary>
@@ -411,10 +415,9 @@ namespace Zeldexile.Characters
             }
 
             if (!grounded) _settleTime = 1f;
-            if (grounded)
+            if (grounded && !Kneeling)
             {
-                if (Kneeling) pose = Mix(pose, Kneel(), 1f);
-                else if (Aiming) pose = Mix(pose, Aim(run), 1f);
+                if (Aiming) pose = Mix(pose, Aim(run), 1f);
                 else if (Guarding) pose = Mix(pose, Guard(run), 1f);
             }
 
@@ -455,6 +458,7 @@ namespace Zeldexile.Characters
                         * Mathf.Lerp(0.033f, 0.014f, Mathf.InverseLerp(1.6f, 4f, speed));
             var freeSway = Mathf.Lerp(lateral * _rollWeight, _sneak.Sway, _crouchWeight);
             _balanceX = Mathf.Lerp(_balanceX, Mathf.Lerp(freeSway, _duel.Sway, _duel.Weight), 1f - Mathf.Exp(-19f * dt));
+            RestPose(ref pose, speed, dt, grounded);
             ApplyPose(pose, grounded, dt);
             _draw = Mathf.MoveTowards(_draw, Aiming ? 1f : 0f, dt * 5f);
             _release = Mathf.MoveTowards(_release, 0f, dt * 4f);
@@ -463,7 +467,7 @@ namespace Zeldexile.Characters
             Lean(speed, grounded, dt);
             if (swimming && PreviewClip == null)
                 _swim.Float(Rig, swimWater, 1f - shelf);
-            if (AdaptFeet) AdaptFeetToGround(grounded && !Kneeling, dt);
+            if (AdaptFeet) AdaptFeetToGround(grounded && _rest < 0.08f, dt);
             Gathering.Reach(transform);
             if (climber != null) _climb.Attach(Rig, climber);
             Rig.Wing?.Fly(Rig, Aiming || ActionPlaying || climber != null || swimming ||
@@ -687,6 +691,18 @@ namespace Zeldexile.Characters
             float heightL = _footLiftL + liftL;
             float heightR = _footLiftR + liftR;
             _hipsDrop = Mathf.Min(0f, Mathf.Min(heightL, heightR)) - Gathering.Drop - Impacts.Drop;
+            // At rest the right kneepad takes the weight. Settle that knee
+            // onto the slope, keeping the leading boot at its original height.
+            float kneel = KneeLoad;
+            if (kneel > 0f && Physics.Raycast(Rig.KneeR.position + Vector3.up * 0.25f,
+                    Vector3.down, out var seat, 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                float settle = Mathf.Clamp(seat.point.y + 0.060f - Rig.KneeR.position.y, -0.068f, 0f);
+                float drop = settle * kneel;
+                _hipsDrop += drop;
+                heightR += drop;
+                heightL += kneel * Mathf.Clamp(groundL, -0.06f, 0.06f);
+            }
             Rig.Hips.position += Vector3.up * _hipsDrop + Impacts.Push;
             Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, heightL - _hipsDrop, tiltL, shiftL - Impacts.Push);
             Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, heightR - _hipsDrop, tiltR, shiftR - Impacts.Push);
@@ -940,29 +956,8 @@ namespace Zeldexile.Characters
             var head = Rig.Neck.localPosition + Quaternion.Slerp(Quaternion.identity, p.Head, NeckShare)
                 * Rig.Head.localPosition;
             var wrist = head + p.Head * new Vector3(0.143f, 0.160f + 0.007f * flutter, 0.173f);
-            var upper = Rig.ElbowR.localPosition;
-            var lower = Rig.WristR.localPosition;
-            var a = upper.magnitude;
-            var b = lower.magnitude;
-            if (a < 0.05f || b < 0.05f) return;
-            var arm = E(-91f, 27f, 0f);
-            var forearm = Quaternion.identity;
-            // Refine once to include the clavicle's reach in the elbow triangle.
-            for (int i = 0; i < 2; i++)
-            {
-                var from = Rig.ClavicleR.localPosition + Shoulder(arm, 1f) * Rig.ArmR.localPosition;
-                var reach = wrist - from;
-                var axis = reach.normalized;
-                float span = Mathf.Clamp(reach.magnitude, Mathf.Abs(a - b) + 0.005f, a + b - 0.005f);
-                float along = (a * a - b * b + span * span) / (2f * span);
-                var pole = Vector3.ProjectOnPlane(new Vector3(0.84f, -0.48f, 0.69f), axis).normalized;
-                var elbow = axis * along + pole * Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
-                var end = axis * span - elbow;
-                arm = Quaternion.LookRotation(Vector3.ProjectOnPlane(end, elbow), -elbow)
-                    * Quaternion.FromToRotation(upper, Vector3.down);
-                forearm = Quaternion.FromToRotation(arm * lower, end) * arm;
-            }
-
+            SolveReach(wrist, new Vector3(0.84f, -0.48f, 0.69f), 1f, Rig.ClavicleR, Rig.ArmR,
+                Rig.ElbowR, Rig.WristR, out var arm, out var forearm);
             // The relaxed right hand points down and slightly forward, thumb on +Z.
             // Roll it palm down, fingers across the brow, with a shallow cup.
             var hand = p.Head * Quaternion.LookRotation(new Vector3(0f, -0.31f, -1f),
@@ -1710,30 +1705,96 @@ namespace Zeldexile.Characters
         }
 
         /// <summary>Front foot planted with the knee up, back knee on the ground with the toes tucked, hands over the pot.</summary>
-        private static Pose Kneel()
+        private static void SolveReach(Vector3 wrist, Vector3 elbowGuide, float side,
+            Transform clavicle, Transform shoulder, Transform elbowBone, Transform wristBone,
+            out Quaternion arm, out Quaternion forearm)
         {
-            var stir = Mathf.Sin(Time.time * 2.5f) * 10f;
-            return new Pose
+            var upper = elbowBone.localPosition;
+            var lower = wristBone.localPosition;
+            var a = upper.magnitude;
+            var b = lower.magnitude;
+            arm = E(-91f, side * 27f, 0f);
+            forearm = Quaternion.identity;
+            if (a < 0.05f || b < 0.05f) return;
+            // Refine once to include the clavicle's reach in the elbow triangle.
+            for (int i = 0; i < 2; i++)
             {
-                Torso = E(16f),
-                Head = E(20f),
-                ArmL = E(-48f + stir, 0f, -16f),
-                ArmR = E(-48f - stir, 0f, 16f),
-                ElbowL = E(-40f),
-                ElbowR = E(-40f),
-                WristL = E(-15f),
-                WristR = E(-15f),
-                FingersL = E(-40f),
-                FingersR = E(-40f),
-                LegL = E(-85f),
-                LegR = E(-6f),
-                KneeL = E(85f),
-                KneeR = E(110f),
-                AnkleR = E(-20f),
-                ToesR = E(-70f),
-                FootFreeR = 1f,
-                HipsOffsetZ = 0.05f
+                var from = clavicle.localPosition + Shoulder(arm, side) * shoulder.localPosition;
+                var reach = wrist - from;
+                var axis = reach.normalized;
+                float span = Mathf.Clamp(reach.magnitude, Mathf.Abs(a - b) + 0.005f, a + b - 0.005f);
+                float along = (a * a - b * b + span * span) / (2f * span);
+                var pole = Vector3.ProjectOnPlane(elbowGuide, axis).normalized;
+                var elbow = axis * along + pole * Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+                var end = axis * span - elbow;
+                arm = Quaternion.LookRotation(Vector3.ProjectOnPlane(end, elbow), -elbow)
+                    * Quaternion.FromToRotation(upper, Vector3.down);
+                forearm = Quaternion.FromToRotation(arm * lower, end) * arm;
+            }
+        }
+
+        // The leading boot steps out first. The rear toe rolls as the knee
+        // folds. The actual height still comes from the boot and knee contacts.
+        private void RestPose(ref Pose p, float speed, float dt, bool grounded)
+        {
+            if (!grounded) { _rest = 0f; return; }
+            if (!Kneeling && _rest == 0f) return;
+            if (Kneeling) _prayer = Praying;
+            float rise = Mathf.Lerp(0.58f, 0.30f, Mathf.InverseLerp(0.3f, 3.5f, speed));
+            _rest = Mathf.MoveTowards(_rest, Kneeling ? 1f : 0f, dt / (Kneeling ? 0.72f : rise));
+            float t = _rest;
+            float bend = Mathf.Sin(t * Mathf.PI * 0.5f);
+            float forward = Mathf.Sin(t * Mathf.PI);
+            float step = Mathf.SmoothStep(0f, 1f, t / 0.34f) * (1f - Mathf.SmoothStep(0f, 1f, (t - 0.34f) / 0.50f));
+            float breath = Mathf.Sin(Time.time * 2.1f);
+            float bow = _prayer ? Mathf.SmoothStep(0f, 1f, (t - 0.66f) / 0.34f) : 0f;
+
+            var low = new Pose
+            {
+                Torso = E(10f + 8f * bow + 0.9f * breath),
+                Head = E((_prayer ? -9f + 31f * bow : 15f) + 1.2f * breath),
+                ArmL = E(-19f, 0f, -13f),
+                ArmR = E(-14f, 0f, 18f),
+                ElbowL = E(-31f), ElbowR = E(-37f),
+                FingersL = E(-23f), FingersR = E(-28f),
+                LegL = E(-85f), LegR = E(-6f),
+                KneeL = E(85f), KneeR = E(110f),
+                AnkleR = E(-20f), ToesR = E(-70f),
+                FootFreeR = 1f, HipsOffsetZ = 0.05f
             };
+            p = Mix(p, low, bend);
+            p.LegL *= E(-19f * step);
+            p.KneeL *= E(10f * step);
+            p.AnkleL *= E(-7f * step);
+            p.HipsOffsetZ += 0.064f * forward;
+            p.Torso *= E((Kneeling ? 12f : 17f) * forward, 0f, 3f * forward);
+            p.Head *= E(-7f * forward);
+            if (Rig.ClavicleL == null || Rig.ClavicleR == null || Rig.WristL == null || Rig.WristR == null) return;
+
+            // The hands meet after the first step, then the head bows. At the
+            // cauldron each hand alternately cups and turns towards the flame.
+            void Reach(float side, Transform clavicle, Transform shoulder, Transform elbow, Transform wrist,
+                ref Quaternion arm, ref Quaternion forearm, ref Quaternion hand, ref Quaternion fingers)
+            {
+                float w = Mathf.SmoothStep(0f, 1f, (t - 0.14f - 0.045f * side) / 0.62f);
+                if (w <= 0f) return;
+                float turn = Mathf.Sin(Time.time * 2.7f + side * 1.3f);
+                var target = _prayer
+                    ? new Vector3(side * 0.034f, 0.032f + 0.008f * breath, 0.246f)
+                    : new Vector3(side * (0.156f + 0.029f * turn), -0.126f + 0.038f * turn, 0.48f + 0.025f * turn);
+                var pole = new Vector3(side * 0.67f, -1f, 0.16f);
+                SolveReach(target, pole, side, clavicle, shoulder, elbow, wrist, out var upper, out var lower);
+                var rotation = (_prayer
+                    ? Quaternion.LookRotation(new Vector3(0f, 0.43f, -1f), new Vector3(0f, -1f, -0.43f))
+                    : E(-98f + 7f * turn, -10f * side, 0f) * E(0f, side * (36f + 19f * turn), 0f))
+                    * Quaternion.FromToRotation(new Vector3(side * 0.12f, -1f, 0.12f), Vector3.down);
+                arm = S(arm, upper, w);
+                forearm = S(forearm, Quaternion.Inverse(upper) * lower, w);
+                hand = S(hand, Quaternion.Inverse(lower) * rotation, w);
+                fingers = S(fingers, E(_prayer ? -5f : -15f + turn * 6f), w);
+            }
+            Reach(-1f, Rig.ClavicleL, Rig.ArmL, Rig.ElbowL, Rig.WristL, ref p.ArmL, ref p.ElbowL, ref p.WristL, ref p.FingersL);
+            Reach(1f, Rig.ClavicleR, Rig.ArmR, Rig.ElbowR, Rig.WristR, ref p.ArmR, ref p.ElbowR, ref p.WristR, ref p.FingersR);
         }
 
         // ---------- one-shot actions ----------

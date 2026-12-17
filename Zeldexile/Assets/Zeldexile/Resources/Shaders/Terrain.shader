@@ -11,6 +11,7 @@ Shader "Zeldexile/Terrain"
         _Specular ("Specular", Range(0,1)) = 0
         _RockLight ("Rock Light", Color) = (0.80,0.79,0.76,1)
         _RockDark ("Rock Dark", Color) = (0.55,0.57,0.60,1)
+        [HideInInspector] _IslandBounds ("Island bounds", Vector) = (0,0,0,0)
     }
 
     SubShader
@@ -20,6 +21,7 @@ Shader "Zeldexile/Terrain"
         CGPROGRAM
         #pragma surface TerrainSurf Toon fullforwardshadows addshadow noambient nofog finalcolor:ToonFinal
         #pragma target 3.0
+        #pragma multi_compile_local __ ZX_ISLAND_RIM
         #include "ToonLighting.cginc"
 
         fixed4 _RockLight;
@@ -73,6 +75,10 @@ Shader "Zeldexile/Terrain"
                                smoothstep(0.75, 0.87, patina + grain * 0.16));
             return lerp(stone, sage, lichen * 0.83);
         }
+
+        #if defined(ZX_ISLAND_RIM)
+        #include "IslandRim.cginc"
+        #endif
 
         // A continuous field spans sector boundaries and the differently oriented
         // facets of a buttress. Column joints divide pale slabs. Sedimentary
@@ -181,7 +187,31 @@ Shader "Zeldexile/Terrain"
             float pixel = max(footprint, fwidth(w.y));
             UNITY_BRANCH
             if (rock > 0.0)
-                soil = Limestone(uv, w, IN.worldNormal, pixel, patch, rock, soil);
+            {
+                #if defined(ZX_ISLAND_RIM)
+                float2 border = min(w.xz - _IslandBounds.xy, _IslandBounds.zw - w.xz);
+                float outer = 1.0 - smoothstep(15.0, 16.0, min(border.x, border.y));
+                // Transition back to the original climbing finish as a trial
+                // wall approaches. Only the outer range receives the extra haze.
+                float ridge = max(outer, smoothstep(15.0, 33.0, distance(w, _WorldSpaceCameraPos)));
+                float3 distant = soil;
+                UNITY_BRANCH
+                if (ridge > 0.0)
+                {
+                    float mist;
+                    distant = IslandRim(w, IN.worldNormal, rock, soil, pixel, outer, mist);
+                    o.Emission = mist * ridge * lerp(_ZxFogColor.rgb, _ZxAerialTint.rgb, 0.29);
+                }
+                UNITY_BRANCH
+                if (ridge < 1.0)
+                #endif
+                {
+                    soil = Limestone(uv, w, IN.worldNormal, pixel, patch, rock, soil);
+                }
+                #if defined(ZX_ISLAND_RIM)
+                soil = lerp(soil, distant, ridge);
+                #endif
+            }
             float3 albedo = soil * _Color.rgb * ZxContactShade(w, IN.worldNormal);
             float wet = _ZxWetness * (1.0 - 0.91 * ZxUnderCanvas(w,0));
             albedo *= lerp(1.0, 0.68, wet * (0.4 + 0.6 * up));

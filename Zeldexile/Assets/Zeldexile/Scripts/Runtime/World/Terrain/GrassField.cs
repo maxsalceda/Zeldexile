@@ -12,15 +12,21 @@ namespace Zeldexile.World.Terrain
     {
         public Transform Player;
 
-        [SerializeField] private float cellSize = 16f;
-        [SerializeField] private float clumpsPerSquareMeter = 1.9f;
+        [SerializeField] private float cellSize = 10f;
+        [SerializeField] private float clumpsPerSquareMeter = 4.64f;
         [SerializeField] private float drawDistance = 70f;
-        [SerializeField] private int bladesPerClump = 9;
+        [SerializeField] private int bladesPerClump = 12;
 
         private readonly List<Cell> _cells = new List<Cell>();
         private Mesh _clump;
         private Material _material;
         private RenderParams _params;
+        private RenderParams _petals;
+        private Mesh _flowers, _grain;
+        private Material _bloom;
+        private Vector3 _last;
+        private Vector3 _wake;
+        private static readonly int Wake = Shader.PropertyToID("_GrassWake");
 
         private static readonly int PlayerPosId = Shader.PropertyToID("_ZxPlayerPos");
         private static readonly int DrawDistanceId = Shader.PropertyToID("_DrawDistance");
@@ -28,6 +34,8 @@ namespace Zeldexile.World.Terrain
         private sealed class Cell
         {
             public Vector3 Center;
+            public readonly List<Matrix4x4> Flowers = new();
+            public readonly List<Matrix4x4> Grain = new();
             public readonly List<Matrix4x4> Instances = new List<Matrix4x4>();
         }
 
@@ -52,6 +60,14 @@ namespace Zeldexile.World.Terrain
                 layer = 0
             };
 
+            _flowers = Region.StreamedGrass.BuildCluster(false);
+            _grain = Region.StreamedGrass.BuildCluster(true);
+            _bloom = new Material(_material);
+            _bloom.EnableKeyword("ZX_BLOOM");
+            _bloom.SetFloat(DrawDistanceId, 46f);
+            _petals = _params;
+            _petals.material = _bloom;
+            if (Player != null) _last = Player.position;
             var random = new System.Random(seed);
             var perCell = Mathf.RoundToInt(cellSize * cellSize * clumpsPerSquareMeter);
             for (var cz = area.yMin; cz < area.yMax; cz += cellSize)
@@ -62,11 +78,18 @@ namespace Zeldexile.World.Terrain
                 {
                     var x = cx + (float)random.NextDouble() * cellSize;
                     var z = cz + (float)random.NextDouble() * cellSize;
-                    if (!allowed(x, z)) continue;
+                    if (x > area.xMax || z > area.yMax || !allowed(x, z)) continue;
                     var y = height(x, z) - 0.04f;
-                    var scale = 0.6f + (float)random.NextDouble() * 0.45f;
+                    float variety = Mathf.PerlinNoise(12.79f + x * 0.21f, 13.1f + z * 0.21f);
+                    var scale = (0.82f + (float)random.NextDouble() * 0.52f) * Mathf.Lerp(0.58f, 1.25f, variety);
                     var rotation = Quaternion.Euler(0f, (float)random.NextDouble() * 360f, 0f);
-                    cell.Instances.Add(Matrix4x4.TRS(new Vector3(x, y, z), rotation, new Vector3(scale, scale * (0.8f + (float)random.NextDouble() * 0.5f), scale)));
+                    var spot = new Vector3(x, y, z);
+                    cell.Instances.Add(Matrix4x4.TRS(spot, rotation, new Vector3(scale, scale * (0.8f + (float)random.NextDouble() * 0.5f), scale)));
+                    float roll = (float)random.NextDouble();
+                    if (variety > 0.49f && roll < (variety - 0.49f) * 1.18f)
+                        cell.Flowers.Add(Matrix4x4.TRS(spot, rotation, Vector3.one * (0.45f + scale * 0.58f)));
+                    else if (variety < 0.44f && roll < (0.44f - variety) * 0.93f)
+                        cell.Grain.Add(Matrix4x4.TRS(spot, rotation, Vector3.one * (0.46f + scale * 0.65f)));
                 }
 
                 if (cell.Instances.Count == 0) continue;
@@ -77,12 +100,23 @@ namespace Zeldexile.World.Terrain
 
             var bounds = new Bounds(new Vector3(area.center.x, 0f, area.center.y), new Vector3(area.width, 200f, area.height));
             _params.worldBounds = bounds;
+            _petals.worldBounds = bounds;
         }
 
         private void Update()
         {
             if (_material == null) return;
-            if (Player != null) Shader.SetGlobalVector(PlayerPosId, new Vector4(Player.position.x, Player.position.y, Player.position.z, 1f));
+            if (Player != null)
+            {
+                Shader.SetGlobalVector(PlayerPosId, new Vector4(Player.position.x, Player.position.y, Player.position.z, 1f));
+                var dt = Mathf.Max(0.001f, Time.deltaTime);
+                var delta = _last - Player.position;
+                _last = Player.position;
+                _wake = delta.sqrMagnitude > 2f ? Vector3.zero : Vector3.Lerp(_wake,
+                    Vector3.ClampMagnitude(delta * (0.18f / dt),1.21f), 1f - Mathf.Exp(-7f * dt));
+                _material.SetVector(Wake, _wake);
+                _bloom.SetVector(Wake, _wake);
+            }
 
             var cam = Camera.main;
             if (cam == null) return;
@@ -92,10 +126,22 @@ namespace Zeldexile.World.Terrain
             {
                 if ((cell.Center - camPos).sqrMagnitude > reach * reach) continue;
                 Graphics.RenderMeshInstanced(_params, _clump, 0, cell.Instances);
+                if ((cell.Center - camPos).sqrMagnitude > 56f * 56f) continue;
+                if (cell.Flowers.Count > 0) Graphics.RenderMeshInstanced(_petals, _flowers, 0, cell.Flowers);
+                if (cell.Grain.Count > 0) Graphics.RenderMeshInstanced(_petals, _grain, 0, cell.Grain);
             }
         }
 
-        /// <summary>A clump of thin triangular blades. uv.y is 0 at the root and 1 at the tip (drives sway and color).</summary>
+        private void OnDestroy()
+        {
+            if (_material != null) Destroy(_material);
+            if (_clump != null) Destroy(_clump);
+            if (_flowers != null) Destroy(_flowers);
+            if (_grain != null) Destroy(_grain);
+            if (_bloom != null) Destroy(_bloom);
+        }
+
+
         /// <summary>
         /// A clump of grass blades. Each blade is a thin strip in <paramref name="segments"/> pieces that tapers to a
         /// point and curves over to one side, so a clump reads as soft grass instead of flat triangles. UV.y is the

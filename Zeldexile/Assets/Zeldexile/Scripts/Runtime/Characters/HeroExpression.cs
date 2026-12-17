@@ -19,6 +19,7 @@ namespace Zeldexile.Characters
         private float _t, _nextBlink = 2.36f, _lastBlink = -1f, _nextLook = 0.67f, _effort;
         private int _cycle;
         private bool _flinching;
+        private float _prayer;
 
         public static void Fit(CharacterRig rig, SkinnedMeshRenderer skin)
         {
@@ -99,6 +100,9 @@ namespace Zeldexile.Characters
             var age = _t - _lastBlink;
             var blink = Mathf.SmoothStep(0f, 1f, age / 0.070f) *
                         (1f - Mathf.SmoothStep(0f, 1f, (age - (hurt ? 0.16f : 0.106f)) / 0.13f));
+            bool bow = active && _actor.Praying && _actor.KneeLoad > 0.33f;
+            _prayer = Mathf.MoveTowards(_prayer, bow ? 1f : 0f, dt * (bow ? 6f : 8f));
+            blink = Mathf.Max(blink, Mathf.SmoothStep(0f, 1f, _prayer));
             _skin.GetPropertyBlock(_properties);
             _properties.SetVector(Face, new Vector4(blink, _look.x, _look.y, _effort));
             _skin.SetPropertyBlock(_properties);
