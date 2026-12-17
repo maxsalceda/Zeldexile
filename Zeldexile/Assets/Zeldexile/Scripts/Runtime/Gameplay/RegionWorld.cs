@@ -62,6 +62,7 @@ namespace Zeldexile.Gameplay
             Origin = new Vector3(Data.originX, Data.lakeLevel, Data.originZ);
             Terrain = new RegionTerrain(Data);
             Field = new HeightField(Terrain);
+            RegionTerrainBuilder.SeatBridges(Terrain, Field);
             Mark("relevo");
 
             SpawnPoint = WorldAt(Data.spawn.u, Data.spawn.v, 0.15f);

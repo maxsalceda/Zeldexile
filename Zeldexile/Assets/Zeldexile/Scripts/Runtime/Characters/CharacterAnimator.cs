@@ -121,6 +121,7 @@ namespace Zeldexile.Characters
         public bool ActionPlaying => CurrentAction != ActionKind.None && ActionProgress < 1f;
 
         private readonly SwimMotion _swim = new();
+        private readonly DodgeMotion _dodge = new();
         private readonly ClimbMotion _climb = new();
         private float _phase;
         private float _clipProgress;
@@ -340,6 +341,9 @@ namespace Zeldexile.Characters
             if (locomoting && !FacingTarget && Mathf.Abs(_pivot) > 0.01f) TurnStep(ref pose);
             _duel.Apply(Rig, ref pose, transform.InverseTransformDirection(horizontal),
                 locomoting && FacingTarget, Guarding, Aiming, Crouching, dt);
+            var motor = PreviewClip == null ? Source as Player.PlayerMotor : null;
+            if (motor != null && motor.Dodging && IsStrike(CurrentAction)) CurrentAction = ActionKind.None;
+            _dodge.Apply(motor, Rig, ref pose, ShieldGuardArm, ShieldInHand, Armed, speed, dt);
             ApplyAction(ref pose);
             var transfer = locomoting ? Mathf.InverseLerp(0.1f, 1.4f, speed) : 0f;
             _rollWeight = Mathf.Lerp(_rollWeight, transfer, 1f - Mathf.Exp(-11f * dt));
@@ -1123,7 +1127,7 @@ namespace Zeldexile.Characters
                 _lastSpeed = speed;
                 _stillTime = _walkTime = 0f;
                 _oneShot = null;
-                if (speed < 0.55f && !_wasGliding && Rig.Jump != null && _arrivalSpeed > 3f)
+                if (speed < 0.55f && !_wasGliding && !_dodge.Active && Rig.Jump != null && _arrivalSpeed > 3f)
                 {
                     // Only a stationary landing can spend the full recovery with both feet planted.
                     var (_, _, contact) = Rig.Jump.AirPhases();

@@ -85,6 +85,7 @@ namespace Zeldexile.Player
 
         private float _clipLength;
         private bool _attackQueued, _heavyQueued, _comboQueued;
+        private bool _evading, _strikeOnLanding, _heavyOnLanding;
         private float _lastCombat = -100f;
 
         private float _nextAttack;
@@ -108,6 +109,18 @@ namespace Zeldexile.Player
 
             if (Guarding && Input.JumpPressed) _parryUntil = Time.time + parryWindow;
 
+            if (Motor.Dodging && !_evading)
+            {
+                _evading = true;
+                _strikeOnLanding = _heavyOnLanding = false;
+                _comboQueued = _attackQueued = _heavyQueued = false;
+                _pendingHits.Clear();
+                _nextAttack = Time.time;
+                Combo = 0;
+            }
+            // A cancelled clip must not deliver its next strike from the new position.
+            if (!Motor.IsGrounded && (CurrentClip == ClipAction.Attack1 || CurrentClip == ClipAction.Attack2))
+                _pendingHits.Clear();
             for (var i = _pendingHits.Count - 1; i >= 0; i--)
             {
                 if (Time.time < _pendingHits[i].at) continue;
@@ -117,6 +130,19 @@ namespace Zeldexile.Player
             }
 
             UpdateSword();
+            if (_evading && !Motor.Dodging)
+            {
+                _evading = false;
+                var swing = _strikeOnLanding;
+                var heavy = _heavyOnLanding;
+                _strikeOnLanding = _heavyOnLanding = false;
+                if (Motor.IsGrounded && !Guarding && !Aiming && (swing || heavy))
+                {
+                    if (heavy) HeavySwing();
+                    else Swing();
+                    return;
+                }
+            }
             if (Motor.Current == PlayerMotor.State.Climbing || Motor.Current == PlayerMotor.State.Swimming)
             {
                 _aimHeldSince = -1f;
@@ -151,6 +177,12 @@ namespace Zeldexile.Player
 
         private void Swing()
         {
+            if (Motor.Dodging)
+            {
+                // One intent, expiring on touchdown or when the hop becomes a fall.
+                if (Motor.Velocity.y < 0f) { _strikeOnLanding = true; _heavyOnLanding = false; }
+                return;
+            }
             var weapon = Character.Weapon;
             if (weapon != null && !weapon.IsUsable) weapon = null;
             if (weapon != null && UsesSheath)
@@ -192,6 +224,11 @@ namespace Zeldexile.Player
         /// </summary>
         private void HeavySwing()
         {
+            if (Motor.Dodging)
+            {
+                if (Motor.Velocity.y < 0f) { _heavyOnLanding = true; _strikeOnLanding = false; }
+                return;
+            }
             var weapon = Character.Weapon;
             if (weapon != null && !weapon.IsUsable) weapon = null;
             if (weapon != null && UsesSheath)
@@ -227,6 +264,7 @@ namespace Zeldexile.Player
         /// </summary>
         private void BasicSwing()
         {
+            if (!Motor.IsGrounded) return;
             if ((CurrentClip == ClipAction.Attack1 || CurrentClip == ClipAction.Attack2) && ClipRunning)
             {
                 _comboQueued = true;

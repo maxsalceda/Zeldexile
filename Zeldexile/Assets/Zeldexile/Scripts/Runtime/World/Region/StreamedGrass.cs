@@ -53,6 +53,7 @@ namespace Zeldexile.World.Region
 
         private const float ContactBucket = 8f;
         private readonly Dictionary<(int, int), List<RegionTerrainBuilder.ContactSpot>> _contacts = new Dictionary<(int, int), List<RegionTerrainBuilder.ContactSpot>>();
+        private readonly List<(P2 center, P2 axis, float halfLength, float halfWidth)> _decks = new();
 
         /// <summary>
         /// Trunks, boulders and bushes: grass thins out and stays short around their base, so the baked contact
@@ -321,6 +322,18 @@ namespace Zeldexile.World.Region
             cell.SeedHeads.Clear();
             var minY = float.MaxValue;
             var maxY = float.MinValue;
+            // A circular trunk contact only thins the grass. The boards need
+            // a clear rectangle, including their overlap with the bank.
+            _decks.Clear();
+            var center = new P2((cx + 0.5f) * cellSize - _origin.x, (cz + 0.5f) * cellSize - _origin.z);
+            foreach (var span in _field.Data.bridges)
+            {
+                var a = new P2(span.u0, span.v0);
+                var b = new P2(span.u1, span.v1);
+                var reach = cellSize * 0.71f + span.width * 0.5f + BridgeBuilder.Overlap + 1.6f;
+                if (RegionMath.SegmentDistance(center, a, b, out _) <= reach)
+                    _decks.Add(((a + b) * 0.5f, (b - a).Normalized, P2.Distance(a, b) * 0.5f + BridgeBuilder.Overlap, span.width * 0.5f));
+            }
             var candidates = Mathf.RoundToInt(cellSize * cellSize * clumpsPerSquareMeter);
             for (var i = 0; i < candidates; i++)
             {
@@ -332,6 +345,17 @@ namespace Zeldexile.World.Region
                 ref var s = ref _field.Nearest(u, v);
                 var density = Density(s);
                 var contact = ContactAt(u, v);
+                for (int j = 0; j < _decks.Count; j++)
+                {
+                    var deck = _decks[j];
+                    var delta = new P2(u, v) - deck.center;
+                    var distance = Mathf.Max(Mathf.Abs(P2.Dot(delta, deck.axis)) - deck.halfLength,
+                        Mathf.Abs(P2.Cross(delta, deck.axis)) - deck.halfWidth);
+                    var clear = RegionMath.SmoothStep(0.38f, 1.25f, distance);
+                    density *= clear;
+                    contact = Mathf.Max(contact, 1f - clear);
+                }
+                if (density <= 0f) continue;
                 var stand = Stand(s, u, v, out var growth);
                 density *= (1f - contact * 0.75f) * stand;
                 if (density <= 0f || RegionMath.Hash01(_seed, cx, cz, i * 4 + 2) > density) continue;

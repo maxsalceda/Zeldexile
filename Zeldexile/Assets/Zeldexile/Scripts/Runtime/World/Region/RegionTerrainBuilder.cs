@@ -16,6 +16,47 @@ namespace Zeldexile.World.Region
         /// <summary>Above this average rock coverage a triangle can show a stone facet.</summary>
         private const float RockFacet = 0.5f;
 
+        /// <summary>
+        /// Seat the planks just above the banks. Work on the shared height field before building
+        /// sectors, so the ground shader, walking surface, grass and footprints all agree.
+        /// </summary>
+        public static void SeatBridges(RegionTerrain terrain, HeightField field)
+        {
+            foreach (var bridge in terrain.Bridges)
+            {
+                var axis = (bridge.B - bridge.A).Normalized;
+                var length = P2.Distance(bridge.A, bridge.B) + 2f * BridgeBuilder.Overlap;
+                var width = bridge.Data.width;
+                var along = Mathf.CeilToInt(length / 0.15f);
+                var across = Mathf.CeilToInt(width / 0.15f);
+                var corner = bridge.A - axis * BridgeBuilder.Overlap - axis.Left * (width * 0.5f);
+                for (var i = 0; i <= along; i++)
+                for (var j = 0; j <= across; j++)
+                {
+                    var p = corner + axis * (i * length / along) + axis.Left * (j * width / across);
+                    var high = field.Height(p.u, p.v) - (bridge.Deck - 0.035f);
+                    if (high <= 0f) continue;
+
+                    // Same alternating split as HeightField.Height. Distribute only the excess
+                    // to the supporting triangle, proportionally to each corner's contribution.
+                    var x = Mathf.FloorToInt(p.u / field.Cell);
+                    var z = Mathf.FloorToInt(p.v / field.Cell);
+                    var fx = p.u / field.Cell - x;
+                    var fz = p.v / field.Cell - z;
+                    var main = field.MainDiagonal(x, z);
+                    var a = main ? 1f - Mathf.Max(fx, fz) : Mathf.Max(0f, 1f - fx - fz);
+                    var c = main ? Mathf.Min(fx, fz) : Mathf.Max(0f, fx + fz - 1f);
+                    var b = fz - c;
+                    var d = fx - c;
+                    var shift = high / (a * a + b * b + c * c + d * d);
+                    field.At(x, z).H -= a * shift;
+                    field.At(x, z + 1).H -= b * shift;
+                    field.At(x + 1, z + 1).H -= c * shift;
+                    field.At(x + 1, z).H -= d * shift;
+                }
+            }
+        }
+
         public static Transform Build(Transform parent, HeightField field, WorldGrid grid, Material material)
         {
             var root = new GameObject("Terreno").transform;

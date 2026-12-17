@@ -69,6 +69,7 @@ namespace Zeldexile.Characters
                 stance.ArmR = Quaternion.Euler(-8f - twist * 7f, -14f, 26f + 3f * transfer);
                 stance.ElbowL = Quaternion.Euler(-48f - 4f * transfer, 0f, 0f);
                 stance.ElbowR = Quaternion.Euler(-59f + 5f * transfer, 0f, 0f);
+                stance.WristR = Quaternion.Euler(-8f + 4f * transfer, 24f - 5f * twist, -5f);
             }
 
             // Wait for the final step to settle. The bow keeps its exact line of aim.
@@ -151,7 +152,7 @@ namespace Zeldexile.Characters
             return new Vector3(across, lift * Mathf.Lerp(0.097f, 0.165f, run), along);
         }
 
-        private static float Reach(Vector3 foot, Transform knee, Transform ankle)
+        internal static float Reach(Vector3 foot, Transform knee, Transform ankle)
         {
             var radius = knee.localPosition.magnitude + ankle.localPosition.magnitude - 0.014f;
             return foot.y + Mathf.Sqrt(Mathf.Max(0f, radius * radius - foot.x * foot.x - foot.z * foot.z));
@@ -159,7 +160,7 @@ namespace Zeldexile.Characters
 
         // Solve in the rig's neutral frame. Both segments share the same bending
         // plane, so the knees continue to point out over the boots during a retreat.
-        private static void Solve(Quaternion hips, Transform knee, Transform ankle, Vector3 foot, float yaw,
+        internal static void Solve(Quaternion hips, Transform knee, Transform ankle, Vector3 foot, float yaw,
             out Quaternion thigh, out Quaternion shin)
         {
             var a = knee.localPosition;

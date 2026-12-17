@@ -43,13 +43,15 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxglide") >= 0 ? GlideSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxbridge") >= 0 ? BridgeSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxglide") >= 0 ? GlideSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxclimb") >= 0 ? ClimbSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxface") >= 0 ? FaceSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxjump") >= 0 ? JumpSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxdodge") >= 0 ? DuelSequence(args[index + 1], true)
                 : Array.IndexOf(args, "-zxduel") >= 0 ? DuelSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxfield") >= 0 ? FieldSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxvistas") >= 0 ? ViewSequence(args[index + 1])
@@ -431,6 +433,16 @@ namespace Zeldexile.Gameplay
                 cam.fieldOfView = 46f;
                 cam.transform.SetPositionAndRotation(world.WorldAt(566f, 712.1f, 26.4f), Quaternion.Euler(4f, 145f, 0f));
                 SaveView("astrolabio");
+                void Bridge(string label, float u, float v, float above, float yaw, float pitch, float fov)
+                {
+                    cam.fieldOfView = fov;
+                    cam.transform.SetPositionAndRotation(world.WorldAt(u, v, above), Quaternion.Euler(pitch, yaw, 0f));
+                    SaveView("ponte_" + label);
+                }
+                Bridge("piso", 469.73f, 531.44f, 1.65f, 50f, 8f, 57f);
+                Bridge("baixa", 475f, 547f, 1.58f, 144f, -4f, 58f);
+                Bridge("alta", 911f, 274f, 3.7f, 138f, -9f, 62f);
+                Bridge("foz", 600.35f, 504.91f, 1.6f, 192f, 13f, 58f);
                 Destroy(cam.gameObject);
                 Destroy(tex);
                 rt.Release();
@@ -512,7 +524,7 @@ namespace Zeldexile.Gameplay
 
         // "-zxshot duel.png -zxduel": 9 seconds at 24 fps. Keep the opponent at its
         // post so changes of distance and bearing come from the actual player motor.
-        private static IEnumerator DuelSequence(string path)
+        private static IEnumerator DuelSequence(string path, bool dodge = false)
         {
             yield return new WaitForSecondsRealtime(4f);
             var motor = FindAnyObjectByType<Player.PlayerMotor>();
@@ -546,6 +558,12 @@ namespace Zeldexile.Gameplay
             var animator = opponent.AddComponent<CharacterAnimator>();
             animator.Rig = rig;
             animator.Source = brain;
+
+            if (dodge)
+            {
+                yield return DodgeSequence(stem, motor, brain);
+                yield break;
+            }
 
             // The same tap / hold / release timing as a real pad. Only the move stick
             // uses the build override so its angle and magnitude are independent of dead zones.
@@ -588,6 +606,56 @@ namespace Zeldexile.Gameplay
             if (failed) Debug.LogError("Duel: unexpected lock state during capture.");
             yield return new WaitForSecondsRealtime(1f);
             Application.Quit(failed ? 1 : 0);
+        }
+
+        // A sidestep each way, a backstep, an interrupted slash into a
+        // forward diagonal evade, a buffered attack, then an unlocked dodge.
+        private static IEnumerator DodgeSequence(string stem, Player.PlayerMotor motor, EnemyBrain brain)
+        {
+            var combat = motor.GetComponent<Player.PlayerCombat>();
+            var rig = motor.GetComponent<CharacterAnimator>().Rig;
+            combat.Character.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 2)), true, true);
+            var pad = InputSystem.AddDevice<Gamepad>();
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            Time.captureFramerate = 24;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            Pilot.ScriptedMove = null;
+            var end = new WaitForEndOfFrame();
+            var csv = new System.Text.StringBuilder(32768);
+            csv.AppendLine("frame,state,lock,clip,sword,x,y,z,yaw,vx,vy,vz,hipX,hipY,hipZ,head,left,right,handL,handR,tilt");
+            for (int i = 0; i < 238; i++)
+            {
+                var state = new GamepadState();
+                if (i < 16)
+                {
+                    state.rightStick = Vector2.up;
+                    state = state.WithButton(GamepadButton.RightStick);
+                }
+                if (i < 2 || i >= 179 && i < 181) state = state.WithButton(GamepadButton.LeftShoulder);
+                if (i == 51 || i == 78 || i == 103 || i == 129)
+                    state = state.WithButton(GamepadButton.North);
+                if (i == 126 || i == 135) state = state.WithButton(GamepadButton.West);
+                if (i >= 51 && i <= 53) state.leftStick = Vector2.right;
+                if (i >= 78 && i <= 80) state.leftStick = Vector2.left;
+                if (i >= 129 && i <= 131) state.leftStick = new Vector2(0.55f, 0.86f);
+                InputSystem.QueueStateEvent(pad, state);
+                InputSystem.QueueStateEvent(keyboard, i == 204 ? new KeyboardState(Key.C, Key.D) : new KeyboardState());
+                yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                var p = motor.transform.position;
+                var v = motor.Velocity;
+                var h = rig.Hips.position;
+                var tilt = Vector3.Angle(Vector3.up, rig.Head.position - h);
+                csv.AppendLine(FormattableString.Invariant($"{i},{motor.Current},{(motor.Targeting.Target == brain ? 1 : 0)},{combat.CurrentClip},{combat.Sword},{p.x:F5},{p.y:F5},{p.z:F5},{motor.transform.eulerAngles.y:F2},{v.x:F4},{v.y:F4},{v.z:F4},{h.x:F4},{h.y:F4},{h.z:F4},{rig.Head.position.y:F4},{rig.AnkleL.position.y:F4},{rig.AnkleR.position.y:F4},{rig.WristL.position.y:F4},{rig.WristR.position.y:F4},{tilt:F3}"));
+            }
+            InputSystem.RemoveDevice(pad);
+            InputSystem.RemoveDevice(keyboard);
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.7f);
+            Application.Quit();
         }
 
         // "-zxshot jump.png -zxjump": three profile jumps followed by a reversal and
@@ -905,6 +973,69 @@ namespace Zeldexile.Gameplay
             Debug.Log($"Gliding {count} frames, final state {motor.Current}, arrows {arrows - region.Player.Arrows}.");
             yield return new WaitForSecondsRealtime(0.7f);
             Application.Quit(count > 0 ? 0 : 1);
+        }
+
+        // A real crossing, from dirt to wood and back, with the camera
+        // moving from the hero's shoulder out over the stream.
+        private static IEnumerator BridgeSequence(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 38; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world?.Motor;
+            var cam = Camera.main;
+            if (motor == null || cam == null || world.Bridges.Count == 0)
+            {
+                Debug.LogError("Bridge capture needs the valley.");
+                Application.Quit(1);
+                yield break;
+            }
+            var maker = motor.GetComponent<Zeldexile.World.Region.FootprintMaker>();
+            var bridge = world.Bridges[0];
+            var length = Vector3.Distance(bridge.A, bridge.B);
+            var axis = (bridge.B - bridge.A).normalized;
+            var forward = Quaternion.LookRotation(axis);
+            var start = bridge.A - 7.5f * axis - world.Origin;
+            var capsule = motor.GetComponent<CharacterController>();
+            capsule.enabled = false;
+            motor.transform.SetPositionAndRotation(world.WorldAt(start.x, start.z, 0.14f), forward);
+            capsule.enabled = true;
+            motor.CameraRig.enabled = false;
+            var walk = Quaternion.Euler(0, -motor.CameraRig.Yaw, 0) * axis;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(16.3f, WeatherKind.Clear);
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var crossed = false;
+            var done = 0;
+            int grounded = 0, frames = 0;
+            for (int i = -16; i < 360 && done < 30; i++)
+            {
+                var along = Vector3.Dot(motor.transform.position - bridge.A, axis);
+                if (along > length + 4.4f) crossed = true;
+                if (crossed) done++;
+                var pace = i < 0 || crossed ? 0f : Mathf.Lerp(0.5f, 1f, Mathf.SmoothStep(0f, 1f, i / 38f));
+                Pilot.ScriptedMove = new Vector2(walk.x, walk.z) * pace;
+                Pilot.ScriptedSprint = along > length * 0.46f && along < length + 3f;
+                yield return null;
+                var orbit = Mathf.SmoothStep(0f, 1f, (along + 4.5f) / (length + 9f));
+                var mid = Mathf.Sin(orbit * Mathf.PI);
+                var q = forward * Quaternion.Euler(10.5f + 4.5f * mid, -10f + orbit * 207f, 0f);
+                var target = motor.transform.position + Vector3.up * (1.04f - 0.42f * mid);
+                cam.fieldOfView = 47f;
+                cam.transform.SetPositionAndRotation(target - q * Vector3.forward * (4.65f + 4.7f * mid), q);
+                if (i < 0) continue;
+                if (motor.IsGrounded) grounded++;
+                frames++;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+            }
+            Pilot.ScriptedSprint = false;
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            Debug.Log($"Bridge {bridge.Name} crossed={crossed} grounded={grounded}/{frames} wooden steps={maker?.WoodenSteps}");
+            yield return new WaitForSecondsRealtime(0.6f);
+            Application.Quit(crossed ? 0 : 1);
         }
 
         private static IEnumerator Capture(string path)

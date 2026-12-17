@@ -14,6 +14,26 @@ namespace Zeldexile.World.Region
     {
         // Across the path, in half widths; |a| <= 1 is the trodden earth, beyond it the fade into the ground.
         private static readonly float[] Across = { -1.55f, -1.25f, -1f, -0.7f, -0.35f, 0f, 0.35f, 0.7f, 1f, 1.25f, 1.55f };
+        private const float Approach = 6f;
+
+        // Distances along the path increase in the opposite direction to the Foz bridge.
+        // Resolve each end by arc length, including the extra boards over the two banks.
+        private readonly struct Crossing
+        {
+            public readonly float Entry, Exit, HalfWidth, Deck;
+            public readonly P2 Start, End, Axis;
+
+            public Crossing(RegionTerrain.BridgeSpan span, float a, float b)
+            {
+                Axis = (a < b ? span.B - span.A : span.A - span.B).Normalized;
+                Entry = Mathf.Min(a, b) - BridgeBuilder.Overlap;
+                Exit = Mathf.Max(a, b) + BridgeBuilder.Overlap;
+                Start = (a < b ? span.A : span.B) - Axis * BridgeBuilder.Overlap;
+                End = (a < b ? span.B : span.A) + Axis * BridgeBuilder.Overlap;
+                HalfWidth = span.Data.width * 0.5f;
+                Deck = span.Deck;
+            }
+        }
 
         public static GameObject Build(Transform parent, RegionTerrain terrain, HeightField field, Material material)
         {
@@ -48,17 +68,63 @@ namespace Zeldexile.World.Region
             var open = false;
             const float step = 0.9f;
             var seed = terrain.Data.seed + index * 13;
+            var crossings = new List<Crossing>();
+            foreach (var span in terrain.Bridges)
+                if (line.Nearest(span.A, out var a) < 0.25f && line.Nearest(span.B, out var b) < 0.25f)
+                    crossings.Add(new Crossing(span, a, b));
+
             for (var s = 0f; s <= line.Length + 0.01f; s += step)
             {
-                var p = line.At(Mathf.Min(s, line.Length), out var dir);
-                if (OverWater(terrain, field, p))
+                var crossing = default(Crossing);
+                var distance = float.PositiveInfinity;
+                var entering = false;
+                foreach (var candidate in crossings)
+                {
+                    var d = Mathf.Max(candidate.Entry - s, s - candidate.Exit);
+                    if (d >= distance) continue;
+                    crossing = candidate;
+                    distance = d;
+                    entering = candidate.Entry - s > s - candidate.Exit;
+                }
+
+                if (distance < -step * 0.5f)
                 {
                     open = false;
                     continue;
                 }
 
+                // Replace the nearest row by an exact transverse seam. Extra close rows let the
+                // compacted shoulder roll down into contact shadow just below the last plank.
+                if (distance < step * 0.5f)
+                {
+                    var at = entering ? crossing.Entry : crossing.Exit;
+                    if (entering) Row(at - 0.22f, crossing, 0.22f, true);
+                    Row(at, crossing, 0f, entering);
+                    if (!entering) Row(at + 0.22f, crossing, 0.22f, false);
+                }
+                else
+                {
+                    // Follow the steeper banks at half pitch without shifting the sample phase
+                    // anywhere else along the path.
+                    var refine = distance >= step && distance <= Approach;
+                    if (refine && !entering) Row(s - step * 0.5f, crossing, distance - step * 0.5f, false);
+                    Row(s, crossing, distance, entering);
+                    if (refine && entering) Row(s + step * 0.5f, crossing, distance - step * 0.5f, true);
+                }
+            }
+
+            void Row(float s, Crossing crossing, float distance, bool entering)
+            {
+                var p = line.At(Mathf.Clamp(s, 0f, line.Length), out var dir);
+                if (distance >= Approach && OverWater(terrain, field, p))
+                {
+                    open = false;
+                    return;
+                }
+
                 var half = terrain.PathHalfWidth(index, s);
                 var left = dir.Left;
+                var blend = RegionMath.SmoothStep(0f, Approach, distance);
                 var start = vertices.Count;
                 for (var k = 0; k < Across.Length; k++)
                 {
@@ -69,17 +135,34 @@ namespace Zeldexile.World.Region
                     var edge = (RegionMath.Noise(s / 1.7f, side * 5f, seed) * 0.32f + RegionMath.Noise(s / 6f, side * 9f, seed + 1) * 0.25f) *
                                Mathf.InverseLerp(0.35f, 1f, Mathf.Abs(a));
                     var off = a * half * 1.05f + Mathf.Sign(a) * edge;
-                    var u = p.u + left.u * off;
-                    var v = p.v + left.v * off;
+                    var point = p + left * off;
+                    if (distance < Approach)
+                    {
+                        var lip = entering ? crossing.Start : crossing.End;
+                        var run = crossing.Axis * ((entering ? -1f : 1f) * distance * 0.65f);
+                        var aligned = lip + run + crossing.Axis.Left * (a * crossing.HalfWidth);
+                        point = P2.Lerp(aligned, point, blend);
+                    }
+                    var u = point.u;
+                    var v = point.v;
                     if (!field.Contains(u, v))
                     {
                         u = Mathf.Clamp(u, 0f, field.Data.sizeU);
                         v = Mathf.Clamp(v, 0f, field.Data.sizeV);
                     }
 
-                    vertices.Add(new Vector3(u, field.Height(u, v) + lift * Mathf.Lerp(1f, 0.35f, Mathf.InverseLerp(0.7f, 1.55f, Mathf.Abs(a))), v));
+                    var top = field.Height(u, v) + lift * Mathf.Lerp(1f, 0.35f, Mathf.InverseLerp(0.7f, 1.55f, Mathf.Abs(a)));
+                    var color = SurfaceColor(field, u, v, a, s, seed);
+                    if (distance < Approach)
+                    {
+                        var shade = 1f - RegionMath.SmoothStep(0f, 0.62f, distance);
+                        var wear = 1f - RegionMath.SmoothStep(0.8f, 1.35f, Mathf.Abs(a));
+                        top = Mathf.Lerp(top, Mathf.Min(top, crossing.Deck - 0.025f), shade * wear);
+                        color *= 1f - (0.26f * shade + 0.07f * (1f - blend)) * wear;
+                    }
+                    vertices.Add(new Vector3(u, top, v));
                     normals.Add(Normal(field, u, v));
-                    colors.Add(SurfaceColor(field, u, v, a, s, seed));
+                    colors.Add(color);
                 }
 
                 if (open)
@@ -101,6 +184,55 @@ namespace Zeldexile.World.Region
             }
 
             if (triangles.Count == 0) return null;
+            foreach (var crossing in crossings)
+            {
+                Gravel(crossing.Start, crossing.Axis * -1f, crossing.HalfWidth, seed + (int)crossing.Entry);
+                Gravel(crossing.End, crossing.Axis, crossing.HalfWidth, seed + (int)crossing.Exit);
+            }
+
+            // Tiny chips pressed into the earth gather in two loose fans by each pair of posts.
+            // They share the trail mesh, material and culling, with no extra colliders or draws.
+            void Gravel(P2 lip, P2 outward, float half, int salt)
+            {
+                for (var i = 0; i < 48; i++)
+                {
+                    float RandomAt(int key) => RegionMath.Hash01(salt, i, key);
+                    var size = Mathf.Lerp(0.018f, 0.076f, RandomAt(0) * RandomAt(0));
+                    var lateral = half * (i % 2 == 0 ? 1f : -1f) * (0.18f + 0.93f * Mathf.Sqrt(RandomAt(1)));
+                    var p = lip + outward * (0.12f + RandomAt(2) * RandomAt(2) * 1.25f) + outward.Left * lateral;
+                    var y = field.Height(p.u, p.v);
+                    var c = Color.Lerp(new Color(0.41f, 0.34f, 0.27f, 0f), new Color(0.85f, 0.75f, 0.57f, 0f), RandomAt(3));
+                    var center = vertices.Count;
+                    var top = new Vector3(p.u, y + lift + size * 0.42f, p.v);
+                    vertices.Add(top);
+                    colors.Add(c);
+                    normals.Add(Vector3.up);
+                    for (var n = 0; n < 5; n++)
+                    {
+                        var angle = RandomAt(4) * (Mathf.PI * 2f) + n * (Mathf.PI * 0.4f);
+                        var r = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle) * 0.72f);
+                        var extent = r * (size * (1f + RandomAt(5 + n) * 0.42f));
+                        vertices.Add(top + extent * 0.72f - Vector3.up * (size * 0.21f));
+                        normals.Add((Vector3.up + r).normalized);
+                        colors.Add(c * 0.89f);
+                        vertices.Add(new Vector3(p.u, y - 0.018f, p.v) + extent);
+                        normals.Add(r.normalized);
+                        colors.Add(c * 0.59f);
+                        var cur = center + 1 + n * 2;
+                        var next = center + 1 + (n + 1) % 5 * 2;
+                        triangles.Add(center);
+                        triangles.Add(next);
+                        triangles.Add(cur);
+                        triangles.Add(cur);
+                        triangles.Add(next);
+                        triangles.Add(next + 1);
+                        triangles.Add(cur);
+                        triangles.Add(next + 1);
+                        triangles.Add(cur + 1);
+                    }
+                }
+            }
+
             var mesh = new Mesh { name = "Trilha " + data.id };
             if (vertices.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(vertices);

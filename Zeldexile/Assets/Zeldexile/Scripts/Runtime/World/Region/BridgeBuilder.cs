@@ -7,8 +7,8 @@ namespace Zeldexile.World.Region
 {
     /// <summary>
     /// Wooden footbridges in one building language: planks across two beams, posts with a rope rail, piles in the
-    /// water on long spans and stones at the abutments. The look is instanced parts (no two bridges identical:
-    /// plank variants, small offsets); the walkable part is one continuous box, so feet never catch between planks.
+    /// water on long spans and stones at the abutments. Decorative joinery is drawn in two batches per crossing.
+    /// The walkable part is one continuous box, so feet never catch between planks.
     /// </summary>
     public static class BridgeBuilder
     {
@@ -70,41 +70,11 @@ namespace Zeldexile.World.Region
             deck.center = new Vector3(0f, -DeckThickness / 2f, 0f);
             deck.size = new Vector3(width, DeckThickness, total);
 
-            // Planks across the deck.
-            var plankKinds = new[] { kindOf("ponte_tabua_0"), kindOf("ponte_tabua_1"), kindOf("ponte_tabua_2") };
-            const float pitch = 0.31f;
-            var planks = Mathf.FloorToInt(total / pitch);
-            for (var i = 0; i < planks; i++)
-            {
-                var z = -total / 2f + (i + 0.5f) * pitch;
-                var kind = plankKinds[rng.Next(plankKinds.Length)];
-                var p = mid + forward * z + right * R(-0.04f, 0.04f) + Vector3.up * (-0.09f + R(-0.012f, 0.008f));
-                var r = rotation * Quaternion.Euler(0f, R(-1.8f, 1.8f), R(-0.8f, 0.8f));
-                Put(nature, kind, p, r, new Vector3(width + R(0.05f, 0.2f), 1f, 1f), width);
-            }
+            var joinery = go.AddComponent<BridgeCarpentry>();
+            joinery.Build(width, length, origin.y + span.WaterSurface, rng);
 
-            // Two beams under the planks.
-            var beam = kindOf("ponte_viga");
-            foreach (var side in new[] { -1f, 1f })
-                Put(nature, beam, mid + right * side * (width / 2f - 0.3f) + Vector3.up * (-0.09f - 0.26f), rotation, new Vector3(1f, 1f, total), total * 0.5f);
-
-            // Posts at both ends and along the span, with a sagging rope rail between them.
-            var post = kindOf("ponte_poste");
-            var rope = kindOf("ponte_corda");
-            var bays = Mathf.Max(1, Mathf.CeilToInt(length / 4.2f));
             foreach (var side in new[] { -1f, 1f })
             {
-                Vector3? previous = null;
-                for (var i = 0; i <= bays; i++)
-                {
-                    var z = -length / 2f + length * i / bays;
-                    var basePos = mid + forward * z + right * side * (width / 2f + 0.1f) + Vector3.up * -0.35f;
-                    Put(nature, post, basePos, rotation * Quaternion.Euler(0f, R(0f, 60f), R(-1.5f, 1.5f)), Vector3.one, 1.5f);
-                    var top = basePos + Vector3.up * (RailHeight + 0.35f - 0.05f);
-                    if (previous.HasValue) Rope(nature, rope, previous.Value, top, 0.14f);
-                    previous = top;
-                }
-
                 // Rail collider: posts and rope keep the player on the deck.
                 var rail = go.AddComponent<BoxCollider>();
                 rail.center = new Vector3(side * (width / 2f + 0.1f), RailHeight / 2f, 0f);
@@ -114,56 +84,56 @@ namespace Zeldexile.World.Region
             // Piles in the water on long spans.
             if (length > 9f)
             {
-                var pile = kindOf("ponte_pilar");
                 var count = Mathf.FloorToInt(length / 6f);
                 for (var i = 1; i <= count; i++)
                 {
                     var z = -length / 2f + length * i / (count + 1);
+                    var depth = float.PositiveInfinity;
                     foreach (var side in new[] { -1f, 1f })
                     {
                         var p = mid + forward * z + right * side * (width / 2f - 0.3f);
                         var ground = field.WorldY(p.x - origin.x, p.z - origin.z) - 0.4f;
-                        var topY = deckY - 0.09f - 0.26f;
+                        var topY = deckY - BridgeCarpentry.BeamDepth;
+                        depth = Mathf.Min(depth, topY - ground);
                         if (topY - ground < 0.3f) continue;
-                        Put(nature, pile, new Vector3(p.x, ground, p.z), rotation * Quaternion.Euler(0f, R(0f, 60f), 0f), new Vector3(1f, topY - ground, 1f), 0.4f);
+                        joinery.Pile(new Vector3(side * (width / 2f - 0.3f), ground - deckY, z));
                         var col = new GameObject("Pilar").AddComponent<CapsuleCollider>();
                         col.transform.SetParent(go.transform, false);
                         col.transform.position = new Vector3(p.x, (ground + topY) / 2f, p.z);
                         col.height = topY - ground;
                         col.radius = 0.15f;
                     }
+                    if (depth > 0.3f) joinery.Trestle(z, depth);
                 }
             }
 
-            // Retaining stones beside both ends.
+            joinery.Finish();
+
+            // Stepped, moss-covered banks. Follow the ground rather than the
+            // deck plane, leaving the full width of the approach to the road.
             var stones = new[] { kindOf("rocha_0"), kindOf("rocha_1"), kindOf("rocha_2") };
+            var fern = kindOf("samambaia_0");
             foreach (var end in new[] { -1f, 1f })
             foreach (var side in new[] { -1f, 1f })
             {
-                var p = mid + forward * end * (length / 2f + R(0.3f, 1.4f)) + right * side * (width / 2f + R(0.6f, 1.3f));
-                var y = field.WorldY(p.x - origin.x, p.z - origin.z) - 0.18f;
-                var s = R(0.55f, 0.9f);
-                Put(nature, stones[rng.Next(stones.Length)], new Vector3(p.x, y, p.z), Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * s, s);
+                for (var i = 0; i < 5; i++)
+                {
+                    var scale = (1f - 0.13f * i) * R(0.81f, 1.04f);
+                    var p = mid + forward * end * (length / 2f - 0.45f + i * 0.66f)
+                        + right * side * (width / 2f + 0.66f + i * 0.18f + R(-0.12f, 0.12f));
+                    p.y = field.WorldY(p.x - origin.x, p.z - origin.z);
+                    if (p.y < origin.y + span.WaterSurface) continue;
+                    var size = new Vector3(0.92f, R(0.65f, 0.99f), 1.14f) * scale;
+                    Put(nature, stones[rng.Next(stones.Length)], p - Vector3.up * scale * 0.14f,
+                        rotation * Quaternion.Euler(0f, R(-22f, 22f), 0f), size, scale);
+                    if (i == 0 || i == 3) continue;
+                    p += right * side * R(0.24f, 0.52f) - forward * end * 0.32f;
+                    p.y = field.WorldY(p.x - origin.x, p.z - origin.z) - 0.03f;
+                    Put(nature, fern, p, Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * R(0.7f, 1.2f), 1f);
+                }
             }
 
             return new Built { Id = span.Data.id, Name = span.Data.name, Root = go, A = a, B = b, Width = width, DeckY = deckY };
-        }
-
-        private static void Rope(InstancedNature nature, InstancedNature.Kind rope, Vector3 from, Vector3 to, float sag)
-        {
-            // Three straight pieces approximate the catenary.
-            var points = new Vector3[4];
-            for (var i = 0; i < 4; i++)
-            {
-                var t = i / 3f;
-                points[i] = Vector3.Lerp(from, to, t) + Vector3.down * sag * 4f * t * (1f - t);
-            }
-
-            for (var i = 0; i < 3; i++)
-            {
-                var d = points[i + 1] - points[i];
-                Put(nature, rope, (points[i] + points[i + 1]) * 0.5f, Quaternion.LookRotation(d.normalized, Vector3.up), new Vector3(1f, 1f, d.magnitude), d.magnitude * 0.5f);
-            }
         }
 
         private static void Put(InstancedNature nature, InstancedNature.Kind kind, Vector3 position, Quaternion rotation, Vector3 scale, float radius)

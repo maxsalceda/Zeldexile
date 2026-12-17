@@ -150,8 +150,10 @@ namespace Zeldexile.World.Region
         private float _lastStepTime;
         private ParticleSystem _particles;
         private AudioSource _steps;
-        private readonly AudioClip[] _clips = new AudioClip[6];
-        private bool _swimming;
+        private readonly AudioClip[] _clips = new AudioClip[8];
+        private bool _swimming, _dodging;
+        private int _landingFrame = -1;
+        internal int WoodenSteps { get; private set; }
         private static readonly int Contact = Shader.PropertyToID("_ZxWaterContact");
         private static readonly int Trail = Shader.PropertyToID("_ZxWakeTrail");
         private static readonly int Swimmer = Shader.PropertyToID("_ZxSwimmer");
@@ -215,7 +217,8 @@ namespace Zeldexile.World.Region
             const int rate = 22050;
             var samples = new float[rate / 4];
             var random = new System.Random(4981 + index);
-            var water = index >= 4;
+            var wood = index >= 6;
+            var water = index == 4 || index == 5;
             var grass = index < 2;
             var low = 0f;
             var mid = 0f;
@@ -228,7 +231,16 @@ namespace Zeldexile.World.Region
                 var heel = low * Mathf.Exp(-36f * t) * (water ? 0.65f : 1.75f);
                 var scuff = (mid - low) * (grass ? 0.25f : water ? 0.6f : 0.18f);
                 var envelope = Mathf.Exp(-28f * t) + 0.4f * Mathf.Exp(-43f * Mathf.Abs(t - 0.061f));
-                if (water)
+                if (wood)
+                {
+                    // Two damped modes of a cedar plank below a short, dry heel knock.
+                    var phase = t * (index == 6 ? 865f : 984f);
+                    heel = 0.32f * Mathf.Sin(phase) * Mathf.Exp(-29f * t)
+                        + 0.17f * Mathf.Sin(phase * 2.43f) * Mathf.Exp(-54f * t);
+                    scuff = mid * 0.94f + n * 0.14f;
+                    envelope = Mathf.Exp(-92f * t) + 0.18f * Mathf.Exp(-72f * Mathf.Abs(t - 0.044f));
+                }
+                else if (water)
                 {
                     envelope += 0.22f * Mathf.Exp(-32f * Mathf.Abs(t - 0.108f));
                     // Two short, rising bubble tones under the broad splash.
@@ -247,9 +259,47 @@ namespace Zeldexile.World.Region
         private void Land(float meters)
         {
             if (meters < 0.28f) return;
+            _landingFrame = Time.frameCount;
             _walked = 0f;
             _lastStepTime = Time.time;
-            Step(transform.position, Mathf.Lerp(0.55f, 1.4f, Mathf.InverseLerp(0.28f, 4f, meters)), true);
+            Footfall(transform.position, Mathf.Lerp(0.55f, 1.4f, Mathf.InverseLerp(0.28f, 4f, meters)), true);
+        }
+
+        // The walking collider extends beyond A and B. Check its oriented rectangle
+        // only at actual foot contacts, including the banks where soil is close below.
+        private static bool OnDeck(Vector3 foot)
+        {
+            var world = RegionWorld.Current;
+            if (world == null || world.Bridges == null) return false;
+            foreach (var bridge in world.Bridges)
+            {
+                if (Mathf.Abs(foot.y - bridge.DeckY) > 0.19f) continue;
+                var span = bridge.B - bridge.A;
+                var length = span.magnitude;
+                if (length < 0.01f) continue;
+                var axis = span / length;
+                var delta = foot - bridge.A;
+                var along = Vector3.Dot(delta, axis);
+                if (along < -BridgeBuilder.Overlap || along > length + BridgeBuilder.Overlap) continue;
+                if (Mathf.Abs(delta.x * axis.z - delta.z * axis.x) <= bridge.Width * 0.5f) return true;
+            }
+            return false;
+        }
+
+        private void Footfall(Vector3 p, float strength, bool landing, FootprintTrail trail = null, Vector3 forward = default)
+        {
+            if (OnDeck(p))
+            {
+                if (_steps != null)
+                {
+                    _steps.pitch = (landing ? 0.86f : 1f) + 0.046f * Mathf.Sin(Time.time * 5.3f);
+                    _steps.PlayOneShot(_clips[_left ? 7 : 6], strength * 0.36f);
+                    WoodenSteps++;
+                }
+                return;
+            }
+            if (trail != null) trail.Press(p, forward);
+            if (_motor != null) Step(p, strength, landing);
         }
 
         private void Ripple(Vector3 p)
@@ -292,7 +342,7 @@ namespace Zeldexile.World.Region
                 var radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
                 var scatter = 0.68f + 0.32f * Mathf.Sin(angle * 3.8f);
                 var velocity = radial * (0.9f * scatter) + Vector3.up * (scatter * (wet ? 2.4f : 1.35f));
-                if (!landing) velocity -= transform.forward * 0.48f;
+                if (!landing) velocity -= (_dodging ? _motor.DodgeDirection : transform.forward) * 0.48f;
                 _particles.Emit(new ParticleSystem.EmitParams
                 {
                     position = p + radial * 0.065f + Vector3.up * 0.09f,
@@ -351,8 +401,23 @@ namespace Zeldexile.World.Region
             var trail = FootprintTrail.Current;
             var p = transform.position;
             var move = new Vector3(p.x - _last.x, 0f, p.z - _last.z);
+            var previous = _last;
             _last = p;
             var grounded = Grounded != null ? Grounded() : _controller == null || _controller.isGrounded;
+            var dodge = _motor != null && _motor.Dodging;
+            if (dodge != _dodging)
+            {
+                _dodging = dodge;
+                // The first airborne frame has already moved the capsule. Kick off
+                // from its previous position, then catch the body once on touchdown.
+                // Longer drops use the normal landing event. No kick on a glide exit.
+                if (dodge || (grounded && _landingFrame != Time.frameCount))
+                {
+                    _left = !_left;
+                    _lastStepTime = Time.time;
+                    Footfall(dodge ? previous : p, dodge ? 0.53f : 0.69f, !dodge);
+                }
+            }
             var swimming = _motor != null && _motor.Current == PlayerMotor.State.Swimming;
             if (swimming) SwimWake(p);
             else if (_swimming) Shader.SetGlobalVector(Swimmer, Vector4.zero);
@@ -384,8 +449,7 @@ namespace Zeldexile.World.Region
                 _lastStepTime = Time.time;
                 _left = support < 0;
                 sole.y = p.y;
-                trail.Press(sole, transform.forward);
-                Step(sole, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false);
+                Footfall(sole, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false, trail, transform.forward);
                 return;
             }
             var stride = Mathf.Clamp(0.38f + speed * 0.2f, 0.55f, 1.85f);
@@ -396,8 +460,7 @@ namespace Zeldexile.World.Region
             var right = new Vector3(forward.z, 0f, -forward.x);
             _left = !_left;
             var foot = p + right * (_left ? -Stance : Stance);
-            trail.Press(foot, forward);
-            if (_motor != null) Step(foot, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false);
+            Footfall(foot, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false, trail, forward);
         }
     }
 }

@@ -100,6 +100,12 @@ namespace Zeldexile.Player
         private Vector3 _spawnPoint;
         private float _nextSlip;
         private float _dodgeCooldown;
+        private float _dodgeTime = -1f;
+        private const float DodgeLift = 3.44f;
+        private float DodgeDuration => 2f * DodgeLift / -gravity;
+        public bool Dodging => Current == State.Airborne && _dodgeTime >= 0f;
+        public Vector3 DodgeDirection { get; private set; }
+        public float DodgeProgress => Dodging ? Mathf.Clamp01(_dodgeTime / DodgeDuration) : 0f;
         private float _fallStartY;
         private bool _fallTracked;
         private float _swimDashUntil;
@@ -177,6 +183,7 @@ namespace Zeldexile.Player
             _controller.enabled = true;
             _velocity = Vector3.zero;
             _external = Vector3.zero;
+            _dodgeTime = -1f;
             _ledgeGrace = 0f;
             _airTime = 0f;
             _fallTracked = false;
@@ -215,6 +222,7 @@ namespace Zeldexile.Player
 
             if (!IsGrounded) Sprinting = Crouching = false;
             if (Current != State.Swimming) SwimWater = null;
+            if (Current != State.Airborne) _dodgeTime = -1f;
             if (Current != State.Airborne) _ledgeGrace = 0f;
             _external = Vector3.Lerp(_external, Vector3.zero, 1f - Mathf.Exp(-3f * dt));
             if (transform.position.y < -30f) Respawn();
@@ -275,6 +283,15 @@ namespace Zeldexile.Player
                 return;
             }
 
+            var locked = Targeting != null && Targeting.Target != null;
+            var evade = Input.DodgePressed || (locked && Input.JumpPressed && !Input.GuardHeld);
+            // Read the intended direction before a sword clip freezes the feet.
+            if (evade && _dodgeCooldown <= 0f)
+            {
+                Dodge(moveDir, dt);
+                return;
+            }
+
             if (Input.CrouchPressed) Crouching = !Crouching;
             // Stick tilt sets the pace: a light tilt walks, a full tilt jogs; the run button sprints.
             var tilt = Mathf.Clamp01(moveDir.magnitude);
@@ -298,7 +315,6 @@ namespace Zeldexile.Player
 
             target *= SpeedFactor();
 
-            var locked = Targeting != null && Targeting.Target != null;
             var horizontal = new Vector3(_velocity.x, 0f, _velocity.z);
             var current = horizontal.magnitude;
             var wanted = tilt > 0.01f ? moveDir / tilt : Vector3.zero;
@@ -330,11 +346,7 @@ namespace Zeldexile.Player
 
             _velocity = new Vector3(horizontal.x, -2f, horizontal.z);
 
-            if (Input.DodgePressed || (locked && Input.JumpPressed && !Input.GuardHeld))
-            {
-                Dodge(moveDir, locked);
-            }
-            else if (Input.JumpPressed && !Input.GuardHeld)
+            if (!evade && Input.JumpPressed && !Input.GuardHeld)
             {
                 _velocity.y = Mathf.Sqrt(2f * jumpHeight * -gravity) + gravity * dt * 0.5f;
                 BeginFall();
@@ -397,20 +409,16 @@ namespace Zeldexile.Player
             _controller.Move(Vector3.down * (hit.distance + 0.02f));
         }
 
-        /// <summary>
-        /// Side hop (or back flip with no input). Dodging just before a telegraphed swing lands is a
-        /// perfect dodge: time slows and the Flurry Rush window opens.
-        /// </summary>
-        private void Dodge(Vector3 moveDir, bool locked)
+        // A short, committed hop. Keeping its horizontal momentum separate
+        // from knockback lets the player catch their weight on the leading boot.
+        private void Dodge(Vector3 moveDir, float dt)
         {
-            if (_dodgeCooldown > 0f) return;
             _dodgeCooldown = 0.45f;
-            var dir = moveDir.sqrMagnitude > 0.01f ? moveDir.normalized : -transform.forward;
-            _external += dir * dodgeSpeed;
-            _velocity.y = 3.5f;
+            DodgeDirection = moveDir.sqrMagnitude > 0.01f ? moveDir.normalized : -transform.forward;
+            _velocity.y = DodgeLift + gravity * dt * 0.5f;
             BeginFall();
             Current = State.Airborne;
-            _airTime = 0f;
+            _airTime = _dodgeTime = _ledgeGrace = 0f;
             Character.Health.MakeInvulnerable(dodgeInvulnerable);
 
             foreach (var enemy in EnemyBrain.Active)
@@ -422,6 +430,40 @@ namespace Zeldexile.Player
                 GameFeel.SlowMotion(0.25f, counterSeconds * 0.6f);
                 PerfectDodged?.Invoke();
                 break;
+            }
+
+            MoveDodge(dt);
+        }
+
+        private void MoveDodge(float dt)
+        {
+            // Sample at mid-step. The last third brakes into ground motion.
+            var phase = (_dodgeTime + dt * 0.5f) / DodgeDuration;
+            var speed = dodgeSpeed * (0.89f + 0.11f * Mathf.SmoothStep(0f, 1f, phase * 6f)
+                - 0.88f * Mathf.SmoothStep(0f, 1f, (phase - 0.41f) / 0.59f));
+            _velocity.x = DodgeDirection.x * speed;
+            _velocity.z = DodgeDirection.z * speed;
+            _dodgeTime += dt;
+            var previous = transform.position;
+            var flags = _controller.Move((_velocity + _external) * dt);
+            if (Targeting != null && Targeting.Target != null)
+                Face(Targeting.Target.transform.position - transform.position, dt);
+            else if (BowAiming) Face(CameraRelative(Vector2.up), dt);
+
+            if ((flags & CollisionFlags.Above) != 0) _velocity.y = Mathf.Min(0f, _velocity.y);
+            if ((flags & CollisionFlags.Sides) != 0 && dt > 0f)
+            {
+                var actual = (transform.position - previous) / dt - _external;
+                _velocity.x = actual.x;
+                _velocity.z = actual.z;
+            }
+            if ((flags & CollisionFlags.Below) != 0 && _velocity.y <= 0f)
+            {
+                // A slope can meet the feet early. Do not coast off on a blocked stride.
+                var carry = Vector3.ClampMagnitude(new Vector3(_velocity.x, 0f, _velocity.z), 1.4f);
+                _velocity.x = carry.x;
+                _velocity.z = carry.z;
+                Land();
             }
         }
 
@@ -458,6 +500,17 @@ namespace Zeldexile.Player
             Crouching = false;
             _airTime += dt;
             _velocity.y += gravity * dt;
+            if (Dodging)
+            {
+                _fallStartY = Mathf.Max(_fallStartY, transform.position.y);
+                if (_dodgeTime < DodgeDuration + 0.052f && !(Input.JumpPressed && _airTime > 0.1f))
+                {
+                    MoveDodge(dt);
+                    return;
+                }
+                // A dodge can leave a ledge. Hand the body back to normal flight.
+                _dodgeTime = -1f;
+            }
             if (_fallTracked) _fallStartY = Mathf.Max(_fallStartY, transform.position.y);
 
             var horizontal = new Vector3(_velocity.x, 0f, _velocity.z);

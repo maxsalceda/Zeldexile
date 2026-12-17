@@ -377,7 +377,8 @@ namespace Zeldexile.Characters
                     case PlayerCombat.ClipAction.Attack2: clip = Rig.BasicAttack2; break;
                 }
 
-                direct.Play(clip, false, 0.12f, Time.time - Combat.ClipStart);
+                var striking = clip == Rig.BasicAttack1 || clip == Rig.BasicAttack2;
+                direct.Play(clip, false, striking ? 0.17f : 0.12f, Time.time - Combat.ClipStart);
                 return;
             }
 
@@ -397,7 +398,8 @@ namespace Zeldexile.Characters
             else if (direct.Playing)
             {
                 bool takeoff = direct.Current == Rig.Sprint && source != null && source.Locomotion != Locomotion.Grounded;
-                direct.Stop(takeoff ? 0.085f : 0.2f);
+                var evade = Combat.Motor != null && Combat.Motor.Dodging;
+                direct.Stop(takeoff ? 0.085f : evade ? 0.145f : 0.2f);
                 if (takeoff) direct.GroundRig = null;
             }
         }
