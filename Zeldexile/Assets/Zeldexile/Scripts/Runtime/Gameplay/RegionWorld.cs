@@ -40,6 +40,9 @@ namespace Zeldexile.Gameplay
         public Vector3 SpawnPoint { get; private set; }
         /// <summary>Build time of each stage, for the performance report.</summary>
         public readonly List<(string stage, long ms)> Timings = new List<(string, long)>();
+        // Thin occluders with a traveller cutout in the material. Their collision
+        // with the hero, projectiles and the camera near plane remains enabled.
+        internal readonly HashSet<Collider> CameraCutouts = new();
         public int ColliderCount { get; private set; }
         public int PickupCount { get; private set; }
 
@@ -436,6 +439,7 @@ namespace Zeldexile.Gameplay
                     go = new GameObject(id);
                     var cap = go.AddComponent<CapsuleCollider>();
                     cap.radius = radius * inst.Scale;
+                    CameraCutouts.Add(cap);
                     ForestFloor.Roots(this, position, cap.radius, inst.Yaw * Mathf.Deg2Rad);
                     cap.height = (layer == ScatterCatalog.BroadTree ? 5f : 2.6f) * inst.Scale;
                     cap.center = Vector3.up * cap.height * 0.5f;

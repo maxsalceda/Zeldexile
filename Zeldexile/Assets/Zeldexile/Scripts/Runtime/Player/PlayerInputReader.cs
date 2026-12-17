@@ -9,6 +9,11 @@ namespace Zeldexile.Player
     /// </summary>
     public sealed class PlayerInputReader : MonoBehaviour
     {
+        // In a fixed-rate recording, wall-clock time includes the cost of
+        // saving images. Use the recording clock for input, lens and HUD.
+        internal static float PresentationDelta =>
+            Time.captureFramerate > 0 ? Time.captureDeltaTime : Time.unscaledDeltaTime;
+
         public Vector2 Move { get; private set; }
         public Vector2 Look { get; private set; }
         public bool Sprint { get; private set; }
@@ -110,14 +115,17 @@ namespace Zeldexile.Player
             {
                 move += pad.leftStick.ReadValue();
                 var stick = pad.rightStick.ReadValue();
+                var dt = PresentationDelta;
                 // Right stick pressed in: vertical stick zooms instead of tilting the camera.
                 if (pad.rightStickButton.isPressed)
                 {
-                    zoom += stick.y * Time.unscaledDeltaTime * 4f;
+                    zoom += stick.y * dt * 4f;
                     stick.y = 0f;
                 }
 
-                look += stick * 3f;
+                // A stick gives a rate, unlike the mouse which gives a delta.
+                // Keep the original 60 Hz sensitivity at any render rate.
+                look += stick * (180f * Mathf.Min(dt, 0.1f));
                 sprint |= pad.buttonEast.isPressed;
                 jump |= pad.buttonNorth.wasPressedThisFrame;
                 interact |= pad.buttonSouth.wasPressedThisFrame;

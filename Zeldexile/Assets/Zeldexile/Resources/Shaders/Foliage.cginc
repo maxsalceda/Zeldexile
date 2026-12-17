@@ -26,10 +26,12 @@ void ZxRevealTraveller(float3 world, float part)
     float edge = 1.11 + fruit * 0.18;
     if (progress > edge) return;
     float3 d = delta - progress * toHero;
-    d.y *= 0.60;
-    float reach = 0.39 + progress * 0.78 + fruit * 0.23;
-    float mask = 1.0 - smoothstep(reach*(0.43 + fruit * 0.2),reach*1.22,length(d));
-    mask = max(mask,1.0 - smoothstep(0.29,1.24,length(delta)));
+    // A capsule follows the projected body rather than erasing a wide oval
+    // of canopy above the head. Keep a short, stable transition at its edge.
+    d.y = max(0.0, abs(d.y) - 0.54 * saturate(progress));
+    float reach = 0.20 + saturate(progress) * 0.62 + fruit * 0.14;
+    float mask = 1.0 - smoothstep(reach * 0.74, reach, length(d));
+    mask = max(mask,1.0 - smoothstep(0.43,0.96,length(delta)));
     mask *= 1.0 - smoothstep(0.87 + fruit * 0.18,edge,progress);
     if (mask > 0.0)
     {

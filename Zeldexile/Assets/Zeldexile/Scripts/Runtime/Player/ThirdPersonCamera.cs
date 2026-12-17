@@ -45,6 +45,93 @@ namespace Zeldexile.Player
         public float Yaw => _yaw;
         public float Distance => distance;
 
+        // Trunks and light camp poles can stand between the eye and the hero.
+        // Their shaders clear the silhouette. Keep them solid at the lens itself.
+        // Never filter walls, cliffs, bridge decks or low ceilings.
+        private readonly RaycastHit[] _obstructions = new RaycastHit[16];
+        private readonly Collider[] _nearby = new Collider[12];
+        private float _freeShoulder = 1f;
+        private float _inside, _duel;
+        private Vector3 _lastPivot, _lastBack, _detour;
+        private bool _tracking;
+
+        private float Clearance(Vector3 from, Vector3 direction, float length, float radius)
+        {
+            if (length < 0.001f) return length;
+            int count = Physics.SphereCastNonAlloc(from, radius, direction, _obstructions, length,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (count == 0) return length;
+            var world = Gameplay.RegionWorld.Current;
+            if (count == _obstructions.Length && Physics.SphereCast(from, radius, direction, out var nearest,
+                    length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                return Mathf.Max(0f, nearest.distance - 0.02f);
+            for (int i = 0; i < count; i++)
+            {
+                var hit = _obstructions[i];
+                if (world != null && world.CameraCutouts.Contains(hit.collider)) continue;
+                length = Mathf.Min(length, Mathf.Max(0f, hit.distance - 0.02f));
+            }
+            return length;
+        }
+
+        private Vector3 ClearLens(Vector3 eye, Vector3 pivot, float dt)
+        {
+            var world = Gameplay.RegionWorld.Current;
+            if (world == null) return eye;
+            // Retain the previous side of the trunk as we pass it. A soft margin
+            // outside the near plane starts the deflection before actual contact.
+            var push = _detour * Mathf.Exp(-9f * dt);
+            int count = Physics.OverlapSphereNonAlloc(eye + push, 1.12f, _nearby,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var item = _nearby[i];
+                if (!world.CameraCutouts.Contains(item)) continue;
+                var probe = eye + push;
+                var delta = probe - item.ClosestPoint(probe);
+                var gap = delta.magnitude;
+                if (gap > 1.05f) continue;
+                var away = gap > 0.001f ? delta / gap : (pivot - probe).normalized;
+                float margin = collisionRadius + 0.13f * Mathf.SmoothStep(0f, 1f, (gap - collisionRadius) / 0.32f);
+                float repulsion = 0.45f * (1f - Mathf.Exp(-9f * dt)) * Mathf.SmoothStep(0f, 1f, (1.05f - gap) / 0.68f);
+                push += away * Mathf.Max(margin - gap, repulsion);
+            }
+            _detour = Vector3.ClampMagnitude(push, 1.15f);
+            if (_detour.sqrMagnitude < 0.00001f) return eye;
+            var path = eye + _detour - pivot;
+            return pivot + path.normalized * Clearance(pivot, path.normalized, path.magnitude, collisionRadius);
+        }
+
+        private float FollowDistance(Vector3 pivot, Vector3 back, float wanted, float dt)
+        {
+            var limit = Clearance(pivot, back, wanted, collisionRadius);
+            var goal = limit;
+            if (_tracking && dt > 0f)
+            {
+                // Anticipate corners with a short continuation of the orbit and
+                // the player's travel. The current ray remains the hard limit.
+                var drift = Vector3.ClampMagnitude((pivot - _lastPivot) / dt, 8f);
+                var turn = Vector3.ClampMagnitude((back - _lastBack) / dt, 3.5f);
+                if (drift.sqrMagnitude + turn.sqrMagnitude * 8f > 0.08f)
+                {
+                    for (int k = 1; k <= 3; k++)
+                    {
+                        float time = k * 0.085f;
+                        var probe = (back + turn * time).normalized;
+                        float near = Clearance(pivot + drift * time, probe, goal, collisionRadius + 0.045f * k);
+                        goal = Mathf.Min(goal, Mathf.Lerp(near, goal, 0.18f * k));
+                    }
+                }
+            }
+            else _currentDistance = limit;
+            _tracking = true;
+            _lastPivot = pivot;
+            _lastBack = back;
+            float rate = goal < _currentDistance ? 12f : 5.8f;
+            float step = (goal - _currentDistance) * (1f - Mathf.Exp(-rate * dt));
+            return Mathf.Max(0.05f, Mathf.Min(limit, _currentDistance + Mathf.Clamp(step, -11f * dt, 7f * dt)));
+        }
+
         private void Start()
         {
             _targetDistance = distance = Mathf.Clamp(distance, minDistance, maxDistance);
@@ -71,16 +158,21 @@ namespace Zeldexile.Player
         {
             if (Target == null) return;
 
-            var dt = Time.unscaledDeltaTime;
+            var dt = PlayerInputReader.PresentationDelta;
             var locked = Targeting != null ? Targeting.Target : null;
             if (locked != null)
             {
                 // Lock-on: frame the target, keep the player on the near side of the shot.
                 var to = locked.transform.position - Target.position;
+                float rise = to.y;
                 to.y = 0f;
                 if (to.sqrMagnitude > 0.01f)
                     _yaw = Mathf.LerpAngle(_yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, 1f - Mathf.Exp(-8f * dt));
-                _pitch = Mathf.Lerp(_pitch, 12f, 1f - Mathf.Exp(-4f * dt));
+                // Split the elevation change between the two fighters. Keep
+                // both feet readable at close range without rolling the horizon.
+                float grade = Mathf.Atan2(rise, Mathf.Max(2f, to.magnitude)) * Mathf.Rad2Deg;
+                float high = Mathf.Lerp(17f, 11.5f, Mathf.InverseLerp(1.6f, 6f, to.magnitude));
+                _pitch = Mathf.Lerp(_pitch, high - Mathf.Clamp(grade * 0.55f, -16f, 16f), 1f - Mathf.Exp(-4f * dt));
             }
 
             if (Input != null)
@@ -89,7 +181,7 @@ namespace Zeldexile.Player
                 _pitch = Mathf.Clamp(_pitch - Input.Look.y * sensitivity, minPitch, maxPitch);
                 // Wheel up = closer. Steps scale with distance so zooming feels even near and far.
                 if (Mathf.Abs(Input.Zoom) > 0.001f)
-                    _targetDistance = Mathf.Clamp(_targetDistance - Input.Zoom * zoomStep * (_targetDistance / 6.5f), minDistance, maxDistance);
+                    _targetDistance = Mathf.Clamp(_targetDistance * Mathf.Pow(Mathf.Max(0.1f, 1f - zoomStep / 6.5f), Input.Zoom), minDistance, maxDistance);
                 var blocked = Input.GameplayBlocked;
                 Cursor.lockState = blocked ? CursorLockMode.None : CursorLockMode.Locked;
                 Cursor.visible = blocked;
@@ -98,6 +190,13 @@ namespace Zeldexile.Player
             distance = Mathf.Lerp(distance, _targetDistance, 1f - Mathf.Exp(-zoomSmoothing * dt));
 
             var targetY = Target.position.y;
+            if (_tracking && (Target.position - _lastPivot).sqrMagnitude > 64f)
+            {
+                _tracking = false;
+                _detour = _lead = Vector3.zero;
+                _followY = float.NaN;
+                _freeShoulder = 1f;
+            }
             if (_motor != null && _motor.PullUp >= 0f)
             {
                 // The capsule clears the edge before the hero stands up.
@@ -117,6 +216,7 @@ namespace Zeldexile.Player
             var wide = Mathf.InverseLerp(minDistance, 5f, distance);
             var drawing = _motor != null && _motor.BowAiming;
             _aim = Mathf.Lerp(_aim, drawing ? 1f : 0f, 1f - Mathf.Exp(-9f * dt));
+            _duel = Mathf.Lerp(_duel, locked != null && !drawing ? 1f : 0f, 1f - Mathf.Exp(-7.5f * dt));
             var free = locked == null && !drawing && (_motor == null || !_motor.Focusing);
             var glide = free && _motor != null && _motor.Current == PlayerMotor.State.Gliding;
             _flying = Mathf.Lerp(_flying, glide ? wide : 0f, 1f - Mathf.Exp(-(drawing ? 12f : 4f) * dt));
@@ -131,7 +231,22 @@ namespace Zeldexile.Player
             _impactTime += Time.deltaTime;
             var pulse = _impactTime * 14f;
             var dip = _impact * pulse * Mathf.Exp(1f - pulse);
-            var center = followed + Vector3.up * (pivotHeight + _heightOffset - dip + 0.30f * _flying);
+            // Enter low canvas at shoulder height. Decrease the orbit before
+            // reaching the eaves, following the real footprint of the roof.
+            var roof = World.Region.CampfireLook.Canopy;
+            float cover = 0f;
+            if (roof.w > 0f && targetY + 1.1f < roof.y && targetY > roof.y - 4f)
+            {
+                var axes = World.Region.CampCraft.Dimensions;
+                var p = followed - (Vector3)roof;
+                var edge = Mathf.Max(Mathf.Abs(p.x * axes.x + p.z * axes.y) - axes.z,
+                    Mathf.Abs(p.z * axes.x - p.x * axes.y) - axes.w);
+                cover = Mathf.SmoothStep(1f, 0f, (edge - 0.16f) / 2.9f);
+            }
+            _inside = _tracking ? Mathf.Lerp(_inside, cover, 1f - Mathf.Exp(-13f * dt)) : cover;
+            var lowRoof = _inside * (1f - _aim);
+            float stance = Mathf.Lerp(0.24f * _duel, 0.54f, lowRoof);
+            var center = followed + Vector3.up * (pivotHeight + _heightOffset - dip + 0.30f * _flying - stance);
             // Check the far end of the orbit too. From dry sand the camera can
             // already be in the lake when the player looks up at the hills.
             if (water == null && _pitch < 0f)
@@ -145,27 +260,28 @@ namespace Zeldexile.Player
                 : minPitch;
             // Ease the constraint away on the dry side without erasing mouse input.
             _waterOrbit = Mathf.Max(minOrbit, Mathf.MoveTowards(_waterOrbit, minPitch, 95f * dt));
-            var rotation = Quaternion.Euler(Mathf.Max(_pitch, _waterOrbit), _yaw, 0f);
+            var tilt = _pitch - Mathf.Clamp(_pitch - 2.3f, 0f, 10f) * lowRoof;
+            var rotation = Quaternion.Euler(Mathf.Max(tilt, _waterOrbit), _yaw, 0f);
             var shoulder = Mathf.Lerp(shoulderOffset * Mathf.Lerp(0.55f, 1f, wide), 0.76f, _aim);
+            // Offset the two silhouettes while guarding. This also clears
+            // the interaction prompt from the hero's boots at medium zoom.
+            shoulder += 0.49f * _duel * (1f - _aim);
             var lateral = rotation * Vector3.right * (shoulder * (1f - _flying * 0.8f)) + _lead;
             // A shoulder or lead offset must never put the cast origin behind a wall.
-            if (lateral.sqrMagnitude > 0.0001f && Physics.SphereCast(center, collisionRadius, lateral.normalized,
-                    out var sideHit, lateral.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                lateral = lateral.normalized * Mathf.Max(0f, sideHit.distance - 0.02f);
-            var pivot = center + lateral;
+            lateral *= 1f - lowRoof * 0.34f;
+            var reach = lateral.magnitude;
+            float open = reach < 0.001f ? 1f : Clearance(center, lateral / reach, reach, collisionRadius) / reach;
+            _freeShoulder = Mathf.Min(open, Mathf.Lerp(_freeShoulder, open, 1f - Mathf.Exp(-8f * dt)));
+            var pivot = center + lateral * _freeShoulder;
             var back = rotation * Vector3.back;
 
             // The player sits on the Ignore Raycast layer, so default casts never hit it.
             // Keep the user's wheel setting while moving closer to sight down the bow.
             var wanted = Mathf.Lerp(distance + 0.54f * _flying, Mathf.Min(2.85f, distance), _aim);
+            wanted = Mathf.Lerp(wanted, Mathf.Max(3.60f, wanted), _duel * (1f - _aim));
             wanted = Mathf.Lerp(wanted, Mathf.Min(wanted, 4.7f), _swimZoom);
-            if (Physics.SphereCast(pivot, collisionRadius, back, out var hit, wanted,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                wanted = Mathf.Max(0.05f, hit.distance - 0.02f);
-
-            _currentDistance = wanted < _currentDistance
-                ? wanted
-                : Mathf.Lerp(_currentDistance, wanted, 1f - Mathf.Exp(-6f * dt));
+            wanted = Mathf.Lerp(wanted, Mathf.Min(wanted, 3.47f), lowRoof);
+            _currentDistance = FollowDistance(pivot, back, wanted, dt);
 
             // Shake: trauma squared drives smooth noise, so small hits barely move and big ones jolt.
             var trauma = GameFeel.Current != null ? GameFeel.Current.Trauma : 0f;
@@ -174,7 +290,7 @@ namespace Zeldexile.Player
             var offset = new Vector3(Mathf.PerlinNoise(time, 0.1f) - 0.5f, Mathf.PerlinNoise(0.2f, time) - 0.5f, 0f) * (0.5f * shake);
             var roll = (Mathf.PerlinNoise(time, 7.3f) - 0.5f) * 6f * shake;
 
-            var eye = pivot + back * _currentDistance + rotation * offset;
+            var eye = ClearLens(pivot + back * _currentDistance + rotation * offset, pivot, dt);
             eye.y = Mathf.Max(eye.y, floor);
             transform.SetPositionAndRotation(eye, rotation * Quaternion.Euler(0f, 0f, roll));
         }

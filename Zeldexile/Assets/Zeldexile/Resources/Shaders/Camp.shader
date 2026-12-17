@@ -121,6 +121,31 @@ Shader "Zeldexile/Camp"
             float2 xz = IN.foliage.zw;
             float time = _Time.y;
             float range = distance(IN.worldPos, _WorldSpaceCameraPos);
+            // Clear the traveller through the hanging cloth, poles and tripod.
+            // Keep most of the prop opaque and exactly the same shadow.
+            #ifndef UNITY_PASS_SHADOWCASTER
+            if (_ZxPlayerPos.w > 0.0 && range < 13.0)
+            {
+                float3 ray = _ZxPlayerPos.xyz + float3(0,1.03,0) - _WorldSpaceCameraPos;
+                float3 v = IN.worldPos - _WorldSpaceCameraPos;
+                float t = dot(ray,v) / max(dot(ray,ray),0.001);
+                if (t > 0.0 && t < 1.0)
+                {
+                    float3 gap = v - ray * t;
+                    gap.y = max(0.0, abs(gap.y) - (gap.y > 0.0 ? 0.30 : 0.56) * t);
+                    float r = length(gap) / (0.10 + 0.90*t);
+                    float reveal = 1.0 - smoothstep(0.39, 0.61, r);
+                    reveal = max(reveal, 1.0 - smoothstep(0.30, 0.84, range));
+                    reveal *= 1.0 - smoothstep(0.87, 1.0, t);
+                    if (reveal > 0.0)
+                    {
+                        float4 screen = UnityWorldToClipPos(IN.worldPos);
+                        float2 pixel = floor((screen.xy / screen.w * 0.5 + 0.5) * _ScreenParams.xy);
+                        clip(frac(52.982 * frac(dot(pixel,float2(0.06711056,0.00583715)))) - reveal);
+                    }
+                }
+            }
+            #endif
             float detail = 1.0 - smoothstep(6.0, 27.0, range);
             float night = 1.0 - smoothstep(-0.08, 0.26, _ZxSunDir.y);
             if (id > 0.85)
@@ -153,22 +178,6 @@ Shader "Zeldexile/Camp"
             float3 n = normalize(IN.worldNormal);
             if (id > 0.47)
             {
-                // Keep a close third-person camera from looking through a wall
-                // of canvas. Dither only the part directly covering the player.
-                #ifndef UNITY_PASS_SHADOWCASTER
-                if (_ZxPlayerPos.w > 0.0 && range < 8.0)
-                {
-                    float3 toHero = _ZxPlayerPos.xyz + float3(0,1.04,0) - _WorldSpaceCameraPos;
-                    float3 toCloth = IN.worldPos - _WorldSpaceCameraPos;
-                    float t = dot(toHero,toCloth) / max(dot(toHero,toHero),0.001);
-                    if (t > 0.0 && t < 1.0)
-                    {
-                        float d = length(toCloth - toHero * t);
-                        float opacity = smoothstep(0.31, 0.84, d / max(t,0.2));
-                        clip(opacity - ZxHash(floor(uv * 490.0)) - 0.001);
-                    }
-                }
-                #endif
                 IN.color.rgb = weave(IN.color.rgb, id, uv);
                 ToonSurf(IN, o);
                 float thread = 1.0 - smoothstep(0.001,0.008,fwidth(uv.y));

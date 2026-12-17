@@ -51,6 +51,7 @@ namespace Zeldexile.World.Region
             {
                 var post = Place(name, start + Y * (height * 0.5f), Quaternion.identity)
                     .gameObject.AddComponent<CapsuleCollider>();
+                _world.CameraCutouts.Add(post);
                 post.radius = radius;
                 post.height = height;
             }
@@ -73,7 +74,9 @@ namespace Zeldexile.World.Region
             }
             Round("Jarro", Ground(At(1.14f, 0f, -0.126f)), 0.174f, 0.52f);
             var pack = Place("Bagagem", Ground(At(0.99f, 0f, 0.56f)) + 0.45f * Y, facing);
-            pack.gameObject.AddComponent<BoxCollider>().size = V(0.88f, 0.90f, 0.47f);
+            var bag = pack.gameObject.AddComponent<BoxCollider>();
+            bag.size = V(0.88f, 0.90f, 0.47f);
+            _world.CameraCutouts.Add(bag);
             return count;
         }
 

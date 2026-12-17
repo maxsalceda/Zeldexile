@@ -47,6 +47,8 @@ namespace Zeldexile.Gameplay
             var routine = Array.IndexOf(args, "-zxpickup") >= 0 ? JumpSequence(args[index + 1], pickup: true)
                 : Array.IndexOf(args, "-zxstride") >= 0 ? JumpSequence(args[index + 1], stride: true)
                 : Array.IndexOf(args, "-zxgrove") >= 0 ? GroveSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxcontrols") >= 0 ? Controls(args[index + 1])
+                : Array.IndexOf(args, "-zxchase") >= 0 ? Chase(args[index + 1])
                 : Array.IndexOf(args, "-zxsquall") >= 0 ? Squall(args[index + 1])
                 : Array.IndexOf(args, "-zxsky") >= 0 ? SkySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxrunas") >= 0 ? Runes(args[index + 1])
@@ -1655,6 +1657,116 @@ namespace Zeldexile.Gameplay
 
         // Follow the hero through a squall and under the canvas. The bolt is
         // aimed at empty ground using the regular damage and lighting path.
+        // Confirm that hiding the HUD does not block the pouch, and that
+        // closing the pouch preserves the previous visibility choice.
+        private static IEnumerator Controls(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            Time.captureFramerate = 30;
+            for (int i = 0; i < 42; i++) yield return null;
+            var keys = InputSystem.AddDevice<Keyboard>();
+            var input = FindAnyObjectByType<Pilot>();
+            int shot = 0;
+            bool ok = input != null;
+            foreach (var key in new[] { Key.None, Key.H, Key.F10, Key.Tab, Key.Escape, Key.F10, Key.H })
+            {
+                if (key != Key.None) InputSystem.QueueStateEvent(keys, new KeyboardState(key));
+                yield return null;
+                InputSystem.QueueStateEvent(keys, new KeyboardState());
+                for (int i = 0; i < 17; i++) yield return null;
+                ok &= input != null && input.GameplayBlocked == (key == Key.Tab);
+                ScreenCapture.CaptureScreenshot(stem + "-" + (++shot) + ".png");
+            }
+            InputSystem.RemoveDevice(keys);
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.5f);
+            Debug.Log($"HUD and pouch controls passed={ok}");
+            Application.Quit(ok ? 0 : 1);
+        }
+
+        // Reproduce shoulder-camera obstructions with the normal HUD, input reader,
+        // collisions and LateUpdate. Only the cut from the camp to the grove teleports.
+        private static IEnumerator Chase(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var sample = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxsample") >= 0;
+            Time.captureFramerate = 30;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 50; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world?.Motor;
+            var view = Camera.main;
+            var pot = FindAnyObjectByType<World.CookingPot>();
+            var tree = Array.Find(FindObjectsByType<CapsuleCollider>(), c => c.name.EndsWith("/pereira/51_14"));
+            if (motor == null || motor.CameraRig == null || view == null || pot == null || tree == null)
+            {
+                Debug.LogError("Use -zxchase in ValeInicial.");
+                Application.Quit(1);
+                yield break;
+            }
+            var camera = motor.CameraRig;
+            var rig = motor.GetComponent<CharacterAnimator>().Rig;
+            var capsule = motor.GetComponent<CharacterController>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            var fire = pot.transform.position;
+            var route = new[] { fire + new Vector3(-1.68f,0f,0.52f), fire + new Vector3(-0.20f,0f,1.55f), fire + new Vector3(2.44f,0f,3.63f) };
+            int turn = 0;
+            var end = new WaitForEndOfFrame();
+            var info = new System.Text.StringBuilder("i,x,y,z,eyeX,eyeY,eyeZ,yaw,pitch,zoom,fov,depth,headX,headY,bootY,obstacle,inside\n");
+            using var mix = new CaptureMix(stem);
+            for (int n = -20; n < 606; n++)
+            {
+                int i = n >= 300 ? n - 36 : n;
+                bool grove = n >= 300;
+                if (n == 300)
+                {
+                    var start = tree.transform.position - world.Origin + Vector3.forward * 2.65f;
+                    capsule.enabled = false;
+                    motor.transform.SetPositionAndRotation(world.WorldAt(start.x, start.z, 0.1f), Quaternion.identity);
+                    capsule.enabled = true;
+                }
+                var d = route[turn] - motor.transform.position;
+                d.y = 0f;
+                if (!grove && turn < 2 && d.magnitude < 0.33f) turn++;
+                var angle = grove ? -65f + 167f * Mathf.SmoothStep(0f, 1f, (i-305f)/82f)
+                    - 99f * Mathf.SmoothStep(0f, 1f, (i-396f)/56f)
+                    : 64f - 26f * Mathf.SmoothStep(0f, 1f, i/98f)
+                    + 360f * Mathf.SmoothStep(0f, 1f, (i-138f)/159f);
+                var pitch = grove ? 4f + 12f * Mathf.SmoothStep(0f, 1f, (i-411f)/80f)
+                    : 12f - 7f * Mathf.SmoothStep(0f, 1f, (i-61f)/65f);
+                Pilot.ScriptedLook = new Vector2(Mathf.DeltaAngle(camera.Yaw, angle), camera.Pitch - pitch) / 1.6f;
+                float wheel = i >= 368 && i < 389 && i%4 == 0 ? 1f : i >= 393 && i < 418 && i%4 == 0 ? -1f : 0f;
+                InputSystem.QueueStateEvent(mouse, new MouseState { scroll = Vector2.up * wheel });
+                var walk = Quaternion.Euler(0f, -camera.Yaw, 0f) * d.normalized;
+                float pace = i < 0 ? 0f : i < 34 ? 0.5f : turn < 2 ? 0.92f : d.magnitude < 0.10f ? 0f : Mathf.Min(0.74f, d.magnitude);
+                Pilot.ScriptedMove = grove ? (i >= 427 && i < 544 ? Vector2.up : Vector2.zero) : new Vector2(walk.x,walk.z) * pace;
+                Pilot.ScriptedSprint = i >= 451 && i < 537;
+                Pilot.ScriptedJump = i == 479;
+                yield return null;
+                bool keep = n >= 0 && (!grove || i >= 300);
+                if (keep && (!sample || i % 5 == 0)) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                mix.Render(keep);
+                if (!keep) continue;
+                var p = motor.transform.position;
+                var e = view.transform.position;
+                var h = view.WorldToViewportPoint(rig.Head.position);
+                var foot = Mathf.Min(view.WorldToViewportPoint(rig.AnkleL.position).y, view.WorldToViewportPoint(rig.AnkleR.position).y);
+                var hit = Physics.Linecast(e, rig.Head.position, out var block, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                bool inside = Physics.CheckSphere(e, 0.065f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                info.AppendLine(FormattableString.Invariant($"{i},{p.x:F4},{p.y:F4},{p.z:F4},{e.x:F4},{e.y:F4},{e.z:F4},{camera.Yaw:F3},{camera.Pitch:F3},{camera.Distance:F3},{view.fieldOfView:F2},{h.z:F4},{h.x:F4},{h.y:F4},{foot:F4},{(hit?block.collider.name:"")},{(inside?1:0)}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", info.ToString());
+            mix.Dispose();
+            InputSystem.RemoveDevice(mouse);
+            Pilot.ScriptedLook = Vector2.zero;
+            Pilot.ScriptedMove = null;
+            Pilot.ScriptedSprint = false;
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.65f);
+            Application.Quit();
+        }
+
         private static IEnumerator Squall(string path)
         {
             var stem = System.IO.Path.ChangeExtension(path, null);
