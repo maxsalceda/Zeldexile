@@ -481,6 +481,26 @@ namespace Zeldexile.World.Region
                 var c = k01 < 0.5f ? Color.Lerp(dark, mid, k01 * 2f) : Color.Lerp(mid, light, (k01 - 0.5f) * 2f);
                 c.a = 1f;
                 index[k] = b.Add(p, n, c, center);
+                if (far || k % 5 != 0 || depth < 0.74f || Buried(p, lobe, all)) continue;
+                // Paired leaf fans interrupt the round outer silhouette. Keep crown normals
+                // and attach at the same wind weight as their supporting branches.
+                var tangent = Vector3.Cross(own, Vector3.up).normalized;
+                var axis = Vector3.Cross(tangent, own);
+                var size = Mathf.Clamp(spec.CrownRadius * 0.119f, 0.12f, 0.49f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var spread = axis * (0.35f + bump * 3f) + tangent * (side * 0.8f);
+                    var end = p + size * (spread + own * 0.48f - Vector3.up * 0.18f);
+                    var width = Vector3.Cross(own, spread).normalized * (size * 0.34f);
+                    var middle = Vector3.Lerp(p, end, 0.51f) + own * size * 0.15f;
+                    var tint = Color.Lerp(c, light, side > 0 ? 0.31f : 0.15f);
+                    tint.a = 1f;
+                    var left = b.Add(middle - width, n, c, center);
+                    var right = b.Add(middle + width, n, tint, center);
+                    var tip = b.Add(end, n, tint, center);
+                    b.Tri(index[k], left, right, lobe.Center);
+                    b.Tri(left, right, tip, lobe.Center);
+                }
             }
 
             var tris = sphere.Triangles;

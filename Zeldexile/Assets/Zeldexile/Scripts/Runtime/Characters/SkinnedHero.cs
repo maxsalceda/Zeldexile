@@ -591,7 +591,9 @@ namespace Zeldexile.Characters
             _followed = true;
         }
 
-        private void Update()
+        // Restore immediately before the next animation pass, not in Update. Gameplay
+        // and contact measurements must see the actual last rendered pose, including hips.
+        public void RestoreJointOffsets()
         {
             if (!_followed) return;
             _followed = false;

@@ -10,7 +10,7 @@ namespace Zeldexile.Player
         public PlayerInputReader Input;
         public PlayerTargeting Targeting;
 
-        [SerializeField] private float distance = 6.5f;
+        [SerializeField] private float distance = 5.35f;
         [SerializeField] private float pivotHeight = 1.7f;
         [SerializeField] private float sensitivity = 1.6f;
         [SerializeField] private float minPitch = -35f;
@@ -25,7 +25,7 @@ namespace Zeldexile.Player
         [SerializeField] private float zoomSmoothing = 10f;
 
         private float _yaw;
-        private float _pitch = 14f;
+        private float _pitch = 10.5f;
         private float _currentDistance;
         /// <summary>Distance chosen with the wheel; <see cref="distance"/> eases toward it.</summary>
         private float _targetDistance;

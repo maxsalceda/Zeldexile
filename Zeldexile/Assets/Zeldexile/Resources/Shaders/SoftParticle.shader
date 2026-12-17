@@ -57,7 +57,7 @@ Shader "Zeldexile/SoftParticle"
                 float a = 1.0 - smoothstep(1.0 - _Softness, 1.0, d);
                 fixed4 c = i.color;
                 c.rgb = ZxApplyAtmosphere(c.rgb, i.world);
-                c.a *= a;
+                c.a *= a * smoothstep(0.38, 2.25, distance(i.world, _WorldSpaceCameraPos));
                 return c;
             }
             ENDCG

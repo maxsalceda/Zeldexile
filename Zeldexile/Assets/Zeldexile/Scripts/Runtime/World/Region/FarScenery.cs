@@ -101,7 +101,10 @@ namespace Zeldexile.World.Region
             if (outside <= 0f) return edge - 3f;
             var rolling = 6f * RegionMath.Fbm(u / 180f, v / 180f, data.seed + 91, 3);
             var ridges = 1f - Mathf.Abs(RegionMath.Fbm(u / 520f, v / 520f, data.seed + 93, 3));
-            var mountains = Mathf.Pow(Mathf.Max(0f, ridges), 2.6f) * 300f + 40f * RegionMath.Fbm(u / 260f, v / 260f, data.seed + 95, 2);
+            // Separate major summits with low saddles so the skyline opens to the clouds.
+            var crest = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.39f, 0.49f,
+                RegionMath.Fbm(u / 730f, v / 730f, data.seed + 114, 2)));
+            var mountains = Mathf.Pow(Mathf.Max(0f, ridges), 2.6f) * (135f + 300f * crest) + 40f * RegionMath.Fbm(u / 260f, v / 260f, data.seed + 95, 2);
             var t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(40f, 900f, outside));
             // Near the edge it follows the region (minus a little, tucked under its border), then lifts away.
             return Mathf.Lerp(edge - 0.5f + rolling * Mathf.InverseLerp(0f, 120f, outside), Mathf.Max(edge, 10f) + mountains, t);
@@ -115,7 +118,7 @@ namespace Zeldexile.World.Region
         {
             var hash = Mathf.Abs(Mathf.Sin(p.x * 12.9898f + p.z * 78.233f) * 43758.5453f) % 1f;
             var green = Color.Lerp(new Color(0.27f, 0.50f, 0.24f), new Color(0.36f, 0.60f, 0.26f), hash);
-            var rock = Color.Lerp(new Color(0.50f, 0.56f, 0.66f), new Color(0.60f, 0.65f, 0.74f), hash);
+            var rock = Color.Lerp(new Color(0.29f, 0.37f, 0.55f), new Color(0.49f, 0.56f, 0.69f), hash);
             var rocky = Mathf.Max(Mathf.InverseLerp(0.85f, 0.62f, normalY), Mathf.InverseLerp(70f, 150f, p.y));
             var c = Color.Lerp(green, rock, rocky);
             var snow = Mathf.InverseLerp(235f, 290f, p.y) * Mathf.InverseLerp(0.45f, 0.7f, normalY);

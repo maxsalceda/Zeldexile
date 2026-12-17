@@ -128,7 +128,7 @@ namespace Zeldexile.World.Atmosphere
             main.loop = true;
             main.startLifetime = 1.1f;
             main.startSpeed = 26f;
-            main.startSize = 0.035f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.011f, 0.024f);
             main.maxParticles = 4000;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startColor = new Color(0.75f, 0.82f, 0.95f, 0.55f);
@@ -144,8 +144,13 @@ namespace Zeldexile.World.Atmosphere
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Stretch;
             renderer.lengthScale = 5f;
-            renderer.velocityScale = 0.04f;
-            renderer.sharedMaterial = Palette.Glow(Color.white);
+            renderer.velocityScale = 0.017f;
+            var drift = ps.velocityOverLifetime;
+            drift.enabled = true;
+            drift.space = ParticleSystemSimulationSpace.World;
+            drift.x = 2.4f;
+            drift.z = 1.8f;
+            renderer.sharedMaterial = Region.WaterSpray.SoftMaterial(Color.white);
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             ps.Play();

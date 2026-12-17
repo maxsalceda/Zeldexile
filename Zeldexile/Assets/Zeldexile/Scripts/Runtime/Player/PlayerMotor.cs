@@ -43,15 +43,15 @@ namespace Zeldexile.Player
         /// <summary>Steering speed in the air.</summary>
         [SerializeField] private float airSpeed = 4f;
         [SerializeField] private float sprintSpeed = 7f;
-        /// <summary>Speeding up to the jog (m/s²): about 0.15 s from standing.</summary>
-        [SerializeField] private float acceleration = 28f;
+        /// <summary>Speeding up to the jog (m/s²): about 0.17 s from standing.</summary>
+        [SerializeField] private float acceleration = 23f;
         /// <summary>Speeding up from the jog into the sprint (m/s²).</summary>
         [SerializeField] private float sprintAcceleration = 12f;
         /// <summary>Slowing down when the stick is released or eased (m/s²): a jog stops in under 0.2 s.</summary>
-        [SerializeField] private float deceleration = 22f;
+        [SerializeField] private float deceleration = 19f;
         /// <summary>Fastest body turn standing and at a sprint (degrees/s): pivots on the spot, carves wide at speed.</summary>
-        [SerializeField] private float turnRateStanding = 1080f;
-        [SerializeField] private float turnRateSprinting = 420f;
+        [SerializeField] private float turnRateStanding = 740f;
+        [SerializeField] private float turnRateSprinting = 375f;
         /// <summary>Crouched walk, about the pace of the hero's crouched-walk clip.</summary>
         [SerializeField] private float crouchSpeed = 0.9f;
         [SerializeField] private float jumpHeight = 1.3f;
@@ -309,12 +309,17 @@ namespace Zeldexile.Player
                 // wide arcs at a sprint. Facing far from the stick, he slows down to pivot instead of moonwalking.
                 if (tilt > 0.01f)
                 {
-                    Face(wanted, dt, Mathf.Lerp(turnRateStanding, turnRateSprinting, current / sprintSpeed));
+                    // Brake on the old bearing before pivoting. Turning a full-speed velocity
+                    // through 180 degrees in place makes the feet skid across the whole arc.
+                    var facing = Vector3.Dot(Flat(transform.forward), wanted);
+                    var pivot = Mathf.InverseLerp(-0.55f, -0.95f, facing) * Mathf.InverseLerp(1.4f, 4f, current);
+                    Face(wanted, dt, Mathf.Lerp(turnRateStanding, turnRateSprinting, current / sprintSpeed) * (1f - pivot * 0.68f));
                     var align = Vector3.Dot(Flat(transform.forward), wanted);
                     target *= Mathf.InverseLerp(-0.5f, 0.4f, align);
                 }
 
-                var rate = target > current ? (current >= runSpeed ? sprintAcceleration : acceleration) : deceleration;
+                var rate = target > current ? (current >= runSpeed ? sprintAcceleration : acceleration)
+                    : deceleration * (tilt > 0.1f && target < 0.2f ? 1.5f : 1f);
                 horizontal = Flat(transform.forward) * Mathf.MoveTowards(current, target, rate * dt);
             }
 
@@ -351,8 +356,17 @@ namespace Zeldexile.Player
                 return;
             }
 
-            _controller.Move((_velocity + _external) * dt);
+            var previous = transform.position;
+            var contacts = _controller.Move((_velocity + _external) * dt);
             if (!_controller.isGrounded) SnapToGround();
+            // Cancel the blocked component of a stride against a wall, preserving
+            // the tangent when sliding along it. Knockback is handled independently.
+            if ((contacts & CollisionFlags.Sides) != 0 && dt > 0.0001f && _external.sqrMagnitude < 0.01f)
+            {
+                var actual = Vector3.ClampMagnitude((transform.position - previous) / dt, horizontal.magnitude);
+                _velocity.x = actual.x;
+                _velocity.z = actual.z;
+            }
         }
 
         private static Vector3 Flat(Vector3 v)

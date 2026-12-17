@@ -146,11 +146,12 @@ namespace Zeldexile.World.Atmosphere
             var toSun = -(sunRotation * Vector3.forward);
             var isDay = SunHeight > -0.05f;
 
-            var zenith = Tri(new Color(0.02f, 0.035f, 0.09f), new Color(0.24f, 0.32f, 0.58f), new Color(0.065f, 0.39f, 0.81f));
-            var horizon = Tri(new Color(0.05f, 0.08f, 0.16f), new Color(0.98f, 0.62f, 0.42f), new Color(0.72f, 0.90f, 0.98f));
+            var zenith = Tri(new Color(0.035f, 0.065f, 0.18f), new Color(0.24f, 0.32f, 0.58f), new Color(0.065f, 0.39f, 0.81f));
+            var horizon = Tri(new Color(0.11f, 0.17f, 0.32f), new Color(0.98f, 0.62f, 0.42f), new Color(0.72f, 0.90f, 0.98f));
             var sunColor = Tri(new Color(0.55f, 0.65f, 0.95f), new Color(1f, 0.62f, 0.38f), new Color(1f, 0.97f, 0.90f));
-            var ambient = Tri(new Color(0.32f, 0.36f, 0.55f), new Color(0.85f, 0.80f, 0.85f), Color.white);
-            var intensity = SunHeight > 0f ? Mathf.Lerp(0.65f, 1.05f, Mathf.Clamp01(SunHeight / 0.4f)) : 0.3f;
+            var ambient = Tri(new Color(0.42f, 0.52f, 0.73f), new Color(0.85f, 0.80f, 0.85f), Color.white);
+            var intensity = Mathf.Lerp(0.46f, 0.67f, Mathf.InverseLerp(-0.16f, 0.08f, SunHeight))
+                          + 0.38f * Mathf.InverseLerp(0.08f, 0.42f, SunHeight);
 
             // Overcast: gray the sky, dim the light.
             var gray = new Color(0.55f, 0.58f, 0.62f) * Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(SunHeight + 0.4f));

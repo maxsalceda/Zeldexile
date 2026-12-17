@@ -14,6 +14,11 @@ namespace Zeldexile.Characters
     {
         public HeroSkeleton Skeleton;
         public SkinnedRigDriver Driver;
+        public CharacterRig GroundRig;
+        public void SetLoopRate(float rate)
+        {
+            if (_loop) _speed = rate;
+        }
 
         private DirectClip _clip;
         private float _time;
@@ -147,6 +152,16 @@ namespace Zeldexile.Characters
             hipsBone.localPosition = w >= 1f ? hips : Vector3.Lerp(proceduralHips, hips, w);
 
             if (Driver != null) Driver.FollowBones();
+            if (GroundRig != null && _clip == GroundRig.Sprint && Driver != null)
+            {
+                // The retargeted sprint has a raised root. Remove the excess height while
+                // retaining the airborne beat and all authored joint rotations.
+                float height = GroundRig.LowestContactHeight();
+                float lift = Mathf.Max(0f, height - 0.025f);
+                var delta = GroundRig.transform.TransformVector(Vector3.up * ((lift - height) * w));
+                hipsBone.position += delta;
+                GroundRig.Hips.position += delta;
+            }
         }
     }
 }

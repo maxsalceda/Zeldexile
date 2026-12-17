@@ -259,7 +259,9 @@ namespace Zeldexile.Characters
                          && source.Locomotion == Locomotion.Grounded && speed > 3f;
             if (sprint)
             {
+                direct.GroundRig = Rig;
                 if (direct.Current != Rig.Sprint || !direct.Playing) direct.Play(Rig.Sprint, true, 0.2f);
+                direct.SetLoopRate(Mathf.Clamp(speed / 6.55f, 0.81f, 1.12f));
             }
             else if (direct.Playing) direct.Stop(0.2f);
         }

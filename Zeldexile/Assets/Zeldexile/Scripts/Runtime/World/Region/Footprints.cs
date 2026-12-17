@@ -133,6 +133,7 @@ namespace Zeldexile.World.Region
     /// in turn, the stride lengthening with speed. Works with any character that has a CharacterController; an
     /// optional grounded test (the hero's motor) can replace the controller's own.
     /// </summary>
+    [DefaultExecutionOrder(1250)]
     public sealed class FootprintMaker : MonoBehaviour
     {
         /// <summary>Half the distance between the feet (m).</summary>
@@ -144,6 +145,9 @@ namespace Zeldexile.World.Region
         private float _walked;
         private bool _left;
         private PlayerMotor _motor;
+        private Zeldexile.Characters.CharacterAnimator _animator;
+        private int _support;
+        private float _lastStepTime;
         private ParticleSystem _particles;
         private AudioSource _steps;
         private readonly AudioClip[] _clips = new AudioClip[6];
@@ -156,6 +160,7 @@ namespace Zeldexile.World.Region
             _last = transform.position;
             if (!TryGetComponent(out _motor)) return;
             _motor.Landed += Land;
+            _animator = GetComponent<Zeldexile.Characters.CharacterAnimator>();
             _steps = gameObject.AddComponent<AudioSource>();
             _steps.playOnAwake = false;
             _steps.spatialBlend = 0.55f;
@@ -279,10 +284,33 @@ namespace Zeldexile.World.Region
             if (trail == null || (!grounded && !swimming) || move.magnitude > 3f || move.sqrMagnitude < 1e-8f)
             {
                 _walked = 0f;
+                _support = 0;
                 return;
             }
 
             var speed = move.magnitude / dt;
+            var rig = _animator != null ? _animator.Rig : null;
+            if (!swimming && rig != null && rig.AnkleL != null && rig.AnkleR != null)
+            {
+                // Test the two travelling feet after the final animation layer. Hysteresis
+                // avoids two taps while the heels pass at almost the same height.
+                Vector3 Sole(Transform ankle, Transform toes) =>
+                    toes != null ? Vector3.Lerp(ankle.position, toes.position, 0.58f) : ankle.position;
+                var l = Sole(rig.AnkleL, rig.ToesL);
+                var r = Sole(rig.AnkleR, rig.ToesR);
+                if (speed < 0.24f || Mathf.Abs(l.y - r.y) < 0.026f) return;
+                int support = l.y < r.y ? -1 : 1;
+                if (support == _support || Time.time - _lastStepTime < 0.17f) return;
+                var sole = support < 0 ? l : r;
+                if (sole.y > p.y + 0.19f) return;
+                _support = support;
+                _lastStepTime = Time.time;
+                _left = support < 0;
+                sole.y = p.y;
+                trail.Press(sole, transform.forward);
+                Step(sole, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false);
+                return;
+            }
             var stride = swimming ? 1.25f : Mathf.Clamp(0.38f + speed * 0.2f, 0.55f, 1.85f);
             _walked += move.magnitude / stride;
             if (_walked < 1f) return;

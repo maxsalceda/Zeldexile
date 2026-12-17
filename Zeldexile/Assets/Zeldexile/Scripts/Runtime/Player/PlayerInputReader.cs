@@ -43,7 +43,7 @@ namespace Zeldexile.Player
 
         /// <summary>Build checks (BuildCapture "-zxwalk"): a stick held by script instead of the devices.</summary>
         public static Vector2? ScriptedMove;
-        public static bool ScriptedSprint;
+        public static bool ScriptedSprint, ScriptedJump;
         /// <summary>One-frame scripted right-button press and release (consumed when read).</summary>
         public static bool ScriptedHeavyPress, ScriptedHeavyRelease;
         /// <summary>One-frame scripted left-button press and sheathe press (consumed when read).</summary>
@@ -75,6 +75,8 @@ namespace Zeldexile.Player
                 if (kb.dKey.isPressed) move.x += 1f;
                 if (kb.aKey.isPressed) move.x -= 1f;
                 sprint |= kb.leftShiftKey.isPressed;
+                // Match a half-deflected stick even on diagonals.
+                if (kb.vKey.isPressed && !sprint) move = move.normalized * 0.5f;
                 jump |= kb.spaceKey.wasPressedThisFrame;
                 throwIt |= kb.fKey.wasPressedThisFrame;
                 interact |= kb.eKey.wasPressedThisFrame;
@@ -182,7 +184,8 @@ namespace Zeldexile.Player
             Look = look;
             Zoom = zoom;
             Sprint = sprint;
-            JumpPressed = jump;
+            JumpPressed = jump || ScriptedJump;
+            ScriptedJump = false;
             AttackPressed = attack;
             ThrowPressed = throwIt;
             InteractPressed = interact;

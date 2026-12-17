@@ -96,6 +96,7 @@ namespace Zeldexile.Gameplay
             Grass.SetContacts(_contacts);
             FarScenery.Build(_root, Field, Nature, new[] { Kind("arvore_copa_0_lod"), Kind("arvore_copa_1_lod"), Kind("cipreste_0_lod") });
             BuildFootprints();
+            _root.gameObject.AddComponent<ValleySwifts>().Home = SpawnPoint + new Vector3(-16, 15, 74);
             BuildLimits();
             BuildFallSpray();
             Mark("horizonte e limites");

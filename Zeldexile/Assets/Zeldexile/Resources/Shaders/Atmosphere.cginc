@@ -61,8 +61,8 @@ float ZxGroundPatch(float2 xz, out float warm)
     float a = ZxNoise(xz * 0.031);
     float b = ZxNoise(xz * 0.093 + 7.3);
     float c = ZxNoise(xz * 0.37 + 3.1);
-    warm = smoothstep(0.58, 0.82, a * 0.7 + b * 0.3);
-    return 0.88 + a * 0.15 + b * 0.07 + c * 0.03;
+    warm = smoothstep(0.36, 0.79, a * 0.7 + b * 0.3);
+    return 0.81 + a * 0.22 + b * 0.11 + c * 0.03;
 }
 
 // 1 = full sun, lower under a cloud shadow sweeping over the ground.

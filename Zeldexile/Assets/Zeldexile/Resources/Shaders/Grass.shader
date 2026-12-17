@@ -104,7 +104,7 @@ Shader "Zeldexile/Grass"
                 o.blade = saturate(v.uv.x);
                 float warm;
                 float patch = ZxGroundPatch(root.xz, warm);
-                o.patch = patch * lerp(float3(1, 1, 1), float3(1.07, 1.03, 0.82), warm * 0.45);
+                o.patch = patch * lerp(float3(0.76, 0.95, 1.15), float3(1.26, 1.08, 0.76), warm);
                 return o;
             }
 
@@ -123,8 +123,8 @@ Shader "Zeldexile/Grass"
                 col *= lerp(1.0, 0.72, _ZxWetness);
 
                 float day = max(_ZxSunDir.w, 0.0);
-                float lit = ZxCloudShadow(i.world) * lerp(0.35, 1.0, day);
-                float3 sun = _ZxSunColor.rgb * lerp(0.35, 1.0, day);
+                float lit = ZxCloudShadow(i.world) * lerp(0.49, 1.0, day);
+                float3 sun = _ZxSunColor.rgb * lerp(0.49, 1.0, day);
                 col *= lerp(_ShadowTint.rgb * ZxAmbientFor(float3(0, 1, 0)), sun, lit * lerp(0.6, 1.0, i.height));
 
                 return fixed4(ZxApplyAtmosphere(col, i.world), 1);

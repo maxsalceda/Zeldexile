@@ -32,7 +32,9 @@ Shader "Zeldexile/Terrain"
             float warm;
             float patch = ZxGroundPatch(w.xz, warm);
             float3 soil = IN.color.rgb * patch;
-            soil = lerp(soil, soil * float3(1.07, 1.03, 0.82), warm * 0.45);
+            float turf = smoothstep(0.015, 0.14, IN.color.g - IN.color.r);
+            soil *= lerp(float3(0.96, 0.94, 1.06), lerp(float3(0.54, 0.87, 1.78),
+                         float3(1.04, 1.01, 1.04), warm), turf);
 
             // Cross-grain brush strokes break up bare turf. Use pixel footprint to suppress
             // tiny shapes before they start shimmering on distant, edge-on slopes.
@@ -40,7 +42,7 @@ Shader "Zeldexile/Terrain"
             float footprint = max(length(ddx(uv)), length(ddy(uv)));
             float dust = ZxNoise(uv * float2(2.4, 6.2));
             float paint = smoothstep(0.35, 0.68, dust) - 0.5;
-            soil *= 1.0 + paint * 0.14 * (1.0 - smoothstep(0.04, 0.16, footprint));
+            soil *= 1.0 + paint * 0.085 * (1.0 - smoothstep(0.04, 0.16, footprint));
 
             // Small limestone chips set into packed earth. Vary the shape, scatter and
             // brightness by cell, keeping the dark lower lip registered to each chip.

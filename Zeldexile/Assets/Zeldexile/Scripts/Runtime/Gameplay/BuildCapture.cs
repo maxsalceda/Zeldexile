@@ -1,4 +1,5 @@
 using System;
+using Pilot = Zeldexile.Player.PlayerInputReader;
 using System.Collections;
 using UnityEngine;
 
@@ -37,7 +38,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxvistas") >= 0 ? ViewSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxfield") >= 0 ? FieldSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxvistas") >= 0 ? ViewSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxclips") >= 0 ? ClipSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxwalk") >= 0 ? WalkSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxdev") >= 0 ? DevMenuShot(args[index + 1])
@@ -225,6 +227,49 @@ namespace Zeldexile.Gameplay
             yield return new WaitForSecondsRealtime(1.2f);
             ScreenCapture.CaptureScreenshot(path);
             yield return new WaitForSecondsRealtime(1.5f);
+            Application.Quit();
+        }
+
+        // A reproducible pass through the meadow. Measure real frame times before
+        // switching to fixed-step recording so PNG encoding never pollutes the sample.
+        private static IEnumerator FieldSequence(string path)
+        {
+            yield return new WaitForSecondsRealtime(5f);
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var times = new System.Collections.Generic.List<float>(512);
+            float start = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - start < 4f)
+            {
+                yield return null;
+                times.Add(Time.unscaledDeltaTime * 1000f);
+            }
+            times.Sort();
+            Debug.Log($"Vale 4s: {times.Count / (Time.realtimeSinceStartup - start):F1} FPS, mediana {times[times.Count/2]:F1} ms, p95 {times[(times.Count-1)*95/100]:F1} ms");
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = new Vector2(-0.14f, 0.48f);
+            for (int i = 0; i < 192; i++)
+            {
+                if (i == 48) Pilot.ScriptedMove = new Vector2(-0.28f, 1f);
+                if (i == 82) Pilot.ScriptedSprint = true;
+                if (i == 112) Pilot.ScriptedJump = true;
+                if (i == 145) Pilot.ScriptedSprint = false;
+                if (i == 152) Pilot.ScriptedMove = Vector2.right;
+                if (i == 173) Pilot.ScriptedMove = Vector2.zero;
+                yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+            }
+            yield return null;
+            Pilot.ScriptedMove = null;
+            Pilot.ScriptedSprint = false;
+            Time.captureFramerate = 0;
+            var sky = Zeldexile.World.Atmosphere.AtmosphereController.Current;
+            foreach (var hour in new[] { 17.5f, 23f, 12f })
+            {
+                sky?.Set(hour, hour == 12f ? Domain.WeatherKind.Rain : Domain.WeatherKind.Clear);
+                yield return new WaitForSecondsRealtime(1.5f);
+                ScreenCapture.CaptureScreenshot(stem + "-hora" + (int)hour + ".png");
+            }
+            yield return new WaitForSecondsRealtime(1f);
             Application.Quit();
         }
 

@@ -98,8 +98,8 @@ namespace Zeldexile.World.Region
             _material = saved != null ? new Material(saved) : new Material(shader);
             _material.enableInstancing = true;
             _material.SetFloat(DrawDistanceId, drawDistance);
-            _material.SetColor("_BaseColor", new Color(0.24f, 0.47f, 0.15f));
-            _material.SetColor("_TipColor", new Color(0.60f, 0.81f, 0.30f));
+            _material.SetColor("_BaseColor", new Color(0.12f, 0.39f, 0.24f));
+            _material.SetColor("_TipColor", new Color(0.51f, 0.80f, 0.38f));
             _flowers = BuildFlowers();
             _bloomMaterial = new Material(_material) { enableInstancing = true };
             _bloomMaterial.EnableKeyword("ZX_BLOOM");
