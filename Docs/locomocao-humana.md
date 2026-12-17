@@ -16,7 +16,47 @@ Use V + WASD para caminhar, WASD para correr e Shift + WASD para o sprint. Com o
 
 O comparador usa a amostra do clipe na mesma fase. Para comparar versões completas, use o vídeo gravado nos dois executáveis. O ponto de massa no painel é uma estimativa baseada nos segmentos do esqueleto. A direção do joelho mostra o plano de flexão. As faixas de ângulo são avisos de inspeção, sem diagnóstico clínico.
 
-## Diagnóstico inicial
+## Segunda revisão da caminhada
+
+Revi o clipe `heroi_andar` no Blender a partir de 120 amostras do ciclo. O joelho travava depois que o jogo ajustava o alcance da perna para apoiar a bota. Mantive as dimensões do herói e o FBX de origem. As curvas em `CharacterAnimator.Walk.cs` controlam o rolamento do calcanhar até os dedos, a passagem do pé livre e a flexão dos cotovelos. O deslocamento da cápsula determina o comprimento da passada. O quadril sobe sobre a perna de apoio, desce na troca de peso e conserva a altura alcançável pela perna na freada.
+
+O teste `WalkContinuityTests` observa a pose depois da cinemática inversa a 60 Hz por quatro segundos, após um segundo de aceleração. Conta como travamento o intervalo consecutivo com flexão inferior a 13° e velocidade angular abaixo de 6°/s em módulo. A variação de velocidade usa a diferença entre dois quadros consecutivos, incluindo mudanças de sentido.
+
+| Medida na pista a 1,60 m/s | `8c50bd4` | Revisão atual |
+| --- | ---: | ---: |
+| Maior travamento, esquerdo e direito | 12 e 13 quadros | 0 e 0 quadros |
+| Maior variação de velocidade do joelho entre quadros | 647°/s | 189°/s |
+| Variação vertical total da pelve | 1,6 cm | 3,8 cm |
+| Quadros com os dois pés em apoio | 13,8% | 21,3% |
+| Maior deslocamento horizontal por apoio na pista, sensores até 10 mm | 4,5 mm | 10,3 mm |
+
+### Comparação no executável
+
+Gravei 516 quadros a 30 Hz em cada versão no Vale. A tabela mostra o maior deslocamento acumulado de um ponto da sola por apoio. O script considera sensores a menos de 12 mm do piso e inclui os apoios parciais nos extremos de cada trecho. A pista plana acima tem outra frequência, outro limite de contato e outro terreno. Lá, a nova saída pela ponta da bota aumentou em 5,8 mm o deslocamento máximo por apoio.
+
+| Trecho do Vale | Antes | Depois |
+| --- | ---: | ---: |
+| Caminhada inicial | 13,7 mm | 0,7 mm |
+| Caminhada antes da meia-volta | 17,8 mm | 0,3 mm |
+| Caminhada de volta | 19,6 mm | 1,6 mm |
+| Parada da caminhada | 11,6 mm | 11,7 mm |
+| Parada da corrida | 62,9 mm | 7,0 mm |
+| Inversão na caminhada | 56,6 mm | 56,5 mm |
+| Inversão no sprint | 119,6 mm | 120,2 mm |
+
+A meia-volta brusca continua sujeita a deslizamento enquanto o pé gira. Para reproduzir as medidas, use `python Tools/measure_locomotion.py Builds/Anatomia/loc13final/loc13final-passo.csv Builds/Anatomia/fluid18/fluid18-passo.csv` na máquina de captura. O vídeo local `Builds/Windows/caminhada-natural.mp4` coloca as duas versões lado a lado.
+
+### Inspeção no Blender
+
+A cena local `Builds/Anatomia/Caminhada/PassoNatural.blend` contém dois ciclos no lugar, com a malha vestida, os ossos de deformação, a textura e as correções de articulação. Os acessórios e o efeito facial do jogo ficam fora da cena. O arquivo é uma cópia editável da pose medida. Salvar mudanças nele não altera o personagem do Unity.
+
+Para gerar outra cena, defina `ZX_TAG` com um nome novo e execute o teste PlayMode explícito `Zeldexile.Tests.WalkBlenderExportTests`. Na raiz do projeto, passe o arquivo salvo ao Blender 3.6 com `blender -b --factory-startup --python-exit-code 1 -P Tools/Blender/import_walk.py -- Builds/Anatomia/Caminhada/NOME.zxwalk`. O importador compara uma amostra dos vértices no primeiro quadro e grava o arquivo ao lado do original.
+
+## Histórico da primeira revisão
+
+As medições a seguir documentam a passagem de `138da5e` para `8c50bd4`. A segunda revisão está descrita acima.
+
+### Diagnóstico inicial
 
 A escala, os eixos de rotação e o posicionamento dos pivôs foram conferidos antes de alterar a cinemática. O [levantamento do esqueleto e da malha](locomocao-anatomia.md) descreve as medidas de referência, a hierarquia e o teste de deformação. Mantivemos a estatura de 1,75 m e os segmentos de 42,1 e 39,1 cm entre o quadril e o tornozelo. Encurtar a perna novamente reduziria o alcance do pé durante a transferência.
 
@@ -26,7 +66,7 @@ A origem dos problemas apareceu em três medições da versão `138da5e`. O test
 * A mistura dos clipes a 2,80 m/s deixava as duas solas acima de 10 mm em 52,1% dos quadros, contra 19,6% a 4 m/s.
 * A soma das distâncias horizontais percorridas pelo ponto carregado chegava a 69,6 mm por apoio a 4 m/s e 53,9 mm no sprint. A mediana da velocidade instantânea escondia os piores quadros. No sprint, a camada de animação aplicada após a IK substituía a posição resolvida.
 
-## Decisões e referências
+### Decisões e referências
 
 1. **Relógio e contato.** Usamos a divisão em contato inicial, aceitação de carga, apoio médio, apoio terminal, pré-balanço, balanço inicial, médio e terminal da [AAPM&R](https://now.aapmr.org/biomechanics-normal-gait/). Uma caminhada de referência tem cerca de 60% de apoio por perna e 20% de apoio duplo. O ciclo do jogo varia com o ritmo. O peso passa do calcanhar para a planta e a ponta, enquanto o tornozelo e os dedos continuam girando. As janelas lógicas de carga consideram o atraso do filtro. As medições da tabela usam a altura real de cada sensor.
 2. **Pelve e impulso.** A trajetória vertical da marcha sobe durante o apoio simples. A corrida comprime sob carga e recupera altura na suspensão. Esses modelos simplificam a [dinâmica do centro de massa](https://pubmed.ncbi.nlm.nih.gov/9866878/) e a [elasticidade das pernas e forças de reação](https://pmc.ncbi.nlm.nih.gov/articles/PMC11463684/). O jogo usa curvas cinemáticas. As cargas são estimativas de fase e de proximidade da superfície. Não há cálculo de força muscular ou de reação em newtons.
@@ -36,7 +76,7 @@ A origem dos problemas apareceu em três medições da versão `138da5e`. O test
 6. **Solução das pernas.** A cinemática direta avalia primeiro o esqueleto de controle e preserva os desvios dos ossos importados. A [IK de dois segmentos](https://docs.unity3d.com/Packages/com.unity.animation.rigging@1.2/manual/constraints/TwoBoneIKConstraint.html) usa os comprimentos reais e um vetor de referência ao aproximar-se da extensão. As matrizes de tornozelo e dedos mantêm a [âncora do pé](https://theorangeduck.com/page/inverse-kinematics-foot-locking) no referencial do piso. Os raios verificam a posição prevista dos três sensores depois da inclinação e da correção horizontal. Uma segunda verificação resolve quinas que mudam de degrau ao limitar o alcance.
 7. **Transições e renderização.** A mistura sincronizada dos clipes e o amortecimento do deslocamento na liberação preservam o apoio entre ritmos. Consultamos [mistura e inercialização](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-blueprint-blend-nodes-in-unreal-engine) e [seleção por similaridade de poses](https://dev.epicgames.com/documentation/en-us/unreal-engine/motion-matching-in-unreal-engine). A biblioteca pequena do projeto favorece manter fases correspondentes, sem criar um banco de busca de movimentos. No sprint, `DirectLayer` corrige a posição de ambas as hierarquias depois de aplicar o clipe. Os efeitos de contato usam a menor distância real à superfície. As correções da malha, o cabelo e os equipamentos acompanham a pose renderizada.
 
-## Medições controladas
+### Medições controladas
 
 O teste `LocomotionMatrixTests` percorre cada velocidade em 30, 60 e 120 Hz simulados. Uma das caminhadas dura um minuto sem reinício. A tabela mostra a cadência e a distância entre pés alternados a 60 Hz. A última coluna é a pior deriva horizontal acumulada em um apoio entre as três taxas, incluindo trocas de sensor. O teste soma os vetores de deslocamento de um mesmo ponto material da sola entre quadros consecutivos e registra a maior distância à origem. A faixa de contato é de 12 mm.
 
@@ -63,7 +103,7 @@ Na rodada de 57 testes direcionados (`loc13`), o trecho da avaliação da pose a
 
 A maior profundidade de um sensor dentro dos blocos de teste foi 0,11 mm. Na transposição de um obstáculo de 14 cm a cabeça chegou a subir ou descer 8,4 cm em um quadro. A leitura do perfil adiante ajuda, mas uma quina estreita ainda pode exigir uma correção rápida.
 
-## Inspeção do executável Windows
+### Inspeção do executável Windows
 
 O build de cenas salvas terminou sem erros. A verificação final passou em 49 testes EditMode e 151 PlayMode, registrados em `Zeldexile/Logs/loc13fulled.xml` e `Zeldexile/Logs/loc13full.xml`. As capturas nativas cobriram o Vale, o herói, o percurso lateral, a órbita da câmera, as ações de combate e a comparação de clipes em câmera lenta. Os 32 quadros de `-zxwalk` e os 30 de `-zxclips` foram conferidos separadamente.
 

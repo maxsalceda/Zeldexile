@@ -17,6 +17,7 @@ namespace Zeldexile.Characters
             float walk = 0.016f + 0.0078f * Mathf.Cos(cycle) + 0.005f * ankleRoll * ankleRoll;
             float loaded = Mathf.Cos((StepPhase(0f) - 0.119f) * 4f * Mathf.PI);
             float run = Mathf.Lerp(0.034f, 0.069f, RunBlend) + Mathf.Lerp(0.019f, 0.028f, RunBlend) * loaded;
+            run += (1f - RunBlend) * 0.011f * (1f - loaded);
             return Rig.HipsHeight - Mathf.Lerp(walk, run, Pace);
         }
 
@@ -29,9 +30,13 @@ namespace Zeldexile.Characters
             float arrive = Mathf.SmoothStep(0f, 1f, (t - 0.67f) / 0.24f);
             float foot = Mathf.Lerp(0.016f * Mathf.InverseLerp(0.6f, 1.6f, _groundSpeed),
                 Mathf.Lerp(0.159f, -0.026f, RunBlend), Pace);
-            float release = Mathf.SmoothStep(0f, 1f, (t - SupportFraction) / 0.165f)
+            float release = Mathf.SmoothStep(0f, 1f, (t - SupportFraction - 0.025f) / 0.155f)
                 * Mathf.SmoothStep(0f, 1f, (0.645f - t) / 0.20f);
-            return transform.forward * ((arrive * foot + 0.052f * Pace * release) * guide);
+            // Retract the heel before impact so the ankle is already travelling
+            // back relative to the pelvis when the sole takes weight.
+            float retract = Mathf.InverseLerp(0.835f, 1f, t);
+            return transform.forward * ((arrive * foot + 0.052f * Pace * release
+                - retract * retract * Mathf.Lerp(0.146f, 0.091f, RunBlend) * Pace) * guide);
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -106,7 +111,7 @@ namespace Zeldexile.Characters
             var chest = old * N(pose.Torso);
             float turn = Mathf.DeltaAngle(0f, chest.eulerAngles.y);
             var counter = Mathf.Lerp(-6f, -14f, RunBlend) * Mathf.Cos(phase - 0.33f);
-            var trunk = E(lean * amount, ((counter - turn) * 0.53f + 0.13f * _lead) * amount,
+            var trunk = E(lean * amount, ((counter - turn) * Mathf.Lerp(0.24f, 0.53f, RunBlend) + 0.13f * _lead) * amount,
                 (0.7f * weight + 4f * _camber) * amount) * chest;
             pose.Torso = Quaternion.Inverse(pelvis) * trunk;
             var gaze = chest * N(pose.Head);
@@ -136,9 +141,14 @@ namespace Zeldexile.Characters
         private float SwingHeight(float offset, float gap)
         {
             float p = StepPhase(offset), duty = SupportFraction;
+            // In a jog unload the trailing toe before the knee reaches its
+            // extension limit. Leave enough time to bring the heel back under
+            // the body before committing to the next support.
+            float jog = Mathf.SmoothStep(0f, 1f, (_groundSpeed - 2.2f) / 0.55f);
+            duty -= 0.038f * jog;
             float t = Mathf.InverseLerp(duty, 1f, p);
-            float amount = Mathf.SmoothStep(0f, 1f, t / 0.285f)
-                         * Mathf.SmoothStep(0f, 1f, (1f - t) / 0.295f);
+            float amount = Mathf.SmoothStep(0f, 1f, t / (0.285f - 0.085f * jog))
+                         * Mathf.SmoothStep(0f, 1f, (1f - t) / (0.295f - 0.11f * jog));
             float walk = Mathf.Lerp(0.05f, 0.061f, Mathf.InverseLerp(0.35f, 1.6f, _groundSpeed));
             float recover = Mathf.SmoothStep(0f, 1f, t / 0.45f) * Mathf.SmoothStep(0f, 1f, (1f - t) / 0.31f);
             var height = Mathf.Lerp(walk, Mathf.Max(0.069f + 0.070f * recover, gap), RunBlend);
@@ -147,12 +157,13 @@ namespace Zeldexile.Characters
 
         // At an edge a reach-limited IK solution can put the boot on the
         // neighbouring tread. Re-check its final footprint before rendering.
-        private void ResolveEdge(Transform hip, Transform knee, Transform ankle, Transform toes, float plane, ref Vector3 target)
+        private bool ResolveEdge(Transform hip, Transform knee, Transform ankle, Transform toes, float plane, ref Vector3 target)
         {
             float dy = SoleFloor(ankle, toes, Quaternion.identity, Vector3.zero, plane, 0f, 0f);
-            if (dy < 0.002f) return;
+            if (dy < 0.002f) return dy > -0.014f;
             target = ankle.position + dy * Vector3.up;
             Reach(hip, knee, ankle, dy, Quaternion.identity, Vector3.zero);
+            return true;
         }
 
         // Test all load-bearing patches after applying horizontal anchoring and
