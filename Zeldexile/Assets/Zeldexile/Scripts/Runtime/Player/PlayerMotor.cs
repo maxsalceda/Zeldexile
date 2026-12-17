@@ -29,6 +29,9 @@ namespace Zeldexile.Player
         public ThirdPersonCamera CameraRig;
         public PlayerCharacter Character;
         public PlayerTargeting Targeting;
+        private PlayerCombat _combat;
+        public bool BowAiming => _combat != null && _combat.Aiming && !_combat.ClipRunning;
+        private void Start() => _combat = GetComponent<PlayerCombat>();
 
         [Header("Ground")]
         /// <summary>
@@ -297,7 +300,7 @@ namespace Zeldexile.Player
             var horizontal = new Vector3(_velocity.x, 0f, _velocity.z);
             var current = horizontal.magnitude;
             var wanted = tilt > 0.01f ? moveDir / tilt : Vector3.zero;
-            if (locked)
+            if (locked || BowAiming)
             {
                 // Strafing: the velocity follows the stick directly while the body faces the target.
                 var rate = target > current ? acceleration : deceleration;
@@ -348,6 +351,7 @@ namespace Zeldexile.Player
                 to.y = 0f;
                 Face(to.normalized, dt);
             }
+            else if (BowAiming) Face(CameraRelative(Vector2.up), dt);
 
             if (Current != State.Grounded)
             {
@@ -486,6 +490,7 @@ namespace Zeldexile.Player
             var travel = new Vector3(_velocity.x, 0f, _velocity.z);
             if (Targeting != null && Targeting.Target != null)
                 Face(Targeting.Target.transform.position - transform.position, dt);
+            else if (BowAiming) Face(CameraRelative(Vector2.up), dt);
             else
                 Face(travel.sqrMagnitude > 0.16f ? travel : moveDir, dt, 460f);
             var flags = _controller.Move((_velocity + _external) * dt);

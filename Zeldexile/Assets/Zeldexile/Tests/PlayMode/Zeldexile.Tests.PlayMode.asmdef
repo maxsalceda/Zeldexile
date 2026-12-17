@@ -4,6 +4,7 @@
     "references": [
         "Zeldexile.Domain",
         "Zeldexile.Runtime",
+        "Unity.InputSystem",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

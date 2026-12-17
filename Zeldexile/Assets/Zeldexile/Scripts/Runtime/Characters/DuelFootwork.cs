@@ -57,6 +57,12 @@ namespace Zeldexile.Characters
             var pitch = aim ? 4f : 6f + 4f * _brace + 3f * run;
             stance.Torso = Quaternion.Euler(pitch, -facing + twist * 3f, -4.5f * side - 2f * transfer);
             stance.Head = Quaternion.Euler(-pitch * 0.8f, -twist * 3f, 3f * side);
+            if (aim)
+            {
+                // The bow shoulder reaches forward. The eyes keep the sight line.
+                stance.Torso = Quaternion.Euler(pitch, 48f - facing, -2f * transfer);
+                stance.Head = Quaternion.Euler(-pitch * 0.8f, -48f, -5f);
+            }
             if (!guard && !aim)
             {
                 stance.ArmL = Quaternion.Euler(-23f + twist * 6f, 16f, -18f);

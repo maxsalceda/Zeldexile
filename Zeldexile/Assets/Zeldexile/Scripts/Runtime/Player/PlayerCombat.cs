@@ -476,8 +476,8 @@ namespace Zeldexile.Player
             {
                 var offset = arrows == 1 ? 0f : Mathf.Lerp(-6f, 6f, i / (float)(arrows - 1));
                 var dir = Quaternion.AngleAxis(offset, Vector3.up) * direction;
-                Projectile.Launch(stats, origin + flat.normalized * 0.5f, dir, gameObject)
-                    .Visual(new Color(0.75f, 0.6f, 0.4f), new Vector3(0.08f, 0.08f, 0.8f));
+                var arrow = Projectile.Launch(stats, origin + flat.normalized * 0.5f, dir, gameObject);
+                HeroBow.Flight(arrow.transform);
             }
 
             // Bows wear one point per shot and break like any weapon.

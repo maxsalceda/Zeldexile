@@ -43,7 +43,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
+                : Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxjump") >= 0 ? JumpSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxduel") >= 0 ? DuelSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxfield") >= 0 ? FieldSequence(args[index + 1])
@@ -146,6 +147,8 @@ namespace Zeldexile.Gameplay
 
             var combat = FindAnyObjectByType<Zeldexile.Player.PlayerCombat>();
             var rig = combat != null ? combat.Rig : null;
+            if (combat != null && Array.IndexOf(Environment.GetCommandLineArgs(), "-zxmetal") >= 0)
+                combat.Character.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 2)), equip: true, silent: true);
             float Length(Zeldexile.Characters.DirectClip clip) => clip != null ? clip.Duration : 1.2f;
 
             Zeldexile.Player.PlayerInputReader.ScriptedAttackPress = true;
@@ -172,6 +175,41 @@ namespace Zeldexile.Gameplay
             Zeldexile.Player.PlayerInputReader.ScriptedSprint = false;
             yield return new WaitForSecondsRealtime(1f);
             Application.Quit();
+        }
+
+        // Capture a real over-the-shoulder shot, side steps and a smooth return to exploration.
+        private static IEnumerator ArcherySequence(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 68; i++) yield return null;
+            var player = RegionWorld.Current?.Player;
+            if (player == null || !player.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.Bow, 2)), true, true))
+            {
+                Debug.LogError("Bow capture requires the valley and a free bow slot.");
+                Application.Quit(1);
+                yield break;
+            }
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var arrows = player.Arrows;
+            var pad = InputSystem.AddDevice<Gamepad>();
+            for (int i = 0; i < 132; i++)
+            {
+                var state = new GamepadState { rightTrigger = i >= 13 && i < 109 ? 1f : 0f };
+                if (i == 53 || i == 90) state = state.WithButton(GamepadButton.West);
+                if (i >= 29 && i < 40) state.rightStick = new Vector2(-0.27f, 0.13f);
+                if (i >= 72 && i < 82) state.rightStick = new Vector2(0.22f, -0.11f);
+                InputSystem.QueueStateEvent(pad, state);
+                Pilot.ScriptedMove = i >= 44 && i < 74 ? Vector2.right * 0.5f : Vector2.zero;
+                yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+            }
+            InputSystem.RemoveDevice(pad);
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            Debug.Log($"Arco: {arrows - player.Arrows} disparos.");
+            yield return new WaitForSecondsRealtime(0.6f);
+            Application.Quit(arrows - player.Arrows == 2 ? 0 : 1);
         }
 
         // "-zxshot path.png -zxhero": actual gameplay rig from several angles, with
@@ -217,6 +255,22 @@ namespace Zeldexile.Gameplay
             yield return Portrait("cinto", -62f, 0.9f, 1.66f, 13f);
             yield return Portrait("bolsa", 124f, 1.02f, 1.9f, 8f);
             yield return Portrait("botas", -17f, 0.27f, 1.44f, 16f);
+            if (world.Player.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 2)), equip: true, silent: true))
+                yield return Portrait("bainha", -97f, 0.64f, 2.18f, 5f);
+            if (world.Player.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.Bow, 1)), equip: true, silent: true))
+            {
+                yield return Portrait("arco-costas", 165f, 1.08f, 3.44f, 3f);
+                var pad = InputSystem.AddDevice<Gamepad>();
+                InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1f });
+                for (int i = 0; i < 23; i++) yield return null;
+                yield return Portrait("arco-lado", -92f, 1.32f, 2.72f, 2f);
+                yield return Portrait("arco-frente", 33f, 1.38f, 2.68f, 2f);
+                yield return Portrait("arco-alto", 103f, 1.25f, 2.86f, 39f);
+                InputSystem.QueueStateEvent(pad, new GamepadState());
+                yield return null;
+                InputSystem.RemoveDevice(pad);
+                for (int i = 0; i < 18; i++) yield return null;
+            }
             sky?.Set(17.8f, WeatherKind.Clear);
             yield return Portrait("tarde", 24f, 1.39f, 1.86f, 3f);
             sky?.Set(23f, WeatherKind.Clear);

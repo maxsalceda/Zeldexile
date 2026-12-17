@@ -136,6 +136,7 @@ namespace Zeldexile.Characters
 
             rig.Glider = Glider(r, upper, style);
             BorrowGear(rig, style);
+            if (style.SkinnedModel == "heroi_meshy") HeroSatchel.Attach(rig);
             rig.HipsHeight = rig.Hips.localPosition.y;
             rig.FindContacts(0f);
             rig.Idle = MotionClip.Load(style.IdleClip);

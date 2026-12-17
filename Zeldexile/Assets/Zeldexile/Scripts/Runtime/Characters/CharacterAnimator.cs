@@ -83,6 +83,8 @@ namespace Zeldexile.Characters
         /// <summary>Held stances, set every frame by the owner.</summary>
         public bool Guarding { get; set; }
         public bool Aiming { get; set; }
+        public float AimPitch { get; set; }
+        private float _draw, _release;
         public bool Tracking { get; set; }
         private bool FacingTarget => Tracking || Guarding || Aiming;
         private readonly DuelFootwork _duel = new DuelFootwork();
@@ -317,6 +319,10 @@ namespace Zeldexile.Characters
                         * Mathf.Lerp(0.033f, 0.014f, Mathf.InverseLerp(1.6f, 4f, speed));
             _balanceX = Mathf.Lerp(_balanceX, Mathf.Lerp(lateral * _rollWeight, _duel.Sway, _duel.Weight), 1f - Mathf.Exp(-19f * dt));
             ApplyPose(pose, grounded, dt);
+            _draw = Mathf.MoveTowards(_draw, Aiming ? 1f : 0f, dt * 5f);
+            _release = Mathf.MoveTowards(_release, 0f, dt * 4f);
+            if (Aiming && !Kneeling && PreviewClip == null)
+                BowPose.Draw(Rig, AimPitch, Mathf.SmoothStep(0f, 1f, _draw), _release);
             Lean(speed, grounded, dt);
             if (AdaptFeet) AdaptFeetToGround(grounded && !Kneeling, dt);
             Secondary(velocity, dt);
@@ -387,7 +393,8 @@ namespace Zeldexile.Characters
         /// <summary>Satchel on a damped spring: it trails behind the run and bounces with the hips.</summary>
         private void Secondary(Vector3 velocity, float dt)
         {
-            if (Rig.Bag == null || dt <= 0f) return;
+            // The skinned satchel integrates the final hip and wrist motion after DirectLayer.
+            if (Rig.Bag == null || dt <= 0f || Rig.Bag.parent != Rig.Torso) return;
             var local = transform.InverseTransformDirection(velocity);
             var hipsY = Rig.Hips.localPosition.y;
             var hipsSpeed = float.IsNaN(_lastHipsY) ? 0f : (hipsY - _lastHipsY) / dt;
@@ -1622,14 +1629,15 @@ namespace Zeldexile.Characters
         }
 
         /// <summary>From the aim: the drawn string hand opens and springs forward on release.</summary>
-        private static Pose Shoot(float t, Pose current)
+        private Pose Shoot(float t, Pose current)
         {
-            var kick = Mathf.Clamp01(t * 2f);
+            if (t < 0.25f) _release = 1f;
+            var kick = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t));
             var pose = current;
             pose.ElbowR = E(Mathf.Lerp(-135f, -90f, kick));
             pose.FingersR = E(Mathf.Lerp(-45f, 0f, kick));
             pose.WristR = E(Mathf.Lerp(10f, -15f, kick));
-            pose.Head = E(-2f, 16f, -4f);
+            pose.Head = E(-2f, 0f, -1f * kick) * N(pose.Head);
             return pose;
         }
 

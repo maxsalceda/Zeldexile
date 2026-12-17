@@ -91,6 +91,7 @@ Shader "Zeldexile/ToonOutlineTextured"
         half _BandOffset;
         half _RimStrength;
         float3 _DiscCenter, _DiscU, _DiscV;
+        float _ShieldTier;
 
         struct Input
         {
@@ -114,9 +115,34 @@ Shader "Zeldexile/ToonOutlineTextured"
             float d = min(rings, rays * 0.27);
             float aa = max(0.003, fwidth(radius) * 0.60);
             brass = 1.0 - smoothstep(-aa, aa, d);
-            float3 base = lerp(float3(0.06,0.17,0.25), float3(0.12,0.51,0.53), saturate(radius + p.y * 0.30));
-            base *= 1.0 - 0.35 * smoothstep(0.90,0.96,radius);
-            return lerp(base, float3(1.0,0.74,0.34), brass);
+            float fade = 1.0 - smoothstep(0.04,0.11,aa);
+            float metal = step(1.5, _ShieldTier);
+            float ancient = step(4.5, _ShieldTier);
+            float3 base = lerp(float3(0.045,0.11,0.22), float3(0.08,0.55,0.55), saturate(radius + p.y * 0.26));
+            base *= 1.0 - 0.42 * smoothstep(0.86,0.96,radius);
+            // On a starter lid, warm wood shows through the turquoise paint.
+            // The joints follow the travelling disc, even when it changes hands.
+            float2 woodUV = p * float2(14.0,1.8);
+            woodUV.x += ZxNoise(woodUV * 0.45) * 0.95;
+            float knot = ZxNoise(woodUV) * 0.7 + ZxNoise(woodUV * 2.8) * 0.3;
+            float seam = 1.0 - smoothstep(0.003,0.012+aa,abs(frac(2.5 * p.x+0.5)-0.5) * 0.4);
+            float wood = (1.0 - metal) * fade;
+            base *= 1.0 + (knot - 0.52) * wood * 0.48;
+            base = lerp(base, float3(0.63,0.35,0.17), wood * smoothstep(0.71,0.88,knot) * 0.75);
+            base *= 1.0 - seam * wood * 0.46;
+            // Bevel the sun's rays along the diagonals. Fine engraving fades
+            // before its width drops below a pixel.
+            float angle = atan2(p.y,p.x + 0.00001);
+            float flute = smoothstep(-0.10,0.10,sin(angle * 8.0));
+            float3 gold = lerp(float3(0.87,0.48,0.17),float3(1.0,0.82,0.40),flute);
+            gold = lerp(gold, float3(0.24,0.98,0.95), ancient);
+            float score = (1.0 - smoothstep(0.0,0.012+aa,abs(d+0.023))) * fade;
+            gold *= 1.0 - 0.31 * score;
+            float3 pigment = lerp(base, gold, brass);
+            float patina = ZxNoise(p*31.0) * 0.66 + ZxNoise(p*92.0) * 0.34;
+            pigment *= 1.0 + fade * (patina - 0.50) * 0.20;
+            brass *= lerp(0.47,0.96,metal);
+            return pigment;
         }
         #endif
 

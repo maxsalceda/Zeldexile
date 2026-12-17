@@ -35,7 +35,15 @@ namespace Zeldexile.Characters
         /// <summary>The joint the held sword hangs on, and the place on the hips where it rests in its sheath.</summary>
         private Transform _gripParent, _sheath;
         private Vector3 _gripOffset;
-        private Transform _shield, _backSocket, _armSocket, _pennant;
+        private Transform _shield, _backSocket, _armSocket, _pennant, _medallion, _harness;
+        private MeshFilter _weaponMesh, _scabbard;
+        private MeshRenderer _weaponRenderer;
+        private WeaponDefinition _equipped, _fittedShield;
+        private static readonly int ShieldTier = Shader.PropertyToID("_ShieldTier");
+        private MaterialPropertyBlock _drawMask;
+        private static readonly int Revealed = Shader.PropertyToID("_Revealed");
+        private float _visibleLength = 2f;
+        private HeroBow _bow;
         private float _reach;
         private int _clipSerial = -1;
 
@@ -59,11 +67,39 @@ namespace Zeldexile.Characters
                 {
                     _shield = new GameObject("Escudo em trânsito").transform;
                     _shield.SetParent(_backSocket, false);
+                    _harness = ShieldHarness.Attach(Rig, _backSocket);
+                    var boss = TravelGear.Piece("Medalhão solar", _shield, Vector3.zero, Quaternion.identity);
+                    boss.sharedMesh = TravelGear.Boss();
+                    _medallion = boss.transform;
+                    // The narrow seams between the old planks poke through the enamel.
+                    foreach (var parts in new[] { arm, back })
+                    {
+                        for (int i = parts.Count - 1; i >= 0; i--)
+                        {
+                            if (!parts[i].name.Contains("Tábua ")) continue;
+                            parts[i].enabled = false;
+                            parts.RemoveAt(i);
+                        }
+                    }
                     foreach (var piece in back)
                     {
                         if (piece.name.Contains("Fita")) _pennant = piece.transform;
                         piece.transform.SetParent(_shield, true);
                     }
+                }
+            }
+
+            _parts.TryGetValue(GearPart.BowHand, out var bowHand);
+            _parts.TryGetValue(GearPart.BowBack, out var bowBack);
+            _parts[GearPart.BowHand] = HeroBow.Fit(Rig, bowHand, true);
+            _parts[GearPart.BowBack] = HeroBow.Fit(Rig, bowBack, false);
+            if (_parts[GearPart.BowHand]?.Count > 0 && _parts[GearPart.BowBack]?.Count > 0)
+            {
+                _bow = _parts[GearPart.BowHand][0].GetComponent<HeroBow>();
+                if (_bow != null)
+                {
+                    _bow.BackSocket = _parts[GearPart.BowBack][0].transform;
+                    _bow.Reach = 0f;
                 }
             }
 
@@ -132,6 +168,18 @@ namespace Zeldexile.Characters
             _sheath.localRotation = place.rotation;
             _sheath.localScale = place.lossyScale;
 
+            if (axis.sqrMagnitude > 1e-12f)
+            {
+                var outward = _sheath.InverseTransformDirection(-transform.right);
+                var orientation = Quaternion.LookRotation(axis, outward);
+                _scabbard = TravelGear.Piece("Bainha", _sheath, hilt, orientation);
+                var sling = TravelGear.Piece("Suspensão", _scabbard.transform, Vector3.zero, Quaternion.identity);
+                sling.sharedMesh = TravelGear.Sling(Rig.Hips, _scabbard.transform);
+                _weaponMesh = TravelGear.Piece("Arma equipada", _bladeRoot, Vector3.zero, orientation);
+                _weaponRenderer = _weaponMesh.GetComponent<MeshRenderer>();
+                _drawMask = new MaterialPropertyBlock();
+            }
+
             var best = float.MaxValue;
             var target = place.MultiplyPoint3x4(hilt);
             var inHand = grip.MultiplyPoint3x4(hilt);
@@ -199,20 +247,32 @@ namespace Zeldexile.Characters
         private void Update()
         {
             if (Character == null) return;
-            var guarding = Combat != null && Combat.Guarding;
             var aiming = Combat != null && Combat.Aiming;
+            var guarding = !aiming && Combat != null && Combat.Guarding;
             var kneeling = Kneeling != null && Kneeling();
             var sheath = _sheath != null && Combat != null && Combat.UsesSheath;
             // With the waist sheath the sword is in the hand only between the draw's grab and the sheathe's release.
-            var drawn = Combat != null && (sheath ? Combat.SwordInHand : Combat.InCombatStance && !aiming && !kneeling);
+            var drawn = Combat != null && !aiming && (sheath ? Combat.SwordInHand : Combat.InCombatStance && !aiming && !kneeling);
 
             var hasWeapon = Character.Weapon != null && Character.Weapon.IsUsable;
             var hasShield = Character.Shield != null && Character.Shield.IsUsable;
             var hasBow = Character.Bow != null && Character.Bow.IsUsable;
 
+            bool custom = sheath && _weaponMesh != null;
+            if (_weaponMesh != null)
+            {
+                bool visible = custom && hasWeapon;
+                if (visible && Character.Weapon.Definition != _equipped)
+                {
+                    _equipped = Character.Weapon.Definition;
+                    (_weaponMesh.sharedMesh, _scabbard.sharedMesh) = TravelGear.For(_equipped);
+                }
+                if (_weaponMesh.gameObject.activeSelf != visible) _weaponMesh.gameObject.SetActive(visible);
+                if (_scabbard.gameObject.activeSelf != visible) _scabbard.gameObject.SetActive(visible);
+            }
             if (sheath)
             {
-                Show(GearPart.SwordHand, hasWeapon);
+                Show(GearPart.SwordHand, hasWeapon && !custom);
                 Show(GearPart.SwordBack, false);
                 var parent = drawn ? _gripParent : _sheath;
                 if (_bladeRoot.parent != parent) _bladeRoot.SetParent(parent, true);
@@ -223,6 +283,23 @@ namespace Zeldexile.Characters
                 Show(GearPart.SwordBack, hasWeapon && !drawn);
             }
 
+            if (hasShield && Character.Shield.Definition != _fittedShield)
+            {
+                _fittedShield = Character.Shield.Definition;
+                var paint = new MaterialPropertyBlock();
+                foreach (var group in new[] { GearPart.ShieldBack, GearPart.ShieldHand })
+                {
+                    if (!_parts.TryGetValue(group, out var pieces)) continue;
+                    foreach (var piece in pieces)
+                    {
+                        if (!piece.name.Contains("Tábuas")) continue;
+                        piece.GetPropertyBlock(paint);
+                        paint.SetFloat(ShieldTier, _fittedShield.Tier);
+                        piece.SetPropertyBlock(paint);
+                    }
+                }
+            }
+
             var carried = guarding || drawn;
             if (!hasShield) _reach = 0f;
             else if (_shield == null) _reach = carried ? 1f : 0f;
@@ -231,12 +308,23 @@ namespace Zeldexile.Characters
                 var duration = guarding ? 0.14f : carried ? 0.27f : 0.32f;
                 _reach = Mathf.MoveTowards(_reach, carried ? 1f : 0f, Time.deltaTime / duration);
             }
+            if (_harness != null && _harness.gameObject.activeSelf != hasShield) _harness.gameObject.SetActive(hasShield);
+            if (_medallion != null)
+            {
+                var socket = _reach >= 1f ? _armSocket : _shield;
+                if (_medallion.parent != socket) _medallion.SetParent(socket, false);
+                if (_medallion.gameObject.activeSelf != hasShield) _medallion.gameObject.SetActive(hasShield);
+            }
             Show(GearPart.ShieldHand, hasShield && _reach >= 1f);
             Show(GearPart.ShieldBack, hasShield && _reach < 1f);
-            Show(GearPart.BowHand, hasBow && aiming);
-            Show(GearPart.BowBack, hasBow && !aiming);
+            if (_bow != null)
+                _bow.Reach = hasBow ? Mathf.MoveTowards(_bow.Reach, aiming ? 1f : 0f, Time.deltaTime / 0.23f) : 0f;
+            var drawingBow = _bow != null ? _bow.Reach > 0f : aiming;
+            Show(GearPart.BowHand, hasBow && drawingBow);
+            Show(GearPart.BowBack, hasBow && !drawingBow);
 
-            if (_bladeRoot != null && hasWeapon)
+            if (custom) _bladeRoot.localScale = Vector3.one;
+            else if (_bladeRoot != null && hasWeapon)
             {
                 // The same blade mesh reads as sword, greatsword or spear by its proportions.
                 switch (Character.Weapon.Class)
@@ -251,6 +339,8 @@ namespace Zeldexile.Characters
             {
                 Animator.Guarding = guarding;
                 Animator.Aiming = aiming;
+                var camera = Combat != null && Combat.Motor != null ? Combat.Motor.CameraRig : null;
+                Animator.AimPitch = aiming && camera != null ? camera.Pitch : 0f;
                 Animator.Tracking = Combat != null && Combat.Targeting != null && Combat.Targeting.Target != null;
                 Animator.Kneeling = kneeling;
                 Animator.Crouching = Crouching != null && Crouching();
@@ -362,6 +452,20 @@ namespace Zeldexile.Characters
                 amount = Mathf.SmoothStep(0f, 1f, (SheatheRelease - time) / 0.12f);
             _bladeRoot.localPosition = _gripOffset;
             _bladeRoot.localRotation = Quaternion.identity;
+            // Only the part already clear of the scabbard is visible while
+            // the hand turns the blade. Sticks and polearms rest in open loops.
+            if (_weaponRenderer != null && _equipped != null)
+            {
+                bool closed = _equipped.Class != WeaponClass.Spear && !_equipped.IsWood
+                    && !(_equipped.Class == WeaponClass.TwoHanded && _equipped.Tier == 1);
+                var length = closed && amount < 1f ? Mathf.Lerp(0.118f, 1.03f, amount) : 2f;
+                if (!Mathf.Approximately(length, _visibleLength))
+                {
+                    _drawMask.SetFloat(Revealed, length);
+                    _weaponRenderer.SetPropertyBlock(_drawMask);
+                    _visibleLength = length;
+                }
+            }
             if (!hand || amount >= 1f) return;
             if (Combat.CurrentClip == PlayerCombat.ClipAction.Sheathe)
                 _bladeRoot.position = Vector3.Lerp(_sheath.TransformPoint(_gripOffset), _bladeRoot.position, amount);
@@ -370,7 +474,7 @@ namespace Zeldexile.Characters
 
         private void Show(GearPart part, bool visible)
         {
-            if (!_parts.TryGetValue(part, out var renderers)) return;
+            if (!_parts.TryGetValue(part, out var renderers) || renderers == null) return;
             foreach (var r in renderers)
                 if (r != null && r.enabled != visible)
                     r.enabled = visible;

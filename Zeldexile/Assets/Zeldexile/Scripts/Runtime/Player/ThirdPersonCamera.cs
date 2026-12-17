@@ -39,6 +39,8 @@ namespace Zeldexile.Player
         private float _impact;
         private float _impactTime;
 
+        private float _aim;
+        public float Pitch => _pitch;
         public float Yaw => _yaw;
         public float Distance => distance;
 
@@ -103,10 +105,12 @@ namespace Zeldexile.Player
             var velocity = _motor != null ? _motor.Velocity : Vector3.zero;
             velocity.y = 0f;
             var wide = Mathf.InverseLerp(minDistance, 5f, distance);
-            var free = locked == null && (_motor == null || !_motor.Focusing);
+            var drawing = _motor != null && _motor.BowAiming;
+            _aim = Mathf.Lerp(_aim, drawing ? 1f : 0f, 1f - Mathf.Exp(-9f * dt));
+            var free = locked == null && !drawing && (_motor == null || !_motor.Focusing);
             var pace = free ? Mathf.InverseLerp(4f, 7f, velocity.magnitude) * wide : 0f;
             if (_view != null)
-                _view.fieldOfView = Mathf.Lerp(_view.fieldOfView, _baseFov + pace * 4f, 1f - Mathf.Exp(-4f * dt));
+                _view.fieldOfView = Mathf.Lerp(_view.fieldOfView, _baseFov + pace * 4f - _aim * 9f, 1f - Mathf.Exp(-(4f + _aim * 5f) * dt));
             // Look across turns, but keep a close portrait and lock-on centred.
             var ahead = free ? Vector3.ClampMagnitude(velocity * 0.085f, 0.56f) * wide : Vector3.zero;
             _lead = Vector3.Lerp(_lead, ahead, 1f - Mathf.Exp(-6f * dt));
@@ -116,7 +120,8 @@ namespace Zeldexile.Player
             var pulse = _impactTime * 14f;
             var dip = _impact * pulse * Mathf.Exp(1f - pulse);
             var center = followed + Vector3.up * (pivotHeight + _heightOffset - dip);
-            var lateral = rotation * Vector3.right * shoulderOffset * Mathf.Lerp(0.55f, 1f, wide) + _lead;
+            var shoulder = Mathf.Lerp(shoulderOffset * Mathf.Lerp(0.55f, 1f, wide), 0.76f, _aim);
+            var lateral = rotation * Vector3.right * shoulder + _lead;
             // A shoulder or lead offset must never put the cast origin behind a wall.
             if (lateral.sqrMagnitude > 0.0001f && Physics.SphereCast(center, collisionRadius, lateral.normalized,
                     out var sideHit, lateral.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -125,8 +130,9 @@ namespace Zeldexile.Player
             var back = rotation * Vector3.back;
 
             // The player sits on the Ignore Raycast layer, so default casts never hit it.
-            var wanted = distance;
-            if (Physics.SphereCast(pivot, collisionRadius, back, out var hit, distance,
+            // Keep the user's wheel setting while moving closer to sight down the bow.
+            var wanted = Mathf.Lerp(distance, Mathf.Min(2.85f, distance), _aim);
+            if (Physics.SphereCast(pivot, collisionRadius, back, out var hit, wanted,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 wanted = Mathf.Max(0.05f, hit.distance - 0.02f);
 
