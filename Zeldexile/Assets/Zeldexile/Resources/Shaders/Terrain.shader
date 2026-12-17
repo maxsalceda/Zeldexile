@@ -183,10 +183,11 @@ Shader "Zeldexile/Terrain"
             if (rock > 0.0)
                 soil = Limestone(uv, w, IN.worldNormal, pixel, patch, rock, soil);
             float3 albedo = soil * _Color.rgb * ZxContactShade(w, IN.worldNormal);
-            albedo *= lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
+            float wet = _ZxWetness * (1.0 - 0.91 * ZxUnderCanvas(w,0));
+            albedo *= lerp(1.0, 0.68, wet * (0.4 + 0.6 * up));
             o.Albedo = albedo;
             o.Gloss = ZxCloudShadow(w);
-            o.Specular = _Specular + _ZxWetness * 0.35 * up;
+            o.Specular = _Specular + wet * 0.35 * up;
             o.Alpha = 1;
         }
         ENDCG

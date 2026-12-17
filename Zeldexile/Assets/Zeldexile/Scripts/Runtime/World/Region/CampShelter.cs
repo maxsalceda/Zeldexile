@@ -19,6 +19,19 @@ namespace Zeldexile.World.Region
             return At((2f * u - 1f) * Half, y, (2f * v - 1f) * Depth);
         }
 
+        // Share the canvas geometry with the rain pass. D is perpendicular
+        // to A so the two axes need only one pair of coordinates.
+        internal static Vector4 Canopy(Vector3 fire)
+        {
+            var peak = fire + Roof(0.5f, 0.5f);
+            return new Vector4(peak.x, peak.y, peak.z, 0.86f / Half);
+        }
+
+        internal static Vector4 Dimensions => new Vector4(A.x, A.z, Half, Depth);
+
+        internal static Vector3 Drip(Vector3 fire, int side, float along) =>
+            fire + Roof(side, along) + A * (side == 0 ? -0.043f : 0.043f);
+
         // The woven cover is passable in the middle, lower at the eaves.
         // Derive all solid edges from the same frame that holds the canvas.
         internal int FitColliders(Transform parent)

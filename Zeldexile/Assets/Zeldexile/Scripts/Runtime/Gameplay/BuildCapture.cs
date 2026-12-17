@@ -1463,7 +1463,6 @@ namespace Zeldexile.Gameplay
             Application.Quit(collected == (island ? 1 : ids.Length) ? 0 : 1);
         }
 
-        // Arrival at the camp. Approach the pot on foot and rest by the fire at dusk.
         // Same side view and same six sole probes through the start, brake and
         // reversal of each gait. Read after IK and the late direct-clip pass.
         private static IEnumerator StrideSequence(string stem, Player.PlayerMotor motor, CharacterRig rig)
@@ -1479,10 +1478,12 @@ namespace Zeldexile.Gameplay
             csv.Append("i,axis,sprint,speed,x,y,z,yaw,hipsY,headY,grounded");
             for (int k = 0; k < rig.Contacts.Count; k++)
                 csv.Append($",x{k},y{k},z{k},gap{k}");
-            csv.AppendLine();
+            var maker = motor.GetComponent<World.Region.FootprintMaker>();
+            csv.AppendLine(",step");
             Time.captureFramerate = 30;
             var end = new WaitForEndOfFrame();
             cam.fieldOfView = 42f;
+            using var mix = new CaptureMix(stem);
             for (int i = -15; i < 516; i++)
             {
                 float axis = i switch
@@ -1501,6 +1502,7 @@ namespace Zeldexile.Gameplay
                 if (i >= 0 && (!sample || i % 6 == 0))
                     ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
+                mix.Render(i >= 0);
                 if (i < 0) continue;
                 var v = motor.Velocity;
                 var speed = new Vector2(v.x,v.z).magnitude;
@@ -1512,9 +1514,10 @@ namespace Zeldexile.Gameplay
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? pt.y - hit.point.y : float.NaN;
                     csv.Append(FormattableString.Invariant($",{pt.x:F5},{pt.y:F5},{pt.z:F5},{gap:F5}"));
                 }
-                csv.AppendLine();
+                csv.AppendLine($",{(maker != null && maker.StrikeFrame == Time.frameCount ? maker.StrikeSide : 0)}");
             }
             System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            mix.Dispose();
             Time.captureFramerate = 0;
             Pilot.ScriptedMove = null;
             Pilot.ScriptedSprint = false;
@@ -1681,8 +1684,12 @@ namespace Zeldexile.Gameplay
             var bolt = world.WorldAt(world.Data.spawn.u - 13f, world.Data.spawn.v + 24f);
             var route = new[] { fire + new Vector3(-1.68f,0f,0.52f), fire + new Vector3(-0.20f,0f,1.55f), stop };
             int turn = 0, dry = 0;
+            var actorMotion = motor.GetComponent<CharacterAnimator>();
+            var steps = motor.GetComponent<World.Region.FootprintMaker>();
+            var rig = actorMotion.Rig;
             var end = new WaitForEndOfFrame();
-            var metrics = new System.Text.StringBuilder("frame,rain,wet,windX,windZ,strength,gust,x,y,z,dist,speed\n");
+            var metrics = new System.Text.StringBuilder("frame,rain,wet,windX,windZ,strength,gust,x,y,z,dist,speed,roof,exposure,guard,wrist,drips,spray,rainsteps\n");
+            using var mix = new CaptureMix(stem);
             sky.Set(16.79f, WeatherKind.Rain);
             for (int i = -30; i < 336; i++)
             {
@@ -1692,8 +1699,15 @@ namespace Zeldexile.Gameplay
                 var d = route[turn] - motor.transform.position;
                 d.y = 0f;
                 float pace = i < 0 || (i >= 66 && i < 164) ? 0f : i < 66 ? 0.5f : 0.78f;
-                if (turn == 2) pace = Mathf.Min(pace, Mathf.Max(0f, d.magnitude - 0.08f) * 1.1f);
+                if (turn == 2) pace = Mathf.Min(pace, d.magnitude < 0.11f ? 0f : d.magnitude * 1.1f);
                 else if (d.magnitude < 0.34f) turn++;
+                // Turn back towards the warm light once inside the tent.
+                if (i >= 260)
+                {
+                    d = fire - motor.transform.position;
+                    d.y = 0f;
+                    pace = i < 270 ? 0.19f : 0f;
+                }
                 var walk = control * d.normalized;
                 Pilot.ScriptedMove = new Vector2(walk.x, walk.z) * pace;
                 yield return null;
@@ -1714,22 +1728,32 @@ namespace Zeldexile.Gameplay
                 if (i >= 167)
                 {
                     pivot = Vector3.Lerp(actor, fire, 0.12f) + Vector3.up * 1.01f;
-                    q = Quaternion.Euler(14f - 11f * approach, 51f - 39f * approach, 0f);
-                    dist = 5.1f - 1.33f * approach;
-                    camera.fieldOfView = 51f;
+                    float orbit = Mathf.SmoothStep(0f, 1f, (i - 166) / 53f)
+                        - Mathf.SmoothStep(0f, 1f, (i - 223) / 58f);
+                    q = Quaternion.Euler(14f - 11f * approach, 53f - 31f * approach + 46f * orbit, 0f);
+                    float inside = Mathf.SmoothStep(0f, 1f, (i - 208) / 45f);
+                    dist = 5.1f - 0.66f * approach - 2.08f * inside;
+                    camera.fieldOfView = 51f + 2f * inside;
                 }
                 camera.transform.SetPositionAndRotation(pivot - q * Vector3.forward * dist, q);
-                if (i < 0) continue;
+                if (i < 0)
+                {
+                    yield return end;
+                    mix.Render(false);
+                    continue;
+                }
                 if (!sample || i % 8 == 0 || i >= 124 && i <= 135 || i == 335)
                     ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
+                mix.Render(true);
                 var wind = Shader.GetGlobalVector("_ZxWind");
                 float range = new Vector2(actor.x - ridge.x, actor.z - ridge.z).magnitude;
                 if (range < 0.80f) dry++;
                 float speed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
-                metrics.AppendLine(FormattableString.Invariant($"{i},{sky.RainIntensity:F3},{sky.Wetness:F3},{wind.x:F3},{wind.y:F3},{wind.z:F3},{wind.w:F3},{actor.x:F3},{actor.y:F3},{actor.z:F3},{range:F3},{speed:F3}"));
+                metrics.AppendLine(FormattableString.Invariant($"{i},{sky.RainIntensity:F3},{sky.Wetness:F3},{wind.x:F3},{wind.y:F3},{wind.z:F3},{wind.w:F3},{actor.x:F3},{actor.y:F3},{actor.z:F3},{range:F3},{speed:F3},{weather.Sheltered:F3},{Shader.GetGlobalFloat("_ZxExposure"):F3},{actorMotion.RainGuard:F3},{Vector3.Distance(rig.WristR.position,rig.Head.position):F3},{weather.Drips},{weather.Splashes},{steps.RainSteps}"));
             }
             System.IO.File.WriteAllText(stem + ".csv", metrics.ToString());
+            mix.Dispose();
             Debug.Log($"Squall route={turn} under ridge={dry} frames");
             Pilot.ScriptedMove = null;
             Time.captureFramerate = 0;

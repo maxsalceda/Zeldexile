@@ -68,7 +68,7 @@ Shader "Zeldexile/Grass"
                 world.y = root.y + (world.y - root.y) * fade;
 
                 // Wind: rolling gusts from world-space noise along the wind direction.
-                float gust = ZxNoise(root.xz * 0.12 - _ZxWind.xy * _Time.y * 1.5);
+                float gust = ZxNoise(root.xz * 0.12 - _ZxAirTravel.xy * 1.5);
                 float2 sway = _ZxWind.xy * (gust - 0.25) * (0.35 + _ZxWind.z * 0.5)
                             + float2(sin(_Time.y * 2.3 + root.x * 0.7), cos(_Time.y * 1.9 + root.z * 0.7)) * 0.04;
 

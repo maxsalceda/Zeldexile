@@ -25,9 +25,30 @@ namespace Zeldexile.World.Region
             look.Glow = Mount(fire, model.Haze, look.AirMaterial, "Halo das brasas", false);
             look.Fire = Lamp(fire, "Luz da fogueira", Vector3.up * 0.57f, 6.5f, new Color(1f, 0.52f, 0.19f));
             look.Lantern = Lamp(fire, "Lampião do abrigo", model.LampPosition, 3.6f, new Color(1f, 0.70f, 0.33f));
-            Plume(fire, false);
-            Plume(fire, true);
+            look.Sparks = Plume(fire, false);
+            look.Steam = Plume(fire, true);
+            Canopy = CampCraft.Canopy(fire.position);
+            Shader.SetGlobalVector("_ZxCanopy", Canopy);
+            Shader.SetGlobalVector("_ZxAwning", CampCraft.Dimensions);
             return model.FitColliders(fire);
+        }
+
+        internal static Vector4 Canopy { get; private set; }
+
+        // Trace a falling drop back up to the canvas. One extra projection
+        // accounts for the change of height between the ridge and an eave.
+        internal static float Shelter(Vector3 point, Vector2 slant)
+        {
+            var top = Canopy;
+            if (top.w < 0.001f || point.y >= top.y + 0.12f) return 0f;
+            var d = CampCraft.Dimensions;
+            float dx = point.x - top.x, dz = point.z - top.z;
+            float h = top.y - point.y;
+            float depth = h - top.w * Mathf.Abs((dx - h * slant.x) * d.x + (dz - h * slant.y) * d.y);
+            dx -= slant.x * depth;
+            dz -= slant.y * depth;
+            float edge = Mathf.Min(d.z - Mathf.Abs(dx * d.x + dz * d.y), d.w - Mathf.Abs(dz * d.x - dx * d.y));
+            return Mathf.SmoothStep(0f, 1f, (Mathf.Min(depth, edge) + 0.09f) / 0.19f);
         }
 
         private static Mesh Mount(Transform parent, StylizedTree.Builder source, Material material, string name, bool shadow)
@@ -66,11 +87,23 @@ namespace Zeldexile.World.Region
         private sealed class Firelight : MonoBehaviour
         {
             internal Light Fire, Lantern;
+            internal ParticleSystem Steam, Sparks;
+            private static readonly int Wind = Shader.PropertyToID("_ZxWind");
+
+            private static void Blow(ParticleSystem plume, Vector4 wind, float scale)
+            {
+                var drift = plume.velocityOverLifetime;
+                drift.x = wind.x * scale;
+                drift.z = wind.y * scale;
+            }
             internal Mesh Camp, Flame, Glow;
             internal Material Material, AirMaterial;
 
             private void Update()
             {
+                var wind = Shader.GetGlobalVector(Wind);
+                Blow(Steam, wind, 0.43f * wind.z + 0.21f * wind.w);
+                Blow(Sparks, wind, 0.28f * wind.z + 0.13f * wind.w);
                 var sky = AtmosphereController.Current;
                 float night = sky == null ? 0f : Mathf.InverseLerp(0.28f, -0.08f, sky.SunHeight);
                 float pulse = Mathf.PerlinNoise(Time.time * 5f, 0.33f);
@@ -80,6 +113,11 @@ namespace Zeldexile.World.Region
 
             private void OnDestroy()
             {
+                if (Canopy == CampCraft.Canopy(transform.position))
+                {
+                    Canopy = Vector4.zero;
+                    Shader.SetGlobalVector("_ZxCanopy", Vector4.zero);
+                }
                 if (Camp != null) Destroy(Camp);
                 if (Flame != null) Destroy(Flame);
                 if (Glow != null) Destroy(Glow);
@@ -88,7 +126,7 @@ namespace Zeldexile.World.Region
             }
         }
 
-        private static void Plume(Transform parent, bool steam)
+        private static ParticleSystem Plume(Transform parent, bool steam)
         {
             var go = new GameObject(steam ? "Vapor do caldo" : "Fagulhas");
             go.transform.SetParent(parent, false);
@@ -125,7 +163,11 @@ namespace Zeldexile.World.Region
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = WaterSpray.SoftMaterial(Color.white);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
+            var drift = ps.velocityOverLifetime;
+            drift.enabled = true;
+            drift.space = ParticleSystemSimulationSpace.World;
             ps.Play();
+            return ps;
         }
     }
 }

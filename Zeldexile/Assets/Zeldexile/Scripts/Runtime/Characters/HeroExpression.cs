@@ -9,7 +9,7 @@ namespace Zeldexile.Characters
     public sealed class HeroExpression : MonoBehaviour
     {
         private static readonly int Face = Shader.PropertyToID("_ZxFace");
-        private static readonly int Wetness = Shader.PropertyToID("_ZxWetness");
+        private static readonly int Exposure = Shader.PropertyToID("_ZxExposure");
         private MaterialPropertyBlock _properties;
         private SkinnedMeshRenderer _skin;
         private CharacterAnimator _actor;
@@ -40,7 +40,7 @@ namespace Zeldexile.Characters
             if (_head == null || _skin == null) return;
             var dt = Mathf.Min(0.1f, Time.deltaTime);
             _t += dt;
-            var rain = Shader.GetGlobalFloat(Wetness);
+            var rain = Shader.GetGlobalFloat(Exposure);
             var active = _actor != null;
             var hurt = active && (_actor.Impacts.Flinching || _actor.ActionPlaying && _actor.CurrentAction == ActionKind.Hurt);
             var aiming = active && _actor.Aiming;
@@ -86,7 +86,8 @@ namespace Zeldexile.Characters
             _look = Vector2.Lerp(_look, Vector2.ClampMagnitude(goal, 1f), 1f - Mathf.Exp(-31f * dt));
 
             // Local clocks avoid changing the random sequence used for gameplay.
-            if (_t >= _nextBlink || hurt && !_flinching)
+            if (_t >= _nextBlink || hurt && !_flinching ||
+                rain > 0.3f && Shader.GetGlobalFloat("_ZxFlash") > 0.58f && _t - _lastBlink > 0.55f)
             {
                 _lastBlink = _t;
                 var gap = 3.94f + Mathf.Cos(++_cycle * 2.11f) * 1.14f;

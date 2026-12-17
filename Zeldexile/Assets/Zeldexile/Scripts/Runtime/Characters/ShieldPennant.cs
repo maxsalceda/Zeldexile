@@ -10,6 +10,7 @@ namespace Zeldexile.Characters
     {
         private const int Rows = 15;
         private const int Columns = 5;
+        private static readonly int Wet = Shader.PropertyToID("_ZxWetness");
         private static readonly int Wind = Shader.PropertyToID("_ZxWind");
         private const int Side = Rows * Columns;
         private readonly Vector3[] _vertices = new Vector3[Side * 2];
@@ -71,12 +72,14 @@ namespace Zeldexile.Characters
             var wind = Shader.GetGlobalVector(Wind);
             var air = new Vector3(wind.x, 0f, wind.y) * wind.z;
             if (dt > 0f) air -= Vector3.ClampMagnitude(delta / dt, 8f);
-            _flow = Vector3.Lerp(_flow, transform.InverseTransformDirection(air), 1f - Mathf.Exp(-7f * dt));
+            float wet = Shader.GetGlobalFloat(Wet);
+            air *= 1f - wet * 0.22f;
+            _flow = Vector3.Lerp(_flow, transform.InverseTransformDirection(air), 1f - Mathf.Exp(-(7f - wet * 2f) * dt));
             var point = Vector3.zero;
             for (int i = 0; i < Rows; i++)
             {
                 var t = i / 14f;
-                var wave = Mathf.Sin(Time.time * 5f - t * 4f);
+                var wave = Mathf.Sin(Time.time * 5f - t * 4f) * (1f - wet * 0.32f);
                 var side = Mathf.Clamp(_flow.x * 0.23f, -0.52f, 0.72f);
                 var back = Mathf.Max(0f, -_flow.z * 0.24f);
                 var tangent = new Vector3(0.18f + t * (side + wave * 0.22f), -1f,

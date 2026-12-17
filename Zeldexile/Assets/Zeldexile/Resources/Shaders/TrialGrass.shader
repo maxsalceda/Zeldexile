@@ -79,7 +79,7 @@ Shader "Zeldexile/TrialGrass"
                     float push = max(trail, saturate(1.0 - length(away)));
                     push *= _ZxPlayerPos.w * (1.0 - smoothstep(0.56,1.28,abs(root.y - _ZxPlayerPos.y)));
 
-                    float gust = ZxNoise(root.xz * 0.12 - _ZxWind.xy * _Time.y * 1.5);
+                    float gust = ZxNoise(root.xz * 0.12 - _ZxAirTravel.xy * 1.5);
                     float2 sway = _ZxWind.xy * ((gust - 0.25) * (0.29 + _ZxWind.z * 0.38));
                     sway += float2(sin(_Time.y * 2.3 + root.x * 0.7), cos(_Time.y * 1.9 + root.z * 0.7)) * 0.043;
                     float stubble = lerp(1.0, 0.13 + 0.21 * seed + 0.16 * burn.y, burn.x);

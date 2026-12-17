@@ -14,7 +14,7 @@ namespace Zeldexile.Tests
         {
             "_ZxSkyZenith", "_ZxSkyHorizon", "_ZxSkyGround", "_ZxFogColor", "_ZxFogParams",
             "_ZxAerialTint", "_ZxSunColor", "_ZxSkyTime", "_ZxKeyLight", "_ZxSunDir",
-            "_ZxAmbient", "_ZxCloudParams", "_ZxHemiSky", "_ZxHemiGround", "_ZxWind"
+            "_ZxAmbient", "_ZxCloudParams", "_ZxHemiSky", "_ZxHemiGround", "_ZxWind", "_ZxAirTravel"
         };
 
         private readonly Vector4[] _saved = new Vector4[Vectors.Length];
@@ -211,6 +211,20 @@ namespace Zeldexile.Tests
             }
             Assert.That(rise, Is.EqualTo(1f).Within(0.001f));
             Assert.That(fall, Is.EqualTo(1f).Within(0.001f));
+        }
+
+        [Test]
+        public void ScrubbingWeatherDoesNotScrollTheCloudsOrGrass()
+        {
+            var start = Shader.GetGlobalVector("_ZxAirTravel");
+            foreach (var weather in new[] { WeatherKind.Rain, WeatherKind.Storm, WeatherKind.Clear })
+            {
+                _controller.Set(17.5f, weather);
+                var wind = Shader.GetGlobalVector("_ZxWind");
+                Assert.That(new Vector2(wind.x, wind.y).magnitude, Is.EqualTo(1f).Within(0.0001f));
+                Assert.That(wind.z, Is.InRange(0.10f, 1.10f));
+                Assert.That(Shader.GetGlobalVector("_ZxAirTravel"), Is.EqualTo(start));
+            }
         }
 
         [Test]

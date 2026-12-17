@@ -146,13 +146,18 @@ namespace Zeldexile.World.Region
         private bool _left;
         private PlayerMotor _motor;
         private Zeldexile.Characters.CharacterAnimator _animator;
-        private int _support;
+        private bool _leftRaised, _rightRaised;
+        private float _coast, _travelSpeed, _lastLeft, _lastRight;
+        private int _step;
+        internal int StrikeFrame { get; private set; } = -1;
+        internal int StrikeSide { get; private set; }
         private float _lastStepTime;
         private ParticleSystem _particles;
         private AudioSource _steps;
-        private readonly AudioClip[] _clips = new AudioClip[8];
+        private readonly AudioClip[] _clips = new AudioClip[24];
         private bool _swimming, _dodging;
         private int _landingFrame = -1;
+        internal int RainSteps { get; private set; }
         internal int WoodenSteps { get; private set; }
         private static readonly int Contact = Shader.PropertyToID("_ZxWaterContact");
         private static readonly int Trail = Shader.PropertyToID("_ZxWakeTrail");
@@ -211,12 +216,19 @@ namespace Zeldexile.World.Region
             }
         }
 
-        // Two variants per surface. A padded heel impact followed by a shorter grainy toe scuff.
-        private static AudioClip MakeStep(int index)
+        // Six variants per surface, with separate heel, compression and release.
+        private static AudioClip MakeStep(int variant)
         {
+            int index = variant % 8;
             const int rate = 22050;
             var samples = new float[rate / 4];
-            var random = new System.Random(4981 + index);
+            var random = new System.Random(4981 + variant * 79);
+            float Pick() => (float)random.NextDouble();
+            float roll = 0.018f + 0.039f * Pick();
+            float attack = 0.005f + Pick() * 0.008f;
+            float depth = 76f + 26f * Pick();
+            float texture = 0.58f + 0.52f * Pick();
+            float body = 0f, grain = 0f;
             var wood = index >= 6;
             var water = index == 4 || index == 5;
             var grass = index < 2;
@@ -249,12 +261,33 @@ namespace Zeldexile.World.Region
                     heel += 0.11f * Mathf.Sin(ripple * (2180f + ripple * 12100f)) * Mathf.Exp(-37f * ripple)
                         + 0.063f * Mathf.Sin(bubble * (2920f + bubble * 18500f)) * Mathf.Exp(-32f * bubble);
                 }
+                else
+                {
+                    // Compress the earth in two stages, then catch the rough
+                    // edge of the outsole on small patches of gravel or grass.
+                    body += (low - body) * 0.052f;
+                    float hit = Mathf.Exp(-31f * t);
+                    float kick = Mathf.Sin(6.283185f * t * (depth + 58f * hit));
+                    float toe = Mathf.Max(0f, t - roll);
+                    float release = Mathf.Min(1f, toe * 27f) * Mathf.Exp(-19f * toe);
+                    grain *= grass ? 0.992f : 0.984f;
+                    if (Pick() < (grass ? 0.008f : 0.004f)) grain = Pick();
+                    heel = (body * 2.24f + kick * 0.23f) * hit * Mathf.Clamp01(t / attack);
+                    heel += body * 1.39f * release;
+                    scuff = (mid - low) * (grass ? 0.24f : 0.162f) + (low - body) * 0.66f;
+                    envelope = texture * (hit * 0.55f + release * (0.81f + 1.29f * grain));
+                }
                 samples[i] = (heel + scuff * envelope) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((0.25f - t) * 50f);
             }
             var clip = AudioClip.Create("Passo " + index, samples.Length, 1, rate, false);
             clip.SetData(samples, 0);
             return clip;
         }
+
+        // Alternate feet without repeating the exact same sound every two
+        // strides. The sequence is local and never advances gameplay RNG.
+        private AudioClip Sound(int surface) =>
+            _clips[surface + (_left ? 1 : 0) + 8 * ((_step + _step / 7) % 3)];
 
         private void Land(float meters)
         {
@@ -288,12 +321,13 @@ namespace Zeldexile.World.Region
 
         private void Footfall(Vector3 p, float strength, bool landing, FootprintTrail trail = null, Vector3 forward = default)
         {
+            _step++;
             if (OnDeck(p))
             {
                 if (_steps != null)
                 {
                     _steps.pitch = (landing ? 0.86f : 1f) + 0.046f * Mathf.Sin(Time.time * 5.3f);
-                    _steps.PlayOneShot(_clips[_left ? 7 : 6], strength * 0.36f);
+                    _steps.PlayOneShot(Sound(6), strength * 0.36f);
                     WoodenSteps++;
                 }
                 return;
@@ -329,9 +363,38 @@ namespace Zeldexile.World.Region
             }
             else if (Mathf.Abs(local.y - world.Field.Height(local.x, local.z)) > 0.4f) return;
             var kind = wet ? 4 : earth ? 2 : 0;
-            _steps.pitch = (landing ? 0.82f : 0.97f) + Mathf.Sin(Time.time * 4.36f) * 0.055f;
-            _steps.PlayOneShot(_clips[kind + (_left ? 1 : 0)], strength * 0.43f);
-            if (!wet && AtmosphereController.Current != null && AtmosphereController.Current.IsRaining) return;
+            _steps.pitch = (landing ? 0.78f : 0.83f + 0.17f * strength) + Mathf.Sin(_step * 2.323f) * 0.065f;
+            _steps.PlayOneShot(Sound(kind), strength * 0.43f);
+            if (!wet && AtmosphereController.Current != null)
+            {
+                float damp = AtmosphereController.Current.Wetness * (1f - CampfireLook.Shelter(p, Vector2.zero));
+                if (damp > 0.15f)
+                {
+                    // A damp shoe peels off the soil with a short trickle,
+                    // quieter and much lower than a foot entering the lake.
+                    RainSteps++;
+                    _steps.PlayOneShot(Sound(4), damp * strength * (earth ? 0.15f : 0.095f));
+                    int n = Mathf.CeilToInt((earth ? 10 : 7) * (landing ? 1.65f : 1f) * strength * damp);
+                    for (int j = 0; j < n; j++)
+                    {
+                        float theta = j * 2.4f + Time.time * 4.5f;
+                        var direction = new Vector3(Mathf.Cos(theta), 0f, Mathf.Sin(theta));
+                        float scale = 0.82f + 0.39f * Mathf.Sin(3.1f + j * 4.3f);
+                        var push = direction * (0.94f * scale) + Vector3.up * (1.14f * scale);
+                        if (!landing) push -= transform.forward * 0.52f;
+                        _particles.Emit(new ParticleSystem.EmitParams
+                        {
+                            position = p + direction * 0.062f + Vector3.up * 0.039f,
+                            velocity = push * (0.73f + 0.37f * strength),
+                            startLifetime = 0.299f * scale,
+                            startColor = j % 4 == 1 && earth ? new Color(0.47f,0.26f,0.12f,0.69f) :
+                                new Color(0.76f,0.91f,1f,0.75f),
+                            startSize = 0.046f * scale
+                        }, 1);
+                    }
+                    return;
+                }
+            }
             if (!wet && strength < 0.4f) return;
             var count = Mathf.CeilToInt((wet ? 10 : earth ? 5 : 3) * strength * (landing ? 1.9f : 1f));
             var tint = wet ? new Color(0.75f, 0.95f, 1f, 0.78f) : earth
@@ -423,10 +486,11 @@ namespace Zeldexile.World.Region
             else if (_swimming) Shader.SetGlobalVector(Swimmer, Vector4.zero);
             _swimming = swimming;
             var dt = Mathf.Max(Time.deltaTime, 1e-4f);
-            if (trail == null || !grounded || move.magnitude > 3f || move.sqrMagnitude < 1e-8f)
+            if (trail == null || !grounded || move.magnitude > 3f)
             {
                 _walked = 0f;
-                _support = 0;
+                _leftRaised = _rightRaised = false;
+                _coast = 0f;
                 return;
             }
 
@@ -434,24 +498,54 @@ namespace Zeldexile.World.Region
             var rig = _animator != null ? _animator.Rig : null;
             if (rig != null && rig.AnkleL != null && rig.AnkleR != null)
             {
-                // Test the two travelling feet after the final animation layer. Hysteresis
-                // avoids two taps while the heels pass at almost the same height.
-                Vector3 Sole(Transform ankle, Transform toes) =>
-                    toes != null ? Vector3.Lerp(ankle.position, toes.position, 0.58f) : ankle.position;
-                var l = Sole(rig.AnkleL, rig.ToesL);
-                var r = Sole(rig.AnkleR, rig.ToesR);
-                if (speed < 0.24f || Mathf.Abs(l.y - r.y) < 0.026f) return;
-                int support = l.y < r.y ? -1 : 1;
-                if (support == _support || Time.time - _lastStepTime < 0.17f) return;
-                var sole = support < 0 ? l : r;
-                if (sole.y > p.y + 0.19f) return;
-                _support = support;
+                // Wait for a lifted sole to actually return to the surface.
+                // Comparing the ankles played the sound in mid-air each time
+                // the two legs crossed. Keep watching the last settling foot.
+                if (speed > 0.23f)
+                {
+                    _coast = 0.32f;
+                    _travelSpeed = speed;
+                }
+                else if ((_coast -= dt) < 0f)
+                {
+                    _leftRaised = _rightRaised = false;
+                    return;
+                }
+                float Landing(Transform ankle, Transform toes, ref bool raised, out Vector3 point)
+                {
+                    point = Vector3.up * float.MaxValue;
+                    foreach (var (joint, offset) in rig.Contacts)
+                    {
+                        if (joint != ankle && joint != toes) continue;
+                        var sample = joint.TransformPoint(offset);
+                        if (sample.y < point.y) point = sample;
+                    }
+                    if (!Physics.Raycast(new Vector3(point.x,p.y + 0.51f,point.z), Vector3.down, out var hit,
+                        1.08f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return 0f;
+                    float gap = point.y - hit.point.y;
+                    if (gap > 0.042f) raised = true;
+                    if (!raised || gap > 0.019f || gap < -0.12f) return 0f;
+                    raised = false;
+                    // Place the print at midsole even if it was the heel or
+                    // the tip that touched first.
+                    point = toes != null ? Vector3.Lerp(ankle.position, toes.position, 0.48f) : ankle.position;
+                    point.y = hit.point.y;
+                    return 1f - gap;
+                }
+                float left = Landing(rig.AnkleL, rig.ToesL, ref _leftRaised, out var l);
+                float rightWeight = Landing(rig.AnkleR, rig.ToesR, ref _rightRaised, out var r);
+                if (left + rightWeight <= 0f || Time.time - _lastStepTime < 0.137f) return;
+                _left = left > rightWeight;
+                if (Time.time - (_left ? _lastLeft : _lastRight) < 0.31f) return;
+                if (_left) _lastLeft = Time.time;
+                else _lastRight = Time.time;
                 _lastStepTime = Time.time;
-                _left = support < 0;
-                sole.y = p.y;
-                var pressure = Mathf.Lerp(0.18f, 0.95f, speed / 7f);
+                StrikeFrame = Time.frameCount;
+                StrikeSide = _left ? -1 : 1;
+                float pressure = Mathf.Lerp(0.26f, 0.84f, _travelSpeed / 7f);
+                if (speed < 0.23f) pressure *= 0.68f;
                 if (_motor != null) pressure *= Mathf.Lerp(1f, 0.46f, _motor.CrouchWeight);
-                Footfall(sole, pressure, false, trail, transform.forward);
+                Footfall(_left ? l : r, pressure, false, trail, transform.forward);
                 return;
             }
             var stride = Mathf.Clamp(0.38f + speed * 0.2f, 0.55f, 1.85f);

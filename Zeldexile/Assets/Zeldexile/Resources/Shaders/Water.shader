@@ -85,8 +85,8 @@ Shader "Zeldexile/Water"
                 float bottom = depth * vertical;
                 float t = _Time.y;
                 float2 p = i.world.xz;
-                float small = ZxNoise(p * 2.65 - _ZxWind.xy * t * 0.4);
-                float large = ZxNoise(p * 0.60 + _ZxWind.yx * t * 0.21);
+                float small = ZxNoise(p * 2.65 - _ZxAirTravel.xy * 0.4);
+                float large = ZxNoise(p * 0.60 + _ZxAirTravel.yx * 0.21);
                 float detail = 1 - smoothstep(10.0, 56.0, i.eyeDepth);
                 float day = ZxCloudShadow(i.world);
                 lit *= day;

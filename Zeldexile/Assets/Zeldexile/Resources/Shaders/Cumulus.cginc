@@ -87,7 +87,7 @@ float3 ZxCloudLayers(float3 col, float3 d)
     shadow *= 1.0 - 0.49 * storm;
     float3 rim = lerp(_ZxSunColor.rgb,float3(1.0,0.78,0.52),dusk);
     rim *= (0.32 + day * 0.68) * (1.0 - 0.82 * storm);
-    float2 flow = _ZxWind.xy * _Time.y * _ZxCloudParams.z;
+    float2 flow = _ZxAirTravel.xy * _ZxCloudParams.z;
 
     if (d.y < 0.51)
     {

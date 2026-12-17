@@ -73,7 +73,7 @@ Shader "Zeldexile/Thermal"
                     float meadow = smoothstep(0.62, 0.95, sx);
                     float2 spread = float2(phase, noise) - 0.5;
                     p.xz += meadow * (0.46 * (p.xz - origin.xz) + 0.56 * spread);
-                    float gust = ZxNoise(p.xz * 0.72 - _ZxWind.xy * _Time.y * 0.91);
+                    float gust = ZxNoise(p.xz * 0.72 - _ZxAirTravel.xy * 0.91);
                     float fuel = ZxHash(p.xz * 2.184);
                     float strength = 0.26 + 0.63 * gust + 0.64 * fuel;
                     span *= lerp(1.0, strength, meadow);

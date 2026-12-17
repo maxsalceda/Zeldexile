@@ -58,6 +58,8 @@ namespace Zeldexile.World.Atmosphere
         private static readonly int CloudId = Shader.PropertyToID("_ZxCloudParams");
         private static readonly int HemiSkyId = Shader.PropertyToID("_ZxHemiSky");
         private static readonly int HemiGroundId = Shader.PropertyToID("_ZxHemiGround");
+        private Vector2 _airTravel;
+        private static readonly int TravelId = Shader.PropertyToID("_ZxAirTravel");
         private static readonly int WindId = Shader.PropertyToID("_ZxWind");
         private static readonly int WetId = Shader.PropertyToID("_ZxWetness");
         private static readonly int FlashId = Shader.PropertyToID("_ZxFlash");
@@ -89,6 +91,10 @@ namespace Zeldexile.World.Atmosphere
                 Current = null;
                 Shader.SetGlobalVector(KeyId, Vector4.zero);
                 Shader.SetGlobalVector(SkyTimeId, Vector4.zero);
+                Shader.SetGlobalVector(TravelId, Vector4.zero);
+                Shader.SetGlobalVector(WindId, Vector4.zero);
+                Shader.SetGlobalFloat(WetId, 0f);
+                Shader.SetGlobalFloat(FlashId, 0f);
             }
             if (_sky != null)
             {
@@ -204,8 +210,8 @@ namespace Zeldexile.World.Atmosphere
                 float solar = Mathf.Clamp(a, 9f, 171f);
                 float lunar = Mathf.Clamp(a < 90f ? a + 180f : a - 180f, 12f, 168f);
                 Sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(lunar, solar, transition), -60f, 0f);
-                Sun.color = Color.Lerp(sunColor, Color.white, 0.06f);
-                Sun.intensity = intensity + _flash * 1.5f;
+                Sun.color = Color.Lerp(Color.Lerp(sunColor, Color.white, 0.06f), new Color(0.68f, 0.81f, 1f), _flash);
+                Sun.intensity = intensity + _flash * 0.87f;
                 Sun.shadowStrength = key * Mathf.Lerp(0.91f, 0.44f, overcast);
             }
 
@@ -226,15 +232,24 @@ namespace Zeldexile.World.Atmosphere
             Shader.SetGlobalVector(SunDirId, new Vector4(toSun.x, toSun.y, toSun.z, day));
             Shader.SetGlobalVector(SkyTimeId, new Vector4(Clock.Hour, blood, RainIntensity, haze));
             Shader.SetGlobalVector(KeyId, new Vector4(key, intensity, overcast, 1f));
-            Shader.SetGlobalColor(AmbientId, Opaque(ambient));
+            Shader.SetGlobalColor(AmbientId, Opaque(ambient + new Color(0.105f,0.164f,0.256f) * _flash));
             var hemiSky = Sky(new Color(0.81f, 0.94f, 1.091f), new Color(0.92f, 0.924f, 1.104f), new Color(0.825f, 0.953f, 1.132f));
             var hemiGround = Sky(new Color(0.955f, 0.924f, 0.978f), new Color(1.13f, 0.914f, 0.805f), new Color(0.97f, 0.969f, 0.816f));
             Shader.SetGlobalColor(HemiSkyId, Opaque(hemiSky));
             Shader.SetGlobalColor(HemiGroundId, hemiGround);
             Shader.SetGlobalVector(CloudId, new Vector4(_cloudCover, 0.008f, 0.014f,
                 sunBeam * Mathf.Lerp(0.364f, 0.12f, overcast)));
-            var gust = Mathf.PerlinNoise(Time.time * 0.18f, 9.7f);
-            Shader.SetGlobalVector(WindId, new Vector4(0.8f, 0.6f, Mathf.Lerp(0.22f + gust * 0.6f, 1f, RainIntensity), gust));
+            // Advect noise in world space. Rotating an offset proportional to the
+            // age of the session would whip the entire sky around after a long play.
+            float time = Time.time;
+            float gust = Mathf.PerlinNoise(time * 0.18f, 9.7f);
+            float veer = 0.6435f + 0.34f * Mathf.Sin(time * 0.147f) +
+                         (0.23f + 0.31f * RainIntensity) * (Mathf.PerlinNoise(3.7f, time * 0.116f) - 0.5f);
+            var wind = new Vector2(Mathf.Cos(veer), Mathf.Sin(veer));
+            float strength = Mathf.Lerp(0.22f + gust * 0.6f, 0.69f + gust * 0.37f, RainIntensity);
+            if (!instant) _airTravel += wind * ((0.62f + strength * 0.81f) * dt);
+            Shader.SetGlobalVector(TravelId, new Vector4(_airTravel.x, _airTravel.y, 0f, 0f));
+            Shader.SetGlobalVector(WindId, new Vector4(wind.x, wind.y, strength, gust));
             Shader.SetGlobalFloat(WetId, Wetness);
             Shader.SetGlobalFloat(FlashId, _flash);
 

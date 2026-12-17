@@ -85,6 +85,7 @@ Shader "Zeldexile/Trail"
             float4 road = IN.foliage;
             float3 albedo = IN.color.rgb;
             float pond = 0.0;
+            float wet = _ZxWetness * (1.0 - 0.91 * ZxUnderCanvas(w,0));
             float2 uv = float2(dot(w.xz, float2(0.85, 0.53)), dot(w.xz, float2(-0.53, 0.85)));
             float pixel = max(length(ddx(w)), length(ddy(w)));
             // Gravel already has geometry and per-face colour.
@@ -168,7 +169,7 @@ Shader "Zeldexile/Trail"
                 }
                 pond = smoothstep(0.52, 0.86, clay - 0.18 * stroke + 0.16 * groove * carts) * foot;
                 soil *= lerp(1.0, patch, 0.72) * IN.color.a;
-                soil *= lerp(1.0, 0.78, pond * _ZxWetness);
+                soil *= lerp(1.0, 0.75, pond * wet);
                 float3 straw = lerp(float3(0.51, 0.48, 0.24), float3(0.66, 0.66, 0.31),
                                     saturate(0.52 + stroke + grit * 0.51));
                 meadow = lerp(meadow, straw * patch, sod * 0.54);
@@ -177,9 +178,32 @@ Shader "Zeldexile/Trail"
 
             float up = saturate(IN.worldNormal.y);
             albedo *= _Color.rgb * ZxContactShade(w, IN.worldNormal);
-            o.Albedo = albedo * lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
+            o.Albedo = albedo * lerp(1.0, 0.68, wet * (0.4 + 0.6 * up));
+            // Water collects in the worn troughs. Its low-angle reflection
+            // follows the sky, breaking at the irregular edge of the clay.
+            UNITY_BRANCH
+            if (wet > 0.12 && pond > 0.05 && pixel < 0.18)
+            {
+                float2 plane = w.xz + 0.057 * ZxNoise(w.xz * 6.1);
+                float pool = smoothstep(0.09,0.64,pond * wet + (ZxNoise(plane*1.6)-0.5)*0.24);
+                pool *= smoothstep(0.88,0.994,up) * (1.0-smoothstep(0.05,0.18,pixel));
+                float3 sight = normalize(_WorldSpaceCameraPos - w);
+                float low = saturate(1-dot(sight,IN.worldNormal));
+                float2 cell = plane * 3.1;
+                float key = ZxHash(floor(cell));
+                float clock = _Time.y * (1.68 + key) + key;
+                float phase = frac(clock);
+                float2 center = frac(key*float2(31.14,23.82)+floor(clock)*float2(0.28,0.63));
+                float r = length(frac(cell)-0.34-center*0.32);
+                float ring = 1-smoothstep(0.005,0.039+pixel,abs(r-phase*0.38));
+                ring *= _ZxSkyTime.z * (1-phase) * (1-smoothstep(0.009,0.041,pixel));
+                float3 reflection = lerp(_ZxSkyZenith.rgb,_ZxSkyHorizon.rgb,low);
+                float shine = 0.76 + 0.24*ZxNoise(w.xz * float2(7.1,15.2) - _ZxAirTravel.xy);
+                o.Emission = pool * wet * (reflection * shine * (0.041 + 0.36*low*low) +
+                    float3(0.32,0.53,0.83) * 0.28 * ring);
+            }
             o.Gloss = ZxCloudShadow(w);
-            o.Specular = _Specular + _ZxWetness * up * (0.21 + 0.29 * pond);
+            o.Specular = _Specular + wet * up * (0.21 + 0.29 * pond);
             o.Alpha = 1;
         }
         ENDCG

@@ -18,6 +18,22 @@ float4 _ZxHemiGround;   // rgb light bounced off the ground onto shadowed faces 
 float4 _ZxCloudParams;  // x coverage, y scale, z speed, w shadow strength
 float4 _ZxWind;         // xy direction, z strength, w gust time
 float _ZxWetness;
+float4 _ZxAirTravel;    // integrated horizontal flow, independent of session age
+float4 _ZxCanopy;      // world ridge centre, roof pitch (zero when absent)
+float4 _ZxAwning;      // across axis xz, half width and half depth
+float4 _ZxRainSlant;   // horizontal displacement per metre of descent
+
+float ZxUnderCanvas(float3 p, float2 slant)
+{
+    if (_ZxCanopy.w < 0.001) return 0;
+    float2 across = _ZxAwning.xy;
+    float2 delta = p.xz - _ZxCanopy.xz;
+    float h = _ZxCanopy.y - p.y;
+    float depth = h - _ZxCanopy.w * abs(dot(delta - h * slant,across));
+    delta -= depth * slant;
+    float2 edges = _ZxAwning.zw - abs(float2(dot(delta,across),dot(delta,float2(-across.y,across.x))));
+    return smoothstep(-0.09,0.10,min(min(edges.x,edges.y),depth));
+}
 float4 _ZxPlayerPos;    // xyz the hero's feet, w = 1 when set
 
 #include "BootShade.cginc"
@@ -75,7 +91,7 @@ float ZxCloudShadow(float3 worldPos)
 {
     float direct = _ZxKeyLight.w > 0 ? _ZxKeyLight.x : 1.0;
     if (_ZxCloudParams.w <= 0.0) return direct;
-    float2 uv = worldPos.xz * _ZxCloudParams.y - _ZxWind.xy * _Time.y * _ZxCloudParams.z;
+    float2 uv = worldPos.xz * _ZxCloudParams.y - _ZxAirTravel.xy * _ZxCloudParams.z;
     float n = ZxClouds(uv);
     float cover = smoothstep(1.0 - _ZxCloudParams.x, 1.0 - _ZxCloudParams.x + 0.12, n);
     return direct * (1.0 - cover * _ZxCloudParams.w);

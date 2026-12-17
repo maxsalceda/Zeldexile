@@ -7,6 +7,7 @@ namespace Zeldexile.Characters
     [DefaultExecutionOrder(1200)]
     public sealed class HeroLocks : MonoBehaviour
     {
+        private static readonly int Wet = Shader.PropertyToID("_ZxWetness");
         private static readonly int Wind = Shader.PropertyToID("_ZxWind");
         private SkinnedMeshRenderer _skin;
         private Mesh _owned;
@@ -152,6 +153,9 @@ namespace Zeldexile.Characters
             var air = new Vector3(wind.x, 0.15f * wave, wind.y) * (wind.z * (1.6f + wave * 0.74f + wind.w));
             var target = inverse * (air - velocity) * 0.088f;
             target += new Vector3(spin.y * 0.105f + spin.z * 0.08f, -spin.x * 0.042f, -spin.x * 0.08f);
+            float wet = Shader.GetGlobalFloat(Wet);
+            // Heavier strands cling together and hang towards world down.
+            target = target * (1f - wet * 0.29f) + inverse * Vector3.down * (wet * 0.56f);
             target = Vector3.ClampMagnitude(target, 0.93f);
 
             _rate -= Vector3.ClampMagnitude(kick, 6f) * 5.1f;
@@ -159,7 +163,7 @@ namespace Zeldexile.Characters
             var h = dt / steps;
             for (var i = 0; i < steps; i++)
             {
-                _rate += ((target - _offset) * 441f - _rate * 23f) * h;
+                _rate += ((target - _offset) * 441f - _rate * (23f + 9f * wet)) * h;
                 _offset = Vector3.ClampMagnitude(_offset + _rate * h, 1f);
             }
             // This project allows negative blend weights. A single signed channel

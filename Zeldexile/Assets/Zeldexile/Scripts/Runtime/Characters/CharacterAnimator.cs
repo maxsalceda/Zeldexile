@@ -94,6 +94,15 @@ namespace Zeldexile.Characters
         /// <summary>Shield on the left forearm: at rest it hangs at the side, face out, as in the reference.</summary>
         public bool ShieldInHand { get; set; }
         private readonly SneakMotion _sneak = new();
+        private static readonly int ExposureId = Shader.PropertyToID("_ZxExposure");
+        private static readonly int WindId = Shader.PropertyToID("_ZxWind");
+        private static readonly int FlashId = Shader.PropertyToID("_ZxFlash");
+        private static readonly int BoltId = Shader.PropertyToID("_ZxBolt");
+        private float _gustAge, _coverTime, _coverPause, _armLift;
+        private float _thunderAge = 2f;
+        private Vector3 _bolt;
+        /// <summary>Weight of the free hand shading the eyes in driving rain.</summary>
+        public float RainGuard { get; private set; }
         internal readonly GatherMotion Gathering = new();
         internal readonly ImpactMotion Impacts = new();
         private Combat.Health _health;
@@ -438,6 +447,7 @@ namespace Zeldexile.Characters
             ApplyAction(ref pose);
             Gathering.Apply(this, ref pose, _crouchWeight, dt);
             Impacts.Apply(this, ref pose, grounded && !Kneeling, _crouchWeight);
+            if (stance != null) WeatherPose(ref pose, grounded, speed, dt);
             var transfer = locomoting ? Mathf.InverseLerp(0.1f, 1.4f, speed) : 0f;
             _rollWeight = Mathf.Lerp(_rollWeight, transfer, 1f - Mathf.Exp(-11f * dt));
             // Transfer the centre of mass over the supporting leg, less at running speed.
@@ -846,6 +856,131 @@ namespace Zeldexile.Characters
             Blend(upper, Quaternion.Slerp(Quaternion.identity, whole, 1f - lowerShare), k);
         }
 
+        // Keep the weather response on the upper body. In particular, do not restart
+        // the walk cycle or change the stance while the hero crosses a roof edge.
+        private void WeatherPose(ref Pose p, bool grounded, float speed, float dt)
+        {
+            var rain = Mathf.Clamp01(Shader.GetGlobalFloat(ExposureId));
+            _coverPause = Mathf.Max(0f, _coverPause - dt);
+            _thunderAge += dt;
+            if (_thunderAge > 1.3f && Shader.GetGlobalFloat(FlashId) > 0.48f)
+            {
+                _bolt = Shader.GetGlobalVector(BoltId);
+                _thunderAge = 0f;
+            }
+            if (rain <= 0f && _armLift <= 0f && _gustAge <= 0f && _coverTime <= 0f && _thunderAge > 1.25f) return;
+            if (!grounded || PreviewClip != null || FacingTarget || Armed || ShieldInHand || ActionPlaying ||
+                Kneeling || Crouching || _crouchWeight > 0f || Gathering.Active || Impacts.Flinching ||
+                Rig.Direct != null && Rig.Direct.Playing || Rig.Neck == null || Rig.ClavicleR == null ||
+                Rig.Head == null || Rig.ArmR == null || Rig.ElbowR == null || Rig.WristR == null)
+            {
+                // Yield immediately to authored actions. ApplyPose blends from the last
+                // rendered arm, so no second hand constraint can fight the new action.
+                _thunderAge = 2f;
+                _gustAge = _coverTime = _armLift = RainGuard = 0f;
+                return;
+            }
+
+            var wind = Shader.GetGlobalVector(WindId);
+            var local = transform.InverseTransformDirection(new Vector3(wind.x, 0f, wind.y));
+            float gust = Mathf.Clamp01(wind.w);
+            float force = Mathf.Clamp01(wind.z * 0.78f + gust * 0.36f);
+            float shelter = rain * Mathf.InverseLerp(3.35f, 1.95f, speed);
+            bool driving = shelter > 0.86f || (shelter > 0.48f && force > 0.68f);
+            if (_coverTime > 0f)
+            {
+                _coverTime = shelter < 0.28f || force < 0.45f ? 0f : Mathf.Max(0f, _coverTime - dt);
+                if (_coverTime <= 0f) _coverPause = 4.1f - force * 1.6f + 0.55f * Mathf.Sin(_idleTime * 2.3f);
+            }
+            else
+            {
+                _gustAge = driving && _coverPause <= 0f ? _gustAge + dt : 0f;
+                if (_gustAge >= 1.39f - 0.52f * gust)
+                {
+                    _coverTime = 2.75f + 0.88f * gust;
+                    _gustAge = 0f;
+                }
+            }
+            bool raise = _coverTime > 0f;
+            _armLift = Mathf.MoveTowards(_armLift, raise ? 1f : 0f,
+                dt * (raise ? 1.91f : shelter < 0.28f ? 2.54f : 1.49f));
+            float guard = RainGuard = Mathf.SmoothStep(0f, 1f, _armLift);
+            float brace = shelter * (0.54f + force * 0.54f);
+            if (brace <= 0f && guard <= 0f && _thunderAge > 1.25f) return;
+
+            // Turn slightly away from the driving rain, then peer along the path
+            // beneath the raised hand. The eyes settle before the chin comes up.
+            float side = Mathf.Clamp(local.x * wind.z, -1f, 1f);
+            float flutter = Mathf.Sin(_idleTime * 4.7f + gust * 3f);
+            p.Torso = N(p.Torso) * E(3.8f * brace, -5f * guard, side * brace * 2.1f + 2f * guard);
+            var tucked = N(p.Head) * E(brace * (6.5f + flutter), side * brace * 7f, -side * brace * 4f);
+            p.Head = S(tucked, E(2f + flutter, 4f + side * 4f, -4.2f), guard);
+            EyeLead = Vector2.Lerp(EyeLead, new Vector2(side * 0.23f, -0.26f + guard * 0.48f),
+                Mathf.Max(brace, _armLift));
+            if (_thunderAge < 1.25f)
+            {
+                // A short recoil after the flash gives way to a glance at
+                // the source. The lower body keeps its original path.
+                var dir = transform.InverseTransformDirection(_bolt - transform.position);
+                float startle = Mathf.Sin(Mathf.PI * Mathf.Clamp01((_thunderAge - 0.045f) / 0.28f));
+                float look = Mathf.SmoothStep(0f,1f,(_thunderAge - 0.18f)/0.26f) *
+                             (1f - Mathf.SmoothStep(0f,1f,(_thunderAge - 0.71f)/0.54f));
+                float turn = Mathf.Clamp(Mathf.Atan2(dir.x,dir.z) * Mathf.Rad2Deg,-49f,49f);
+                p.Torso = N(p.Torso) * E(7f * startle, turn * 0.22f * look);
+                p.Head = N(p.Head) * E(9f * startle - 17f * look, turn * 0.65f * look, startle * -3f);
+                EyeLead = Vector2.Lerp(EyeLead, new Vector2(turn * 0.018f,0.71f),look);
+            }
+            if (guard > 0f) ShadeEyes(ref p, guard, flutter);
+        }
+
+        private void ShadeEyes(ref Pose p, float weight, float flutter)
+        {
+            // Solve in chest space before the regular pose filter. Both the shoulder
+            // and the brow move with the spine, including during the braking step.
+            var head = Rig.Neck.localPosition + Quaternion.Slerp(Quaternion.identity, p.Head, NeckShare)
+                * Rig.Head.localPosition;
+            var wrist = head + p.Head * new Vector3(0.143f, 0.160f + 0.007f * flutter, 0.173f);
+            var upper = Rig.ElbowR.localPosition;
+            var lower = Rig.WristR.localPosition;
+            var a = upper.magnitude;
+            var b = lower.magnitude;
+            if (a < 0.05f || b < 0.05f) return;
+            var arm = E(-91f, 27f, 0f);
+            var forearm = Quaternion.identity;
+            // Refine once to include the clavicle's reach in the elbow triangle.
+            for (int i = 0; i < 2; i++)
+            {
+                var from = Rig.ClavicleR.localPosition + Shoulder(arm, 1f) * Rig.ArmR.localPosition;
+                var reach = wrist - from;
+                var axis = reach.normalized;
+                float span = Mathf.Clamp(reach.magnitude, Mathf.Abs(a - b) + 0.005f, a + b - 0.005f);
+                float along = (a * a - b * b + span * span) / (2f * span);
+                var pole = Vector3.ProjectOnPlane(new Vector3(0.84f, -0.48f, 0.69f), axis).normalized;
+                var elbow = axis * along + pole * Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
+                var end = axis * span - elbow;
+                arm = Quaternion.LookRotation(Vector3.ProjectOnPlane(end, elbow), -elbow)
+                    * Quaternion.FromToRotation(upper, Vector3.down);
+                forearm = Quaternion.FromToRotation(arm * lower, end) * arm;
+            }
+
+            // The relaxed right hand points down and slightly forward, thumb on +Z.
+            // Roll it palm down, fingers across the brow, with a shallow cup.
+            var hand = p.Head * Quaternion.LookRotation(new Vector3(0f, -0.31f, -1f),
+                new Vector3(1f, -0.24f, 0f)) * Quaternion.FromToRotation(new Vector3(0.12f, -1f, 0.12f), Vector3.down);
+            p.ArmR = S(p.ArmR, arm, weight);
+            p.ElbowR = S(p.ElbowR, Quaternion.Inverse(arm) * forearm, weight);
+            p.WristR = S(p.WristR, Quaternion.Inverse(forearm) * hand, weight);
+            p.FingersR = S(p.FingersR, E(-11f + 2f * flutter), weight);
+        }
+
+        private static Quaternion Shoulder(Quaternion pose, float side)
+        {
+            var dir = pose * Vector3.down;
+            var lift = Mathf.Clamp01((dir.y + 0.3f) / 1.3f) * 24f;
+            var reach = Mathf.Clamp01(dir.z) * 14f + Mathf.Clamp01(-dir.x * side) * 10f;
+            return E(0f, -side * reach, side * lift);
+        }
+
         /// <summary>
         /// The clavicle lifts as the arm rises and reaches forward with it; the shoulder bone then takes the
         /// remaining rotation, so the arm points exactly where the pose says while the shoulder moves.
@@ -858,10 +993,7 @@ namespace Zeldexile.Characters
                 return;
             }
 
-            var dir = pose * Vector3.down;
-            var lift = Mathf.Clamp01((dir.y + 0.3f) / 1.3f) * 24f;
-            var reach = Mathf.Clamp01(dir.z) * 14f + Mathf.Clamp01(-dir.x * side) * 10f;
-            var clav = E(0f, -side * reach, side * lift);
+            var clav = Shoulder(pose, side);
             Blend(clavicle, clav, k);
             Blend(arm, Quaternion.Inverse(clav) * pose, k);
         }
@@ -1121,7 +1253,6 @@ namespace Zeldexile.Characters
                 var glance = Glance(t);
                 var yaw = rest * glance * Mathf.Sin(0.63f * t) * 21f;
                 var turn = Mathf.Clamp(_yawRate * 0.065f, -14f, 14f) * moving;
-                var rain = Shader.GetGlobalFloat("_ZxWetness");
                 var ahead = rest * Glance(t + 0.18f);
                 EyeLead = new Vector2(ahead * Mathf.Sin(0.63f * (t + 0.18f)) * 0.83f + turn * 0.06f, ahead * 0.53f);
                 // The source idle is a fighting stance. Release the chin from the
@@ -1129,8 +1260,8 @@ namespace Zeldexile.Characters
                 var easy = Armed || Tracking ? 0f : 1f - moving;
                 var spine = N(pose.Hips) * N(pose.Torso);
                 var head = Quaternion.Inverse(spine) * E(0f, 32f * easy) * spine * N(pose.Head);
-                pose.Head = head * E(rain * 7f - rest * glance * 5f - easy * 13f, yaw + turn, -yaw * 0.14f);
-                pose.Torso = N(pose.Torso) * E(2f * rain, yaw * 0.13f, 0f);
+                pose.Head = head * E(-rest * glance * 5f - easy * 13f, yaw + turn, -yaw * 0.14f);
+                pose.Torso = N(pose.Torso) * E(0f, yaw * 0.13f, 0f);
                 if (!Armed) pose.WristR = N(pose.WristR) * E(rest * Mathf.Sin(t * 1.7f) * 5f);
             }
             if (_crouchWeight > 0f)
@@ -1251,7 +1382,7 @@ namespace Zeldexile.Characters
 
         // The source idle has a wide fighting stance. Narrow the boots and
         // unlock the knees for exploration without straightening the spine.
-        private static void RelaxStance(ref Pose idle, float weight, bool right)
+        private void RelaxStance(ref Pose idle, float weight, bool right)
         {
             var neutral = idle;
             var hips = Quaternion.Inverse(N(idle.Hips));
@@ -1263,6 +1394,21 @@ namespace Zeldexile.Characters
             neutral.AnkleR = E(0f, 10f, 0f);
             neutral.ToesL = neutral.ToesR = Quaternion.identity;
             neutral.FootFreeL = neutral.FootFreeR = 0f;
+            // The shield is on the back. Let the hands settle beside the
+            // seams of the trousers and keep a soft bend in the elbows.
+            float inhale = Mathf.Sin(_idleTime * 1.65f);
+            float settle = Mathf.Sin(_idleTime * 1.65f - 0.74f);
+            neutral.ArmR = S(idle.ArmR, E(7f - 1.4f * inhale, -5f, 7f + 1.42f * inhale), 0.60f);
+            neutral.ElbowR = S(idle.ElbowR, E(-17f + 2.2f * settle, -3f, -2f), 0.58f);
+            neutral.WristR = S(idle.WristR, E(3f, -5f, -3f), 0.44f);
+            neutral.FingersR = S(idle.FingersR, E(-19f + 3f * settle), 0.72f);
+            if (!ShieldInHand)
+            {
+                neutral.ArmL = S(idle.ArmL, E(4f - inhale, 6f, -8f - inhale), 0.56f);
+                neutral.ElbowL = S(idle.ElbowL, E(-14f + 1.7f * settle, 3f, 2f), 0.52f);
+                neutral.WristL = S(idle.WristL, E(4f, 4f, 2f), 0.46f);
+                neutral.FingersL = S(idle.FingersL, E(-16f + 2f * settle), 0.73f);
+            }
             idle = Mix(idle, neutral, weight);
         }
 

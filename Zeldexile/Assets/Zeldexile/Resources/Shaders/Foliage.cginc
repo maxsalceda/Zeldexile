@@ -50,7 +50,7 @@ float3 ZxFoliageRoot()
 float3 ZxFoliageWind(float3 root, float3 world, float weight)
 {
     float t = _Time.y;
-    float gust = ZxNoise(root.xz * 0.045 - _ZxWind.xy * t * 0.55);
+    float gust = ZxNoise(root.xz * 0.045 - _ZxAirTravel.xy * 0.55);
     float sway = (gust - 0.3) * (0.55 + _ZxWind.z * 0.8);
     float h = max(0.0, world.y - root.y);
     float bend = weight * (0.03 + 0.016 * h) * _WindStrength;

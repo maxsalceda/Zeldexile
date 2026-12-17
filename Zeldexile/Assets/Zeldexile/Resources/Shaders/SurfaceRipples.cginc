@@ -6,7 +6,7 @@ float4 _ZxSwimDir;
 float ZxRipples(float3 p, inout float3 normal)
 {
     float t = _Time.y;
-    float2 drift = p.xz * float2(1.3, 3.1) - _ZxWind.xy * t;
+    float2 drift = p.xz * float2(1.3, 3.1) - _ZxAirTravel.xy;
     float2 slope = float2(ZxNoise(drift), ZxNoise(drift.yx * 1.7 + t * 0.47)) - 0.5;
     float pixel = clamp(length(fwidth(p.xz)), 0.001, 1.0);
     float close = 1.0 - smoothstep(0.09, 0.65, pixel);
@@ -18,7 +18,7 @@ float ZxRipples(float3 p, inout float3 normal)
     UNITY_BRANCH
     if (t - _ZxWaterContact.w < 1.6 && dot(last,last) < 121.0 && _ZxWaterContact.w > 0.0)
     {
-        float broken = ZxNoise(p.xz * 7.4 - _ZxWind.xy * t);
+        float broken = ZxNoise(p.xz * 7.4 - _ZxAirTravel.xy);
         [unroll] for (int k=0; k<6; ++k)
         {
             float4 center = _ZxWakeTrail[k];
@@ -54,12 +54,20 @@ float ZxRipples(float3 p, inout float3 normal)
         perturb += _ZxSwimmer.w * (V * side * sign(across) * 0.13 + churn * slope * 0.48);
     }
     normal = normalize(normal + float3(perturb.x,0,perturb.y));
-    if (_ZxWetness > 0.01)
+    if (_ZxSkyTime.z > 0.01 && close > 0.0)
     {
-        float2 cell = p.xz * 1.8;
-        float phase = frac(t * 1.9 + ZxHash(floor(cell)));
-        float ring = abs(length(frac(cell) - 0.5) - phase * 0.46);
-        contact += (1 - smoothstep(0.008, 0.044, ring)) * (1 - phase) * _ZxWetness * 0.46 * close;
+        // Each drop gets a new position and impact time, even in still water.
+        float2 cell = p.xz * 2.07;
+        float seed = ZxHash(floor(cell));
+        float cycle = t * (1.51 + seed * 0.84) + seed;
+        float2 center = frac(float2(73.2,41.3) * seed + floor(cycle) * float2(0.31,0.69));
+        float phase = frac(cycle);
+        float r = length(frac(cell) - 0.34 - center * 0.32);
+        float width = 0.026 + min(0.074, pixel * 1.47);
+        float ring = abs(r - phase * 0.357);
+        float echo = abs(r - (phase - 0.23) * 0.31);
+        float foam = 1 - smoothstep(0.005,width,min(ring,echo*1.61));
+        contact += foam * (1 - phase) * _ZxSkyTime.z * 0.54 * close * saturate(0.03/width);
     }
     return saturate(contact);
 }

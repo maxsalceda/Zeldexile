@@ -23,6 +23,7 @@ Shader "Zeldexile/Sky"
 
             float _CloudHeight;
             float _ZxFlash;
+            float4 _ZxBolt;
             #include "Moonlight.cginc"
             #include "Cumulus.cginc"
 
@@ -78,7 +79,13 @@ Shader "Zeldexile/Sky"
                     transmission * circle);
                 col = ZxNightSky(col,d);
                 col = ZxCloudLayers(col,d);
-                col += _ZxFlash * float3(0.8, 0.85, 1.0);
+                if (_ZxFlash > 0.0)
+                {
+                    float3 sourceDir = normalize(_ZxBolt.xyz + float3(0,23,0) - _WorldSpaceCameraPos);
+                    float flash = saturate(dot(sourceDir,d));
+                    float glow = 0.041 + 0.265 * pow(flash, 10.0) + 0.178 * pow(flash, 49.0);
+                    col += _ZxFlash * glow * float3(0.61,0.76,1.0) * (0.74 + 0.26*up);
+                }
                 return half4(col, 1);
             }
             ENDCG

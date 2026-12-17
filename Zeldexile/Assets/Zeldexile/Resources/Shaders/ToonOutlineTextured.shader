@@ -229,6 +229,18 @@ Shader "Zeldexile/ToonOutlineTextured"
             float clarity = 1.0 - smoothstep(0.12,0.48,length(fwidth(thread)));
             float weave = sin(thread.x * 6.283) * sin(thread.y * 6.283);
             albedo *= 1.0 + 0.075 * weave * clarity * teal;
+            // Water on the jacket and the tops of locks catches a broken
+            // line of skylight even when clouds hide the directional light.
+            float2 cloth = IN.uv_MainTex * float2(278,343);
+            float visible = 1.0 - smoothstep(0.21,0.84,length(fwidth(cloth)));
+            if (_ZxWetness > 0.01 && visible > 0)
+            {
+                float grain = ZxHash(floor(cloth));
+                float drop = 1 - smoothstep(0.065,0.28,length(frac(cloth)-0.5));
+                float glint = drop * smoothstep(0.76,0.99,grain) * visible;
+                float coat = saturate(teal + hair * 0.93 + trim * 0.64);
+                o.Emission += float3(0.47,0.73,0.91) * glint * coat * _ZxWetness * (0.17 + 0.64*up);
+            }
             #endif
         #endif
             albedo *= lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
@@ -275,6 +287,9 @@ Shader "Zeldexile/ToonOutlineTextured"
             half3 skyFill = lerp(_ZxSunColor.rgb, _ZxSkyHorizon.rgb, 0.37);
             c += night * skyFill * ((0.088 + upper * 0.114) * s.Albedo +
                 _RimStrength * smoothstep(0.46,0.91,edge) * (0.146 + 0.59 * upper));
+            half damp = _ZxWetness * (0.28 + 0.72*upper);
+            c += damp * half3(0.52,0.73,0.99) * (0.084 * smoothstep(0.28,0.77,edge)
+                    + 0.085 * upper * s.Albedo + 0.024 * s.Specular);
             return half4(c, s.Alpha);
         #endif
         }
