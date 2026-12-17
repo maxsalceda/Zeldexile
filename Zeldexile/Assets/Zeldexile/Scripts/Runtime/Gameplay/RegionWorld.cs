@@ -479,10 +479,9 @@ namespace Zeldexile.Gameplay
         private void SpawnPickup(Transform parent, string id, MaterialDefinition material, string model, Vector3 position, Quaternion rotation, float scale)
         {
             if (material == null) return;
-            var pickup = MaterialPickup.Spawn(material, position);
+            var pickup = MaterialPickup.Create(material, position);
             pickup.name = id;
             pickup.transform.SetParent(parent, true);
-            for (var i = pickup.transform.childCount - 1; i >= 0; i--) Destroy(pickup.transform.GetChild(i).gameObject);
             var look = ModelLibrary.Spawn(NatureMeshes.Folder + model, pickup.transform, NaturePalette.Slot);
             if (look != null)
             {
@@ -492,7 +491,16 @@ namespace Zeldexile.Gameplay
                 lod.SetLODs(new[] { new LOD(0.02f, look.GetComponentsInChildren<Renderer>()) });
                 lod.size = 2f;
             }
+            else GatheredGoods.Build(pickup.transform, material);
 
+            // Short grass and a patch of earth under the harvest. Keep the
+            // original scatter and the orchard's saved object identities.
+            var local = position - Origin;
+            _contacts.Add(new RegionTerrainBuilder.ContactSpot
+            {
+                U = local.x, V = local.z, Radius = material.Category == MaterialCategory.Wood ? 0.95f : 0.84f,
+                Strength = 0.06f
+            });
             PickupCount++;
         }
 

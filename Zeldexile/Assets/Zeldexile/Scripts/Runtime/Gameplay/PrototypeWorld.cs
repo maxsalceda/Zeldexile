@@ -65,10 +65,26 @@ namespace Zeldexile.Gameplay
             field.Player = player;
             var trialField = Rect.MinMaxRect(-15f, -41f, 13f, -27f);
             var gate = Rect.MinMaxRect(75f, 2f, 85f, 12f);
+            var clearings = new System.Collections.Generic.List<Vector3>();
+            foreach (var weapon in FindObjectsByType<WeaponPickup>())
+                clearings.Add(new Vector3(weapon.transform.position.x, 1.18f, weapon.transform.position.z));
+            foreach (var item in FindObjectsByType<MaterialPickup>())
+                clearings.Add(new Vector3(item.transform.position.x, 0.52f, item.transform.position.z));
+            bool Grassy(float x, float z)
+            {
+                var p = new Vector2(x, z);
+                if (trialField.Contains(p) || gate.Contains(p) || !IslandShape.IsGrassy(x, z)) return false;
+                foreach (var c in clearings)
+                {
+                    float dx = x - c.x, dz = z - c.z;
+                    if (dx * dx + dz * dz < c.y * c.y) return false;
+                }
+                return true;
+            }
+
             field.Build(Rect.MinMaxRect(IslandShape.MinX + 6f, IslandShape.MinZ + 6f, IslandShape.MaxX - 6f, IslandShape.MaxZ - 6f),
                 IslandShape.Height,
-                (x, z) => !trialField.Contains(new Vector2(x, z)) && !gate.Contains(new Vector2(x, z)) && IslandShape.IsGrassy(x, z),
-                19);
+                Grassy, 19);
         }
 
         // ---------- Setup ----------
@@ -190,7 +206,11 @@ namespace Zeldexile.Gameplay
             animator.AdaptFeet = true;
             caster.Casted += animator.TriggerCast;
             combat.Acted += kind => animator.Play(kind);
-            interactor.Interacted += () => animator.Play(ActionKind.Pickup);
+            interactor.Interacted += () =>
+            {
+                if (interactor.Current is not (WeaponPickup or CookingPot or GoddessStatue))
+                    animator.Play(ActionKind.Pickup);
+            };
             motor.Landed += meters => { if (meters > 3f) animator.Play(ActionKind.Land); };
             motor.ClimbJumped += () => animator.Play(ActionKind.ClimbJump);
             motor.Vaulted += () => animator.Play(ActionKind.Vault);
@@ -510,7 +530,7 @@ namespace Zeldexile.Gameplay
             col.radius = 0.3f;
             // Fruit trees: an apple at the foot of some of them.
             if (model == "arvore" && random.NextDouble() < 0.5)
-                MaterialPickup.Spawn(MaterialCatalog.Find("maca"), position + new Vector3(0.9f, 0.2f, 0.3f)).transform.SetParent(_root, true);
+                MaterialPickup.Spawn(MaterialCatalog.Find("maca"), OnGround(position.x + 0.9f, position.z + 0.3f)).transform.SetParent(_root, true);
         }
 
         private void Rock(Vector3 position, System.Random random)
@@ -522,7 +542,7 @@ namespace Zeldexile.Gameplay
             col.center = new Vector3(0f, 0.25f, 0f);
             col.radius = 0.42f;
             if (random.NextDouble() < 0.25)
-                MaterialPickup.Spawn(MaterialCatalog.Find("pederneira"), position + new Vector3(0.7f, 0.2f, 0.4f)).transform.SetParent(_root, true);
+                MaterialPickup.Spawn(MaterialCatalog.Find("pederneira"), OnGround(position.x + size * 0.49f, position.z + 0.4f)).transform.SetParent(_root, true);
         }
     }
 }

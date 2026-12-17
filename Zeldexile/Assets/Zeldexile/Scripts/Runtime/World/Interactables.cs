@@ -44,7 +44,7 @@ namespace Zeldexile.World
         public bool Respawns;
 
         private WeaponInstance _original;
-        private Renderer[] _renderers;
+        private Atmosphere.AtmosphereController _sky;
         private Collider _collider;
 
         public bool Taken { get; private set; }
@@ -55,30 +55,28 @@ namespace Zeldexile.World
         {
             var go = new GameObject("Arma: " + weapon.Name);
             go.transform.position = position;
-            var size = weapon.Class == WeaponClass.Shield ? new Vector3(0.6f, 0.7f, 0.12f)
-                : weapon.Class == WeaponClass.Bow ? new Vector3(0.1f, 1.1f, 0.25f)
-                : weapon.Class == WeaponClass.TwoHanded ? new Vector3(0.22f, 1.5f, 0.12f)
-                : weapon.Class == WeaponClass.Spear ? new Vector3(0.08f, 2.0f, 0.08f)
-                : new Vector3(0.12f, 1.0f, 0.1f);
-            var visual = Effects.Primitive(PrimitiveType.Cube, go.transform, Palette.Outlined(Palette.WeaponColor(weapon.Class)));
-            visual.transform.localPosition = new Vector3(0f, size.y * 0.5f, 0f);
-            visual.transform.localRotation = Quaternion.Euler(0f, 0f, 70f);
-            visual.transform.localScale = size;
+            DroppedGear.Build(go.transform, weapon);
             var col = go.AddComponent<SphereCollider>();
             col.radius = 0.6f;
             col.isTrigger = true;
             var pickup = go.AddComponent<WeaponPickup>();
             pickup.Weapon = weapon;
+            pickup._collider = col;
             pickup.Respawns = respawns;
+            if (respawns)
+            {
+                pickup._original = weapon;
+                pickup._sky = Atmosphere.AtmosphereController.Current;
+                if (pickup._sky != null) pickup._sky.BloodMoonRose += pickup.Respawn;
+            }
             pickup.Range = 2.4f;
+            GroundDrop.Settle(go.transform);
             return pickup;
         }
 
-        private void Awake()
+        private void OnDestroy()
         {
-            _renderers = GetComponentsInChildren<Renderer>();
-            _collider = GetComponent<Collider>();
-            _original = Weapon;
+            if (_sky != null) _sky.BloodMoonRose -= Respawn;
         }
 
         public override void Interact(PlayerCharacter player)
@@ -86,8 +84,9 @@ namespace Zeldexile.World
             if (Taken || Weapon == null) return;
             if (!player.GiveWeapon(Weapon)) return;
             Taken = true;
-            SetVisible(false);
-            if (!Respawns) Destroy(gameObject, 0.1f);
+            enabled = false;
+            if (_collider != null) _collider.enabled = false;
+            PickupFlight.Lift(transform, player, true, Respawns);
         }
 
         /// <summary>Blood moon: the world weapon is back, fresh.</summary>
@@ -96,20 +95,9 @@ namespace Zeldexile.World
             if (!Respawns || !Taken || _original == null) return;
             Weapon = new WeaponInstance(_original.Definition) { Modifier = _original.Modifier, ModifierValue = _original.ModifierValue };
             Taken = false;
-            SetVisible(true);
-        }
-
-        private void SetVisible(bool visible)
-        {
-            foreach (var r in _renderers) r.enabled = visible;
-            if (_collider != null) _collider.enabled = visible;
-            enabled = visible;
-        }
-
-        protected override void OnEnable()
-        {
-            base.OnEnable();
-            if (_renderers == null) _renderers = GetComponentsInChildren<Renderer>();
+            if (TryGetComponent<PickupFlight>(out var flight)) flight.ReturnToGround();
+            if (_collider != null) _collider.enabled = true;
+            enabled = true;
         }
     }
 
@@ -123,11 +111,19 @@ namespace Zeldexile.World
 
         public static MaterialPickup Spawn(MaterialDefinition material, Vector3 position, int amount = 1)
         {
+            var pickup = Create(material, position, amount);
+            GatheredGoods.Build(pickup.transform, material);
+            GroundDrop.Settle(pickup.transform);
+            return pickup;
+        }
+
+        public bool Taken { get; private set; }
+
+        // The valley supplies its own fruit and branches from the region library.
+        internal static MaterialPickup Create(MaterialDefinition material, Vector3 position, int amount = 1)
+        {
             var go = new GameObject("Material: " + material.Name);
             go.transform.position = position;
-            var visual = Effects.Primitive(PrimitiveType.Sphere, go.transform, Palette.Outlined(Palette.MaterialColor(material.Category)));
-            visual.transform.localPosition = Vector3.up * 0.25f;
-            visual.transform.localScale = Vector3.one * 0.35f;
             var pickup = go.AddComponent<MaterialPickup>();
             pickup.Material = material;
             pickup.Amount = amount;
@@ -138,15 +134,26 @@ namespace Zeldexile.World
         private void OnDisable() => Active.Remove(this);
 
         /// <summary>Called by the player each frame: collects everything within reach.</summary>
-        public static void CollectAround(PlayerCharacter player, float radius)
+        public static void CollectAround(PlayerCharacter player, float radius) => CollectAround(player, radius, null);
+
+        internal static void CollectAround(PlayerCharacter player, float radius, PickupCue cue)
         {
+            var at = player.transform.position;
             for (var i = Active.Count - 1; i >= 0; i--)
             {
                 var p = Active[i];
                 if (p == null) continue;
-                if ((p.transform.position - player.transform.position).sqrMagnitude > radius * radius) continue;
+                var point = p.transform.position;
+                var distance = (point - at).sqrMagnitude;
+                if (distance > radius * radius)
+                {
+                    if (distance < 256f && cue != null) cue.Glint(point, distance, false);
+                    continue;
+                }
+                p.Taken = true;
+                p.enabled = false; // Removes just this entry before inventory callbacks.
                 player.AddMaterial(p.Material, p.Amount);
-                Destroy(p.gameObject);
+                PickupFlight.Lift(p.transform, player, false, false);
             }
         }
     }
@@ -198,16 +205,26 @@ namespace Zeldexile.World
 
         /// <summary>Raised when the player uses something (drives the pick-up animation).</summary>
         public event Action Interacted;
+        internal PickupCue Cue { get; private set; }
+
+        private void Awake() => Cue = PickupCue.Attach(transform);
 
         private void Update()
         {
             if (Character == null) return;
-            MaterialPickup.CollectAround(Character, 1.3f);
-            Current = Interactable.Nearest(transform.position);
+            MaterialPickup.CollectAround(Character, 1.3f, Cue);
+            var position = transform.position;
+            foreach (var item in Interactable.Active)
+            {
+                if (item is not WeaponPickup gear || gear.Taken) continue;
+                var point = gear.transform.position;
+                Cue.Glint(point, (point - position).sqrMagnitude, true);
+            }
+            Current = Interactable.Nearest(position);
             if (Current != null && Input != null && Input.InteractPressed)
             {
                 Current.Interact(Character);
-                Interacted?.Invoke();
+                if (Current is not WeaponPickup pickup || pickup.Taken) Interacted?.Invoke();
             }
         }
     }

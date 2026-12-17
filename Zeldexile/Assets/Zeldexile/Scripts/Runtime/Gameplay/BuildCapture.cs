@@ -41,9 +41,13 @@ namespace Zeldexile.Gameplay
             if (index < 0 || index + 1 >= args.Length) return;
             // A capture must keep running even if its window never gets focus.
             Application.runInBackground = true;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxcamp") >= 0 ? CampSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxpickup") >= 0 ? JumpSequence(args[index + 1], pickup: true)
+                : Array.IndexOf(args, "-zxorchard") >= 0 ? Orchard(args[index + 1])
+                : Array.IndexOf(args, "-zxloot") >= 0 ? IslandLoot(args[index + 1])
+                : Array.IndexOf(args, "-zxcamp") >= 0 ? CampSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxcrouch") >= 0 ? JumpSequence(args[index + 1], true)
                 : Array.IndexOf(args, "-zxbridge") >= 0 ? BridgeSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxglide") >= 0 ? GlideSequence(args[index + 1])
@@ -678,7 +682,7 @@ namespace Zeldexile.Gameplay
         // "-zxshot jump.png -zxjump": three profile jumps followed by a reversal and
         // slow walk. Approach the first straight of Circuito do Vale using the stick,
         // preserving the controller contacts, stamina and animation history.
-        private static IEnumerator JumpSequence(string path, bool sneak = false)
+        private static IEnumerator JumpSequence(string path, bool sneak = false, bool pickup = false)
         {
             Time.captureFramerate = 24;
             Pilot.ScriptedMove = Vector2.zero;
@@ -714,6 +718,11 @@ namespace Zeldexile.Gameplay
             for (var i = 0; i < 36; i++) yield return null;
 
             var stem = System.IO.Path.ChangeExtension(path, null);
+            if (pickup)
+            {
+                yield return Gather(stem, motor, world, null);
+                yield break;
+            }
             if (sneak)
             {
                 yield return CrouchSequence(stem, motor, rig);
@@ -1058,6 +1067,191 @@ namespace Zeldexile.Gameplay
             Debug.Log($"Bridge {bridge.Name} crossed={crossed} grounded={grounded}/{frames} wooden steps={maker?.WoodenSteps}");
             yield return new WaitForSecondsRealtime(0.6f);
             Application.Quit(crossed ? 0 : 1);
+        }
+
+        // Find a real piece of fallen fruit with room for a walk on both
+        // sides of it. Leave the orchard, its collision and its loot intact.
+        private static IEnumerator Orchard(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 52; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world.Motor;
+            var body = motor.transform;
+            var forward = Quaternion.Euler(0f, 17f, 0f) * Vector3.forward;
+            var side = Vector3.Cross(Vector3.up, forward);
+            World.MaterialPickup fruit = null;
+            var score = float.PositiveInfinity;
+            foreach (var candidate in FindObjectsByType<World.MaterialPickup>())
+            {
+                if (candidate.Material.Category != MaterialCategory.Fruit) continue;
+                var p = candidate.transform.position;
+                float d = Vector3.SqrMagnitude(p - body.position);
+                if (d >= score || d < 64f) continue;
+                var local = p - world.Origin;
+                if (world.Field.NormalY(local.x, local.z) < 0.994f) continue;
+                var from = p - forward * 4f - side * 0.37f;
+                if (Physics.CheckCapsule(from + Vector3.up * 1.12f, from + Vector3.up * 1.12f + 7f * forward,
+                    0.59f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.CheckCapsule(from + side * 3f + Vector3.up * 1.8f, from + side * 3f + Vector3.up * 1.8f + 7f * forward,
+                    0.37f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                fruit = candidate;
+                score = d;
+            }
+            if (fruit == null)
+            {
+                Debug.LogError("No reachable orchard fruit.");
+                Application.Quit(1);
+                yield break;
+            }
+            var camera = Camera.main;
+            motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            var capsule = motor.GetComponent<CharacterController>();
+            var start = fruit.transform.position - world.Origin - forward * 4.13f - side * 0.37f;
+            var label = fruit.name;
+            var material = fruit.Material;
+            var before = motor.Character.Count(material);
+            capsule.enabled = false;
+            body.SetPositionAndRotation(world.WorldAt(start.x, start.z, 0.15f), Quaternion.LookRotation(forward));
+            capsule.enabled = true;
+            var axis = Quaternion.Euler(0f, -motor.CameraRig.Yaw, 0f) * forward;
+            var end = new WaitForEndOfFrame();
+            int taken = -1;
+            for (int i = -28; i < 123; i++)
+            {
+                Pilot.ScriptedMove = i >= 4 && i < 106 ? new Vector2(axis.x, axis.z) * 0.5f : Vector2.zero;
+                yield return null;
+                if (taken < 0 && (fruit == null || fruit.Taken)) taken = i;
+                var turn = Mathf.SmoothStep(0f, 1f, i / 122f);
+                var view = Quaternion.LookRotation(forward) * Quaternion.Euler(17f - 9f * turn, -61f - 47f * turn, 0f);
+                var focus = body.position + Vector3.up * 0.79f + forward * (0.67f - turn * 0.45f);
+                camera.fieldOfView = 46f;
+                camera.transform.SetPositionAndRotation(focus - view * Vector3.forward * (4.4f - turn * 0.74f), view);
+                if (i >= 0) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+            }
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            int delta = motor.Character.Count(material) - before;
+            Debug.Log($"Orchard {label} start={start} take={taken} increase={delta}.");
+            yield return new WaitForSecondsRealtime(0.6f);
+            Application.Quit(taken > 0 && delta > 0 ? 0 : 1);
+        }
+
+        private static IEnumerator IslandLoot(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 56; i++) yield return null;
+            var motor = FindAnyObjectByType<Player.PlayerMotor>();
+            foreach (var gear in FindObjectsByType<World.WeaponPickup>())
+            {
+                if (gear.Weapon == null || gear.Weapon.Class != WeaponClass.OneHanded) continue;
+                var capsule = motor.GetComponent<CharacterController>();
+                capsule.enabled = false;
+                var point = gear.transform.position - Vector3.forward * 4.86f;
+                if (Physics.Raycast(point + Vector3.up * 4f, Vector3.down, out var hit, 12f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) point = hit.point;
+                motor.transform.SetPositionAndRotation(point + Vector3.up * 0.11f, Quaternion.identity);
+                capsule.enabled = true;
+                for (int i = 0; i < 30; i++) yield return null;
+                yield return Gather(System.IO.Path.ChangeExtension(path, null), motor, null, gear);
+                yield break;
+            }
+            Debug.LogError("Run -zxloot in the island scene.");
+            Application.Quit(1);
+        }
+
+        // A measured walk past a line of items, then a pickup from a standstill.
+        private static IEnumerator Gather(string stem, Player.PlayerMotor motor, RegionWorld world, World.WeaponPickup gear)
+        {
+            var body = motor.transform;
+            var cam = Camera.main;
+            motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var animator = motor.GetComponent<CharacterAnimator>();
+            var rig = animator.Rig;
+            var island = gear != null;
+            var interactor = motor.GetComponent<World.PlayerInteractor>();
+            var forward = island ? Vector3.forward : Quaternion.Euler(0f, motor.CameraRig.Yaw, 0f) * Vector3.right;
+            var heading = Quaternion.LookRotation(forward);
+            var axis = Quaternion.Euler(0f, -motor.CameraRig.Yaw, 0f) * forward;
+            var start = body.position;
+            var ids = new[] { "maca", "cogumelo", "pimenta", "ambar" };
+            var targets = new Vector3[ids.Length];
+            var initial = new int[ids.Length];
+            if (!island)
+            {
+                var along = new[] { 2.38f, 5.48f, 8.54f, 14.72f };
+                for (int j = 0; j < ids.Length; j++)
+                {
+                    var spot = start - world.Origin + forward * along[j] + heading * Vector3.right * (j % 2 == 0 ? 0.39f : -0.38f);
+                    var material = MaterialCatalog.Find(ids[j]);
+                    initial[j] = motor.Character.Count(material);
+                    targets[j] = world.WorldAt(spot.x, spot.z, 0.028f);
+                    World.MaterialPickup.Spawn(material, targets[j]);
+                }
+            }
+            else targets[0] = gear.transform.position;
+            var csv = new System.Text.StringBuilder();
+            csv.AppendLine("i,items,action,speed,travel,hipY,headY,leftY,rightY,lx,ly,lz,rx,ry,rz,tx,ty,tz,rxArm,ryArm,rzArm,bodyY");
+            var end = new WaitForEndOfFrame();
+            int collected = 0;
+            for (int i = 0; i < (island ? 156 : 237); i++)
+            {
+                var pace = island ? (i >= 10 && i < 71 || i >= 114 && i < 138 ? 0.5f : 0f)
+                    : i < 8 || i >= 203 ? 0f : i < 75 ? 0.5f : i < 101 ? 0.34f : i < 158 ? 0.5f : 1f;
+                Pilot.ScriptedMove = new Vector2(axis.x, axis.z) * pace;
+                InputSystem.QueueStateEvent(keyboard, i == 81 ? new KeyboardState(Key.E) : new KeyboardState());
+                yield return null;
+                var p = body.position;
+                if (island && i == 81)
+                    Debug.Log($"Input E={motor.Input.InteractPressed} target={interactor.Current?.name} focus={Application.isFocused}.");
+                var orbit = Mathf.SmoothStep(0f, 1f, (i - (island ? 34f : 55f)) / (island ? 52f : 81f));
+                var angle = island ? -68f - 42f * orbit : -86f - 59f * orbit;
+                var q = heading * Quaternion.Euler(12f, angle, 0f);
+                var focus = p + Vector3.up * 0.8f + forward * (island ? 0.38f : 0.32f);
+                cam.fieldOfView = 44f;
+                cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * (island ? 3.8f - 0.67f * orbit : 3.57f), q);
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                collected = island && gear.Taken ? 1 : 0;
+                if (!island)
+                    for (int j = 0; j < ids.Length; j++) collected += motor.Character.Count(MaterialCatalog.Find(ids[j])) - initial[j];
+                var target = targets[Mathf.Clamp(collected - 1, 0, ids.Length - 1)];
+                var v = motor.Velocity;
+                string XYZ(Vector3 x) => FormattableString.Invariant($"{x.x:F4},{x.y:F4},{x.z:F4}");
+                csv.AppendLine(FormattableString.Invariant($"{i},{collected},{animator.CurrentAction},{new Vector2(v.x,v.z).magnitude:F4},{Vector3.Dot(p-start,forward):F4},{rig.Hips.position.y-p.y:F4},{rig.Head.position.y-p.y:F4},{rig.AnkleL.position.y-p.y:F4},{rig.AnkleR.position.y-p.y:F4},{XYZ(rig.WristL.position)},{XYZ(rig.WristR.position)},{XYZ(target)},{XYZ(rig.ArmR.position)},{p.y:F4}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            if (island)
+            {
+                foreach (var item in FindObjectsByType<World.WeaponPickup>())
+                {
+                    if (item.Taken || item.transform.childCount == 0) continue;
+                    var art = item.transform.GetChild(0);
+                    var headingTo = Quaternion.LookRotation(Vector3.Cross(art.forward, Vector3.up), Vector3.up);
+                    var shot = headingTo * Quaternion.Euler(54f, 19f, 0f);
+                    float range = item.Weapon.Class == WeaponClass.Shield ? 1.12f : 1.93f;
+                    var focus = art.position + art.forward * (item.Weapon.Class == WeaponClass.Spear ? 0.41f : 0f);
+                    cam.transform.SetPositionAndRotation(focus - shot * Vector3.forward * range, shot);
+                    yield return null;
+                    ScreenCapture.CaptureScreenshot(stem + "-" + item.Weapon.Class + ".png");
+                    yield return end;
+                }
+            }
+            Debug.Log($"Gather island={island} count={collected}.");
+            InputSystem.RemoveDevice(keyboard);
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.65f);
+            Application.Quit(collected == (island ? 1 : ids.Length) ? 0 : 1);
         }
 
         // Arrival at the camp. Approach the pot on foot and rest by the fire at dusk.

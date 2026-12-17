@@ -94,6 +94,7 @@ namespace Zeldexile.Characters
         /// <summary>Shield on the left forearm: at rest it hangs at the side, face out, as in the reference.</summary>
         public bool ShieldInHand { get; set; }
         private readonly SneakMotion _sneak = new();
+        internal readonly GatherMotion Gathering = new();
         internal Vector3? Hearth;
         internal bool WarmingHands => _sneak.Warmth > 0.75f;
         /// <summary>Low stance, shared with the controller while under cover.</summary>
@@ -268,6 +269,7 @@ namespace Zeldexile.Characters
             if (Rig == null || Source == null) return;
             var dt = Time.deltaTime;
             if (Rig.Direct != null && Rig.Direct.Driver != null) Rig.Direct.Driver.RestoreJointOffsets();
+            Gathering.Restore();
             var climber = Source.Locomotion == Locomotion.Climbing && PreviewClip == null ? Source as Player.PlayerMotor : null;
             _climb.Restore(Rig, climber != null);
             RestoreFeet();
@@ -356,6 +358,7 @@ namespace Zeldexile.Characters
             if (motor != null && motor.Dodging && IsStrike(CurrentAction)) CurrentAction = ActionKind.None;
             _dodge.Apply(motor, Rig, ref pose, ShieldGuardArm, ShieldInHand, Armed, speed, dt);
             ApplyAction(ref pose);
+            Gathering.Apply(this, ref pose, _crouchWeight, dt);
             var transfer = locomoting ? Mathf.InverseLerp(0.1f, 1.4f, speed) : 0f;
             _rollWeight = Mathf.Lerp(_rollWeight, transfer, 1f - Mathf.Exp(-11f * dt));
             // Transfer the centre of mass over the supporting leg, less at running speed.
@@ -372,6 +375,7 @@ namespace Zeldexile.Characters
             if (swimming && PreviewClip == null)
                 _swim.Float(Rig, swimWater, 1f - shelf);
             if (AdaptFeet) AdaptFeetToGround(grounded && !Kneeling, dt);
+            Gathering.Reach(transform);
             if (climber != null) _climb.Attach(Rig, climber);
             Rig.Wing?.Fly(Rig, Aiming || ActionPlaying || climber != null || swimming ||
                 Rig.Direct != null && Rig.Direct.Playing, speed, dt);
@@ -535,7 +539,7 @@ namespace Zeldexile.Characters
             var groundL = Probe(Rig.AnkleL, Rig.ToesL, plane, out var normalL, out var soleL, out var pointL, out var sensorL);
             var groundR = Probe(Rig.AnkleR, Rig.ToesR, plane, out var normalR, out var soleR, out var pointR, out var sensorR);
             var planting = on && !ActionPlaying && PreviewClip == null
-                && (_groundSpeed > 0.1f || _crouchWeight > 0.025f) && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
+                && (_groundSpeed > 0.1f || _crouchWeight > 0.025f || Gathering.Drop > 0.01f) && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
             float reach = Mathf.Lerp(0.118f, 0.082f, Mathf.InverseLerp(1.7f, 3.9f, _groundSpeed));
             reach = Mathf.Lerp(reach, 0.164f, Mathf.Abs(_pivot));
             var loadL = Mathf.Lerp(Mathf.Lerp(soleL, _sneak.LoadLeft, _crouchWeight), _duel.LoadLeft, _duel.Weight);
@@ -547,7 +551,7 @@ namespace Zeldexile.Characters
             var tiltR = on ? FootTilt(normalR, soleR) : Quaternion.identity;
             _footLiftL = FollowSlope(Rig.AnkleL, pointL, normalL, shiftL, tiltL, on ? groundL : 0f, _footLiftL, dt);
             _footLiftR = FollowSlope(Rig.AnkleR, pointR, normalR, shiftR, tiltR, on ? groundR : 0f, _footLiftR, dt);
-            _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR));
+            _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR)) - Gathering.Drop;
             Rig.Hips.position += Vector3.up * _hipsDrop;
             Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, _footLiftL - _hipsDrop, tiltL, shiftL);
             Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, _footLiftR - _hipsDrop, tiltR, shiftR);

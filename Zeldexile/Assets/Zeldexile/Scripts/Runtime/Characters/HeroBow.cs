@@ -32,11 +32,9 @@ namespace Zeldexile.Characters
         public Transform BackSocket { get; set; }
         public float Reach { get; set; } = 1f;
 
-        public static List<Renderer> Fit(CharacterRig rig, List<Renderer> originals, bool equipped)
+        /// <summary>Shared, braced bow for the back socket and equipment on the ground.</summary>
+        internal static Mesh RestMesh()
         {
-            if (rig == null) return originals;
-            var anchor = equipped ? rig.WristL : rig.Chest != null ? rig.Chest : rig.Torso;
-            if (anchor == null) return originals;
             if (_rest == null)
             {
                 var shape = new Bowyer();
@@ -44,6 +42,15 @@ namespace Zeldexile.Characters
                 _braced = shape.Braced.ToArray();
                 _drawn = shape.Drawn.ToArray();
             }
+            return _rest;
+        }
+
+        public static List<Renderer> Fit(CharacterRig rig, List<Renderer> originals, bool equipped)
+        {
+            if (rig == null) return originals;
+            var anchor = equipped ? rig.WristL : rig.Chest != null ? rig.Chest : rig.Torso;
+            if (anchor == null) return originals;
+            var rest = RestMesh();
             var socket = TravelGear.Piece(equipped ? "Pulso E~Arco@wood" : "Tórax~Arco Costas@wood",
                 anchor, Vector3.zero, Quaternion.identity);
             var display = socket.GetComponent<MeshRenderer>();
@@ -58,7 +65,7 @@ namespace Zeldexile.Characters
                 bow._rig = rig;
                 bow._display = display;
                 bow._points = new Vector3[_braced.Length];
-                bow._dynamic = Instantiate(_rest);
+                bow._dynamic = Instantiate(rest);
                 bow._dynamic.MarkDynamic();
                 socket.sharedMesh = bow._dynamic;
                 bow._combat = rig.GetComponentInParent<PlayerCombat>();
@@ -71,7 +78,7 @@ namespace Zeldexile.Characters
                 socket.transform.localPosition = new Vector3(0.052f, -0.033f, -0.154f);
                 socket.transform.localRotation = Quaternion.LookRotation(new Vector3(0.72f, -0.69f, 0f),
                     new Vector3(0.69f, 0.72f, 0f));
-                socket.sharedMesh = _rest;
+                socket.sharedMesh = rest;
             }
             if (originals != null)
                 foreach (var part in originals)

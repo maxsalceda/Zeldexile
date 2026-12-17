@@ -78,6 +78,11 @@ namespace Zeldexile.Characters
                 var dir = _head.InverseTransformDirection(ray);
                 goal = new Vector2(dir.x * 3.25f, dir.y * 3.2f);
             }
+            else if (active && _actor.Gathering.Active)
+            {
+                var dir = _head.InverseTransformDirection((_actor.Gathering.Focus - _head.position).normalized);
+                goal = new Vector2(dir.x * 1.6f, dir.y * 2.1f);
+            }
             _look = Vector2.Lerp(_look, Vector2.ClampMagnitude(goal, 1f), 1f - Mathf.Exp(-31f * dt));
 
             // Local clocks avoid changing the random sequence used for gameplay.

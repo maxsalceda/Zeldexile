@@ -9,19 +9,19 @@ using Zeldexile.Gameplay;
 using Zeldexile.Player;
 using Zeldexile.World;
 using Zeldexile.World.Atmosphere;
+using Zeldexile.World.Terrain;
 
 namespace Zeldexile.Tests
 {
     /// <summary>Boots the prototype island and checks the rules of the world: the same for runes, weapons and creatures.</summary>
     public sealed class HookTests
     {
-        private GameObject _world;
+        private PrototypeWorld _island;
 
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            _world = new GameObject("Zeldexile");
-            _world.AddComponent<PrototypeWorld>();
+            _island = new GameObject("Zeldexile").AddComponent<PrototypeWorld>();
             yield return null;
             // Let physics run so colliders created this frame are visible to queries.
             yield return new WaitForFixedUpdate();
@@ -47,7 +47,7 @@ namespace Zeldexile.Tests
         [Test]
         public void WorldBootsWithHeartsRunesAndAStartingKit()
         {
-            var player = Object.FindAnyObjectByType<PlayerCharacter>();
+            var player = _island.Player;
             Assert.That(player, Is.Not.Null);
             Assert.That(player.Runes.Select(r => r.Id), Is.EquivalentTo(new[] { "brasa", "geada", "faisca", "lufada" }));
             Assert.That(player.Health.Max, Is.EqualTo(12f), "Three hearts.");
@@ -97,7 +97,11 @@ namespace Zeldexile.Tests
         [UnityTest]
         public IEnumerator OnlyThreeIcePillarsStandAtOnce()
         {
-            var water = Object.FindAnyObjectByType<WaterVolume>();
+            // A region test can leave the valley loaded. Its lake has a
+            // different elevation and cannot be used at island coordinates.
+            var water = WaterVolume.At(new Vector3(24f, IslandShape.WaterSurface - 0.1f, 10f));
+            Assert.That(water, Is.Not.Null);
+            Assert.That(water.SurfaceY, Is.EqualTo(IslandShape.WaterSurface).Within(0.001f));
             var stats = SkillBuilder.Build(RuneCatalog.Geada, null);
             for (var i = 0; i < 4; i++)
             {
@@ -114,7 +118,7 @@ namespace Zeldexile.Tests
         [Test]
         public void WeaponsWearOutAndTheNextOneIsDrawn()
         {
-            var player = Object.FindAnyObjectByType<PlayerCharacter>();
+            var player = _island.Player;
             var stick = player.Weapon;
             var spare = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 1));
             player.GiveWeapon(spare);
@@ -132,7 +136,7 @@ namespace Zeldexile.Tests
         public IEnumerator CreaturesDropTheirWeaponAndReturnOnTheBloodMoon()
         {
             var enemy = EnemyBrain.Active.First(e => e.Family == EnemyFamily.Grunt);
-            var player = Object.FindAnyObjectByType<PlayerCharacter>();
+            var player = _island.Player;
             var pickupsBefore = Object.FindObjectsByType<WeaponPickup>().Length;
             var pointsBefore = player.World.Points;
 
@@ -154,10 +158,36 @@ namespace Zeldexile.Tests
             Assert.That(enemy.Health.IsDead, Is.False, "The blood moon brings creatures back.");
         }
 
+        [UnityTest]
+        public IEnumerator BloodMoonRestoresGroundGearEvenDuringPickup()
+        {
+            var sword = Object.FindObjectsByType<WeaponPickup>().First(w =>
+                w.Respawns && w.Weapon.Class == WeaponClass.OneHanded);
+            var old = sword.Weapon;
+            var art = sword.transform.GetChild(0);
+            var position = art.position;
+            var scale = art.localScale;
+            var rotation = art.rotation;
+            sword.Interact(_island.Player);
+            Assert.That(sword.Taken, Is.True);
+            yield return new WaitForSeconds(0.12f);
+            _island.Atmosphere.Clock.Set(4, 23.999f);
+            float timeout = Time.time + 2.5f;
+            while (sword.Taken && Time.time < timeout) yield return null;
+            Assert.That(sword.Taken, Is.False);
+            Assert.That(sword.Weapon, Is.Not.SameAs(old));
+            Assert.That(_island.Player.Gear.Contains(old), Is.True);
+            yield return new WaitForSeconds(0.9f);
+            Assert.That(art.gameObject.activeInHierarchy, Is.True);
+            Assert.That(Vector3.Distance(art.position, position), Is.LessThan(0.001f));
+            Assert.That(Vector3.Distance(art.localScale, scale), Is.LessThan(0.001f));
+            Assert.That(Quaternion.Angle(art.rotation, rotation), Is.LessThan(0.1f));
+        }
+
         [Test]
         public void DefenseAndFoodFollowTheSameRulesAsCreatures()
         {
-            var player = Object.FindAnyObjectByType<PlayerCharacter>();
+            var player = _island.Player;
             Assert.That(player.Defense, Is.EqualTo(2), "Old shirt and trousers: 1 + 1.");
             var before = player.Health.Current;
             player.Health.TakeDamage(10f, Element.None);
