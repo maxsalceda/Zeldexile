@@ -62,7 +62,7 @@ namespace Zeldexile.Gameplay
                 : Array.IndexOf(args, "-zxglide") >= 0 ? GlideSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxclimb") >= 0 ? ClimbSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
-                : Array.IndexOf(args, "-zxface") >= 0 ? FaceSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxface") >= 0 || Array.IndexOf(args, "-zxfigure") >= 0 ? FaceSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxjump") >= 0 ? JumpSequence(args[index + 1])
@@ -225,14 +225,37 @@ namespace Zeldexile.Gameplay
             var stem = System.IO.Path.ChangeExtension(path, null);
             cam.nearClipPlane = 0.035f;
             cam.fieldOfView = 29f;
-            var focus = root.position + Vector3.up * 1.418f;
+            var focus = rig.Head.position + Vector3.up * 0.065f;
+            // -zxface -zxeffort also follows the head through changes of gait.
+            var figure = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxfigure") >= 0;
+            var effort = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxeffort") >= 0;
             var frameEnd = new WaitForEndOfFrame();
             var previous = 0f;
-            for (int i = 0; i < 180; i++)
+            for (int i = 0; i < (figure ? 300 : 180); i++)
             {
                 float yaw = Mathf.SmoothStep(10f, -9f, (i-55f) / 73f);
-                var q = Quaternion.Euler(-5f, root.eulerAngles.y + 180f + yaw, 0f);
-                cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * 0.8f, q);
+                if (figure)
+                {
+                    // Open on the shoulders, then pull back for a full-body
+                    // evaluation of arm swing, transition to sprint and braking.
+                    var pull = Mathf.SmoothStep(0f, 1f, (i - 7f) / 67f);
+                    Pilot.ScriptedMove = i < 48 || i >= 254 ? Vector2.zero : Vector2.up * (i < 151 ? 0.5f : 1f);
+                    Pilot.ScriptedSprint = i >= 202 && i < 254;
+                    yaw = 22f - 94f * Mathf.SmoothStep(0f, 1f, i / 188f)
+                        + 63f * Mathf.SmoothStep(0f, 1f, (i - 202f) / 97f);
+                    focus = root.position + Vector3.up * Mathf.Lerp(1.347f, 0.794f, pull);
+                    cam.fieldOfView = Mathf.Lerp(23f, 45f, pull);
+                }
+                else if (effort)
+                {
+                    float speed = i < 16 || i >= 147 ? 0f : i < 51 ? 0.5f : 1f;
+                    Pilot.ScriptedMove = Vector2.up * speed;
+                    Pilot.ScriptedSprint = i >= 85 && i < 147;
+                    yaw = Mathf.Lerp(0f, -65f, Mathf.SmoothStep(0f, 1f, (i - 88) / 55f));
+                    focus = rig.Head.position + Vector3.up * 0.051f;
+                }
+                var q = Quaternion.Euler(figure ? 6f : -5f, root.eulerAngles.y + 180f + yaw, 0f);
+                cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * (figure ? 2.58f : effort ? 0.975f : 0.8f), q);
                 ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return frameEnd;
                 skin.GetPropertyBlock(block);
@@ -242,6 +265,8 @@ namespace Zeldexile.Gameplay
                 previous = face.x;
                 yield return null;
             }
+            Pilot.ScriptedMove = null;
+            Pilot.ScriptedSprint = false;
             Time.captureFramerate = 0;
             yield return new WaitForSecondsRealtime(0.6f);
             Application.Quit();

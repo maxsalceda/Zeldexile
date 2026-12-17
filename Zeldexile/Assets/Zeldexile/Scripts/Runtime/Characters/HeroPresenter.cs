@@ -408,7 +408,7 @@ namespace Zeldexile.Characters
             {
                 direct.GroundRig = Rig;
                 if (direct.Current != Rig.Sprint || !direct.Playing) direct.Play(Rig.Sprint, true, 0.2f, Animator.SprintStart * Rig.Sprint.Duration);
-                direct.SetLoopRate(Mathf.Clamp(speed / 4.90f, 0.86f, 1.49f));
+                direct.SetLoopRate(Mathf.Clamp(speed / 4.90f, 0.86f, 1.49f) / Rig.StrideScale);
             }
             else if (direct.Playing)
             {

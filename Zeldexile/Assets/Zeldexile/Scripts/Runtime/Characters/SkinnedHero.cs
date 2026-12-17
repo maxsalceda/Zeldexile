@@ -76,6 +76,7 @@ namespace Zeldexile.Characters
             var hips = P("Hips");
             model.transform.localPosition -= new Vector3(hips.x, low, hips.z);
 
+            var strideScale = style.SkinnedModel == "heroi_meshy" ? HeroAnatomy.Fit(r, bones, skins, skeleton) : 1f;
             var material = TexturedMaterial(style.SkinnedModel);
             foreach (var skin in skins)
             {
@@ -86,7 +87,9 @@ namespace Zeldexile.Characters
             }
 
             var rig = root.AddComponent<CharacterRig>();
+            rig.StrideScale = strideScale;
             var driver = root.AddComponent<SkinnedRigDriver>();
+            if (bones.TryGetValue("Spine1", out var midSpine)) driver.SetIntermediateSpine(midSpine);
             Transform Joint(string name, Transform jointParent)
             {
                 var index = System.Array.FindIndex(Map, m => m.joint == name);
@@ -201,6 +204,7 @@ namespace Zeldexile.Characters
             public Vector3[] Axes;
             public Quaternion[] Rest;
             public bool Thumb;
+            public float RelaxedCurl;
         }
 
         /// <summary>
@@ -230,7 +234,13 @@ namespace Zeldexile.Characters
                     rest[i] = chain[i].localRotation;
                 }
 
-                chains.Add(new FingerChain { Bones = chain.ToArray(), Axes = axes, Rest = rest, Thumb = finger == "Thumb" });
+                // A relaxed hand curls more towards the little finger. The
+                // progression disappears at full extension and on a tight grip.
+                float ease = finger == "Index" ? -5f : finger == "Ring" ? 4f : finger == "Pinky" ? 8f : 0f;
+                chains.Add(new FingerChain
+                {
+                    Bones = chain.ToArray(), Axes = axes, Rest = rest, Thumb = finger == "Thumb", RelaxedCurl = ease
+                });
             }
 
             return chains;
@@ -547,6 +557,16 @@ namespace Zeldexile.Characters
         private readonly List<(Transform joint, Transform bone, Quaternion offset)> _pairs = new List<(Transform, Transform, Quaternion)>();
         private Transform _hipsJoint;
         private Transform _hipsBone;
+        private Transform _midSpine;
+        private Quaternion _midRest;
+
+        // The procedural rig has two spine joints. Clips write to all three.
+        // Reset the otherwise undriven middle link before blending each frame.
+        internal void SetIntermediateSpine(Transform bone)
+        {
+            _midSpine = bone;
+            _midRest = bone.localRotation;
+        }
 
         public void Add(Transform joint, Transform bone)
         {
@@ -601,6 +621,7 @@ namespace Zeldexile.Characters
         private void LateUpdate()
         {
             if (_hipsBone != null) _hipsBone.position = _hipsJoint.position;
+            if (_midSpine != null) _midSpine.localRotation = _midRest;
             foreach (var (joint, bone, offset) in _pairs)
                 bone.rotation = joint.rotation * offset;
 
@@ -609,10 +630,11 @@ namespace Zeldexile.Characters
                 var x = curl.localEulerAngles.x;
                 if (x > 180f) x -= 360f;
                 var fold = Mathf.Clamp(-x, -10f, 95f);
+                float ease = Mathf.Clamp01(fold / 22f) * Mathf.Clamp01((56f - fold) / 30f);
                 foreach (var finger in fingers)
                     for (var i = 0; i < finger.Bones.Length; i++)
                     {
-                        var angle = fold * PhalanxShare[Mathf.Min(i, PhalanxShare.Length - 1)] * (finger.Thumb ? 0.45f : 1f);
+                        var angle = (fold + finger.RelaxedCurl * ease) * PhalanxShare[Mathf.Min(i, PhalanxShare.Length - 1)] * (finger.Thumb ? 0.45f : 1f);
                         finger.Bones[i].localRotation = finger.Rest[i] * Quaternion.AngleAxis(angle, finger.Axes[i]);
                     }
             }

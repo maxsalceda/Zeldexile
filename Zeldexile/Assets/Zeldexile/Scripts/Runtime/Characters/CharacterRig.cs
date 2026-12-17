@@ -234,6 +234,8 @@ namespace Zeldexile.Characters
         public DirectClip SheatheSword;
 
         public float HipsHeight { get; internal set; }
+        // Ratio of the fitted leg reach to the gait capture's leg reach.
+        internal float StrideScale { get; set; } = 1f;
 
         /// <summary>Height of the soles at rest, in the rig's local space: where the ground is.</summary>
         public float GroundY { get; private set; }
@@ -342,12 +344,13 @@ namespace Zeldexile.Characters
                 var foot = ankle != null ? ankle : knee;
                 if (foot == null) continue;
                 var heel = transform.InverseTransformPoint(foot.position);
-                AddContact(foot, new Vector3(heel.x, GroundY, heel.z - 0.08f));
+                var fittedBoot = StrideScale != 1f;
+                AddContact(foot, new Vector3(heel.x, GroundY, heel.z - (fittedBoot ? 0.061f : 0.08f)));
                 AddContact(foot, new Vector3(heel.x, GroundY, heel.z + 0.08f));
                 if (toes != null)
                 {
                     var ball = transform.InverseTransformPoint(toes.position);
-                    AddContact(toes, new Vector3(ball.x, GroundY, ball.z + 0.09f));
+                    AddContact(toes, new Vector3(ball.x, GroundY, ball.z + (fittedBoot ? 0.048f : 0.09f)));
                 }
 
                 if (knee != null && knee != foot)

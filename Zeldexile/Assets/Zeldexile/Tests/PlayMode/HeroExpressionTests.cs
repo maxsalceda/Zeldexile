@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -12,7 +13,52 @@ namespace Zeldexile.Tests
     {
         [UnityTest]
         public IEnumerator BlinkAtRestAndReactToSprint() =>
-            HeroRunway.Run(0f, false, Observe, maxFrames: 450);
+            HeroRunway.Run(0f, false, Observe, maxFrames: 600);
+
+        [UnityTest]
+        public IEnumerator AimingTracksTheSightlineAndHurtTriggersAReflex()
+        {
+            int rate = Time.captureFramerate;
+            var root = new GameObject("Sightline");
+            try
+            {
+                Time.captureFramerate = 60;
+                var actor = root.AddComponent<CharacterAnimator>();
+                actor.enabled = false; // Isolate eye movement from the upper-body pose.
+                actor.Rig = CharacterRig.Build(root.transform, RigStyle.Hero);
+                var skin = actor.Rig.GetComponentInChildren<HeroExpression>().GetComponent<SkinnedMeshRenderer>();
+                var block = new MaterialPropertyBlock();
+                int face = Shader.PropertyToID("_ZxFace"), acting = Shader.PropertyToID("_ZxActing");
+                actor.Aiming = true;
+                foreach (int side in new[] { 1, -1 })
+                {
+                    actor.Rig.Head.localRotation = Quaternion.Euler(0f, 12f * side, 0f);
+                    actor.AimPitch = -15f * side;
+                    for (int i = 0; i < 15; i++) yield return null;
+                    skin.GetPropertyBlock(block);
+                    var look = block.GetVector(face);
+                    Assert.That(side * look.y, Is.LessThan(-0.45f), "Eyes should counter the head yaw.");
+                    Assert.That(side * look.z, Is.GreaterThan(0.59f), "Eyes should follow the bow pitch.");
+                    Assert.That(block.GetVector(acting).z, Is.GreaterThan(0.3f), "Sightline squint.");
+                    Assert.That(block.GetVector(acting).x, Is.LessThan(0.02f), "Aiming at rest should not open the jaw.");
+                }
+                actor.Aiming = false;
+                actor.Play(ActionKind.Hurt);
+                for (int i = 0; i < 7; i++) yield return null;
+                skin.GetPropertyBlock(block);
+                Assert.That(block.GetVector(face).x, Is.GreaterThan(0.95f), "Reflex blink.");
+                Assert.That(block.GetVector(acting).x, Is.GreaterThan(0.45f), "Jaw recoil.");
+                for (int i = 0; i < 40; i++) yield return null;
+                skin.GetPropertyBlock(block);
+                Assert.That(block.GetVector(face).x, Is.LessThan(0.05f));
+                Assert.That(block.GetVector(acting).x, Is.LessThan(0.03f));
+            }
+            finally
+            {
+                Time.captureFramerate = rate;
+                Object.Destroy(root);
+            }
+        }
 
         private static IEnumerator Observe(PlayerMotor motor, CharacterRig rig)
         {
@@ -23,7 +69,31 @@ namespace Zeldexile.Tests
             Assert.That(skin, Is.Not.Null, "The visible hero needs the ZX_HERO shader variant.");
             var block = new MaterialPropertyBlock();
             var faceId = Shader.PropertyToID("_ZxFace");
+            var actingId = Shader.PropertyToID("_ZxActing");
             var mesh = skin.sharedMesh;
+            int jaw = mesh.GetBlendShapeIndex("JawOpen");
+            Assert.That(jaw, Is.GreaterThanOrEqualTo(0), "A visible jaw shape is required.");
+            var portrait = new List<Vector3>();
+            mesh.GetUVs(2, portrait);
+            Assert.That(portrait.Count, Is.EqualTo(mesh.vertexCount));
+            var delta = new Vector3[mesh.vertexCount];
+            mesh.GetBlendShapeFrameVertices(jaw, 0, delta, null, null);
+            float toMm = 1640f / mesh.bounds.size.y;
+            float drop = 0f;
+            int chin = 0;
+            for (int i = 0; i < delta.Length; i++)
+            {
+                if (delta[i].sqrMagnitude == 0f) continue;
+                var p = portrait[i];
+                Assert.That(p.y, Is.InRange(1397f, 1432f), "The mouth moved an upper-face or neck vertex.");
+                Assert.That(Mathf.Abs(p.x), Is.LessThan(40f));
+                Assert.That(p.z, Is.Positive);
+                float down = -delta[i].y * toMm;
+                drop = Mathf.Max(drop, down);
+                if (down > 3.8f) chin++;
+            }
+            Assert.That(chin, Is.GreaterThan(12));
+            Assert.That(drop, Is.InRange(4.4f,7.4f));
             var locks = new[] { "LocksSide", "LocksLift", "LocksTrail" };
             var indices = locks.Select(mesh.GetBlendShapeIndex).ToArray();
             var minimum = new float[locks.Length];
@@ -41,6 +111,7 @@ namespace Zeldexile.Tests
             var closed = false;
             var blinks = 0;
             float resting = 0f, exertion = 0f;
+            float maxJaw = 0f, minJaw = 1f, archMin = 1f, archMax = -1f;
             for (var frame = 0; frame < total; frame++)
             {
                 if (frame == idle)
@@ -53,6 +124,14 @@ namespace Zeldexile.Tests
                 skin.GetPropertyBlock(block);
                 Assert.That(block.HasVector(faceId), Is.True, "Missing per-renderer _ZxFace.");
                 var face = block.GetVector(faceId);
+                Assert.That(block.HasVector(actingId), Is.True);
+                var acting = block.GetVector(actingId);
+                Assert.That(acting.x, Is.InRange(0f, 1f));
+                Assert.That(acting.y, Is.InRange(-1f, 1f));
+                Assert.That(acting.z, Is.InRange(0f, 1f));
+                Assert.That(acting.w, Is.InRange(0f, 1f));
+                Assert.That(skin.GetBlendShapeWeight(jaw), Is.EqualTo(100f * acting.x).Within(0.01f),
+                    "Lip opening and jaw must be driven from the same breath.");
                 Assert.That(face.x, Is.InRange(0f, 1f), "Blink");
                 for (var axis = 1; axis < 4; axis++)
                     Assert.That(face[axis], Is.InRange(-1f, 1f), "Gaze or effort outside its signed range.");
@@ -71,6 +150,9 @@ namespace Zeldexile.Tests
                 {
                     Assert.That(motor.IsGrounded && !motor.Sprinting, Is.True);
                     resting += face.w / fps;
+                    Assert.That(acting.x, Is.LessThan(0.02f));
+                    archMin = Mathf.Min(archMin, acting.y);
+                    archMax = Mathf.Max(archMax, acting.y);
                 }
                 if (frame >= total - fps)
                 {
@@ -78,6 +160,8 @@ namespace Zeldexile.Tests
                     Assert.That(rig.Direct.Current, Is.SameAs(rig.Sprint));
                     Assert.That(motor.Velocity.z, Is.GreaterThan(6f));
                     exertion += face.w / fps;
+                    maxJaw = Mathf.Max(maxJaw, acting.x);
+                    minJaw = Mathf.Min(minJaw, acting.x);
                 }
                 for (var i = 0; i < indices.Length; i++)
                 {
@@ -98,11 +182,27 @@ namespace Zeldexile.Tests
             Assert.That(blinks, Is.Positive, "No complete open-close-open blink.");
             Assert.That(resting, Is.Negative);
             Assert.That(exertion, Is.Positive);
+            Assert.That(maxJaw - minJaw, Is.GreaterThan(0.17f), "The jaw did not cycle during sprint.");
+            Assert.That(archMax - archMin, Is.GreaterThan(0.015f), "Brows remained static.");
             Assert.That(maximum[widest] - minimum[widest], Is.GreaterThan(0.1f), "Hair remained rigid.");
             // A moving weight on an empty shape would still leave the hair rigid.
             var offsets = new Vector3[mesh.vertexCount];
             mesh.GetBlendShapeFrameVertices(indices[widest], 0, offsets, null, null);
             Assert.That(offsets.Any(v => v.sqrMagnitude > 0f), Is.True, "No hair vertices move.");
+
+            // Check that breathing survives the stop, then settles rather than
+            // snapping back to a closed mouth or continuing at a running pace.
+            PlayerInputReader.ScriptedMove = Vector2.zero;
+            PlayerInputReader.ScriptedSprint = false;
+            for (int i = 0; i < 2*fps; i++)
+            {
+                yield return null;
+                skin.GetPropertyBlock(block);
+                if (i == fps / 2) Assert.That(block.GetVector(actingId).w, Is.GreaterThan(0.5f));
+            }
+            float remaining = block.GetVector(actingId).w;
+            Assert.That(remaining, Is.LessThan(0.36f));
+            Debug.Log($"Hero jaw: {chin} chin vertices, drop {drop:F2} mm, sprint {minJaw:P0}–{maxJaw:P0}, recovery {remaining:P0}");
         }
     }
 }

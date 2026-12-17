@@ -87,6 +87,10 @@ namespace Zeldexile.Tests
             Assert.That(arrow.localBounds.size.z, Is.GreaterThan(0.5f));
 
             var worstAim = 0f;
+            var worstGap = 0f;
+            var worstBend = 0f;
+            var skeleton = rig.Direct.Skeleton;
+            var knuckle = skeleton.Bones[skeleton.IndexOf("RightHandMiddle1")];
             var high = float.MinValue;
             var low = float.MaxValue;
             foreach (var sign in new[] { 1f, -1f })
@@ -105,6 +109,14 @@ namespace Zeldexile.Tests
                     Assert.That(Vector3.Distance(arrow.transform.position, rig.WristR.position), Is.LessThan(0.12f));
                     Assert.That(Vector3.Distance(rig.WristR.position, rig.Head.position), Is.LessThan(0.18f));
                     Assert.That(rig.WristL.position.z - rig.WristR.position.z, Is.GreaterThan(0.24f));
+                    // At level aim the arrow should be pinched between the fingers,
+                    // not hovering above the draw hand at forehead height.
+                    var hook = rig.WristR.TransformPoint(new Vector3(-0.012f, -0.106f, 0.016f));
+                    worstGap = Mathf.Max(worstGap, Vector3.Distance(hook, arrow.transform.position));
+                    worstBend = Mathf.Max(worstBend, Vector3.Angle(rig.WristR.position - rig.ElbowR.position,
+                        knuckle.position - rig.WristR.position));
+                    var grip = rig.WristL.TransformPoint(new Vector3(0.008f, -0.092f, 0.010f));
+                    Assert.That(Vector3.Distance(grip, hand.transform.position), Is.LessThan(0.012f));
                     worstAim = Mathf.Max(worstAim, Vector3.Angle(arrow.transform.forward, Vector3.forward));
                     low = Mathf.Min(low, HipYaw());
                     high = Mathf.Max(high, HipYaw());
@@ -113,7 +125,9 @@ namespace Zeldexile.Tests
                 Assert.That(sign * travel.x, Is.GreaterThan(0.45f), "The gamepad did not produce a side step.");
                 Assert.That(Mathf.Abs(travel.z), Is.LessThan(0.05f));
             }
-            Debug.Log($"Bow draw={draw:F3} m, hip yaw={low:F1}..{high:F1} deg, max arrow deviation={worstAim:F1} deg");
+            Debug.Log($"Bow draw={draw:F3} m, hip yaw={low:F1}..{high:F1} deg, max arrow deviation={worstAim:F1} deg, nock gap={worstGap:F4} m, wrist bend={worstBend:F1} deg");
+            Assert.That(worstGap, Is.LessThan(0.012f), "The nock left the string hand.");
+            Assert.That(worstBend, Is.LessThan(48f), "The string hand bent across the forearm.");
             Assert.That(low, Is.GreaterThan(6f));
             Assert.That(high, Is.LessThan(39f));
             Assert.That(high - low, Is.GreaterThan(2f), "The hips never transferred weight across the stance.");

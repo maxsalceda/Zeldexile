@@ -507,6 +507,9 @@ namespace Zeldexile.Characters
             // The duel steps already interpolate their targets. A second slow filter would
             // shorten the stride and move a planted boot while the character circles.
             var footK = Mathf.Lerp(k, 1f - Mathf.Exp(-54f * dt), Mathf.Max(_duel.Weight, _crouchWeight));
+            // Keep the shorter legs moving at the speed of the ground through mid-stance.
+            var jog = Mathf.InverseLerp(2.6f, 4f, _groundSpeed) * _rollWeight;
+            footK = Mathf.Max(footK, Mathf.Lerp(k, 1f - Mathf.Exp(-21f * dt), jog));
             var launch = Mathf.SmoothStep(0f, 1f, _opening / 0.094f) * (1f - Mathf.SmoothStep(0f, 1f, _opening / 0.25f));
             footK = Mathf.Lerp(footK, 1f - Mathf.Exp(-32f * dt), Mathf.Max(launch, Mathf.Abs(_pivot)));
             Blend(Rig.LegL, N(pose.LegL), footK);
@@ -640,7 +643,7 @@ namespace Zeldexile.Characters
             var planting = on && (!ActionPlaying || ActiveParry) && PreviewClip == null
                 && (settling || _groundSpeed > 0.1f || Mathf.Abs(_pivot) > 0.12f || _crouchWeight > 0.025f || Gathering.Drop > 0.01f)
                 && (direct == null || direct.Weight < (blendingRun ? 0.59f : 0.10f));
-            float reach = Mathf.Lerp(0.118f, 0.082f, Mathf.InverseLerp(1.7f, 3.9f, _groundSpeed));
+            float reach = Mathf.Lerp(0.118f, 0.115f, Mathf.InverseLerp(1.7f, 3.9f, _groundSpeed));
             reach = Mathf.Lerp(reach, 0.246f, Mathf.Abs(_pivot));
             if (settling || _settleTime < 0.33f) reach = Mathf.Max(reach, 0.213f);
             var loadL = Mathf.Lerp(Mathf.Lerp(soleL, _sneak.LoadLeft, _crouchWeight), _duel.LoadLeft, _duel.Weight);
@@ -1003,7 +1006,7 @@ namespace Zeldexile.Characters
         /// The clavicle lifts as the arm rises and reaches forward with it; the shoulder bone then takes the
         /// remaining rotation, so the arm points exactly where the pose says while the shoulder moves.
         /// </summary>
-        private static void Arm(Transform clavicle, Transform arm, Quaternion pose, float side, float k)
+        private void Arm(Transform clavicle, Transform arm, Quaternion pose, float side, float k)
         {
             if (clavicle == null)
             {
@@ -1012,6 +1015,16 @@ namespace Zeldexile.Characters
             }
 
             var clav = Shoulder(pose, side);
+            // A free shoulder comes back with the trailing elbow. The sternum rises
+            // before the wrist settles. Keep the authored reach for held objects.
+            if (_easyStance > 0f && Source.Locomotion == Locomotion.Grounded && !ActionPlaying &&
+                !Tracking && !Aiming && !Kneeling && !Guarding && !Armed && !ShieldInHand && PreviewClip == null)
+            {
+                float trail = Mathf.Clamp01(-(pose * Vector3.down).z * 1.65f);
+                float breathe = Mathf.Sin(_idleTime * 1.65f + 0.35f) * (1f - _rollWeight);
+                float rise = 1.4f * breathe - 1.9f * trail;
+                clav *= E(0f, side * (7.5f * trail + 1.2f * breathe) * _easyStance, side * rise * _easyStance);
+            }
             Blend(clavicle, clav, k);
             Blend(arm, Quaternion.Inverse(clav) * pose, k);
         }
@@ -1190,7 +1203,7 @@ namespace Zeldexile.Characters
             var runW = runClip == walk ? 0f
                 : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(walkTop, Mathf.Max(walkTop + 0.5f, runClip.Speed * 0.9f), speed));
 
-            var cycle = Mathf.Lerp(walk.CycleDistance, runClip.CycleDistance, runW);
+            var cycle = Mathf.Lerp(walk.CycleDistance, runClip.CycleDistance, runW) * Rig.StrideScale;
             var loop = Mathf.Lerp(walk.Duration, runClip.Duration, runW);
 
             // Cadence: the loop plays at the rate that keeps the planted foot still, but never more than 1.4 times
@@ -1278,7 +1291,7 @@ namespace Zeldexile.Characters
                 var easy = Armed || Tracking ? 0f : 1f - moving;
                 var spine = N(pose.Hips) * N(pose.Torso);
                 var head = Quaternion.Inverse(spine) * E(0f, 32f * easy) * spine * N(pose.Head);
-                pose.Head = head * E(-rest * glance * 5f - easy * 13f, yaw + turn, -yaw * 0.14f);
+                pose.Head = head * E(-rest * glance * 5f - easy * 16f, yaw + turn, -yaw * 0.14f);
                 pose.Torso = N(pose.Torso) * E(0f, yaw * 0.13f, 0f);
                 if (!Armed) pose.WristR = N(pose.WristR) * E(rest * Mathf.Sin(t * 1.7f) * 5f);
             }
@@ -1359,7 +1372,7 @@ namespace Zeldexile.Characters
                     pose.WristL = N(pose.WristL) * E(6f * trail, 0f, -2f * relaxed);
                 }
                 pose.Torso = E(2.6f * relaxed, 0f, -1.2f * trail) * N(pose.Torso);
-                pose.Head = E(-2f * relaxed, 0f, 0.8f * trail) * N(pose.Head);
+                pose.Head = E(-2f * relaxed - (Armed || Tracking ? 0f : 4.5f * moving), 0f, 0.8f * trail) * N(pose.Head);
             }
             if (Armed)
             {
@@ -1416,16 +1429,23 @@ namespace Zeldexile.Characters
             // seams of the trousers and keep a soft bend in the elbows.
             float inhale = Mathf.Sin(_idleTime * 1.65f);
             float settle = Mathf.Sin(_idleTime * 1.65f - 0.74f);
-            neutral.ArmR = S(idle.ArmR, E(7f - 1.4f * inhale, -5f, 7f + 1.42f * inhale), 0.60f);
-            neutral.ElbowR = S(idle.ElbowR, E(-17f + 2.2f * settle, -3f, -2f), 0.58f);
+            // The capture carries a raised shield even when both hands are
+            // empty. Unwind that permanent twist and hunch without cancelling
+            // the small rotations of the breathing cycle or moving the gaze.
+            var chest = N(idle.Hips) * N(idle.Torso);
+            var release = E(-12.4f, 19f, -4.3f);
+            neutral.Torso = Quaternion.Inverse(N(idle.Hips)) * release * chest;
+            neutral.Head = Quaternion.Inverse(neutral.Torso) * N(idle.Torso) * N(idle.Head);
+            neutral.ArmR = S(idle.ArmR, E(5f - 1.4f * inhale, -7f, 1.5f + 0.92f * inhale), 0.80f);
+            neutral.ElbowR = S(idle.ElbowR, E(-19f + 2.2f * settle, -3f, -3f), 0.74f);
             neutral.WristR = S(idle.WristR, E(3f, -5f, -3f), 0.44f);
-            neutral.FingersR = S(idle.FingersR, E(-19f + 3f * settle), 0.72f);
+            neutral.FingersR = S(idle.FingersR, E(-24f + 3f * settle), 0.84f);
             if (!ShieldInHand)
             {
-                neutral.ArmL = S(idle.ArmL, E(4f - inhale, 6f, -8f - inhale), 0.56f);
-                neutral.ElbowL = S(idle.ElbowL, E(-14f + 1.7f * settle, 3f, 2f), 0.52f);
+                neutral.ArmL = S(idle.ArmL, E(5f - inhale, 6f, -8.0f - inhale), 0.75f);
+                neutral.ElbowL = S(idle.ElbowL, E(-17f + 1.7f * settle, 3f, 3f), 0.70f);
                 neutral.WristL = S(idle.WristL, E(4f, 4f, 2f), 0.46f);
-                neutral.FingersL = S(idle.FingersL, E(-16f + 2f * settle), 0.73f);
+                neutral.FingersL = S(idle.FingersL, E(-21f + 2f * settle), 0.86f);
             }
             idle = Mix(idle, neutral, weight);
         }

@@ -5,6 +5,20 @@ using Zeldexile.World;
 
 namespace Zeldexile.Characters
 {
+    // Reach for the bow after the body pose but before the skin follows the arm.
+    [DefaultExecutionOrder(960)]
+    internal sealed class BowTransfer : MonoBehaviour
+    {
+        internal HeroBow Bow;
+        internal CharacterRig Rig;
+
+        private void LateUpdate()
+        {
+            if (Bow == null || Bow.BackSocket == null || Bow.Reach <= 0f || Bow.Reach >= 1f) return;
+            BowPose.Carry(Rig, Bow.BackSocket, Bow.Reach);
+        }
+    }
+
     /// <summary>Recurved bow. The carried copy is static. Only the bow in use flexes,
     /// following the two wrists after the final skeletal pose has been applied.</summary>
     [DefaultExecutionOrder(1180)]
@@ -58,6 +72,9 @@ namespace Zeldexile.Characters
             if (equipped)
             {
                 var bow = socket.gameObject.AddComponent<HeroBow>();
+                var transfer = socket.gameObject.AddComponent<BowTransfer>();
+                transfer.Bow = bow;
+                transfer.Rig = rig;
                 var arrow = TravelGear.Piece("Flecha", socket.transform, Vector3.zero, Quaternion.identity);
                 arrow.sharedMesh = TravelGear.Arrow();
                 bow._arrow = arrow.transform;
@@ -126,39 +143,35 @@ namespace Zeldexile.Characters
                 return;
             }
             var body = _rig.transform;
-            var wrist = _rig.WristL;
-            var reach = _rig.ElbowL != null ? (wrist.position - _rig.ElbowL.position).normalized : body.forward;
-            var grip = wrist.position + reach * 0.066f;
-            var nock = _rig.WristR != null ? _rig.WristR.position + body.forward * 0.076f - body.right * 0.018f
-                : grip - body.forward * Brace;
-            var aim = grip - nock;
-            // The left hand comes up from the side. Avoid flipping the bow while
-            // the string hand is still on its way to the cheek.
-            var align = Mathf.InverseLerp(0.06f, 0.31f, Vector3.Dot(aim, body.forward));
+            var grip = _rig.WristL.TransformPoint(BowPose.Grip);
             var camera = _combat != null && _combat.Motor != null ? _combat.Motor.CameraRig : null;
             var pitch = camera != null ? Mathf.Clamp(camera.Pitch, -40f, 58f) : 0f;
-            var sight = body.TransformDirection(Quaternion.Euler(pitch, 0f, 0f) * Vector3.forward);
-            var facing = Vector3.Slerp(body.forward, sight, align);
-            var orientation = Quaternion.LookRotation(facing, body.up);
+            var bow = body.rotation * Quaternion.Euler(pitch, 0f, 0f);
+            var sight = bow * Vector3.forward;
+            var shelf = grip + bow * BowPose.Shelf;
+            var depth = _rig.WristR != null ? Vector3.Dot(shelf - _rig.WristR.TransformPoint(BowPose.Hook), sight) : Brace;
+            // The left hand comes up from the side. Avoid flipping the bow while
+            // the string hand is still on its way to the cheek.
+            var align = Mathf.InverseLerp(0.06f, 0.31f, depth);
+            var orientation = Quaternion.Slerp(body.rotation, bow, align);
             if (BackSocket != null && Reach < 1f)
             {
-                // Unhook the bow over the left shoulder, clearing the rim of the shield.
-                var t = Mathf.SmoothStep(0f, 1f, Reach);
-                var clearance = body.TransformDirection(new Vector3(-0.51f, 0.31f, -0.12f));
-                grip = Vector3.Lerp(BackSocket.position, grip, t) + clearance * (4f * t * (1f - t));
-                orientation = Quaternion.Slerp(BackSocket.rotation, orientation, t);
+                // Stay on the back until the hand actually reaches the lower limb.
+                orientation = Quaternion.Slerp(BackSocket.rotation, orientation, BowPose.Transfer(Reach));
+                var hold = grip - orientation * BowPose.CarryPoint(Reach);
+                grip = Vector3.Lerp(BackSocket.position, hold, Mathf.SmoothStep(0f, 1f, (Reach - 0.16f) / 0.06f));
             }
             transform.SetPositionAndRotation(grip, orientation);
             var elapsed = Time.time - _lastShot;
             var reload = Mathf.SmoothStep(0f, 1f, (elapsed - 0.07f) / 0.18f);
-            var target = Mathf.InverseLerp(Brace, FullDraw, aim.magnitude) * align * reload *
+            var target = Mathf.InverseLerp(Brace, FullDraw, depth) * align * reload *
                 Mathf.InverseLerp(0.82f, 1f, Reach);
             _weight = Mathf.MoveTowards(_weight, target, Time.deltaTime * (elapsed < 0.08f ? 24f : 6f));
             for (var i = 0; i < _points.Length; i++)
                 _points[i] = Vector3.LerpUnclamped(_braced[i], _drawn[i], _weight);
             bool loaded = Reach >= 0.98f && reload > 0.75f && align > 0.4f && _combat != null && _combat.Character.Arrows > 0;
             if (_arrow.gameObject.activeSelf != loaded) _arrow.gameObject.SetActive(loaded);
-            _arrow.localPosition = new Vector3(-0.021f, 0.046f, -Mathf.Lerp(Brace, FullDraw, _weight));
+            _arrow.localPosition = BowPose.Shelf + Vector3.back * Mathf.Lerp(Brace, FullDraw, _weight);
             _dynamic.vertices = _points;
             _dynamic.RecalculateNormals();
             _dynamic.RecalculateBounds();
@@ -191,8 +204,8 @@ namespace Zeldexile.Characters
                 var pull = point + new Vector3(0, -sign * flex * 135f, -flex * 197f);
                 if (stringPoint)
                 {
-                    point = new Vector3(-21, 46, -1000f * Brace);
-                    pull = new Vector3(-21, 46, -1000f * FullDraw);
+                    point = (BowPose.Shelf + Vector3.back * Brace) * 1000f;
+                    pull = (BowPose.Shelf + Vector3.back * FullDraw) * 1000f;
                 }
                 for (int j = 0; j < sides; j++)
                 {

@@ -6,23 +6,67 @@ namespace Zeldexile.Characters
     // sightline and the right wrist to the cheek, preserving both arm lengths.
     internal static class BowPose
     {
+        // Contact points in the palms, and the arrow shelf in the bow's frame.
+        // Use these same points for the IK and for the rendered grip and string.
+        internal static readonly Vector3 Grip = new(0.008f, -0.092f, 0.010f);
+        internal static readonly Vector3 Hook = new(-0.012f, -0.106f, 0.016f);
+        internal static readonly Vector3 Shelf = new(-0.021f, 0.046f, 0f);
+
+        // The centre of a stowed bow is behind the shield, out of reach.
+        // Take hold of the exposed lower limb, then slide to the handle.
+        internal static Vector3 CarryPoint(float reach)
+        {
+            float t = 1f - Mathf.SmoothStep(0f, 1f, (reach - 0.22f) / 0.44f);
+            return new Vector3(0f, -0.379f * t, -0.103f * t * t * t);
+        }
+
+        internal static float Transfer(float reach) => Mathf.SmoothStep(0f, 1f, (reach - 0.2f) / 0.8f);
+
+        internal static void Carry(CharacterRig rig, Transform socket, float reach)
+        {
+            if (rig.ArmL == null || rig.ElbowL == null || rig.WristL == null) return;
+            var root = rig.transform;
+            float t = Transfer(reach);
+            float grasp = Mathf.SmoothStep(0f, 1f, reach / 0.2f);
+            var pickup = socket.TransformPoint(CarryPoint(0f));
+            var grip = Vector3.Lerp(pickup, rig.WristL.TransformPoint(Grip), t);
+            grip += root.TransformVector(new Vector3(-0.33f, 0.04f, 0f)) * (4f * t * (1f - t));
+            var hand = Quaternion.Slerp(root.rotation * Quaternion.Euler(30f, -15f, 0f), rig.WristL.rotation, t);
+            var target = grip - hand * Grip;
+            var guide = -root.right - root.up * 0.68f - root.forward * 0.72f;
+            LimbReach.Solve(rig.ArmL, rig.ElbowL, rig.WristL, target, guide, grasp * (1f - t * t * t));
+            rig.WristL.rotation = Quaternion.Slerp(rig.WristL.rotation, hand, grasp);
+            if (rig.FingersL != null)
+                rig.FingersL.localRotation = Quaternion.Slerp(rig.FingersL.localRotation, Quaternion.Euler(-65f, 0f, 0f), grasp * (1f - t));
+        }
+
         public static void Draw(CharacterRig rig, float pitch, float weight, float release)
         {
             if (rig.ArmL == null || rig.ArmR == null || rig.WristL == null || rig.WristR == null ||
                 rig.ElbowL == null || rig.ElbowR == null || rig.Head == null) return;
             var root = rig.transform;
-            var aim = root.TransformDirection(Quaternion.Euler(Mathf.Clamp(pitch, -40f, 58f), 0f, 0f) * Vector3.forward);
-            var eye = rig.Head.position + root.right * 0.057f + root.up * 0.012f;
-            var nock = eye + aim * 0.108f;
-            // Intersect the ray from the eye with the reach sphere of the bow arm.
-            var toLine = nock - rig.ArmL.position;
-            var radius = (rig.ElbowL.localPosition.magnitude + rig.WristL.localPosition.magnitude) * 0.98f;
+            var sight = root.rotation * Quaternion.Euler(Mathf.Clamp(pitch, -40f, 58f), 0f, 0f);
+            var aim = sight * Vector3.forward;
+            // The string hand hooks inward along the forearm. Pivot the bow
+            // around the cheek instead of levering this wrist with the camera.
+            var stringHand = root.rotation * Quaternion.Euler(-77f, -31f, 0f);
+            var bowHand = sight * Quaternion.Euler(-90f, 13f, 0f);
+            var cheek = rig.Head.position + root.TransformVector(new Vector3(0.127f, 0.016f, 0.047f));
+            var nock = cheek + stringHand * Hook;
+            // Move the ray down by the shelf height and back by the palm length
+            // before intersecting it with the reach sphere of the bow arm.
+            var origin = nock - sight * Shelf - bowHand * Grip;
+            var toLine = origin - rig.ArmL.position;
+            var radius = (Vector3.Distance(rig.ArmL.position, rig.ElbowL.position) +
+                          Vector3.Distance(rig.ElbowL.position, rig.WristL.position)) * 0.98f;
             var axial = Vector3.Dot(aim, toLine);
             var length = Mathf.Sqrt(Mathf.Max(0f, radius * radius - toLine.sqrMagnitude + axial * axial)) - axial;
-            var left = nock + aim * Mathf.Max(0.21f, length);
-            var right = nock - aim * (0.076f + 0.052f * release) + root.right * (0.018f + 0.059f * release);
+            var left = origin + aim * Mathf.Max(0.21f, length);
+            var right = cheek + (root.right * 0.059f - aim * 0.052f) * release;
             LimbReach.Solve(rig.ArmL, rig.ElbowL, rig.WristL, left, -root.right - root.up * 0.5f, weight);
-            LimbReach.Solve(rig.ArmR, rig.ElbowR, rig.WristR, right, root.right * 0.81f - root.forward - root.up * 0.18f, weight);
+            LimbReach.Solve(rig.ArmR, rig.ElbowR, rig.WristR, right, root.right * 0.75f - root.forward - root.up * 0.42f, weight);
+            rig.WristL.rotation = Quaternion.Slerp(rig.WristL.rotation, bowHand, weight);
+            rig.WristR.rotation = Quaternion.Slerp(rig.WristR.rotation, stringHand * Quaternion.Euler(-18f * release, 0f, 0f), weight);
         }
 
     }

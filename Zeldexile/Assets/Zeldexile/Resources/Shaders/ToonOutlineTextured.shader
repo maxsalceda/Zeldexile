@@ -116,19 +116,12 @@ Shader "Zeldexile/ToonOutlineTextured"
         // crossed onto the fringe. Work in bind space so the ink stays on each tip.
         float3 Forelock(float3 p, float3 color)
         {
-            if (p.y < 1449.0 || p.y > 1550.0 || p.z < 20.0 || abs(p.x) > 62.0) return color;
+            if (p.y < 1462.0 || p.y > 1550.0 || p.z < 20.0 || abs(p.x) > 62.0) return color;
             float x = abs(p.x);
-            // Smooth the pinpricks at the bridge without erasing the painted nostrils.
-            if (p.y < 1470.0)
-            {
-                float nose = (1.0 - smoothstep(2.9,5.9,x)) * smoothstep(1449.0,1452.0,p.y)
-                           * (1.0 - smoothstep(1458.0,1463.0,p.y));
-                float shine = 1.0 - smoothstep(0.3,1.95,length((p.xy - float2(0.0,1454.0))*float2(1.0,0.54)));
-                return lerp(color,float3(0.995,0.755,0.598) + float3(0.0,0.112,0.114) * shine,nose);
-            }
-            float edge = 52.6 - 0.0046 * x*x;
+            float edge = ZxFaceDepth(x,p.y);
             float window = (1.0-smoothstep(49.0,62.0,x)) * (1.0-smoothstep(1536.0,1550.0,p.y));
-            float strand = smoothstep(edge-1.0,edge+2.0,p.z) * smoothstep(1489.0,1493.0,p.y);
+            float root = lerp(1489.0,1462.0,smoothstep(39.0,48.0,x));
+            float strand = smoothstep(edge-1.0,edge+1.6,p.z) * smoothstep(root,root+4.0,p.y);
             float browTop = 1487.25 + min(17.6,0.44*x);
             float bare = smoothstep(browTop-0.5,browTop+1.2,p.y);
             bare = max(bare, (1.0-smoothstep(7.4,11.2,x)) * smoothstep(1470.0,1478.0,p.y));
@@ -200,13 +193,19 @@ Shader "Zeldexile/ToonOutlineTextured"
         #else
             float3 albedo = tex2D(_MainTex, IN.uv_MainTex).rgb * _Color.rgb;
             #if defined(ZX_HERO)
-            albedo = HeroExpression(IN.uv_MainTex, albedo);
             // Warm reflected light in the face shadows. A broken amber band grazes
             // only the darker, red-painted locks, never the white wraps or teeth.
             albedo = Forelock(IN.rest, albedo);
+            albedo = HeroExpression(IN.rest, albedo);
             float head = smoothstep(1360.0,1410.0,IN.rest.y);
             float fleck = smoothstep(1508.0,1532.0,IN.rest.y) * smoothstep(0.09,0.23,albedo.g-albedo.b);
+            // Small pieces of jacket teal in the baked tuft above the ear.
+            float cool = max(albedo.b, albedo.g) - albedo.r;
+            fleck = max(fleck, smoothstep(1490.0,1508.0,IN.rest.y) * smoothstep(-0.012,0.034,cool));
+            float temple = smoothstep(54.0,66.0,abs(IN.rest.x)) * smoothstep(1495.0,1509.0,IN.rest.y);
+            float ash = temple * smoothstep(-0.18,-0.045,cool);
             albedo = lerp(albedo,float3(0.59,0.275,0.209),fleck);
+            albedo = lerp(albedo,float3(0.378,0.147,0.126),ash);
             float warmth = smoothstep(0.06,0.17,albedo.r - albedo.g);
             float skin = head * warmth * smoothstep(0.60,0.90,albedo.r);
             float hair = head * warmth * (1.0 - smoothstep(0.33,0.48,albedo.g));

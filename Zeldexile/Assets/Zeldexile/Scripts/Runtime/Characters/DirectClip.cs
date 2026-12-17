@@ -78,6 +78,14 @@ namespace Zeldexile.Characters
         public Quaternion Rotation(string name) => _bones[name].rot;
         public Vector3 Offset(string name) => _bones[name].pos;
 
+        // A fitted socket can have a different axis from the FBX. Take its
+        // direction from the new local offset, retaining the file's units.
+        internal void ReorientOffset(string child, Vector3 offset)
+        {
+            if (!_bones.TryGetValue(child, out var b)) return;
+            _bones[child] = (b.parent, b.rot, offset.normalized * b.pos.magnitude);
+        }
+
         public static string Bare(string name)
         {
             var colon = name.LastIndexOf(':');

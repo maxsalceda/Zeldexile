@@ -1,0 +1,155 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Zeldexile.Characters
+{
+    /// <summary>
+    /// Proportions of the Meshy adventurer in metres, in the standing pose. Resize
+    /// the weighted surface in each bone's bind space as well as moving its child.
+    /// This leaves the FBX, facial coordinates and all animation axes intact.
+    /// </summary>
+    internal static class HeroAnatomy
+    {
+        private const float Pelvis = 0.985f;
+        private const float Thigh = 0.437f, Shin = 0.405f;
+        private const float UpperArm = 0.284f, Forearm = 0.242f;
+        private const float PalmAndMiddleFinger = 0.183f;
+        private const float SkullScale = 1.026f;
+
+        // All actors use the same import. No per-frame changes or non-uniform
+        // transform scales, which would shear the elbow when it bends.
+        private static readonly Dictionary<Mesh, Mesh> Fitted = new();
+
+        public static float Fit(Transform root, Dictionary<string, Transform> bones,
+            SkinnedMeshRenderer[] skins, HeroSkeleton skeleton)
+        {
+            // This tailoring is specific to the hero. A replacement import
+            // missing a link should retain its own proportions throughout.
+            foreach (var name in new[] { "Hips", "Spine", "Spine1", "Spine2", "Neck", "Head" })
+                if (!bones.ContainsKey(name)) return 1f;
+            var sides = new[] { "Left", "Right" };
+            var links = new[] { "Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase",
+                "HandMiddle1", "HandMiddle2", "HandMiddle3", "HandMiddle4" };
+            foreach (var side in sides)
+                foreach (var name in links)
+                    if (!bones.ContainsKey(side + name)) return 1f;
+            foreach (var skin in skins)
+                if (skin.sharedMesh == null || !skin.sharedMesh.isReadable) return 1f;
+
+            var shape = new Dictionary<Transform, Matrix4x4>();
+            Transform B(string key) => bones[key];
+            Vector3 At(Transform node) => root.InverseTransformPoint(node.position);
+            float Length(Transform a, Transform b) => Vector3.Distance(At(a), At(b));
+
+            // Stretch along the actual joint axis. The source bones do not all
+            // point down local Y (in particular the neck and the top of the head).
+            void Segment(string from, string to, float metres, float radius = 1f)
+            {
+                var a = B(from);
+                var b = B(to);
+                float ratio = metres / Length(a, b);
+                var align = Quaternion.FromToRotation(Vector3.up, b.localPosition);
+                shape[a] = Matrix4x4.TRS(Vector3.zero, align, new Vector3(radius, ratio, radius))
+                    * Matrix4x4.Rotate(Quaternion.Inverse(align));
+                b.localPosition *= ratio;
+            }
+
+            var oldReach = Length(B("LeftUpLeg"), B("LeftLeg")) + Length(B("LeftLeg"), B("LeftFoot"));
+            var hips = B("Hips");
+            hips.position = root.TransformPoint(Vector3.up * Pelvis);
+            if (skeleton != null) skeleton.HipsHeight = hips.localPosition.y;
+            Segment("Hips", "Spine", 0.091f);
+            Segment("Spine", "Spine1", 0.112f, 1.035f);
+            Segment("Spine1", "Spine2", 0.125f, 1.045f);
+            Segment("Spine2", "Neck", 0.123f, 1.055f);
+            Segment("Neck", "Head", 0.097f);
+            shape[B("Head")] = Matrix4x4.Scale(Vector3.one * SkullScale);
+            if (bones.TryGetValue("HeadTop_End", out var crown)) crown.localPosition *= SkullScale;
+
+            foreach (string side in sides)
+            {
+                var sign = side == "Left" ? -1f : 1f;
+                // The original clavicles are horizontal and the coat has an
+                // oversized cap. Taper from the base of the neck down to the
+                // deltoid. Keep the shoulder axis available for raising the arm.
+                var clavicle = B(side + "Shoulder");
+                var arm = B(side + "Arm");
+                clavicle.position = root.TransformPoint(new Vector3(0.045f * sign, 1.398f, 0.008f));
+                var shoulder = new Vector3(0.167f * sign, 1.368f, 0.002f);
+                var socket = At(arm) - At(clavicle);
+                // The right sleeve was cut higher on the imported coat.
+                var taper = Matrix4x4.Scale(new Vector3(1f, side == "Left" ? 0.82f : 0.731f, 0.84f));
+                taper.SetColumn(0, (shoulder - At(clavicle)) / socket.x);
+                var frame = Matrix4x4.Rotate(Quaternion.Inverse(root.rotation) * clavicle.rotation);
+                shape[clavicle] = frame.transpose * taper * frame;
+                arm.position = root.TransformPoint(shoulder);
+                // Include the new slope when the direct clips map their T-pose.
+                skeleton?.Rest.ReorientOffset(side + "Arm", arm.localPosition);
+                Segment(side + "Arm", side + "ForeArm", UpperArm, 0.816f);
+                Segment(side + "ForeArm", side + "Hand", Forearm, 1.035f);
+                var hand = B(side + "Hand");
+                var last = hand;
+                float reach = 0f;
+                for (int j = 1; j <= 4; ++j)
+                {
+                    var next = B(side + "HandMiddle" + j);
+                    reach += Length(last, next);
+                    last = next;
+                }
+                var size = PalmAndMiddleFinger / reach;
+                var palm = Matrix4x4.Scale(Vector3.one * size);
+                shape[hand] = palm;
+                foreach (var digit in SkinnedHero.Fingers)
+                {
+                    for (int j = 1; j <= 4; ++j)
+                    {
+                        if (!bones.TryGetValue(side + "Hand" + digit + j, out var joint)) continue;
+                        joint.localPosition *= size;
+                        shape[joint] = palm;
+                    }
+                }
+
+                B(side + "UpLeg").position = root.TransformPoint(new Vector3(0.079f * sign, 0.9474f, -0.004f));
+                Segment(side + "UpLeg", side + "Leg", Thigh);
+                Segment(side + "Leg", side + "Foot", Shin);
+                var ankle = B(side + "Foot");
+                var toe = B(side + "ToeBase");
+                // The imported boots tip up even in the straight pose. Rotate
+                // both halves about the ankle, maintaining a continuous sole
+                // across the toe hinge without overwriting a clip's foot pitch.
+                var pitch = side == "Left" ? 8.4f : 8.12f;
+                var scale = side == "Left" ? 0.870f : 0.866f;
+                var boot = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(pitch, 0f, 0f),
+                    new Vector3(0.955f, scale, scale));
+                // Work in the ankle's frame so the cached bind matrices do
+                // not depend on where the first instance spawns in the world.
+                var basis = Matrix4x4.Rotate(Quaternion.Inverse(root.rotation) * ankle.rotation);
+                shape[ankle] = basis.transpose * boot * basis;
+                Matrix4x4 ToeFrame() => Matrix4x4.TRS(toe.localPosition, toe.localRotation, toe.localScale);
+                var oldToe = ToeFrame();
+                toe.localPosition *= scale;
+                if (bones.TryGetValue(side + "Toe_End", out var tip)) tip.localPosition *= scale;
+                shape[toe] = ToeFrame().inverse * shape[ankle] * oldToe;
+            }
+
+            foreach (var skin in skins)
+            {
+                var source = skin.sharedMesh;
+                if (!Fitted.TryGetValue(source, out var mesh) || mesh == null)
+                {
+                    var binds = source.bindposes;
+                    var joints = skin.bones;
+                    for (int i = 0; i < binds.Length; ++i)
+                        if (joints[i] != null && shape.TryGetValue(joints[i], out var resize))
+                            binds[i] = resize * binds[i];
+                    mesh = Object.Instantiate(source);
+                    mesh.name = source.name;
+                    mesh.bindposes = binds;
+                    Fitted[source] = mesh;
+                }
+                skin.sharedMesh = mesh;
+            }
+            return (Thigh + Shin) / oldReach;
+        }
+    }
+}
