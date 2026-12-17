@@ -12,7 +12,9 @@ namespace Zeldexile.Characters
     {
         private const float Pelvis = 0.985f;
         private const float Thigh = 0.437f, Shin = 0.405f;
-        private const float UpperArm = 0.284f, Forearm = 0.242f;
+        // Measured from the lowered shoulder sockets. In the standing pose
+        // the wrists clear the belt and the middle fingers reach mid-thigh.
+        private const float UpperArm = 0.255f, Forearm = 0.217f;
         private const float PalmAndMiddleFinger = 0.183f;
         private const float SkullScale = 1.026f;
 

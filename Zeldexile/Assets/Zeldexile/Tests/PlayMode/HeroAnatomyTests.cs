@@ -29,14 +29,25 @@ namespace Zeldexile.Tests
                 Assert.That(Length("LeftArm", "RightArm"), Is.EqualTo(0.334f).Within(0.002f));
                 foreach (var side in new[] { "Left", "Right" })
                 {
-                    Assert.That(Length(side + "Arm", side + "ForeArm"), Is.EqualTo(0.284f).Within(0.002f));
-                    Assert.That(Length(side + "ForeArm", side + "Hand"), Is.EqualTo(0.242f).Within(0.002f));
+                    Assert.That(Length(side + "Arm", side + "ForeArm"), Is.EqualTo(0.255f).Within(0.002f));
+                    Assert.That(Length(side + "ForeArm", side + "Hand"), Is.EqualTo(0.217f).Within(0.002f));
                     Assert.That(Length(side + "UpLeg", side + "Leg"), Is.EqualTo(0.437f).Within(0.002f));
                     Assert.That(Length(side + "Leg", side + "Foot"), Is.EqualTo(0.405f).Within(0.002f));
                     var hand = side + "Hand";
                     float reach = Length(hand, hand + "Middle1");
                     for (int j = 1; j < 4; ++j) reach += Length(hand + "Middle" + j, hand + "Middle" + (j + 1));
                     Assert.That(reach, Is.EqualTo(0.183f).Within(0.002f));
+
+                    // A plausible length per bone can still put the fingertips
+                    // too close to the knee when the shoulder is set low.
+                    var hip = Bone(side + "UpLeg").position.y;
+                    var knee = Bone(side + "Leg").position.y;
+                    var tip = Bone(hand + "Middle4").position.y;
+                    var wrist = Bone(hand).position.y;
+                    var drop = (hip - tip) / (hip - knee);
+                    Debug.Log($"Arm fit {side} wrist below hip={hip - wrist:F3} m, fingertip along thigh={drop:P1}");
+                    Assert.That(hip - wrist, Is.InRange(0.025f, 0.075f), side + " wrist height");
+                    Assert.That(drop, Is.InRange(0.44f, 0.56f), side + " fingertips at mid-thigh");
                 }
 
                 // Measure the weighted surface. The imported FBX has a scaled root and
