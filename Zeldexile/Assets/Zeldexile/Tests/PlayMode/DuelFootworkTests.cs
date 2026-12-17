@@ -76,6 +76,21 @@ namespace Zeldexile.Tests
                     Assert.That(longest, Is.LessThan(0.95f), "The stance opens too far");
                     Assert.That(median, Is.LessThan(velocity.magnitude * 0.3f), "The loaded boot slides");
                 }
+                source.Velocity = Vector3.zero;
+                animator.Guarding = true;
+                for (var i = 0; i < 60; i++) yield return null;
+                var start = rig.Chest.rotation;
+                Vector3 bootL = rig.AnkleL.position, bootR = rig.AnkleR.position;
+                float movement = 0f, drift = 0f;
+                for (var i = 0; i < 195; i++)
+                {
+                    yield return null;
+                    movement = Mathf.Max(movement, Quaternion.Angle(rig.Chest.rotation, start));
+                    drift = Mathf.Max(drift, Mathf.Max((rig.AnkleL.position - bootL).magnitude,
+                        (rig.AnkleR.position - bootR).magnitude));
+                }
+                Assert.That(movement, Is.InRange(0.6f, 5f), "The guard should breathe subtly.");
+                Assert.That(drift, Is.LessThan(0.025f), "Resting guard moves the boots.");
             }
             finally
             {

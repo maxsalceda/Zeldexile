@@ -226,6 +226,7 @@ namespace Zeldexile.World.Region
         {
             if (meters < 0.28f) return;
             _walked = 0f;
+            _lastStepTime = Time.time;
             Step(transform.position, Mathf.Lerp(0.55f, 1.4f, Mathf.InverseLerp(0.28f, 4f, meters)), true);
         }
 

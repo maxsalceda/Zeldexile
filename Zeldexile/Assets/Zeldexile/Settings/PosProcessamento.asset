@@ -1397,8 +1397,8 @@ MonoBehaviour:
     overrideState: 1
     value: 0.6
   clamp:
-    overrideState: 0
-    value: 65472
+    overrideState: 1
+    value: 2.8
   diffusion:
     overrideState: 1
     value: 7

@@ -9,7 +9,7 @@ namespace Zeldexile.Characters
         public float Weight { get; private set; }
         public float Sway { get; private set; }
         public float LoadLeft, LoadRight, Flight;
-        private float _phase, _brace;
+        private float _phase, _brace, _still;
         private Vector3 _velocity;
 
         public void Apply(CharacterRig rig, ref Pose pose, Vector3 local, bool active, bool guard, bool aim,
@@ -27,7 +27,7 @@ namespace Zeldexile.Characters
             if (Weight <= 0f)
             {
                 _velocity = Vector3.zero;
-                _brace = 0f;
+                _brace = _still = 0f;
                 return;
             }
             _brace = Mathf.MoveTowards(_brace, guard ? 1f : 0f, dt * 6f);
@@ -65,6 +65,9 @@ namespace Zeldexile.Characters
                 stance.ElbowR = Quaternion.Euler(-59f + 5f * transfer, 0f, 0f);
             }
 
+            // Wait for the final step to settle. The bow keeps its exact line of aim.
+            _still = active && !aim && speed < 0.06f && pace < 0.06f ? _still + dt : 0f;
+            var rise = _still > 0f ? Breathe(ref stance, guard) : 0f;
             var left = Step(_phase, -1f, stride, move, run, out stance.AnkleL, out LoadLeft);
             var right = Step(Mathf.Repeat(_phase + 0.5f, 1f), 1f, stride, move, run, out stance.AnkleR, out LoadRight);
             Flight = Mathf.Min(left.y, right.y) * 0.68f;
@@ -74,7 +77,7 @@ namespace Zeldexile.Characters
             right.x -= Sway;
             // Share a single pelvis height. Lower it on the wide beat before a boot reaches
             // the limit of its chain, keeping a little flexion even at full extension.
-            float compression = 0.069f + 0.041f * _brace + (crouch ? 0.14f : 0f)
+            float compression = 0.069f + 0.041f * _brace + (crouch ? 0.14f : 0f) - rise
                               + move * (0.027f * Mathf.Cos(beat * 2f - 0.52f) + 0.023f);
             var neutral = rig.LegL.localPosition.y + rig.KneeL.localPosition.y + rig.AnkleL.localPosition.y;
             var height = Mathf.Min(-neutral - compression,
@@ -86,6 +89,25 @@ namespace Zeldexile.Characters
             stance.ToesL = stance.ToesR = Quaternion.identity;
             stance.FootFreeL = stance.FootFreeR = 0f;
             pose = CharacterAnimator.Mix(pose, stance, Mathf.SmoothStep(0f, 1f, Weight));
+        }
+
+        // Move the pelvis before solving both legs, keeping the boot targets fixed.
+        // The sword follows the chest a little late. The shield stays braced in guard.
+        private float Breathe(ref Pose stance, bool guard)
+        {
+            float t = Time.time;
+            float amount = Mathf.SmoothStep(0f, 1f, _still / 0.48f) * (1f - 0.32f * _brace);
+            float phase = t * 2.25f + 0.38f * Mathf.Sin(t * 0.74f);
+            float breath = Mathf.Sin(phase) * amount;
+            float follow = Mathf.Sin(phase - 0.42f) * amount;
+            float shift = Mathf.Sin(t * 1.23f + 0.55f * Mathf.Sin(t * 0.5f)) * amount;
+            Sway += 0.015f * shift;
+            stance.Hips *= Quaternion.Euler(0f, 1.4f * shift, -0.85f * shift);
+            stance.Torso *= Quaternion.Euler(-1.55f * breath, -1.8f * shift, 1.15f * shift);
+            stance.Head *= Quaternion.Euler(1.15f * follow, 0.4f * shift, -0.3f * shift);
+            stance.ElbowR *= Quaternion.Euler(-2.4f * follow, 0f, 0f);
+            if (!guard) stance.ArmL *= Quaternion.Euler(-1.6f * follow, 0f, 1.2f * shift);
+            return 0.0055f * breath;
         }
 
         // The sole travels against the measured local velocity at mid-stance. Its

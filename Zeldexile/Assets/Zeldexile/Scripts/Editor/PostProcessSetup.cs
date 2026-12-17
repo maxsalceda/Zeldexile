@@ -41,6 +41,8 @@ namespace Zeldexile.EditorTools
             bloom.intensity.Override(1.3f);
             bloom.threshold.Override(0.95f);
             bloom.softKnee.Override(0.6f);
+            // Keep isolated HDR pixels from blooming across the character during a turn.
+            bloom.clamp.Override(2.8f);
             bloom.diffusion.Override(7f);
 
             var grading = profile.AddSettings<ColorGrading>();

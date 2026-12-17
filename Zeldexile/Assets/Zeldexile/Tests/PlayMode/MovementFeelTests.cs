@@ -22,7 +22,7 @@ namespace Zeldexile.Tests
     internal sealed class MovementPoseSampler : MonoBehaviour
     {
         public IEnumerator Frames;
-        public System.Exception Error;
+        [System.NonSerialized] public System.Exception Error;
 
         private void LateUpdate()
         {

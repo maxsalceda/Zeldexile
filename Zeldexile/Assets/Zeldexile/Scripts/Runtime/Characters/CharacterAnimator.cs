@@ -141,7 +141,7 @@ namespace Zeldexile.Characters
             private Vector3 _point, _correction;
             private bool _down;
 
-            public Vector3 Follow(Transform foot, float load, float dt)
+            public Vector3 Follow(Transform foot, float load, float dt, float reach)
             {
                 var point = foot.position;
                 if (load > 0.74f && !_down)
@@ -149,10 +149,10 @@ namespace Zeldexile.Characters
                     _point = point + _correction;
                     _down = true;
                 }
-                if (load < 0.29f || (point - _point).sqrMagnitude > 0.18f * 0.18f) _down = false;
+                if (load < 0.29f || (point - _point).sqrMagnitude > (reach + 0.23f) * (reach + 0.23f)) _down = false;
                 if (_down)
                 {
-                    _correction = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(_point - point, Vector3.up), 0.082f);
+                    _correction = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(_point - point, Vector3.up), reach);
                     _point = point + _correction;
                 }
                 else _correction *= Mathf.Exp(-26f * dt);
@@ -160,7 +160,11 @@ namespace Zeldexile.Characters
             }
         }
         private MotionClip _airClip;
-        private bool _wasAirborne;
+        private (float takeoff, float apex, float landing) _airPhases;
+        private bool _wasAirborne, _wasGliding, _mirrorJump;
+        private float _flightTime, _arrivalSpeed, _recovery = 1f;
+        private float _pivot;
+        private bool _pivotLeft;
         private float _lastYaw = float.NaN;
         private float _yawRate;
         private float _turnWeight;
@@ -265,17 +269,9 @@ namespace Zeldexile.Characters
             var grounded = Source.Locomotion == Locomotion.Grounded;
             _groundSpeed = grounded ? speed : 0f;
 
-            // Jumps: the standing or the running jump clip, chosen at takeoff; touching down plays its landing.
             var airborne = Source.Locomotion == Locomotion.Airborne;
-            if (airborne && !_wasAirborne)
-                _airClip = speed > 1f ? Rig.RunningJump ?? Rig.Jump : Rig.Jump ?? Rig.RunningJump;
-            if (!airborne && _wasAirborne && grounded && _airClip != null)
-            {
-                var (_, _, landing) = _airClip.AirPhases();
-                PlayLocomotion(_airClip, (landing, Mathf.Min(1f, landing + 0.5f / _airClip.Duration)), 1.2f);
-            }
-
-            _wasAirborne = airborne;
+            var gliding = Source.Locomotion == Locomotion.Gliding;
+            UpdateFlight(airborne, gliding, grounded, speed, velocity.y, dt);
 
             Pose pose;
             switch (Source.Locomotion)
@@ -302,6 +298,13 @@ namespace Zeldexile.Characters
             }
 
             var locomoting = grounded && !Kneeling && !ActionPlaying && PreviewClip == null;
+            if (locomoting && _recovery < 0.3f) AbsorbLanding(ref pose);
+            var twist = locomoting && !FacingTarget && !Crouching && speed < 4.6f
+                ? Mathf.InverseLerp(210f, 635f, Mathf.Abs(yawRate)) * Mathf.Sign(yawRate) : 0f;
+            if (Mathf.Abs(twist) > 0.05f && Mathf.Abs(_pivot) < 0.045f && Rig.AnkleL != null && Rig.AnkleR != null)
+                _pivotLeft = Rig.AnkleL.position.y < Rig.AnkleR.position.y;
+            _pivot = Mathf.Lerp(_pivot, twist, 1f - Mathf.Exp(-21f * dt));
+            if (locomoting && !FacingTarget && Mathf.Abs(_pivot) > 0.01f) TurnStep(ref pose);
             _duel.Apply(Rig, ref pose, transform.InverseTransformDirection(horizontal),
                 locomoting && FacingTarget, Guarding, Aiming, Crouching, dt);
             ApplyAction(ref pose);
@@ -325,7 +328,8 @@ namespace Zeldexile.Characters
 
         private void ApplyPose(Pose pose, bool grounded, float dt)
         {
-            var rate = IsStrike(CurrentAction) ? Mathf.Max(blend, 42f) : blend;
+            var rate = IsStrike(CurrentAction) ? Mathf.Max(blend, 42f)
+                : _wasAirborne || _recovery < 0.12f ? Mathf.Max(blend, 23f) : blend;
             var k = 1f - Mathf.Exp(-rate * dt);
             Blend(Rig.Hips, N(pose.Hips), k);
             Split(Rig.Torso, Rig.Chest, N(pose.Torso), LowerSpineShare, k);
@@ -344,6 +348,7 @@ namespace Zeldexile.Characters
             // The duel steps already interpolate their targets. A second slow filter would
             // shorten the stride and move a planted boot while the character circles.
             var footK = Mathf.Lerp(k, 1f - Mathf.Exp(-54f * dt), _duel.Weight);
+            footK = Mathf.Lerp(footK, 1f - Mathf.Exp(-32f * dt), Mathf.Abs(_pivot));
             Blend(Rig.LegL, N(pose.LegL), footK);
             Blend(Rig.LegR, N(pose.LegR), footK);
             Blend(Rig.KneeL, N(pose.KneeL), footK);
@@ -358,7 +363,7 @@ namespace Zeldexile.Characters
             _freeHipsY = float.IsNaN(_freeHipsY) ? freeY : Mathf.Lerp(_freeHipsY, freeY, k);
             var z = Mathf.Lerp(Rig.Hips.localPosition.z, pose.HipsOffsetZ, k);
             var usesContacts = grounded && Rig.Contacts.Count > 0;
-            _groundWeight = Mathf.MoveTowards(_groundWeight, usesContacts ? 1f : 0f, dt * 6f);
+            _groundWeight = Mathf.MoveTowards(_groundWeight, usesContacts ? 1f : 0f, dt * (_recovery < 0.2f ? 24f : 6f));
             var y = _freeHipsY;
             if (_groundWeight > 0f && Rig.Contacts.Count > 0)
             {
@@ -366,7 +371,7 @@ namespace Zeldexile.Characters
                 var planted = Rig.HipsHeight - Rig.LowestContactHeight();
                 // Smooth the cusp where the lowest sole switches. Preserve a brief flight
                 // between running steps instead of pulling the hips down to the next heel.
-                if (float.IsNaN(_lastSupport)) _lastSupport = planted;
+                if (float.IsNaN(_lastSupport) || _recovery <= dt) _lastSupport = planted;
                 _lastSupport = Mathf.Lerp(_lastSupport, planted, 1f - Mathf.Exp(-23f * dt));
                 float flight = Mathf.InverseLerp(2f, 4f, _groundSpeed) * _rollWeight;
                 var support = Mathf.Max(planted - 0.007f, Mathf.Min(_lastSupport, planted + 0.032f * flight));
@@ -471,11 +476,13 @@ namespace Zeldexile.Characters
             _footLiftR = Mathf.Lerp(_footLiftR, on ? groundR : 0f, k);
             _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR));
             var planting = on && !ActionPlaying && PreviewClip == null
-                && _groundSpeed > 0.28f && Mathf.Abs(_yawRate) < 180f && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
+                && _groundSpeed > 0.1f && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
+            float reach = Mathf.Lerp(0.118f, 0.082f, Mathf.InverseLerp(1.7f, 3.9f, _groundSpeed));
+            reach = Mathf.Lerp(reach, 0.164f, Mathf.Abs(_pivot));
             var loadL = Mathf.Lerp(soleL, _duel.LoadLeft, _duel.Weight);
             var loadR = Mathf.Lerp(soleR, _duel.LoadRight, _duel.Weight);
-            var shiftL = _plantL.Follow(Rig.ToesL != null ? Rig.ToesL : Rig.AnkleL, planting ? loadL : 0f, dt);
-            var shiftR = _plantR.Follow(Rig.ToesR != null ? Rig.ToesR : Rig.AnkleR, planting ? loadR : 0f, dt);
+            var shiftL = _plantL.Follow(Rig.ToesL != null ? Rig.ToesL : Rig.AnkleL, planting ? loadL : 0f, dt, reach);
+            var shiftR = _plantR.Follow(Rig.ToesR != null ? Rig.ToesR : Rig.AnkleR, planting ? loadR : 0f, dt, reach);
 
             Rig.Hips.position += Vector3.up * _hipsDrop;
             Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, _footLiftL - _hipsDrop, on ? normalL : Vector3.up, soleL, shiftL);
@@ -828,9 +835,10 @@ namespace Zeldexile.Characters
             _turnWeight = Mathf.Lerp(_turnWeight, turnTarget, 1f - Mathf.Exp(-6f * dt));
             if (_turnWeight > 0.01f)
             {
-                var turn = Rig.TurnLeft.Sample(_clipProgress + Rig.TurnLeft.LeftStrike);
-                var clipTurnsRight = Rig.TurnLeft.TurnDegrees > 0f;
-                if (_yawRate > 0f != clipTurnsRight) turn = MotionClip.Mirror(turn);
+                // Mirroring exchanges the feet as well as the turn direction.
+                var mirror = (_yawRate > 0f) != (Rig.TurnLeft.TurnDegrees > 0f);
+                var turn = Rig.TurnLeft.Sample(_clipProgress + Rig.TurnLeft.LeftStrike + (mirror ? 0.5f : 0f));
+                if (mirror) turn = MotionClip.Mirror(turn);
                 gait = Mix(gait, turn, _turnWeight);
             }
 
@@ -855,7 +863,7 @@ namespace Zeldexile.Characters
             {
                 _oneShotTime += dt;
                 var u = _oneShotTime / _oneShotLength;
-                if (_oneShotCancelled) _oneShotFade = Mathf.MoveTowards(_oneShotFade, 0f, dt * 6f);
+                if (_oneShotCancelled) _oneShotFade = Mathf.MoveTowards(_oneShotFade, 0f, dt * (_oneShot == Rig.Jump ? 12f : 6f));
                 if (u >= 1f || _oneShotFade <= 0f) _oneShot = null;
                 else
                 {
@@ -953,6 +961,7 @@ namespace Zeldexile.Characters
 
             // Setting off cancels a stop; halting, or speeding past a walk, cancels a start.
             if (_oneShot == Rig.StopWalk && speed > 0.3f) _oneShotCancelled = true;
+            if (_oneShot == Rig.Jump && speed > 0.55f) _oneShotCancelled = true;
             if (_oneShot == Rig.StartWalk && (speed < 0.05f || speed > walkingPace)) _oneShotCancelled = true;
 
             _stillTime = speed < still ? _stillTime + dt : 0f;
@@ -972,18 +981,110 @@ namespace Zeldexile.Characters
             _oneShotLength = (window.end - window.start) * clip.Duration / rate;
         }
 
-        /// <summary>
-        /// In the air with a captured jump: rising plays takeoff to apex as the upward speed runs out, falling plays
-        /// apex to just before touchdown as the downward speed builds (a long fall holds the pre-landing pose).
-        /// </summary>
+        private void UpdateFlight(bool airborne, bool gliding, bool grounded, float speed, float vy, float dt)
+        {
+            if (airborne && !_wasAirborne)
+            {
+                _airClip = speed > 1f ? Rig.RunningJump ?? Rig.Jump : Rig.Jump ?? Rig.RunningJump;
+                if (_airClip != null) _airPhases = _airClip.AirPhases();
+                // The running jump lifts its right knee first. Keep the elevated boot
+                // from the last rendered step, even when leaving the direct sprint.
+                _mirrorJump = _airClip == Rig.RunningJump && Rig.AnkleL != null && Rig.AnkleR != null &&
+                    Rig.AnkleL.position.y > Rig.AnkleR.position.y;
+                _oneShot = null;
+                _flightTime = 0f;
+            }
+            if (airborne || gliding)
+            {
+                _flightTime += dt;
+                _arrivalSpeed = Mathf.Max(0f, -vy);
+                _recovery = 1f;
+            }
+            else if (grounded && (_wasAirborne || _wasGliding) && _flightTime > 0.08f)
+            {
+                _recovery = 0f;
+                _lastSpeed = speed;
+                _stillTime = _walkTime = 0f;
+                _oneShot = null;
+                if (speed < 0.55f && !_wasGliding && Rig.Jump != null && _arrivalSpeed > 3f)
+                {
+                    // Only a stationary landing can spend the full recovery with both feet planted.
+                    var (_, _, contact) = Rig.Jump.AirPhases();
+                    PlayLocomotion(Rig.Jump, (contact, Mathf.Min(0.99f, contact + 0.5f / Rig.Jump.Duration)), 1.26f);
+                }
+                else if (Rig.AnkleL != null && Rig.AnkleR != null)
+                {
+                    // Continue from the first heel down. SprintStart consumes the same phase.
+                    _clipProgress = Rig.AnkleL.position.y < Rig.AnkleR.position.y ? 0.04f : 0.54f;
+                }
+            }
+            else _recovery += dt;
+            _wasAirborne = airborne;
+            _wasGliding = gliding;
+        }
+
+        private void AbsorbLanding(ref Pose pose)
+        {
+            if (_oneShot != null && _oneShot == Rig.Jump) return;
+            var strength = Mathf.InverseLerp(0.5f, 7.3f, _arrivalSpeed);
+            var sink = Mathf.SmoothStep(0.18f, 1f, _recovery / 0.073f)
+                     * (1f - Mathf.SmoothStep(0f, 1f, (_recovery - 0.073f) / 0.227f)) * strength;
+            pose.Torso = E(12f * sink) * N(pose.Torso);
+            pose.Head = E(-7f * sink) * N(pose.Head);
+            pose.ArmL = E(5f * sink, 0f, -12f * sink) * N(pose.ArmL);
+            pose.ArmR = E(5f * sink, 0f, 12f * sink) * N(pose.ArmR);
+            SoftenKnees(ref pose, 20f * sink, 20f * sink);
+        }
+
+        private void TurnStep(ref Pose pose)
+        {
+            // Look into the turn. Leave the belt behind the shoulders for the first
+            // few frames, then drive off the outside knee instead of spinning upright.
+            var load = Mathf.Abs(_pivot);
+            pose.Hips = E(0f, -14f * _pivot, -3f * _pivot) * N(pose.Hips);
+            pose.Torso = E(6f * load, 20f * _pivot, 4f * _pivot) * N(pose.Torso);
+            pose.Head = E(-3f * load, 9f * _pivot) * N(pose.Head);
+            var narrow = Mathf.SmoothStep(0f, 1f, load * 1.4f) * Mathf.InverseLerp(4f, 1.5f, _groundSpeed);
+            SoftenKnees(ref pose, 8f * load, 8f * load);
+            // Bring the point of rotation under the belt instead of sweeping a long
+            // running stride around the capsule. Roll onto the ball of the loaded foot.
+            if (narrow > 0f)
+            {
+                pose.LegL = S(pose.LegL, E(_pivotLeft ? -12f : -37f, -6f, -4f), narrow);
+                pose.LegR = S(pose.LegR, E(_pivotLeft ? -37f : -12f, 6f, 4f), narrow);
+                pose.KneeL = S(pose.KneeL, E(_pivotLeft ? 42f : 66f), narrow);
+                pose.KneeR = S(pose.KneeR, E(_pivotLeft ? 66f : 42f), narrow);
+                pose.AnkleL = S(pose.AnkleL, E(_pivotLeft ? -21f : -17f), narrow);
+                pose.AnkleR = S(pose.AnkleR, E(_pivotLeft ? -17f : -21f), narrow);
+                pose.ToesL = S(pose.ToesL, E(_pivotLeft ? -9f : 0f), narrow);
+                pose.ToesR = S(pose.ToesR, E(_pivotLeft ? 0f : -9f), narrow);
+                pose.FootFreeL = Mathf.Lerp(pose.FootFreeL, 1f, narrow);
+                pose.FootFreeR = Mathf.Lerp(pose.FootFreeR, 1f, narrow);
+            }
+        }
+
+        private static void SoftenKnees(ref Pose pose, float left, float right)
+        {
+            pose.LegL = E(-0.53f * left) * N(pose.LegL);
+            pose.LegR = E(-0.53f * right) * N(pose.LegR);
+            pose.KneeL = E(left) * N(pose.KneeL);
+            pose.KneeR = E(right) * N(pose.KneeR);
+            pose.AnkleL = E(-0.47f * left * pose.FootFreeL) * N(pose.AnkleL);
+            pose.AnkleR = E(-0.47f * right * pose.FootFreeR) * N(pose.AnkleR);
+        }
+
+        /// <summary>Match the captured jump to the ballistic arc, leading foot extension slightly on descent.</summary>
         private Pose CapturedAir(float verticalSpeed)
         {
             const float launch = 7.5f; // about the motor's jump speed
-            var (takeoff, apex, landing) = _airClip.AirPhases();
+            var (takeoff, apex, landing) = _airPhases;
             var progress = verticalSpeed > 0f
                 ? Mathf.Lerp(takeoff, apex, 1f - Mathf.Clamp01(verticalSpeed / launch))
-                : Mathf.Lerp(apex, Mathf.Max(apex, landing - 0.02f), Mathf.Clamp01(-verticalSpeed / launch));
-            return _airClip.Sample(progress);
+                : Mathf.Lerp(apex, Mathf.Max(apex, landing - 0.006f), Mathf.Clamp01(-verticalSpeed / (launch - 0.95f)));
+            var pose = _airClip.Sample(progress);
+            if (_mirrorJump) pose = MotionClip.Mirror(pose);
+            pose.HipsOffsetY = -0.027f * (1f - Mathf.Clamp01(Mathf.Abs(verticalSpeed) / launch));
+            return pose;
         }
 
         private static Pose Airborne(float verticalSpeed)

@@ -455,8 +455,10 @@ namespace Zeldexile.Player
             if (_fallTracked) _fallStartY = Mathf.Max(_fallStartY, transform.position.y);
 
             var horizontal = new Vector3(_velocity.x, 0f, _velocity.z);
+            // Keep some of the takeoff momentum on release. Deliberate steering still
+            // responds at full rate, including a reversal while crossing a gap.
             var target = moveDir * Mathf.Max(airSpeed, horizontal.magnitude);
-            horizontal = Vector3.MoveTowards(horizontal, target, 10f * dt);
+            horizontal = Vector3.MoveTowards(horizontal, target, (moveDir.sqrMagnitude < 0.01f ? 4.5f : 10f) * dt);
             _velocity = new Vector3(horizontal.x, _velocity.y, horizontal.z);
 
             if (Input.JumpPressed && _ledgeGrace > 0f && !Input.GuardHeld)
@@ -467,15 +469,28 @@ namespace Zeldexile.Player
             else if (Input.JumpPressed && _airTime > 0.1f && Stamina.CanSpend)
             {
                 Current = State.Gliding;
+                _fallTracked = false;
+                MoveInAir(moveDir, dt);
                 return;
             }
 
             if (TryStartClimb(moveDir)) return;
+            MoveInAir(moveDir, dt);
+        }
 
-            Face(moveDir, dt);
+        // Exactly one controller displacement per tick, including deployment and
+        // release of the glider. The body follows the trajectory, not a sudden
+        // stick reversal while the hero is still travelling the other way.
+        private void MoveInAir(Vector3 moveDir, float dt)
+        {
+            var travel = new Vector3(_velocity.x, 0f, _velocity.z);
+            if (Targeting != null && Targeting.Target != null)
+                Face(Targeting.Target.transform.position - transform.position, dt);
+            else
+                Face(travel.sqrMagnitude > 0.16f ? travel : moveDir, dt, 460f);
             var flags = _controller.Move((_velocity + _external) * dt);
             if ((flags & CollisionFlags.Above) != 0) _velocity.y = Mathf.Min(0f, _velocity.y);
-            if ((flags & CollisionFlags.Below) != 0 && _velocity.y < 0f) Land();
+            if ((flags & CollisionFlags.Below) != 0 && _velocity.y <= 0f) Land();
         }
 
         private void TickGliding(Vector3 moveDir, float dt)
@@ -498,14 +513,13 @@ namespace Zeldexile.Player
                 BeginFall();
                 Current = State.Airborne;
                 _airTime = 1f;
+                MoveInAir(moveDir, dt);
                 return;
             }
 
             if (TryStartClimb(moveDir)) return;
 
-            Face(moveDir, dt);
-            var flags = _controller.Move((_velocity + _external) * dt);
-            if ((flags & CollisionFlags.Below) != 0) Land();
+            MoveInAir(moveDir, dt);
         }
 
         private void TickClimbing(float dt)
@@ -671,9 +685,18 @@ namespace Zeldexile.Player
 
         private void Land()
         {
+            bool gliding = Current == State.Gliding;
+            var descent = Mathf.Min(0f, _velocity.y);
             _velocity.y = -2f;
             _airTime = 0f;
             Current = State.Grounded;
+            if (gliding)
+            {
+                // Soft contact under the canopy, regardless of the drop before opening it.
+                var equivalentDrop = descent * descent / Mathf.Max(0.1f, -2f * gravity);
+                Landed?.Invoke(Mathf.Min(1f, equivalentDrop));
+                return;
+            }
             if (!_fallTracked) return;
             _fallTracked = false;
             var meters = _fallStartY - transform.position.y;

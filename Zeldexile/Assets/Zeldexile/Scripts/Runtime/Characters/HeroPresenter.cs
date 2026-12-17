@@ -299,7 +299,12 @@ namespace Zeldexile.Characters
                 if (direct.Current != Rig.Sprint || !direct.Playing) direct.Play(Rig.Sprint, true, 0.2f, Animator.SprintStart * Rig.Sprint.Duration);
                 direct.SetLoopRate(Mathf.Clamp(speed / 4.90f, 0.86f, 1.49f));
             }
-            else if (direct.Playing) direct.Stop(0.2f);
+            else if (direct.Playing)
+            {
+                bool takeoff = direct.Current == Rig.Sprint && source != null && source.Locomotion != Locomotion.Grounded;
+                direct.Stop(takeoff ? 0.085f : 0.2f);
+                if (takeoff) direct.GroundRig = null;
+            }
         }
 
         // Each copy was baked in a different orientation. Construct matching frames

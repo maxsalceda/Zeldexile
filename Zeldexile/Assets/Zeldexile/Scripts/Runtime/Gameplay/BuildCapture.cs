@@ -43,7 +43,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxduel") >= 0 ? DuelSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxjump") >= 0 ? JumpSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxduel") >= 0 ? DuelSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxfield") >= 0 ? FieldSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxvistas") >= 0 ? ViewSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxclips") >= 0 ? ClipSequence(args[index + 1])
@@ -142,7 +143,7 @@ namespace Zeldexile.Gameplay
             Zeldexile.Player.PlayerInputReader.ScriptedLook = Vector2.zero;
             yield return new WaitForSecondsRealtime(0.5f);
 
-            var combat = FindFirstObjectByType<Zeldexile.Player.PlayerCombat>();
+            var combat = FindAnyObjectByType<Zeldexile.Player.PlayerCombat>();
             var rig = combat != null ? combat.Rig : null;
             float Length(Zeldexile.Characters.DirectClip clip) => clip != null ? clip.Duration : 1.2f;
 
@@ -232,7 +233,7 @@ namespace Zeldexile.Gameplay
         private static IEnumerator DevMenuShot(string path)
         {
             yield return new WaitForSecondsRealtime(5f);
-            var menu = FindFirstObjectByType<Zeldexile.UI.DevMenu>();
+            var menu = FindAnyObjectByType<Zeldexile.UI.DevMenu>();
             if (menu != null)
             {
                 menu.Toggle();
@@ -293,7 +294,7 @@ namespace Zeldexile.Gameplay
         private static IEnumerator DuelSequence(string path)
         {
             yield return new WaitForSecondsRealtime(4f);
-            var motor = FindFirstObjectByType<Player.PlayerMotor>();
+            var motor = FindAnyObjectByType<Player.PlayerMotor>();
             if (motor == null || motor.Targeting == null || motor.CameraRig == null)
             {
                 Debug.LogError("Duel requires the player, targeting and camera in the valley.");
@@ -364,6 +365,92 @@ namespace Zeldexile.Gameplay
             Time.captureFramerate = 0;
             InputSystem.RemoveDevice(pad);
             if (failed) Debug.LogError("Duel: unexpected lock state during capture.");
+            yield return new WaitForSecondsRealtime(1f);
+            Application.Quit(failed ? 1 : 0);
+        }
+
+        // "-zxshot jump.png -zxjump": three profile jumps followed by a reversal and
+        // slow walk. Approach the first straight of Circuito do Vale using the stick,
+        // preserving the controller contacts, stamina and animation history.
+        private static IEnumerator JumpSequence(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 0; i < 72; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world != null ? world.Motor : null;
+            var rig = motor != null ? motor.GetComponent<CharacterAnimator>()?.Rig : null;
+            if (rig == null || motor.CameraRig == null)
+            {
+                Debug.LogError("Jump capture requires the hero and camera in Vale Inicial.");
+                Application.Quit(1);
+                yield break;
+            }
+
+            var road = new Vector3(-22f, 0f, 38f).normalized;
+            var yaw = Mathf.Atan2(road.x, road.z) * Mathf.Rad2Deg - 90f;
+            for (var i = 0; i < 18; i++)
+            {
+                Pilot.ScriptedLook = Vector2.right * Mathf.DeltaAngle(motor.CameraRig.Yaw, yaw) / (1.6f * (18 - i));
+                yield return null;
+            }
+            Pilot.ScriptedLook = Vector2.zero;
+            var start = world.WorldAt(500f, 112f) + road * 8f;
+            for (var i = 0; i < 60; i++)
+            {
+                var to = Quaternion.Euler(0f, -motor.CameraRig.Yaw, 0f) * (start - motor.transform.position);
+                Pilot.ScriptedMove = Vector2.ClampMagnitude(new Vector2(to.x, to.z) * 0.9f, 1f);
+                yield return null;
+            }
+            Pilot.ScriptedMove = Vector2.right * 0.5f;
+            for (var i = 0; i < 24; i++) yield return null;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 0; i < 36; i++) yield return null;
+
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var csv = new System.Text.StringBuilder(32768);
+            csv.AppendLine("frame,state,vy,speed,hipsY,leftAnkleY,rightAnkleY,sprintPhase,sprintWeight,groundY,rootY,x,z,yaw");
+            var end = new WaitForEndOfFrame();
+            var jumps = 0;
+            var landings = 0;
+            var grounded = motor.IsGrounded;
+            for (var i = 0; i < 264; i++)
+            {
+                Pilot.ScriptedMove = i < 48 ? Vector2.zero
+                    : i < 168 ? Vector2.right
+                    : i < 204 ? Vector2.left
+                    : i < 250 ? Vector2.left * 0.38f
+                    : Vector2.zero;
+                Pilot.ScriptedSprint = i >= 108 && i < 168;
+                Pilot.ScriptedJump = i == 12 || i == 72 || i == 132;
+                yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                // Match the rendered pose after both procedural IK and direct clip playback.
+                yield return end;
+                if (motor.IsGrounded != grounded)
+                {
+                    grounded = motor.IsGrounded;
+                    if (grounded) landings++;
+                    else jumps++;
+                    Debug.Log($"Jump {i:D3} {motor.Current} vy={motor.Velocity.y:F3}");
+                }
+                var root = motor.transform.position;
+                var v = motor.Velocity;
+                var speed = new Vector2(v.x, v.z).magnitude;
+                var floor = Physics.Raycast(root + Vector3.up * 0.5f, Vector3.down, out var hit, 5f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? hit.point.y : float.NaN;
+                var sprint = rig.Sprint != null && rig.Direct != null && rig.Direct.Current == rig.Sprint;
+                var phase = sprint ? Mathf.Repeat(rig.Direct.Time / rig.Sprint.Duration, 1f) : -1f;
+                var weight = sprint ? rig.Direct.Weight : 0f;
+                float Height(Transform joint) => joint != null ? joint.position.y - root.y : float.NaN;
+                csv.AppendLine(FormattableString.Invariant($"{i},{motor.Current},{v.y:F5},{speed:F5},{Height(rig.Hips):F5},{Height(rig.AnkleL):F5},{Height(rig.AnkleR):F5},{phase:F5},{weight:F5},{floor:F5},{root.y:F5},{root.x:F5},{root.z:F5},{motor.transform.eulerAngles.y:F3}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            Pilot.ScriptedMove = null;
+            Pilot.ScriptedSprint = false;
+            Time.captureFramerate = 0;
+            var failed = jumps != 3 || landings != 3;
+            if (failed) Debug.LogError($"Jump: {jumps} takeoffs and {landings} landings, expected three each.");
             yield return new WaitForSecondsRealtime(1f);
             Application.Quit(failed ? 1 : 0);
         }
