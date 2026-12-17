@@ -92,7 +92,8 @@ namespace Zeldexile.World.Region
             var go = new GameObject(data.lake.name);
             go.transform.SetParent(root, false);
             go.transform.position = origin;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            mesh.UploadMeshData(true);
+            go.AddComponent<MeshFilter>().sharedMesh = RegionAssets.Own(root.gameObject, mesh);
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = LakeMaterial();
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -202,7 +203,8 @@ namespace Zeldexile.World.Region
             var go = new GameObject(data.name);
             go.transform.SetParent(root, false);
             go.transform.position = origin;
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            mesh.UploadMeshData(true);
+            go.AddComponent<MeshFilter>().sharedMesh = RegionAssets.Own(root.gameObject, mesh);
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = StreamMaterial();
             if (piles.Count > 0)

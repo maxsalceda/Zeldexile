@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -40,6 +41,29 @@ namespace Zeldexile.Tests
             foreach (var source in weather.GetComponentsInChildren<AudioSource>())
                 if (source.loop && source.clip != null) volume += source.volume;
             return volume;
+        }
+
+        private static List<(AudioSource voice, AudioClip clip)> Loops(Component weather)
+        {
+            var loops = new List<(AudioSource, AudioClip)>();
+            foreach (var source in weather.GetComponentsInChildren<AudioSource>())
+                if (source.loop && source.clip != null) loops.Add((source, source.clip));
+            return loops;
+        }
+
+        private static void CheckLoops(List<(AudioSource voice, AudioClip clip)> loops, bool dry)
+        {
+            foreach (var (voice, clip) in loops)
+            {
+                Assert.That(voice != null && clip != null, Is.True, "The weather change discarded a recording or its source.");
+                Assert.That(voice.clip, Is.SameAs(clip), "A weather loop was regenerated.");
+                if (dry)
+                {
+                    Assert.That(voice.volume, Is.Zero);
+                    Assert.That(voice.isPlaying, Is.False, "A muted weather loop still occupies an audio voice.");
+                }
+                else Assert.That(voice.volume, Is.Positive, "The cached weather source did not fade back in.");
+            }
         }
 
         [UnityTest]
@@ -104,6 +128,8 @@ namespace Zeldexile.Tests
                 Debug.Log($"RainFlow 30 Hz, walked {travelled:F2} m, min {slowest:F2} m/s, raised {shaded} frames, wrist {furthest:F3} m.");
                 Assert.That(Exposure, Is.GreaterThan(0.98f));
                 Assert.That(LoopLevel(weather), Is.GreaterThan(0.02f));
+                var outdoor = Loops(weather);
+                Assert.That(outdoor.Count, Is.GreaterThanOrEqualTo(2));
                 Assert.That(LoopLevel(ambience.transform), Is.Zero, "Dry ambience continued under the storm.");
                 Assert.That(travelled, Is.GreaterThan(3.3f));
                 Assert.That(slowest, Is.GreaterThan(1.1f), "The hand gesture interrupted the walk.");
@@ -133,6 +159,7 @@ namespace Zeldexile.Tests
                 Assert.That(Exposure, Is.Zero);
                 Assert.That(actor.RainGuard, Is.Zero);
                 Assert.That(LoopLevel(weather), Is.Zero);
+                CheckLoops(outdoor, true);
                 Assert.That(LoopLevel(ambience.transform), Is.Positive, "Fair-weather ambience failed to return.");
 
                 // Enter the physical canvas in the same storm as outside.
@@ -145,10 +172,31 @@ namespace Zeldexile.Tests
                 Assert.That(Exposure, Is.Zero, "Rain reached the hero under the centre of the canvas.");
                 Assert.That(actor.RainGuard, Is.Zero);
                 Assert.That(LoopLevel(weather), Is.Positive, "The storm continues outside the canopy.");
+                CheckLoops(outdoor, false);
+
+                // A second dry spell checks the lazily generated roof recording too.
+                var covered = Loops(weather);
+                Assert.That(covered.Count, Is.EqualTo(3), "Expected rain, gusts and the canvas, without duplicates.");
+                CheckLoops(covered, false);
+                sky.Set(16.5f, WeatherKind.Clear);
+                for (int i = 0; i < 2 * Hz; i++) yield return null;
+                CheckLoops(covered, true);
+                Assert.That(LoopLevel(ambience.transform), Is.Positive);
+                sky.Set(16.5f, WeatherKind.Rain);
+                for (int i = 0; i < Hz; i++) yield return null;
+                Assert.That(Loops(weather).Count, Is.EqualTo(covered.Count));
+                CheckLoops(covered, false);
+
+                // The cache belongs to the weather object, not the process.
+                weather.gameObject.SetActive(false);
+                yield return null;
+                foreach (var (voice, clip) in covered)
+                    Assert.That(voice == null && clip == null, Is.True, "Disabling weather leaked a recording or its source.");
             }
             finally
             {
                 if (weather != null && weather.Atmosphere != null) weather.Atmosphere.Set(10f, WeatherKind.Clear);
+                if (weather != null && !weather.gameObject.activeSelf) weather.gameObject.SetActive(true);
                 if (world != null && world.Motor != null) Place(world.Motor, world.SpawnPoint);
                 PlayerInputReader.ScriptedMove = move;
                 PlayerInputReader.ScriptedSprint = sprint;

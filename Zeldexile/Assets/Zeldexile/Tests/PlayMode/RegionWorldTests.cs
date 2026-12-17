@@ -46,6 +46,39 @@ namespace Zeldexile.Tests
             foreach (var (stage, ms) in _world.Timings) TestContext.WriteLine($"{stage}: {ms} ms");
         }
 
+        [UnityTest]
+        public IEnumerator ValleyReloadReleasesGeneratedArtAndKeepsSharedWater()
+        {
+            var far = GameObject.Find("Cenário distante");
+            var ranges = far.GetComponent<MeshRenderer>().sharedMaterial;
+            var shade = ranges.GetTexture("_Groves");
+            Assert.That(shade != null && shade.width == 1024, Is.True, "Missing shadow atlas for distant trees.");
+            var sharedWater = _world.Water.LakeSurface.GetComponent<MeshRenderer>().sharedMaterial;
+            var privateArt = new List<Object>
+            {
+                ranges, shade, far.GetComponent<MeshFilter>().sharedMesh,
+                _world.Water.LakeSurface.GetComponent<MeshFilter>().sharedMesh,
+                // Static batching can replace the renderer's mesh. Only the
+                // original sector mesh on the collider belongs to the region.
+                GameObject.Find("Terreno").GetComponentInChildren<MeshCollider>().sharedMesh,
+                GameObject.Find("Trilhas").GetComponentInChildren<MeshFilter>().sharedMesh,
+                GameObject.Find("Observatório do Sol").GetComponent<MeshCollider>().sharedMesh,
+                GameObject.Find("Nenúfares").GetComponent<MeshFilter>().sharedMesh
+            };
+            var labels = privateArt.ConvertAll(asset => asset.name);
+            UnityEngine.SceneManagement.SceneManager.LoadScene("ValeInicial");
+            yield return null;
+            yield return null;
+            var next = RegionWorld.Current;
+            Assert.That(next != null && next != _world, Is.True);
+            for (int i = 0; i < privateArt.Count; i++)
+                Assert.That(privateArt[i] == null, Is.True, labels[i] + " survived unloading the region.");
+            Assert.That(sharedWater != null, Is.True);
+            Assert.That(next.Water.LakeSurface.GetComponent<MeshRenderer>().sharedMaterial, Is.SameAs(sharedWater));
+            Assert.That(GameObject.Find("Cenário distante").GetComponent<MeshRenderer>()
+                .sharedMaterial.GetTexture("_Groves") != null, Is.True);
+        }
+
         [Test]
         public void TravellerReachesPotAndCanCrossShelter()
         {

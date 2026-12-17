@@ -17,6 +17,7 @@ namespace Zeldexile.Characters
         private float _time, _load, _lag, _velocity, _hands, _spread, _lift;
         private SailMesh _sail;
         private GliderAir _air;
+        private bool _ownerChecked;
 
         public static WindGlider Build(Transform root)
         {
@@ -35,6 +36,15 @@ namespace Zeldexile.Characters
 
         internal void Advance(bool flying, float speed, float turn, float dt, float vertical)
         {
+            // The motor is installed after the rig. Resolve once on its first
+            // animation tick, without warming voices for mannequins or previews.
+            if (!_ownerChecked)
+            {
+                _ownerChecked = true;
+                var motor = GetComponentInParent<Player.PlayerMotor>(true);
+                if (motor != null && motor.Character != null)
+                    _air = GliderAir.Attach(this, true);
+            }
             HandRelease = flying ? 1f : Mathf.MoveTowards(HandRelease, 0f, dt / 0.39f);
             if (!flying && Open == 0f) return;
             if (Open == 0f)

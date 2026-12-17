@@ -19,10 +19,16 @@ namespace Zeldexile.World.Atmosphere
 
         internal void Tick(float rain, Vector4 wind, float sheltered, float dt)
         {
-            if (rain < 0.002f && _rain == null)
+            bool dry = rain < 0.002f;
+            if (dry && _level == 0f)
             {
                 // Don't truncate a delayed stroke if the storm has just cleared.
-                if (_nearRoll != null && AudioSettings.dspTime >= _rollEnd) ReleaseRolls();
+                if (_rollEnd > 0 && AudioSettings.dspTime >= _rollEnd)
+                {
+                    Silence(_nearRoll);
+                    Silence(_lastRoll);
+                    _rollEnd = 0;
+                }
                 return;
             }
             if (dt <= 0f || !isActiveAndEnabled) return;
@@ -30,14 +36,20 @@ namespace Zeldexile.World.Atmosphere
             // Weather can be changed instantly by a time skip. Ramp the sound
             // even then, and avoid toggling the roof layer at the edge of the tent.
             float ease = 1f - Mathf.Exp(-7f * dt);
-            if (_rain == null) _cover = Mathf.Clamp01(sheltered);
-            _cover = Mathf.Lerp(_cover, Mathf.Clamp01(sheltered), ease);
+            // The canopy query stops in dry weather. Hold its last result
+            // through the tail instead of abruptly opening the rain filter.
+            if (!dry) _cover = Mathf.Lerp(_cover, Mathf.Clamp01(sheltered), _level == 0f ? 1f : ease);
             _level = Mathf.Lerp(_level, Mathf.Clamp01(rain), ease);
             _gust = Mathf.Lerp(_gust, Mathf.Clamp01(wind.z * (0.55f + wind.w * 0.62f)), ease);
 
-            if (rain < 0.002f && _level < 0.003f)
+            if (dry && _level < 0.003f)
             {
-                ReleaseBeds();
+                // Retain the three generated recordings and their sources
+                // for the next storm, without keeping any audio voices busy.
+                Silence(_rain);
+                Silence(_wind);
+                Silence(_canvas);
+                _level = _gust = _cover = 0f;
                 return;
             }
 
@@ -48,28 +60,49 @@ namespace Zeldexile.World.Atmosphere
                 _rain = Voice(Loop(Bed.Rain, 85613), true);
                 _outside = _rain.gameObject.AddComponent<AudioLowPassFilter>();
             }
-            else if (_wind == null) _wind = Voice(Loop(Bed.Wind, 110231), true);
-            else if (_cover > 0.012f && _canvas == null) _canvas = Voice(Loop(Bed.Canvas, 72497), true);
+            else if (!dry && _wind == null) _wind = Voice(Loop(Bed.Wind, 110231), true);
+            else if (!dry && _cover > 0.012f && _canvas == null) _canvas = Voice(Loop(Bed.Canvas, 72497), true);
 
             var open = 1f - _cover;
             _outside.cutoffFrequency = 1900f + 9700f * open * open;
             _rain.pitch = 0.93f + _level * 0.09f + _gust * 0.035f;
-            _rain.volume = _level * (0.028f + 0.062f * open);
+            Mix(_rain, _level * (0.028f + 0.062f * open), dt);
             if (_wind != null)
             {
                 _wind.pitch = 0.74f + _gust * 0.41f;
-                _wind.volume = _level * (0.024f + 0.055f * _gust) * (0.54f + 0.46f * open);
+                Mix(_wind, _level * (0.024f + 0.055f * _gust) * (0.54f + 0.46f * open), dt);
             }
             if (_canvas != null)
             {
                 _canvas.pitch = 0.83f + 0.19f * _level;
-                _canvas.volume = _level * _cover * 0.095f;
-                if (_cover < 0.003f)
-                {
-                    if (_canvas.isPlaying) _canvas.Stop();
-                }
-                else if (!_canvas.isPlaying) _canvas.Play();
+                Mix(_canvas, _cover < 0.003f ? 0f : _level * _cover * 0.095f, dt);
             }
+        }
+
+        // A stopped loop has zero gain. Start softly even on an instant weather
+        // change, as the seamless recordings need not start at a zero crossing.
+        private static void Mix(AudioSource source, float target, float dt)
+        {
+            float previous = source.volume;
+            if (target <= 0f)
+            {
+                if (previous > 0f) Silence(source);
+                return;
+            }
+            if (previous == 0f)
+            {
+                source.volume = Mathf.Min(target, 0.001f);
+                source.Play();
+                return;
+            }
+            source.volume = Mathf.MoveTowards(previous, target, Mathf.Min(0.015f, 0.45f * dt));
+        }
+
+        private static void Silence(AudioSource voice)
+        {
+            if (voice == null) return;
+            voice.volume = 0f;
+            voice.Stop();
         }
 
         internal void Thunder(float distance)
@@ -108,7 +141,6 @@ namespace Zeldexile.World.Atmosphere
             voice.dopplerLevel = 0f;
             voice.volume = 0f;
             voice.clip = clip;
-            if (loop) voice.Play();
             return voice;
         }
 
@@ -121,26 +153,16 @@ namespace Zeldexile.World.Atmosphere
             voice = null;
         }
 
-        private void ReleaseBeds()
+        private void OnDisable()
         {
             Release(ref _rain);
             Release(ref _wind);
             Release(ref _canvas);
-            _outside = null;
-            _level = _gust = _cover = 0f;
-        }
-
-        private void ReleaseRolls()
-        {
             Release(ref _nearRoll);
             Release(ref _lastRoll);
+            _outside = null;
+            _level = _gust = _cover = 0f;
             _rollEnd = 0;
-        }
-
-        private void OnDisable()
-        {
-            ReleaseBeds();
-            ReleaseRolls();
         }
 
         // Local noise only. Audio must never consume the gameplay random stream.

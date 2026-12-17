@@ -78,7 +78,7 @@ namespace Zeldexile.World.Region
                 var go = new GameObject($"Setor {coord.Id}");
                 go.transform.SetParent(root, false);
                 go.transform.position = new Vector3(data.originX, data.lakeLevel, data.originZ);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshFilter>().sharedMesh = RegionAssets.Own(root.gameObject, mesh);
                 var renderer = go.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
                 go.AddComponent<MeshCollider>().sharedMesh = mesh;

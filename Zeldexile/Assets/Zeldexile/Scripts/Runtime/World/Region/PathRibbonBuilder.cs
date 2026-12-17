@@ -45,7 +45,7 @@ namespace Zeldexile.World.Region
             var shader = Shader.Find("Zeldexile/Trail");
             if (shader != null)
             {
-                material = new Material(shader) { name = "Terra batida" };
+                material = RegionAssets.Own(root, new Material(shader) { name = "Terra batida" });
                 var fire = TrailWear.Hearth(field);
                 material.SetVector("_Hearth", new Vector4(fire.u + data.originX, fire.v + data.originZ, 0f, 0f));
             }
@@ -60,7 +60,7 @@ namespace Zeldexile.World.Region
                 if (mesh == null) return;
                 var go = new GameObject(name);
                 go.transform.SetParent(root.transform, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshFilter>().sharedMesh = RegionAssets.Own(root, mesh);
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = material;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

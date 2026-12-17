@@ -750,6 +750,7 @@ namespace Zeldexile.Gameplay
             var csv = new System.Text.StringBuilder(32768);
             csv.AppendLine("frame,state,vy,speed,hipsY,leftAnkleY,rightAnkleY,sprintPhase,sprintWeight,groundY,rootY,x,z,yaw");
             var end = new WaitForEndOfFrame();
+            using var mix = new CaptureMix(stem);
             var jumps = 0;
             var landings = 0;
             var grounded = motor.IsGrounded;
@@ -766,6 +767,7 @@ namespace Zeldexile.Gameplay
                 ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 // Match the rendered pose after both procedural IK and direct clip playback.
                 yield return end;
+                mix.Render(true);
                 if (motor.IsGrounded != grounded)
                 {
                     grounded = motor.IsGrounded;
@@ -787,6 +789,7 @@ namespace Zeldexile.Gameplay
             System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
             Pilot.ScriptedMove = null;
             Pilot.ScriptedSprint = false;
+            mix.Dispose();
             Time.captureFramerate = 0;
             var failed = jumps != 3 || landings != 3;
             if (failed) Debug.LogError($"Jump: {jumps} takeoffs and {landings} landings, expected three each.");
@@ -827,6 +830,7 @@ namespace Zeldexile.Gameplay
             var csv = new System.Text.StringBuilder(32768);
             csv.AppendLine("frame,state,x,z,feet,head,hips,wristL,wristR,ankleL,ankleR,speed,crest");
             var end = new WaitForEndOfFrame();
+            using var mix = new CaptureMix(stem);
             var count = 0;
             for (var i = -18; i < 504; i++)
             {
@@ -841,9 +845,10 @@ namespace Zeldexile.Gameplay
                 var above = Mathf.SmoothStep(0f, 1f, (i - 205f) / 86f);
                 var q = Quaternion.Euler(10f + 19f * above, -39f - orbit * 88f + above * 45f, 0);
                 cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * (4.15f - orbit + above * 1.7f), q);
-                if (i < 0) continue;
-                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                if (i >= 0) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
+                mix.Render(i >= 0);
+                if (i < 0) continue;
                 if (motor.Locomotion == Locomotion.Swimming) count++;
                 float Y(Transform t) => t.position.y - lake;
                 var v = motor.Velocity;
@@ -853,6 +858,7 @@ namespace Zeldexile.Gameplay
             System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
             Pilot.ScriptedMove = null;
             Pilot.ScriptedSprint = false;
+            mix.Dispose();
             Time.captureFramerate = 0;
             Debug.Log($"Swimming {count} frames, final state {motor.Current}.");
             yield return new WaitForSecondsRealtime(0.7f);
@@ -898,6 +904,7 @@ namespace Zeldexile.Gameplay
             var csv = new System.Text.StringBuilder(32768);
             csv.AppendLine("frame,state,x,z,feet,head,hips,hipsZ,handLX,handLY,handLZ,handRX,handRY,handRZ,footLY,footLZ,footRY,footRZ");
             var end = new WaitForEndOfFrame();
+            using var mix = new CaptureMix(stem);
             var count = 0;
             var frame = -1;
             var jump = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxboost") >= 0;
@@ -921,9 +928,10 @@ namespace Zeldexile.Gameplay
                 var q = valley ? Quaternion.Euler(12f - 17f * Mathf.SmoothStep(0f, 1f, i / 60f) + orbit * 10f, -42f + orbit * 83f, 0f)
                                : Quaternion.Euler(6f + orbit * 9f, 142f - orbit * 44f, 0f);
                 cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * (valley ? 4.6f : 3.88f), q);
-                if (i < 0) continue;
-                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                if (i >= 0) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
+                mix.Render(i >= 0);
+                if (i < 0) continue;
                 if (motor.Locomotion == Locomotion.Climbing) count++;
                 var l = rig.WristL.position;
                 var r = rig.WristR.position;
@@ -933,6 +941,7 @@ namespace Zeldexile.Gameplay
             }
             System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
             Pilot.ScriptedMove = null;
+            mix.Dispose();
             Time.captureFramerate = 0;
             Debug.Log($"Climbing {count} frames, final state {motor.Current}.");
             yield return new WaitForSecondsRealtime(0.7f);
@@ -970,6 +979,7 @@ namespace Zeldexile.Gameplay
             var wing = rig.Glider.GetComponent<WindGlider>();
             csv.AppendLine("frame,state,x,z,feet,head,hips,wristL,wristR,vy,yaw,energy,open,gapL,gapR,span,bank");
             var end = new WaitForEndOfFrame();
+            using var mix = new CaptureMix(stem);
             int count = 0, landed = 0;
             bool playerView = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxorbit") >= 0;
             if (playerView) motor.CameraRig.enabled = true;
@@ -1004,9 +1014,10 @@ namespace Zeldexile.Gameplay
                     var zoom = 4.4f + Ease(26, 15) + 0.86f * Ease(70, 36) - 1.36f * Ease(165, 60) - 0.5f * Ease(259, 45);
                     cam.transform.SetPositionAndRotation(target - q * Vector3.forward * zoom, q);
                 }
-                if (i < 0) continue;
-                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                if (i >= 0) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
+                mix.Render(i >= 0);
+                if (i < 0) continue;
                 if (motor.Locomotion == Locomotion.Gliding) count++;
                 var gapL = Vector3.Distance(rig.WristL.position, wing.LeftGrip.position);
                 var gapR = Vector3.Distance(rig.WristR.position, wing.RightGrip.position);
@@ -1018,6 +1029,7 @@ namespace Zeldexile.Gameplay
             Pilot.ScriptedMove = null;
             Pilot.ScriptedSprint = false;
             Pilot.ScriptedLook = Vector2.zero;
+            mix.Dispose();
             Time.captureFramerate = 0;
             if (pad != null) InputSystem.RemoveDevice(pad);
             Debug.Log($"Gliding {count} frames, final state {motor.Current}, arrows {arrows - region.Player.Arrows}.");
@@ -1057,6 +1069,8 @@ namespace Zeldexile.Gameplay
             if (hud != null) hud.enabled = false;
             Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(16.3f, WeatherKind.Clear);
             var stem = System.IO.Path.ChangeExtension(path, null);
+            var end = new WaitForEndOfFrame();
+            using var mix = new CaptureMix(stem);
             var crossed = false;
             var done = 0;
             int grounded = 0, frames = 0;
@@ -1075,13 +1089,16 @@ namespace Zeldexile.Gameplay
                 var target = motor.transform.position + Vector3.up * (1.04f - 0.42f * mid);
                 cam.fieldOfView = 47f;
                 cam.transform.SetPositionAndRotation(target - q * Vector3.forward * (4.65f + 4.7f * mid), q);
+                if (i >= 0) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                mix.Render(i >= 0);
                 if (i < 0) continue;
                 if (motor.IsGrounded) grounded++;
                 frames++;
-                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
             }
             Pilot.ScriptedSprint = false;
             Pilot.ScriptedMove = null;
+            mix.Dispose();
             Time.captureFramerate = 0;
             Debug.Log($"Bridge {bridge.Name} crossed={crossed} grounded={grounded}/{frames} wooden steps={maker?.WoodenSteps}");
             yield return new WaitForSecondsRealtime(0.6f);

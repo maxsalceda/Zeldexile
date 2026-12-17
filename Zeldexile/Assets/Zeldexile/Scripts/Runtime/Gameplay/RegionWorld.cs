@@ -73,7 +73,7 @@ namespace Zeldexile.Gameplay
             Mark("jogador");
 
             var groundShader = Shader.Find("Zeldexile/Terrain");
-            var ground = groundShader != null ? new Material(groundShader) : Palette.Solid(Color.white);
+            var ground = groundShader != null ? RegionAssets.Own(_root.gameObject, new Material(groundShader)) : Palette.Solid(Color.white);
             _terrain = RegionTerrainBuilder.Build(_root, Field, Grid, ground);
             // The paths share the ground's shader, so their faded edges match the meadow beside them.
             PathRibbonBuilder.Build(_root, Terrain, Field, ground);

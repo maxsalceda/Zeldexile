@@ -233,7 +233,7 @@ namespace Zeldexile.World.Region
         private static Material FloatingMaterial(GameObject lake)
         {
             var source = lake.GetComponent<MeshRenderer>().sharedMaterial;
-            var material = new Material(Shader.Find("Zeldexile/WaterLily"));
+            var material = RegionAssets.Own(lake, new Material(Shader.Find("Zeldexile/WaterLily")));
             var corner = lake.transform.position + lake.GetComponent<MeshFilter>().sharedMesh.bounds.min;
             material.SetVector("_LakeGrid", new Vector4(corner.x, corner.z, 3f, 0f));
             material.SetVector("_Waves", new Vector4(source.GetFloat("_WaveHeight"),
@@ -258,7 +258,7 @@ namespace Zeldexile.World.Region
             mesh.UploadMeshData(true);
             var go = new GameObject(mesh.name);
             go.transform.SetParent(lake, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshFilter>().sharedMesh = RegionAssets.Own(lake.gameObject, mesh);
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;

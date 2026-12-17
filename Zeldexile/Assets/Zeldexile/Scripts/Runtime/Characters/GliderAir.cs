@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 using Zeldexile.World.Region;
@@ -9,20 +10,33 @@ namespace Zeldexile.Characters
     public sealed class GliderAir : MonoBehaviour
     {
         private const int Rate = 22050;
+        private const int Block = Rate / 15; // Divides both fabric cues and the wind splice.
         private static readonly int Wind = Shader.PropertyToID("_ZxWind");
         private AudioSource _wind, _sail;
-        private AudioClip _loop, _cloth, _snap;
+        private AudioClip _loop, _cloth, _snap, _building;
+        private IEnumerator _preparation;
+        private float[] _samples;
         private TrailRenderer _left, _right;
-        private bool _deployed, _taut;
+        private bool _deployed, _taut, _windStarted;
         private float _strength, _trail, _previous, _tail;
         private int _lastFrame;
 
-        public static GliderAir Attach(WindGlider wing)
+        public static GliderAir Attach(WindGlider wing, bool player = false)
         {
             var go = new GameObject("Ar nas velas");
-            go.SetActive(false);
             go.transform.SetParent(wing.transform.parent, false);
-            return go.AddComponent<GliderAir>();
+            var air = go.AddComponent<GliderAir>();
+            if (player)
+            {
+                air._sail = air.Source();
+                air._wind = air.Source();
+                air._wind.loop = true;
+                air._wind.volume = 0f;
+                air._samples = new float[Block];
+                air._preparation = air.Fabric(false);
+            }
+            else go.SetActive(false);
+            return air;
         }
 
         private AudioSource Source()
@@ -56,18 +70,19 @@ namespace Zeldexile.Characters
             return t;
         }
 
-        private void Prepare()
+        // Drive one bounded slice per frame. Pausing the player must not
+        // restart the filters, the RNG or a partially filled clip.
+        private void PrepareAudio()
         {
-            _wind = Source();
-            _wind.loop = true;
-            _wind.volume = 0f;
-            _loop = WindLoop();
-            _wind.clip = _loop;
-            _sail = Source();
-            _cloth = Fabric(false);
-            _snap = Fabric(true);
-            _left = Tip("Vórtice esquerdo");
-            _right = Tip("Vórtice direito");
+            if (_preparation.MoveNext()) return;
+            if (_snap == null) _preparation = Fabric(true);
+            else if (_loop == null) _preparation = WindLoop();
+            else
+            {
+                _wind.clip = _loop;
+                _preparation = null;
+                _samples = null;
+            }
         }
 
         private static void Trace(TrailRenderer trail, Vector3 position, float amount)
@@ -88,24 +103,29 @@ namespace Zeldexile.Characters
 
         public void Fly(float open, Vector3 leftTip, Vector3 rightTip, float speed, float bank, float dt, float lift = 0f)
         {
-            if (!gameObject.activeSelf)
+            if (_left == null)
             {
                 if (open <= 0f) return;
-                gameObject.SetActive(true);
-                if (_wind == null) Prepare();
+                _left = Tip("Vórtice esquerdo");
+                _right = Tip("Vórtice direito");
             }
+            if (!gameObject.activeSelf) gameObject.SetActive(true);
 
             transform.position = (leftTip + rightTip) * 0.5f;
             _lastFrame = Time.frameCount;
             open = Mathf.Clamp01(open);
-            if (!_deployed && open > 0.015f)
+            if (!_windStarted && open > 0.015f && _loop != null)
+            {
+                _windStarted = true;
+                _wind.Play();
+            }
+            if (!_deployed && open > 0.015f && _cloth != null)
             {
                 _deployed = true;
-                if (!_wind.isPlaying) _wind.Play();
                 _sail.pitch = 1f + 0.035f * Mathf.Sin(Time.time * 4.1f);
                 _sail.PlayOneShot(_cloth, 0.37f);
             }
-            if (!_taut && open >= 0.76f)
+            if (!_taut && open >= 0.76f && _snap != null)
             {
                 _taut = true;
                 _sail.PlayOneShot(_snap, 0.46f);
@@ -131,8 +151,11 @@ namespace Zeldexile.Characters
             var flow = Mathf.Clamp01(0.58f * rush + 0.27f * gust + 0.22f * turn);
             var k = 1f - Mathf.Exp(-9f * dt);
             _strength = Mathf.Lerp(_strength, flow * open, k);
-            _wind.volume = 0.16f * _strength * _strength;
-            _wind.pitch = Mathf.Lerp(0.78f, 1.16f, _strength);
+            if (_wind != null)
+            {
+                _wind.volume = 0.16f * _strength * _strength;
+                _wind.pitch = Mathf.Lerp(0.78f, 1.16f, _strength);
+            }
 
             var gustTrail = Mathf.InverseLerp(0.57f, 0.95f, gust) * 0.75f;
             var curveTrail = Mathf.InverseLerp(0.15f, 0.88f, turn);
@@ -153,22 +176,26 @@ namespace Zeldexile.Characters
 
         private void LateUpdate()
         {
+            if (_preparation != null) PrepareAudio();
             if (_previous > 0f)
             {
                 // Permit late wing updates, but also recover from a cancelled flight.
                 if (Time.frameCount - _lastFrame <= 1) return;
                 Release();
             }
-            _strength *= Mathf.Exp(-13f * Time.deltaTime);
-            _wind.volume = 0.16f * _strength * _strength;
-            _tail -= Time.deltaTime;
-            if (_tail <= 0f) gameObject.SetActive(false);
+            if (_tail > 0f)
+            {
+                _strength *= Mathf.Exp(-13f * Time.deltaTime);
+                if (_wind != null) _wind.volume = 0.16f * _strength * _strength;
+                _tail -= Time.deltaTime;
+            }
+            if (_tail <= 0f && _preparation == null) gameObject.SetActive(false);
         }
 
         private void OnDisable()
         {
-            _deployed = _taut = false;
-            _strength = _trail = _previous = 0f;
+            _deployed = _taut = _windStarted = false;
+            _strength = _trail = _previous = _tail = 0f;
             if (_wind != null)
             {
                 _wind.Stop();
@@ -179,27 +206,25 @@ namespace Zeldexile.Characters
 
         private void OnDestroy()
         {
+            _preparation = null;
+            _samples = null;
+            if (_building != null) Destroy(_building);
             if (_loop != null) Destroy(_loop);
             if (_cloth != null) Destroy(_cloth);
             if (_snap != null) Destroy(_snap);
         }
 
-        private static AudioClip Clip(string label, float[] samples)
-        {
-            var clip = AudioClip.Create(label, samples.Length, 1, Rate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
-
         // Two bands of turbulent air, overlapped at the loop point with an
         // equal-power splice so the level stays steady and the seam has no click.
-        private static AudioClip WindLoop()
+        private IEnumerator WindLoop()
         {
             const int length = Rate * 3;
             const int overlap = Rate / 5;
-            var data = new float[length];
+            _building = AudioClip.Create("Ar sobre a asa", length, 1, Rate, false);
+            var head = new float[overlap];
             var rng = new System.Random(19173);
             float rumble = 0f, low = 0f, mid = 0f, high = 0f;
+            int cursor = 0;
             for (int i = 0; i < length + overlap; i++)
             {
                 var n = (float)rng.NextDouble() * 2f - 1f;
@@ -209,25 +234,33 @@ namespace Zeldexile.Characters
                 rumble += 0.018f * (low - rumble);
                 var sample = Mathf.Clamp((low - rumble) * 2.3f + (mid - low) * 0.54f
                     + (high - mid) * 0.082f, -1f, 1f);
-                if (i < length) data[i] = sample;
+                if (i < overlap) head[i] = sample;
+                else if (i < length) _samples[cursor++] = sample;
                 else
                 {
                     var j = i - length;
                     var a = 0.5f * Mathf.PI * j / overlap;
-                    data[j] = data[j] * Mathf.Sin(a) + sample * Mathf.Cos(a);
+                    _samples[cursor++] = head[j] * Mathf.Sin(a) + sample * Mathf.Cos(a);
                 }
+                if (cursor != Block) continue;
+                _building.SetData(_samples, i + 1 - Block - (i >= length ? length : 0));
+                cursor = 0;
+                if (i + 1 < length + overlap && (i + 1) % (Block * 4) == 0) yield return null;
             }
-            return Clip("Ar sobre a asa", data);
+            _loop = _building;
+            _building = null;
         }
 
         // The sail unfurls in three overlapping folds. At full extension a
         // separate short pressure pulse drops in pitch as the frame settles.
-        private static AudioClip Fabric(bool snap)
+        private IEnumerator Fabric(bool snap)
         {
-            var data = new float[snap ? Rate / 5 : Rate / 3];
+            var length = snap ? Rate / 5 : Rate / 3;
+            _building = AudioClip.Create(snap ? "Tensão das varetas" : "Dobras da vela", length, 1, Rate, false);
             var rng = new System.Random(snap ? 829 : 594);
             float low = 0f, mid = 0f, high = 0f;
-            for (int i = 0; i < data.Length; i++)
+            int cursor = 0;
+            for (int i = 0; i < length; i++)
             {
                 var t = i / (float)Rate;
                 var n = (float)rng.NextDouble() * 2f - 1f;
@@ -249,10 +282,16 @@ namespace Zeldexile.Characters
                     var flutter = 0.84f + 0.16f * Mathf.Sin(198f * t + 2.7f * Mathf.Sin(61f * t));
                     sample = (0.23f * high + 0.57f * mid + 0.49f * low) * fold * flutter;
                 }
-                var fade = Mathf.Clamp01(t * (snap ? 920f : 100f)) * Mathf.Clamp01((data.Length - 1 - i) / 490f);
-                data[i] = Mathf.Clamp(sample * fade, -0.95f, 0.95f);
+                var fade = Mathf.Clamp01(t * (snap ? 920f : 100f)) * Mathf.Clamp01((length - 1 - i) / 490f);
+                _samples[cursor++] = Mathf.Clamp(sample * fade, -0.95f, 0.95f);
+                if (cursor != Block) continue;
+                _building.SetData(_samples, i + 1 - Block);
+                cursor = 0;
+                if (i + 1 < length) yield return null;
             }
-            return Clip(snap ? "Tensão das varetas" : "Dobras da vela", data);
+            if (snap) _snap = _building;
+            else _cloth = _building;
+            _building = null;
         }
     }
 }

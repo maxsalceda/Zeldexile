@@ -633,8 +633,13 @@ namespace Zeldexile.Characters
             var groundL = Probe(Rig.AnkleL, Rig.ToesL, plane, out var normalL, out var soleL, out var pointL, out var sensorL);
             var groundR = Probe(Rig.AnkleR, Rig.ToesR, plane, out var normalR, out var soleR, out var pointR, out var sensorR);
             var settling = _easyStance > 0.98f && _groundSpeed < 0.15f && !FacingTarget && !Crouching;
+            // While the sprint is blending in most of the visible leg is
+            // still procedural. Keep its current support until the clip owns it.
+            var direct = Rig.Direct;
+            bool blendingRun = direct != null && direct.Current == Rig.Sprint && direct.Playing;
             var planting = on && (!ActionPlaying || ActiveParry) && PreviewClip == null
-                && (settling || _groundSpeed > 0.1f || _crouchWeight > 0.025f || Gathering.Drop > 0.01f) && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
+                && (settling || _groundSpeed > 0.1f || Mathf.Abs(_pivot) > 0.12f || _crouchWeight > 0.025f || Gathering.Drop > 0.01f)
+                && (direct == null || direct.Weight < (blendingRun ? 0.59f : 0.10f));
             float reach = Mathf.Lerp(0.118f, 0.082f, Mathf.InverseLerp(1.7f, 3.9f, _groundSpeed));
             reach = Mathf.Lerp(reach, 0.246f, Mathf.Abs(_pivot));
             if (settling || _settleTime < 0.33f) reach = Mathf.Max(reach, 0.213f);
@@ -680,8 +685,22 @@ namespace Zeldexile.Characters
             if (rolling && Mathf.Abs(_pivot) > 0.045f)
             {
                 float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.045f, 0.39f, Mathf.Abs(_pivot)));
+                // The supporting boot is rolling from heel to ball. Its sole
+                // can be momentarily high without losing the rotational anchor.
+                float pressure = 0.92f * w * Mathf.InverseLerp(4.3f, 1.4f, _groundSpeed);
+                if (_pivotLeft) loadL = Mathf.Max(loadL, pressure);
+                else loadR = Mathf.Max(loadR, pressure);
                 shiftL = _plantL.Pivot(Rig, Rig.AnkleL, sensorL, pointL, shiftL, loadL, w, dt);
                 shiftR = _plantR.Pivot(Rig, Rig.AnkleR, sensorR, pointR, shiftR, loadR, w, dt);
+                // The free leg follows its swing instead of inheriting the
+                // previous frame's lateral displacement as a second anchor.
+                if (_pivotLeft) shiftR *= 1f - 0.71f * w;
+                else shiftL *= 1f - 0.71f * w;
+                var across = transform.right;
+                float span = Vector3.Dot(Rig.AnkleR.position + shiftR - Rig.AnkleL.position - shiftL, across);
+                var arc = across * (w * Mathf.Clamp(0.075f - span, 0f, 0.237f));
+                if (_pivotLeft) shiftR += arc;
+                else shiftL -= arc;
             }
 
             var tiltL = on ? FootTilt(normalL, soleL) : Quaternion.identity;

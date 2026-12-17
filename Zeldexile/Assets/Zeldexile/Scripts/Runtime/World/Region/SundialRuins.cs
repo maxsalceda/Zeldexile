@@ -12,7 +12,8 @@ namespace Zeldexile.World.Region
         public static void Build(RegionWorld world, Transform parent)
         {
             if (world.Data.id != "vale_inicial") return;
-            var material = new Material(Shader.Find("Zeldexile/Sundial")) { name = "Calcário e bronze" };
+            var material = RegionAssets.Own(parent.gameObject,
+                new Material(Shader.Find("Zeldexile/Sundial")) { name = "Calcário e bronze" });
             new Site(world, parent, material, false).Build();
             new Site(world, parent, material, true).Build();
         }
@@ -69,7 +70,7 @@ namespace Zeldexile.World.Region
                 var rock = new Mesh { name = _root.name + " · apoios" };
                 rock.SetVertices(_solid);
                 rock.SetTriangles(_indices, 0);
-                _root.AddComponent<MeshCollider>().sharedMesh = rock;
+                _root.AddComponent<MeshCollider>().sharedMesh = RegionAssets.Own(_root, rock);
                 var mesh = new Mesh { name = _root.name };
                 mesh.SetVertices(_mesh.Vertices);
                 mesh.SetNormals(_mesh.Normals);
@@ -80,7 +81,7 @@ namespace Zeldexile.World.Region
                 bounds.Expand(1.4f);
                 mesh.bounds = bounds;
                 mesh.UploadMeshData(true);
-                _root.AddComponent<MeshFilter>().sharedMesh = mesh;
+                _root.AddComponent<MeshFilter>().sharedMesh = RegionAssets.Own(_root, mesh);
                 _root.AddComponent<MeshRenderer>().sharedMaterial = _material;
             }
 

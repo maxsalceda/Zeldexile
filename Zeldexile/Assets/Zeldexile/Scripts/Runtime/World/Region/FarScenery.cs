@@ -74,19 +74,20 @@ namespace Zeldexile.World.Region
                 }
             }
 
-            var mesh = new Mesh { name = "Horizonte" };
+            var mesh = RegionAssets.Own(root, new Mesh { name = "Horizonte" });
             if (count >= 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.SetColors(colors);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
             root.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = root.AddComponent<MeshRenderer>();
             var shader = Shader.Find("Zeldexile/Horizon");
             if (shader != null && shader.isSupported)
             {
-                var material = new Material(shader) { name = "Cordilheiras" };
+                var material = RegionAssets.Own(root, new Material(shader) { name = "Cordilheiras" });
                 material.SetFloat("_LakeLevel", data.lakeLevel);
                 r.sharedMaterial = material;
             }
@@ -94,7 +95,7 @@ namespace Zeldexile.World.Region
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             if (trees != null && trees.Length > 0 && nature != null)
-                Groves(field, heights, nature, trees, root.transform.position, r.sharedMaterial);
+                Groves(field, heights, nature, trees, root, r.sharedMaterial);
 
             return root;
         }
@@ -102,8 +103,9 @@ namespace Zeldexile.World.Region
         // Beyond the shadow cascade a single trunk is smaller than a pixel. Use
         // stands of related trees and bake their shared ground shade onto the hills.
         private static void Groves(HeightField field, float[,] heights, InstancedNature nature,
-            InstancedNature.Kind[] trees, Vector3 origin, Material material)
+            InstancedNature.Kind[] trees, GameObject root, Material material)
         {
+            var origin = root.transform.position;
             const int resolution = 1024;
             const float border = 320f;
             var data = field.Data;
@@ -163,7 +165,7 @@ namespace Zeldexile.World.Region
             };
             map.SetPixelData(shade, 0);
             map.Apply(true, true);
-            material.SetTexture("_Groves", map);
+            material.SetTexture("_Groves", RegionAssets.Own(root, map));
             material.SetVector("_GroveUV", new Vector4(border - origin.x, border - origin.z, 1f / extent, 0f));
         }
 

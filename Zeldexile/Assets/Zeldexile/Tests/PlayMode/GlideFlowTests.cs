@@ -21,6 +21,41 @@ namespace Zeldexile.Tests
         public IEnumerator CatchAndLeaveUpdraft() =>
             HeroRunway.Run(0f, false, Thermal, maxFrames: 390);
 
+        [UnityTest]
+        public IEnumerator WarmSilentlyAndReleaseWithoutFlying()
+        {
+            AudioClip wind = null;
+            IEnumerator Rest(PlayerMotor motor, CharacterRig rig)
+            {
+                for (int i = 0; i < 3; i++) yield return null;
+                var air = motor.GetComponentInChildren<GliderAir>(true);
+                Assert.That(air, Is.Not.Null);
+                var sources = air.GetComponents<AudioSource>();
+                Assert.That(sources.Length, Is.EqualTo(2));
+                var loop = System.Array.Find(sources, s => s.loop);
+                Assert.That(loop, Is.Not.Null);
+                Assert.That(loop.clip, Is.Null, "The entire wind loop was generated at startup.");
+                for (int i = 0; i < 30; i++)
+                {
+                    foreach (var source in sources)
+                    {
+                        Assert.That(source.playOnAwake, Is.False);
+                        Assert.That(source.isPlaying, Is.False);
+                    }
+                    Assert.That(rig.Glider.gameObject.activeInHierarchy, Is.False);
+                    yield return null;
+                }
+                Assert.That(air.GetComponentInChildren<TrailRenderer>(true), Is.Null);
+                Assert.That(air.gameObject.activeSelf, Is.False);
+                wind = loop.clip;
+                Assert.That(wind, Is.Not.Null);
+                Assert.That(wind.samples, Is.EqualTo(3 * wind.frequency));
+            }
+            yield return HeroRunway.Run(0f, false, Rest);
+            yield return null;
+            Assert.That(wind == null, Is.True, "Wind clip leaked after the player was destroyed.");
+        }
+
         private static IEnumerator Thermal(PlayerMotor motor, CharacterRig rig)
         {
             var body = motor.transform;
