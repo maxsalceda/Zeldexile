@@ -136,7 +136,15 @@ namespace Zeldexile.Characters
 
             rig.Glider = Glider(r, upper, style);
             BorrowGear(rig, style);
-            if (style.SkinnedModel == "heroi_meshy") HeroSatchel.Attach(rig);
+            if (style.SkinnedModel == "heroi_meshy")
+            {
+                HeroSatchel.Attach(rig);
+                foreach (var skin in skins)
+                {
+                    HeroExpression.Fit(rig, skin);
+                    HeroLocks.Fit(rig, skin);
+                }
+            }
             rig.HipsHeight = rig.Hips.localPosition.y;
             rig.FindContacts(0f);
             rig.Idle = MotionClip.Load(style.IdleClip);
@@ -535,6 +543,7 @@ namespace Zeldexile.Characters
             var shader = Shader.Find("Zeldexile/ToonOutlineTextured");
             if (shader == null) shader = Shader.Find("Standard");
             m = new Material(shader) { mainTexture = Resources.Load<Texture2D>("Models/Skinned/" + model + "_cor") };
+            if (model == "heroi_meshy") m.EnableKeyword("ZX_HERO");
             Materials[model] = m;
             return m;
         }

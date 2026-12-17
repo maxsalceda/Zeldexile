@@ -43,7 +43,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxface") >= 0 ? FaceSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxjump") >= 0 ? JumpSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxduel") >= 0 ? DuelSequence(args[index + 1])
@@ -174,6 +175,55 @@ namespace Zeldexile.Gameplay
             Zeldexile.Player.PlayerInputReader.ScriptedMove = null;
             Zeldexile.Player.PlayerInputReader.ScriptedSprint = false;
             yield return new WaitForSecondsRealtime(1f);
+            Application.Quit();
+        }
+
+        // "-zxface": record the natural blink, gaze and weight shifts with the
+        // regular runtime rig. No expression or bone overrides in this sequence.
+        private static IEnumerator FaceSequence(string path)
+        {
+            Time.captureFramerate = 30;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 0; i < 25; i++) yield return null;
+            var world = RegionWorld.Current;
+            var cam = Camera.main;
+            var rig = world?.Motor?.GetComponent<CharacterAnimator>()?.Rig;
+            if (rig == null || rig.Head == null || cam == null)
+            {
+                Debug.LogError("Face capture requires the valley hero and camera.");
+                Application.Quit(1);
+                yield break;
+            }
+            var root = world.Motor.transform;
+            if (world.Motor.CameraRig != null) world.Motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(10f, WeatherKind.Clear);
+            var skin = rig.GetComponentInChildren<SkinnedMeshRenderer>();
+            var block = new MaterialPropertyBlock();
+            Debug.Log($"Portrait mesh {skin.sharedMesh.bounds} texture {skin.sharedMaterial.mainTexture.width}");
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            cam.nearClipPlane = 0.035f;
+            cam.fieldOfView = 29f;
+            var focus = root.position + Vector3.up * 1.418f;
+            var frameEnd = new WaitForEndOfFrame();
+            var previous = 0f;
+            for (int i = 0; i < 180; i++)
+            {
+                float yaw = Mathf.SmoothStep(10f, -9f, (i-55f) / 73f);
+                var q = Quaternion.Euler(-5f, root.eulerAngles.y + 180f + yaw, 0f);
+                cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * 0.8f, q);
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return frameEnd;
+                skin.GetPropertyBlock(block);
+                var face = block.GetVector("_ZxFace");
+                if (i % 15 == 0 || previous > 0f || face.x > 0f)
+                    Debug.Log($"Face {i} {face:F2} head={root.InverseTransformDirection(rig.Head.forward):F2} height={rig.Head.position.y-root.position.y:F3}");
+                previous = face.x;
+                yield return null;
+            }
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.6f);
             Application.Quit();
         }
 

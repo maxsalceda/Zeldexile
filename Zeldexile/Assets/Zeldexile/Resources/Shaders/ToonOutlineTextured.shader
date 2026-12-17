@@ -47,7 +47,7 @@ Shader "Zeldexile/ToonOutlineTextured"
                 float3 world : TEXCOORD0;
             };
 
-            v2f vert (appdata_base v)
+            v2f vert (appdata_full v)
             {
                 v2f o;
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
@@ -66,7 +66,8 @@ Shader "Zeldexile/ToonOutlineTextured"
                 float px = clamp(_OutlineWidth * pxPerMeter, _OutlineMinPx, _OutlineMaxPx);
                 float len = length(n.xy);
                 float2 dir = len > 1e-4 ? n.xy / len : float2(0, 0);
-                pos.xy += dir * px * 2.0 / _ScreenParams.xy * pos.w;
+                float innerFace = smoothstep(1390,1430,v.texcoord2.y) * smoothstep(21,37,v.texcoord2.z);
+                pos.xy += dir * px * (1.0 - innerFace * 0.92) * 2.0 / _ScreenParams.xy * pos.w;
                 o.pos = pos;
                 return o;
             }
@@ -79,12 +80,15 @@ Shader "Zeldexile/ToonOutlineTextured"
         }
 
         CGPROGRAM
-        #pragma surface TexturedSurf ToonTextured fullforwardshadows noambient nofog nometa finalcolor:TexturedFinal
+        #pragma surface TexturedSurf ToonTextured fullforwardshadows noambient nofog nometa finalcolor:TexturedFinal vertex:TexturedVertex
         #pragma target 3.0
-        #pragma multi_compile_local __ ZX_ENAMEL
+        #pragma multi_compile_local __ ZX_ENAMEL ZX_HERO
         #include "Atmosphere.cginc"
 
         sampler2D _MainTex;
+        #if defined(ZX_HERO)
+        #include "HeroExpression.cginc"
+        #endif
         fixed4 _Color;
         fixed4 _ShadowTint;
         half _BandSoftness;
@@ -98,7 +102,47 @@ Shader "Zeldexile/ToonOutlineTextured"
             float2 uv_MainTex;
             float3 worldPos;
             float3 worldNormal;
+            float3 rest;
         };
+
+        void TexturedVertex(inout appdata_full v, out Input o)
+        {
+            UNITY_INITIALIZE_OUTPUT(Input, o);
+            o.rest = v.texcoord2.xyz;
+        }
+
+        #if defined(ZX_HERO)
+        // Restore the silhouette of the sculpted locks where pale forehead pigment
+        // crossed onto the fringe. Work in bind space so the ink stays on each tip.
+        float3 Forelock(float3 p, float3 color)
+        {
+            if (p.y < 1449.0 || p.y > 1550.0 || p.z < 20.0 || abs(p.x) > 62.0) return color;
+            float x = abs(p.x);
+            // Smooth the pinpricks at the bridge without erasing the painted nostrils.
+            if (p.y < 1470.0)
+            {
+                float nose = (1.0 - smoothstep(2.9,5.9,x)) * smoothstep(1449.0,1452.0,p.y)
+                           * (1.0 - smoothstep(1458.0,1463.0,p.y));
+                float shine = 1.0 - smoothstep(0.3,1.95,length((p.xy - float2(0.0,1454.0))*float2(1.0,0.54)));
+                return lerp(color,float3(0.995,0.755,0.598) + float3(0.0,0.112,0.114) * shine,nose);
+            }
+            float edge = 52.6 - 0.0046 * x*x;
+            float window = (1.0-smoothstep(49.0,62.0,x)) * (1.0-smoothstep(1536.0,1550.0,p.y));
+            float strand = smoothstep(edge-1.0,edge+2.0,p.z) * smoothstep(1489.0,1493.0,p.y);
+            float browTop = 1487.25 + min(17.6,0.44*x);
+            float bare = smoothstep(browTop-0.5,browTop+1.2,p.y);
+            bare = max(bare, (1.0-smoothstep(7.4,11.2,x)) * smoothstep(1470.0,1478.0,p.y));
+            float3 skin = float3(0.991,0.754,0.598);
+            float fiber = p.x + sin(p.y * 0.046) * 6.0;
+            float ribbon = 0.5 + 0.5 * sin(fiber * 0.44 + 0.7*sin(1.9*fiber));
+            float3 dye = lerp(float3(0.386,0.148,0.132),float3(0.556,0.276,0.236),
+                              smoothstep(1492.0,1540.0,p.y) * 0.75 + ribbon * 0.22);
+            color = lerp(color, skin, bare * (1.0-strand) * window);
+            float gap = smoothstep(0.51,0.71,color.r);
+            dye += float3(0.037,0.020,0.014) * sin(fiber * 0.74 + ribbon * 0.57);
+            return lerp(color, dye, strand * window * (0.24 + 0.76*gap));
+        }
+        #endif
 
         // Eight rays set in a double ring, with enamel between the raised brass lines.
         #if defined(ZX_ENAMEL)
@@ -155,12 +199,37 @@ Shader "Zeldexile/ToonOutlineTextured"
             o.Specular = brass;
         #else
             float3 albedo = tex2D(_MainTex, IN.uv_MainTex).rgb * _Color.rgb;
+            #if defined(ZX_HERO)
+            albedo = HeroExpression(IN.uv_MainTex, albedo);
+            // Warm reflected light in the face shadows. A broken amber band grazes
+            // only the darker, red-painted locks, never the white wraps or teeth.
+            albedo = Forelock(IN.rest, albedo);
+            float head = smoothstep(1360.0,1410.0,IN.rest.y);
+            float fleck = smoothstep(1508.0,1532.0,IN.rest.y) * smoothstep(0.09,0.23,albedo.g-albedo.b);
+            albedo = lerp(albedo,float3(0.59,0.275,0.209),fleck);
+            float warmth = smoothstep(0.06,0.17,albedo.r - albedo.g);
+            float skin = head * warmth * smoothstep(0.60,0.90,albedo.r);
+            float hair = head * warmth * (1.0 - smoothstep(0.33,0.48,albedo.g));
+            float sheen = smoothstep(0.22,0.51,up) * (1.0 - smoothstep(0.53,0.87,up));
+            albedo += hair * sheen * float3(0.115,0.065,0.029);
+            albedo *= 1.0 + skin * float3(0.055,0.092,0.047);
+            #endif
             // Pigment masks from the painted jacket, excluding the neutral wraps and skin.
             float teal = smoothstep(0.035,0.18,min(albedo.b,albedo.g) - albedo.r);
             float trim = smoothstep(0.16,0.31,albedo.g - albedo.b) * smoothstep(0.54,0.78,albedo.g);
             albedo *= lerp(1.0, float3(0.86,1.21,1.12), teal);
+            #if defined(ZX_HERO)
+            trim *= 1.0 - head;
+            #endif
             albedo = lerp(albedo, float3(1.0,0.75,0.32), trim * 0.43);
             o.Specular = trim * 0.52;
+            #if defined(ZX_HERO)
+            o.Specular += hair * 0.13;
+            float2 thread = IN.uv_MainTex * 760.0;
+            float clarity = 1.0 - smoothstep(0.12,0.48,length(fwidth(thread)));
+            float weave = sin(thread.x * 6.283) * sin(thread.y * 6.283);
+            albedo *= 1.0 + 0.075 * weave * clarity * teal;
+            #endif
         #endif
             albedo *= lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
             o.Albedo = albedo;

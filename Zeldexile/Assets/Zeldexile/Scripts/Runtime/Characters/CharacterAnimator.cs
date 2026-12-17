@@ -130,6 +130,7 @@ namespace Zeldexile.Characters
 
         /// <summary>Seconds the captured standing loop has played (<see cref="CharacterRig.Idle"/>).</summary>
         public float IdleTime => _idleTime;
+        internal Vector2 EyeLead { get; private set; }
         private float _groundSpeed;
         private float _balanceX;
         private float _rollWeight;
@@ -278,6 +279,7 @@ namespace Zeldexile.Characters
             UpdateFlight(airborne, gliding, grounded, speed, velocity.y, dt);
 
             Pose pose;
+            EyeLead = Vector2.zero;
             switch (Source.Locomotion)
             {
                 case Locomotion.Airborne: pose = _airClip != null ? CapturedAir(velocity.y) : Airborne(velocity.y); break;
@@ -899,11 +901,19 @@ namespace Zeldexile.Characters
                 // on a separate clock from the captured breathing cycle.
                 var t = _idleTime;
                 var rest = Mathf.SmoothStep(0f, 1f, (_stillTime - 1.4f) * 0.8f) * (1f - moving);
-                var glance = Mathf.SmoothStep(0f, 1f, (Mathf.Sin(t * 1.13f + Mathf.Sin(t * 0.49f)) - 0.24f) * 1.5f);
-                var yaw = rest * glance * Mathf.Sin(0.63f * t) * 23f;
+                float Glance(float age) => Mathf.SmoothStep(0f, 1f, (Mathf.Sin(age * 1.13f + Mathf.Sin(age * 0.49f)) - 0.24f) * 1.5f);
+                var glance = Glance(t);
+                var yaw = rest * glance * Mathf.Sin(0.63f * t) * 21f;
                 var turn = Mathf.Clamp(_yawRate * 0.065f, -14f, 14f) * moving;
                 var rain = Shader.GetGlobalFloat("_ZxWetness");
-                pose.Head = N(pose.Head) * E(rain * 7f - rest * glance * 5f, yaw + turn, -yaw * 0.14f);
+                var ahead = rest * Glance(t + 0.18f);
+                EyeLead = new Vector2(ahead * Mathf.Sin(0.63f * (t + 0.18f)) * 0.83f + turn * 0.06f, ahead * 0.53f);
+                // The source idle is a fighting stance. Release the chin from the
+                // chest once the weapon is stowed, without altering the guard.
+                var easy = Armed || Tracking ? 0f : 1f - moving;
+                var spine = N(pose.Hips) * N(pose.Torso);
+                var head = Quaternion.Inverse(spine) * E(0f, 32f * easy) * spine * N(pose.Head);
+                pose.Head = head * E(rain * 7f - rest * glance * 5f - easy * 13f, yaw + turn, -yaw * 0.14f);
                 pose.Torso = N(pose.Torso) * E(2f * rain, yaw * 0.13f, 0f);
                 if (!Armed) pose.WristR = N(pose.WristR) * E(rest * Mathf.Sin(t * 1.7f) * 5f);
             }
