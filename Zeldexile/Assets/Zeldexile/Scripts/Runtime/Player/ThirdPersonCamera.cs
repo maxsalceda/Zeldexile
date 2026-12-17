@@ -31,6 +31,13 @@ namespace Zeldexile.Player
         private float _targetDistance;
         /// <summary>Height the camera follows: eased, so steps and the controller's snaps never jolt the view.</summary>
         private float _followY = float.NaN;
+        private PlayerMotor _motor;
+        private Camera _view;
+        private float _baseFov;
+        private Vector3 _lead;
+        private float _heightOffset;
+        private float _impact;
+        private float _impactTime;
 
         public float Yaw => _yaw;
         public float Distance => distance;
@@ -40,6 +47,20 @@ namespace Zeldexile.Player
             _targetDistance = distance = Mathf.Clamp(distance, minDistance, maxDistance);
             _currentDistance = distance;
             if (Target != null) _yaw = Target.eulerAngles.y;
+            if (Target != null && Target.TryGetComponent(out _motor)) _motor.Landed += OnLanding;
+            _view = GetComponent<Camera>();
+            if (_view != null) _baseFov = _view.fieldOfView;
+        }
+
+        private void OnDestroy()
+        {
+            if (_motor != null) _motor.Landed -= OnLanding;
+        }
+
+        private void OnLanding(float meters)
+        {
+            _impact = Mathf.Lerp(0f, 0.13f, Mathf.Sqrt(Mathf.InverseLerp(0.3f, 6f, meters)));
+            _impactTime = 0f;
         }
 
         private void LateUpdate()
@@ -79,14 +100,35 @@ namespace Zeldexile.Player
             var followed = new Vector3(Target.position.x, _followY, Target.position.z);
 
             var rotation = Quaternion.Euler(_pitch, _yaw, 0f);
-            var pivot = followed + Vector3.up * pivotHeight + rotation * Vector3.right * shoulderOffset;
+            var velocity = _motor != null ? _motor.Velocity : Vector3.zero;
+            velocity.y = 0f;
+            var wide = Mathf.InverseLerp(minDistance, 5f, distance);
+            var free = locked == null && (_motor == null || !_motor.Focusing);
+            var pace = free ? Mathf.InverseLerp(4f, 7f, velocity.magnitude) * wide : 0f;
+            if (_view != null)
+                _view.fieldOfView = Mathf.Lerp(_view.fieldOfView, _baseFov + pace * 4f, 1f - Mathf.Exp(-4f * dt));
+            // Look across turns, but keep a close portrait and lock-on centred.
+            var ahead = free ? Vector3.ClampMagnitude(velocity * 0.085f, 0.56f) * wide : Vector3.zero;
+            _lead = Vector3.Lerp(_lead, ahead, 1f - Mathf.Exp(-6f * dt));
+            _heightOffset = Mathf.Lerp(_heightOffset, _motor != null && _motor.Crouching ? -0.42f : 0f,
+                1f - Mathf.Exp(-9f * dt));
+            _impactTime += Time.deltaTime;
+            var pulse = _impactTime * 14f;
+            var dip = _impact * pulse * Mathf.Exp(1f - pulse);
+            var center = followed + Vector3.up * (pivotHeight + _heightOffset - dip);
+            var lateral = rotation * Vector3.right * shoulderOffset * Mathf.Lerp(0.55f, 1f, wide) + _lead;
+            // A shoulder or lead offset must never put the cast origin behind a wall.
+            if (lateral.sqrMagnitude > 0.0001f && Physics.SphereCast(center, collisionRadius, lateral.normalized,
+                    out var sideHit, lateral.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                lateral = lateral.normalized * Mathf.Max(0f, sideHit.distance - 0.02f);
+            var pivot = center + lateral;
             var back = rotation * Vector3.back;
 
             // The player sits on the Ignore Raycast layer, so default casts never hit it.
             var wanted = distance;
             if (Physics.SphereCast(pivot, collisionRadius, back, out var hit, distance,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                wanted = Mathf.Max(0.6f, hit.distance);
+                wanted = Mathf.Max(0.05f, hit.distance - 0.02f);
 
             _currentDistance = wanted < _currentDistance
                 ? wanted

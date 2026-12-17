@@ -92,6 +92,7 @@ namespace Zeldexile.Player
         private Vector3 _external;
         private Vector3 _wallNormal;
         private float _airTime;
+        private float _ledgeGrace;
         private float _regrabCooldown;
         private Vector3 _spawnPoint;
         private float _nextSlip;
@@ -172,6 +173,8 @@ namespace Zeldexile.Player
             _controller.enabled = true;
             _velocity = Vector3.zero;
             _external = Vector3.zero;
+            _ledgeGrace = 0f;
+            _airTime = 0f;
             _fallTracked = false;
             _stepLag = 0f;
             Current = State.Airborne;
@@ -183,6 +186,7 @@ namespace Zeldexile.Player
             if (Current == State.Grounded || Current == State.Swimming) Stamina.Tick(dt);
             _regrabCooldown -= dt;
             _dodgeCooldown -= dt;
+            _ledgeGrace = Mathf.Max(0f, _ledgeGrace - dt);
             UpdateFocus();
 
             var moveDir = CameraRelative(Input.Move);
@@ -205,6 +209,8 @@ namespace Zeldexile.Player
                 case State.Swimming: TickSwimming(moveDir, dt); break;
             }
 
+            if (!IsGrounded) Sprinting = Crouching = false;
+            if (Current != State.Airborne) _ledgeGrace = 0f;
             _external = Vector3.Lerp(_external, Vector3.zero, 1f - Mathf.Exp(-3f * dt));
             if (transform.position.y < -30f) Respawn();
             SmoothSteps(dt);
@@ -253,19 +259,15 @@ namespace Zeldexile.Player
 
         private void TickGrounded(Vector3 moveDir, float dt)
         {
-            if (!_controller.isGrounded)
+            if (!_controller.isGrounded && _wasGrounded && !Input.JumpPressed && !Input.DodgePressed)
             {
-                _airTime += dt;
-                if (_airTime > 0.15f)
-                {
-                    BeginFall();
-                    Current = State.Airborne;
-                    return;
-                }
-            }
-            else
-            {
+                // The step probe already missed. Fall immediately but keep the jump window off a ledge.
+                BeginFall();
+                Current = State.Airborne;
                 _airTime = 0f;
+                _ledgeGrace = 0.14f;
+                TickAirborne(moveDir, dt);
+                return;
             }
 
             if (Input.CrouchPressed) Crouching = !Crouching;
@@ -324,7 +326,7 @@ namespace Zeldexile.Player
             }
             else if (Input.JumpPressed && !Input.GuardHeld)
             {
-                _velocity.y = Mathf.Sqrt(2f * jumpHeight * -gravity);
+                _velocity.y = Mathf.Sqrt(2f * jumpHeight * -gravity) + gravity * dt * 0.5f;
                 BeginFall();
                 Current = State.Airborne;
                 _airTime = 0f;
@@ -344,7 +346,8 @@ namespace Zeldexile.Player
 
             if (Current != State.Grounded)
             {
-                _controller.Move((_velocity + _external) * dt);
+                var flags = _controller.Move((_velocity + _external) * dt);
+                if ((flags & CollisionFlags.Above) != 0) _velocity.y = Mathf.Min(0f, _velocity.y);
                 return;
             }
 
@@ -442,7 +445,12 @@ namespace Zeldexile.Player
             horizontal = Vector3.MoveTowards(horizontal, target, 10f * dt);
             _velocity = new Vector3(horizontal.x, _velocity.y, horizontal.z);
 
-            if (Input.JumpPressed && _airTime > 0.1f && Stamina.CanSpend)
+            if (Input.JumpPressed && _ledgeGrace > 0f && !Input.GuardHeld)
+            {
+                _velocity.y = Mathf.Sqrt(2f * jumpHeight * -gravity) + gravity * dt * 0.5f;
+                _ledgeGrace = _airTime = 0f;
+            }
+            else if (Input.JumpPressed && _airTime > 0.1f && Stamina.CanSpend)
             {
                 Current = State.Gliding;
                 return;
@@ -452,6 +460,7 @@ namespace Zeldexile.Player
 
             Face(moveDir, dt);
             var flags = _controller.Move((_velocity + _external) * dt);
+            if ((flags & CollisionFlags.Above) != 0) _velocity.y = Mathf.Min(0f, _velocity.y);
             if ((flags & CollisionFlags.Below) != 0 && _velocity.y < 0f) Land();
         }
 

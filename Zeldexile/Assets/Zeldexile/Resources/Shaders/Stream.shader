@@ -32,6 +32,7 @@ Shader "Zeldexile/Stream"
             #include "UnityCG.cginc"
             #include "UnityLightingCommon.cginc"
             #include "Atmosphere.cginc"
+            #include "SurfaceRipples.cginc"
 
             fixed4 _Shallow, _Deep, _Foam, _ShadowTint;
             float _DepthRange, _FoamWidth, _FlowSpeed, _WaveHeight;
@@ -73,6 +74,7 @@ Shader "Zeldexile/Stream"
             {
                 float3 n = normalize(cross(ddy(i.world), ddx(i.world)));
                 if (n.y < 0) n = -n;
+                float rings = ZxRipples(i.world, n);
                 float ndl = dot(n, normalize(_WorldSpaceLightPos0.xyz));
                 float lit = smoothstep(-0.2, 0.1, ndl) * ZxCloudShadow(i.world);
 
@@ -97,8 +99,10 @@ Shader "Zeldexile/Stream"
                 // Sun glint.
                 float3 view = normalize(_WorldSpaceCameraPos - i.world);
                 float3 h = normalize(view + normalize(_WorldSpaceLightPos0.xyz));
-                c.rgb += step(0.985, dot(n, h)) * 0.3 * lit;
+                c.rgb += smoothstep(0.985, 0.996, dot(n, h)) * 0.3 * lit;
 
+                c.rgb = lerp(c.rgb, _Foam.rgb * foamLight, rings * 0.78);
+                c.a = max(c.a, rings);
                 c.rgb = ZxApplyAtmosphere(c.rgb, i.world);
                 return c;
             }

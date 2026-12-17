@@ -25,6 +25,7 @@ namespace Zeldexile.World.Region
         private sealed class Cell
         {
             public Bounds Bounds;
+            public readonly List<Matrix4x4> Blooms = new List<Matrix4x4>();
             public readonly List<Matrix4x4> Instances = new List<Matrix4x4>();
         }
 
@@ -33,6 +34,11 @@ namespace Zeldexile.World.Region
         private int _seed;
         private Mesh _clump;
         private Mesh _farClump;
+        private Mesh _flowers;
+        private Material _bloomMaterial;
+        private Vector3 _wake;
+        private static readonly int WakeId = Shader.PropertyToID("_GrassWake");
+        private readonly Plane[] _planes = new Plane[6];
         private Material _material;
         private readonly Dictionary<(int, int), Cell> _cells = new Dictionary<(int, int), Cell>();
         private readonly Stack<Cell> _pool = new Stack<Cell>();
@@ -94,6 +100,104 @@ namespace Zeldexile.World.Region
             _material.SetFloat(DrawDistanceId, drawDistance);
             _material.SetColor("_BaseColor", new Color(0.24f, 0.47f, 0.15f));
             _material.SetColor("_TipColor", new Color(0.60f, 0.81f, 0.30f));
+            _flowers = BuildFlowers();
+            _bloomMaterial = new Material(_material) { enableInstancing = true };
+            _bloomMaterial.EnableKeyword("ZX_BLOOM");
+            _bloomMaterial.SetFloat(DrawDistanceId, detailDistance + 8f);
+        }
+
+        // A small clump of nodding star flowers. Separate petal vertices carry a gradient from
+        // throat to rim in UV.x. UV.y is shared at each joint, keeping the flower intact in gusts.
+        private static Mesh BuildFlowers()
+        {
+            var vertices = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var triangles = new List<int>();
+            int Point(Vector3 p, float shade, float bend)
+            {
+                vertices.Add(p);
+                uv.Add(new Vector2(shade, bend));
+                return vertices.Count - 1;
+            }
+            void Face(int a, int b, int c)
+            {
+                triangles.Add(a);
+                triangles.Add(b);
+                triangles.Add(c);
+            }
+
+            for (var j = 0; j < 3; j++)
+            {
+                var axis = Quaternion.Euler(0, j * 133f, 0) * Vector3.right;
+                var side = Vector3.Cross(axis, Vector3.up);
+                var h = 0.74f - 0.11f * j;
+                var root = axis * (0.035f + j * 0.048f) - Vector3.up * 0.06f;
+                var head = root + Vector3.up * h + axis * (0.055f + 0.024f * j);
+                var bend = h / 0.8f;
+                foreach (var width in new[] { side * 0.007f, axis * 0.007f })
+                {
+                    var a = Point(root - width, 0, 0);
+                    var b = Point(root + width, 0, 0);
+                    var c = Point(head - width, 0.46f, bend);
+                    var d = Point(head + width, 0.46f, bend);
+                    Face(a, b, c);
+                    Face(b, d, c);
+                }
+                for (var k = 0; k < 3; k++)
+                {
+                    var t = 0.26f + 0.16f * k;
+                    var start = Vector3.Lerp(root, head, t);
+                    var leaf = Quaternion.Euler(0, k * 142f, 0) * axis;
+                    var across = Vector3.Cross(leaf, Vector3.up) * 0.035f;
+                    var mid = start + leaf * 0.065f + Vector3.up * 0.07f;
+                    var a = Point(start, 0.1f, t * bend);
+                    var b = Point(mid + across, 0.45f, t * bend);
+                    var c = Point(mid - across, 0.56f, t * bend);
+                    var d = Point(mid + leaf * 0.096f + Vector3.up * 0.035f, 0.8f, t * bend);
+                    Face(a, b, c);
+                    Face(c, b, d);
+                }
+
+                var normal = (Vector3.up + axis * (0.45f + j * 0.4f)).normalized;
+                var center = Point(head, 2f, bend);
+                var pollen = Point(head + normal * 0.027f, 4f, bend);
+                var radius = 0.092f - j * 0.011f;
+                for (var k = 0; k < 6; k++)
+                {
+                    var dir = Quaternion.AngleAxis(k * 60f, normal) * side;
+                    var edge = Vector3.Cross(normal, dir);
+                    var lip = head + dir * radius + normal * 0.03f;
+                    var l = Point(lip - edge * radius * 0.41f, 3f, bend);
+                    var r = Point(lip + edge * radius * 0.41f, 3f, bend);
+                    var tip = Point(lip + dir * 0.019f + normal * 0.009f, 3f, bend);
+                    Face(center, l, r);
+                    Face(r, l, tip);
+                    var baseRing = head + dir * 0.022f + normal * 0.01f;
+                    Face(pollen, Point(baseRing - edge * 0.013f, 4f, bend), Point(baseRing + edge * 0.013f, 4f, bend));
+                }
+            }
+
+            var mesh = new Mesh { name = "Estrelas do vale" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(triangles, 0);
+            return mesh;
+        }
+
+        private void OnDestroy()
+        {
+            Release(_flowers);
+            Release(_bloomMaterial);
+            Release(_material);
+            Release(_clump);
+            Release(_farClump);
+        }
+
+        private static void Release(Object resource)
+        {
+            if (resource == null) return;
+            if (Application.isPlaying) Destroy(resource);
+            else DestroyImmediate(resource);
         }
 
         private void Update()
@@ -101,6 +205,15 @@ namespace Zeldexile.World.Region
             var cam = Camera.main;
             if (cam == null || _material == null) return;
             if (Player != null) Shader.SetGlobalVector(PlayerPosId, new Vector4(Player.position.x, Player.position.y, Player.position.z, 1f));
+            if (Player != null)
+            {
+                var pos = Player.position;
+                if ((pos - _wake).sqrMagnitude > 16f) _wake = pos;
+                _wake = Vector3.Lerp(_wake, pos, 1f - Mathf.Exp(-3.5f * Time.deltaTime));
+                var trail = Vector3.ClampMagnitude(_wake - pos, 2.1f);
+                _material.SetVector(WakeId, trail);
+                _bloomMaterial.SetVector(WakeId, trail);
+            }
             // A few new cells per frame while moving keeps the frame time flat; the rest follow next frames.
             Refresh(cam.transform.position, 6);
             Draw(cam, false);
@@ -155,6 +268,7 @@ namespace Zeldexile.World.Region
         private void Grow(Cell cell, int cx, int cz)
         {
             cell.Instances.Clear();
+            cell.Blooms.Clear();
             var minY = float.MaxValue;
             var maxY = float.MinValue;
             var candidates = Mathf.RoundToInt(cellSize * cellSize * clumpsPerSquareMeter);
@@ -179,6 +293,20 @@ namespace Zeldexile.World.Region
                 var scale = tall * growth * (0.75f + r * 0.4f) * (1f - contact * 0.5f);
                 var rotation = Quaternion.Euler(0f, r * 360f * 7.3f, 0f);
                 cell.Instances.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(scale, scale * (0.85f + r * 0.45f), scale)));
+                // Prefer sheltered banks and trail shoulders. Noise breaks the bands into colonies.
+                if (contact < 0.25f && s.Path < 0.22f && s.Rock < 0.45f)
+                {
+                    var verge = 1f - Mathf.InverseLerp(2f, 7f, s.PathDistance);
+                    var bank = 1f - Mathf.InverseLerp(2f, 8f, Mathf.Min(s.StreamDistance, s.LakeDistance));
+                    var habitat = Mathf.Max(Mathf.Max(verge, bank), s.Flowers);
+                    var colony = RegionMath.Noise(u * 0.3f, v * 0.3f, _seed + 809);
+                    var chance = Mathf.InverseLerp(0.58f - habitat * 0.6f, 0.94f, colony);
+                    if (RegionMath.Hash01(_seed + 845, cx, cz, i) < chance * 0.62f)
+                    {
+                        var size = Mathf.Clamp(scale * 0.7f + 0.28f, 0.65f, 1.55f);
+                        cell.Blooms.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, Vector3.one * size));
+                    }
+                }
                 minY = Mathf.Min(minY, y);
                 maxY = Mathf.Max(maxY, y);
             }
@@ -224,14 +352,14 @@ namespace Zeldexile.World.Region
 
         public void Draw(Camera cam, bool exclusive)
         {
-            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             var eye = cam.transform.position;
             var reach = drawDistance + cellSize;
             foreach (var cell in _cells.Values)
             {
                 if (cell.Instances.Count == 0) continue;
                 if (cell.Bounds.SqrDistance(eye) > reach * reach) continue;
-                if (!GeometryUtility.TestPlanesAABB(planes, cell.Bounds)) continue;
+                if (!GeometryUtility.TestPlanesAABB(_planes, cell.Bounds)) continue;
                 var rp = new RenderParams(_material)
                 {
                     worldBounds = cell.Bounds,
@@ -242,6 +370,11 @@ namespace Zeldexile.World.Region
                 };
                 var near = cell.Bounds.SqrDistance(eye) < detailDistance * detailDistance;
                 Graphics.RenderMeshInstanced(rp, near ? _clump : _farClump, 0, cell.Instances);
+                if (cell.Blooms.Count > 0 && cell.Bounds.SqrDistance(eye) < (detailDistance + 8f) * (detailDistance + 8f))
+                {
+                    rp.material = _bloomMaterial;
+                    Graphics.RenderMeshInstanced(rp, _flowers, 0, cell.Blooms);
+                }
             }
         }
     }

@@ -44,7 +44,9 @@ float3 ZxFruitVertex(float3 vertex, float2 mark, float3 center, float3 root)
 float3 ZxFoliageTint(float3 root)
 {
     float h = ZxHash(floor(root.xz * 0.73) + 0.5);
-    return lerp(float3(0.9, 0.93, 0.88), float3(1.08, 1.06, 1.0), h);
+    float grove = ZxNoise(root.xz * 0.019);
+    float warmth = smoothstep(0.25, 0.77, grove * 0.7 + h * 0.3);
+    return lerp(float3(0.51, 0.83, 1.46), float3(1.16, 1.0, 0.84), warmth) * (0.88 + h * 0.17);
 }
 
 #endif

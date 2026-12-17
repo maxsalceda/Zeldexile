@@ -69,7 +69,7 @@ float ZxGroundPatch(float2 xz, out float warm)
 float ZxCloudShadow(float3 worldPos)
 {
     if (_ZxCloudParams.w <= 0.0) return 1.0;
-    float2 uv = worldPos.xz * _ZxCloudParams.y + _ZxWind.xy * _Time.y * _ZxCloudParams.z;
+    float2 uv = worldPos.xz * _ZxCloudParams.y - _ZxWind.xy * _Time.y * _ZxCloudParams.z;
     float n = ZxClouds(uv);
     float cover = smoothstep(1.0 - _ZxCloudParams.x, 1.0 - _ZxCloudParams.x + 0.12, n);
     return 1.0 - cover * _ZxCloudParams.w;
@@ -81,7 +81,7 @@ float ZxFogAmount(float3 worldPos)
     float d = distance(worldPos, _WorldSpaceCameraPos);
     float dist = saturate((d - _ZxFogParams.x) / (_ZxFogParams.y - _ZxFogParams.x));
     float heightFade = exp(-max(0.0, worldPos.y) * _ZxFogParams.z);
-    return saturate(dist * lerp(1.0, heightFade, 0.55)) * _ZxFogParams.w;
+    return saturate(dist * lerp(1.0, heightFade, 0.66)) * _ZxFogParams.w;
 }
 
 float3 ZxFogColorFor(float3 viewDir)

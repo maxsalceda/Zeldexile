@@ -43,7 +43,7 @@ Shader "Zeldexile/Sky"
                 float y = d.y;
 
                 float3 col = y > 0
-                    ? lerp(_ZxSkyHorizon.rgb, _ZxSkyZenith.rgb, pow(saturate(y), 0.55))
+                    ? lerp(_ZxSkyHorizon.rgb, _ZxSkyZenith.rgb, pow(saturate(y), 0.40))
                     : lerp(_ZxSkyHorizon.rgb, _ZxSkyGround.rgb, saturate(-y * 4.0));
 
                 float day = _ZxSunDir.w;
@@ -57,7 +57,10 @@ Shader "Zeldexile/Sky"
 
                 float clear = 1.0 - _ZxCloudParams.x;
                 float2 starUv = d.xz / (abs(d.y) + 0.25) * 70.0;
-                float star = step(0.9975, ZxHash(floor(starUv))) * saturate(y * 5.0) * night * clear;
+                float seed = ZxHash(floor(starUv));
+                float star = step(0.985, seed) * saturate(y * 5.0) * night * clear;
+                star *= (1.0 - smoothstep(0.02, 0.16, length(frac(starUv) - 0.5)))
+                      * (0.8 + 0.2 * sin(seed * 4551.0 + _Time.y * 2.0));
                 col += star * 0.9;
 
                 // Towering cumulus banks along the horizon: a lumpy top contour around the sky circle, puffs
@@ -65,16 +68,16 @@ Shader "Zeldexile/Sky"
                 if (y > -0.02 && y < 0.4)
                 {
                     float2 ring = normalize(d.xz + 1e-5);
-                    float2 drift = _ZxWind.xy * _Time.y * 0.0015;
+                    float2 drift = -_ZxWind.xy * _Time.y * 0.0015;
                     float bank = ZxNoise(ring * 2.3 + drift) * 0.6 + ZxNoise(ring * 5.1 + 11.0 + drift) * 0.4;
-                    float tall = smoothstep(0.3, 0.8, bank) * (0.16 + 0.26 * ZxNoise(ring * 1.3 + 4.0));
+                    float tall = smoothstep(0.22, 0.72, bank) * (0.21 + 0.18 * ZxNoise(ring * 1.3 + 4.0));
                     tall *= saturate(0.45 + _ZxCloudParams.x * 1.5);
                     float puff = ZxNoise(ring * 14.0 + float2(0, y * 26.0) + drift * 3.0) * 0.6
                                + ZxNoise(ring * 31.0 + float2(y * 55.0, 0) + drift * 5.0) * 0.4;
-                    float edge = tall + (puff - 0.5) * 0.05 - y;
+                    float edge = tall + (puff - 0.5) * 0.084 - y;
                     float bankMask = smoothstep(0.0, 0.012, edge) * step(0.015, tall);
                     float inside = saturate((tall - y) / max(tall, 1e-3));
-                    float3 top = lerp(float3(1, 1, 1), _ZxSunColor.rgb, 0.25) * lerp(0.8, 1.0, day);
+                    float3 top = lerp(float3(1, 1, 1), _ZxSunColor.rgb, 0.25) * lerp(0.14, 1.0, day);
                     float3 under = lerp(_ZxSkyZenith.rgb, _ZxFogColor.rgb, 0.55) * 0.95;
                     float sunSide = saturate(dot(normalize(float3(ring.x, 0, ring.y)), _ZxSunDir.xyz) * 0.5 + 0.5);
                     float3 bankCol = lerp(top, under, smoothstep(0.25, 0.95, inside) * (1.0 - sunSide * 0.35));
@@ -84,18 +87,21 @@ Shader "Zeldexile/Sky"
 
                 if (y > 0.0)
                 {
-                    float2 uv = d.xz / max(y, 0.06) * _CloudHeight + _ZxWind.xy * _Time.y * 0.012;
-                    float n = ZxClouds(uv);
+                    float2 uv = d.xz / max(y, 0.06) * _CloudHeight - _ZxWind.xy * _Time.y * _ZxCloudParams.z;
+                    float detail = ZxNoise(uv * 9.5 + _Time.y * 0.016);
+                    float n = ZxClouds(uv) + (detail - 0.5) * 0.072;
                     float coverage = _ZxCloudParams.x;
-                    float cloud = smoothstep(1.0 - coverage, 1.0 - coverage + 0.1, n);
+                    float cloud = smoothstep(1.0 - coverage, 1.0 - coverage + 0.042, n);
                     // Thicker toward the sun = this side is in the cloud's own shadow.
                     float toward = ZxClouds(uv + normalize(_ZxSunDir.xz + 1e-4) * 0.08);
                     float self = saturate((toward - n) * 6.0 + 0.35);
                     float core = smoothstep(1.0 - coverage + 0.12, 1.0 - coverage + 0.3, n);
-                    float3 lit = lerp(float3(1, 1, 1), _ZxSunColor.rgb, 0.25 * day) * lerp(0.7, 1.0, day);
+                    float3 lit = lerp(float3(1, 1, 1), _ZxSunColor.rgb, 0.25 * day) * lerp(0.13, 1.0, day);
                     float3 shade = lerp(_ZxSkyZenith.rgb, _ZxFogColor.rgb, 0.5) * 0.92;
                     float3 cloudCol = lerp(lit, shade, saturate(core * 0.6 + self * 0.55) * saturate(coverage * 1.5));
-                    col = lerp(col, cloudCol, cloud * saturate(y * 8.0));
+                    float lining = (1.0 - smoothstep(0.0, 0.08, n + coverage - 1.0)) * saturate(0.8 - self);
+                    cloudCol += _ZxSunColor.rgb * lining * day * 0.27;
+                    col = lerp(col, cloudCol, cloud * smoothstep(0.095, 0.26, y));
                 }
 
                 col += _ZxFlash * float3(0.8, 0.85, 1.0);

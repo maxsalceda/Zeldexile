@@ -1,5 +1,9 @@
 using System;
 using UnityEngine;
+using Zeldexile.Domain.Regions;
+using Zeldexile.Gameplay;
+using Zeldexile.Player;
+using Zeldexile.World.Atmosphere;
 
 namespace Zeldexile.World.Region
 {
@@ -79,7 +83,7 @@ namespace Zeldexile.World.Region
         /// <summary>Presses a print at a foot position, facing along the walk. False where the ground is not soft.</summary>
         public bool Press(Vector3 foot, Vector3 forward)
         {
-            if (Soft == null || !Soft(foot, out var y, out var normal)) return false;
+            if (Soft == null || !Soft(foot, out var y, out var normal) || Mathf.Abs(y - foot.y) > 0.35f) return false;
             forward = Vector3.ProjectOnPlane(forward, normal);
             if (forward.sqrMagnitude < 1e-4f) return false;
             forward.Normalize();
@@ -139,11 +143,126 @@ namespace Zeldexile.World.Region
         private Vector3 _last;
         private float _walked;
         private bool _left;
+        private PlayerMotor _motor;
+        private ParticleSystem _particles;
+        private AudioSource _steps;
+        private readonly AudioClip[] _clips = new AudioClip[6];
+        private bool _swimming;
+        private static readonly int Contact = Shader.PropertyToID("_ZxWaterContact");
 
         private void Start()
         {
             _controller = GetComponent<CharacterController>();
             _last = transform.position;
+            if (!TryGetComponent(out _motor)) return;
+            _motor.Landed += Land;
+            _steps = gameObject.AddComponent<AudioSource>();
+            _steps.playOnAwake = false;
+            _steps.spatialBlend = 0.55f;
+            _steps.minDistance = 5f;
+            for (int i = 0; i < _clips.Length; i++) _clips[i] = MakeStep(i);
+
+            var go = new GameObject("Contato dos pés");
+            go.transform.SetParent(transform, false);
+            _particles = go.AddComponent<ParticleSystem>();
+            _particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = _particles.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 64;
+            main.gravityModifier = 0.72f;
+            var emission = _particles.emission;
+            emission.enabled = false;
+            var shape = _particles.shape;
+            shape.enabled = false;
+            var size = _particles.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = WaterSpray.SoftMaterial(Color.white);
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _particles.Play();
+        }
+
+        private void OnDestroy()
+        {
+            if (_motor != null) _motor.Landed -= Land;
+            foreach (var clip in _clips) if (clip != null) Destroy(clip);
+            if (_steps != null) Shader.SetGlobalVector(Contact, new Vector4(0, 0, 0, -100f));
+        }
+
+        // Two variants per surface. A padded heel impact followed by a shorter grainy toe scuff.
+        private static AudioClip MakeStep(int index)
+        {
+            const int rate = 22050;
+            var samples = new float[rate / 4];
+            var random = new System.Random(4981 + index);
+            var water = index >= 4;
+            var grass = index < 2;
+            var low = 0f;
+            var mid = 0f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var t = i / (float)rate;
+                var n = (float)random.NextDouble() * 2f - 1f;
+                low += (n - low) * 0.05f;
+                mid += (n - mid) * (grass ? 0.59f : 0.31f);
+                var heel = low * Mathf.Exp(-36f * t) * (water ? 0.65f : 1.75f);
+                var scuff = (mid - low) * (grass ? 0.25f : water ? 0.6f : 0.18f);
+                var envelope = Mathf.Exp(-28f * t) + 0.4f * Mathf.Exp(-43f * Mathf.Abs(t - 0.061f));
+                if (water) envelope += 0.22f * Mathf.Exp(-32f * Mathf.Abs(t - 0.108f));
+                samples[i] = (heel + scuff * envelope) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((0.25f - t) * 50f);
+            }
+            var clip = AudioClip.Create("Passo " + index, samples.Length, 1, rate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private void Land(float meters)
+        {
+            if (meters < 0.28f) return;
+            _walked = 0f;
+            Step(transform.position, Mathf.Lerp(0.55f, 1.4f, Mathf.InverseLerp(0.28f, 4f, meters)), true);
+        }
+
+        private void Step(Vector3 p, float strength, bool landing)
+        {
+            var world = RegionWorld.Current;
+            if (world == null || world.Field == null) return;
+            var local = p - world.Origin;
+            if (!world.Field.Contains(local.x, local.z)) return;
+            ref var ground = ref world.Field.Nearest(local.x, local.z);
+            var wet = ground.Water != WaterKind.None && local.y <= ground.WaterSurface + 0.08f;
+            var earth = ground.Path > 0.3f || ground.Beach > 0.5f || ground.Rock > 0.5f;
+            if (wet)
+            {
+                p.y = world.Origin.y + ground.WaterSurface;
+                Shader.SetGlobalVector(Contact, new Vector4(p.x, p.y, p.z, Time.time));
+            }
+            else if (Mathf.Abs(local.y - world.Field.Height(local.x, local.z)) > 0.4f) return;
+            var kind = wet ? 4 : earth ? 2 : 0;
+            _steps.pitch = (landing ? 0.82f : 0.97f) + Mathf.Sin(Time.time * 4.36f) * 0.055f;
+            _steps.PlayOneShot(_clips[kind + (_left ? 1 : 0)], strength * 0.43f);
+            if (!wet && AtmosphereController.Current != null && AtmosphereController.Current.IsRaining) return;
+            if (!wet && strength < 0.4f) return;
+            var count = Mathf.CeilToInt((wet ? 10 : earth ? 5 : 3) * strength * (landing ? 1.9f : 1f));
+            var tint = wet ? new Color(0.75f, 0.95f, 1f, 0.78f) : earth
+                ? new Color(0.82f, 0.66f, 0.4f, 0.27f) : new Color(0.56f, 0.73f, 0.2f, 0.8f);
+            for (int i = 0; i < count; i++)
+            {
+                var angle = i * 2.4f + Time.time * 5f;
+                var radial = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                var scatter = 0.68f + 0.32f * Mathf.Sin(angle * 3.8f);
+                var velocity = radial * (0.9f * scatter) + Vector3.up * (scatter * (wet ? 2.4f : 1.35f));
+                if (!landing) velocity -= transform.forward * 0.48f;
+                _particles.Emit(new ParticleSystem.EmitParams
+                {
+                    position = p + radial * 0.065f + Vector3.up * 0.09f,
+                    velocity = velocity * (0.65f + 0.4f * strength),
+                    startLifetime = wet ? 0.54f : 0.38f,
+                    startColor = tint,
+                    startSize = (wet ? 0.064f : earth ? 0.19f : 0.048f) * scatter
+                }, 1);
+            }
         }
 
         private void LateUpdate()
@@ -153,22 +272,27 @@ namespace Zeldexile.World.Region
             var move = new Vector3(p.x - _last.x, 0f, p.z - _last.z);
             _last = p;
             var grounded = Grounded != null ? Grounded() : _controller == null || _controller.isGrounded;
+            var swimming = _motor != null && _motor.Current == PlayerMotor.State.Swimming;
+            if (swimming && !_swimming) Step(p, 1.2f, true);
+            _swimming = swimming;
             var dt = Mathf.Max(Time.deltaTime, 1e-4f);
-            if (trail == null || !grounded || move.magnitude > 3f || move.sqrMagnitude < 1e-8f)
+            if (trail == null || (!grounded && !swimming) || move.magnitude > 3f || move.sqrMagnitude < 1e-8f)
             {
                 _walked = 0f;
                 return;
             }
 
-            _walked += move.magnitude;
             var speed = move.magnitude / dt;
-            var stride = Mathf.Clamp(speed * 0.34f, 0.55f, 1.2f);
-            if (_walked < stride) return;
-            _walked = 0f;
+            var stride = swimming ? 1.25f : Mathf.Clamp(0.38f + speed * 0.2f, 0.55f, 1.85f);
+            _walked += move.magnitude / stride;
+            if (_walked < 1f) return;
+            _walked %= 1f;
             var forward = move.normalized;
             var right = new Vector3(forward.z, 0f, -forward.x);
             _left = !_left;
-            trail.Press(p + right * (_left ? -Stance : Stance), forward);
+            var foot = p + right * (_left ? -Stance : Stance);
+            if (!swimming) trail.Press(foot, forward);
+            if (_motor != null) Step(foot, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false);
         }
     }
 }

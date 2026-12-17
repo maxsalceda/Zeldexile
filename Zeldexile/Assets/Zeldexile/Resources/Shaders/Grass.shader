@@ -22,11 +22,13 @@ Shader "Zeldexile/Grass"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local __ ZX_BLOOM
             #include "UnityCG.cginc"
             #include "Atmosphere.cginc"
 
             fixed4 _BaseColor, _TipColor, _ShadowTint;
             float _DrawDistance, _BendRadius;
+            float4 _GrassWake;
 
             struct appdata
             {
@@ -43,6 +45,9 @@ Shader "Zeldexile/Grass"
                 float tint : TEXCOORD2;
                 float3 patch : TEXCOORD3;
                 float blade : TEXCOORD4;
+                #if defined(ZX_BLOOM)
+                float4 petal : TEXCOORD5;
+                #endif
             };
 
             v2f vert (appdata v)
@@ -63,18 +68,40 @@ Shader "Zeldexile/Grass"
                 float2 sway = _ZxWind.xy * (gust - 0.25) * (0.35 + _ZxWind.z * 0.5)
                             + float2(sin(_Time.y * 2.3 + root.x * 0.7), cos(_Time.y * 1.9 + root.z * 0.7)) * 0.04;
 
-                // Trample: blades near the player lean away and flatten.
-                float2 away = world.xz - _ZxPlayerPos.xz;
-                float pd = length(away);
-                float push = saturate(1.0 - pd / _BendRadius) * step(abs(world.y - _ZxPlayerPos.y), 1.5);
-                world.xz += (sway + away / max(pd, 1e-3) * push * 0.55) * h * h;
-                world.y -= push * h * 0.22;
+                // A short tapered wake trails the feet. It contracts as the hero slows to a stop.
+                #if defined(ZX_BLOOM)
+                // Keep each head rigid even where the player touches one side of it.
+                float2 away = root.xz - _ZxPlayerPos.xz;
+                sway *= 0.58;
+                world.xz = lerp(root.xz, world.xz, fade);
+                float bend = h;
 
+                #else
+                float2 away = world.xz - _ZxPlayerPos.xz;
+                float bend = h * h;
+                #endif
+                float2 wake = _GrassWake.xz;
+                float t = saturate(dot(away, wake) / max(dot(wake, wake), 0.001));
+                float2 delta = away - t * wake;
+                float pd = length(away);
+                float push = saturate(1.0 - pd / _BendRadius);
+                float trail = saturate(1.0 - length(delta) / (_BendRadius * 0.8)) * (1.0 - t * 0.65);
+                push = max(push, trail) * _ZxPlayerPos.w * (1.0 - smoothstep(0.6, 1.45, abs(root.y - _ZxPlayerPos.y)));
+                world.xz += (sway + away / max(pd, 0.16) * push * 0.55) * bend * fade;
+                world.y -= push * h * 0.22 * fade;
+
+                #if defined(ZX_BLOOM)
+                float violet = smoothstep(0.38, 0.59, ZxNoise(root.xz * 0.078) + (ZxHash(root.xz) - 0.5) * 0.14);
+                float3 throat = lerp(float3(1.0, 0.49, 0.08), float3(0.41, 0.26, 0.83), violet);
+                float3 rim = lerp(float3(1.0, 0.92, 0.42), float3(0.89, 0.78, 1.0), violet);
+                float3 pigment = lerp(throat, rim, saturate(v.uv.x - 2.0));
+                o.petal = float4(lerp(pigment, float3(1, 0.8, 0.18), step(3.5, v.uv.x)), step(1.5, v.uv.x));
+                #endif
                 o.world = world;
                 o.pos = UnityWorldToClipPos(world);
                 o.height = h;
                 o.tint = ZxHash(root.xz);
-                o.blade = v.uv.x;
+                o.blade = saturate(v.uv.x);
                 float warm;
                 float patch = ZxGroundPatch(root.xz, warm);
                 o.patch = patch * lerp(float3(1, 1, 1), float3(1.07, 1.03, 0.82), warm * 0.45);
@@ -90,6 +117,9 @@ Shader "Zeldexile/Grass"
                 col = lerp(col, col * float3(1.12, 1.06, 0.72), step(0.88, i.blade) * i.height);
                 // Deep in the clump the blades shade each other.
                 col *= lerp(0.72, 1.0, smoothstep(0.0, 0.45, i.height));
+                #if defined(ZX_BLOOM)
+                col = lerp(col, i.petal.rgb * lerp(0.94, 1.06, i.tint), i.petal.a);
+                #endif
                 col *= lerp(1.0, 0.72, _ZxWetness);
 
                 float day = max(_ZxSunDir.w, 0.0);

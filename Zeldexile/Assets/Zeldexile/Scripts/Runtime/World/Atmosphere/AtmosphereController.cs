@@ -146,8 +146,8 @@ namespace Zeldexile.World.Atmosphere
             var toSun = -(sunRotation * Vector3.forward);
             var isDay = SunHeight > -0.05f;
 
-            var zenith = Tri(new Color(0.02f, 0.035f, 0.09f), new Color(0.24f, 0.32f, 0.58f), new Color(0.24f, 0.50f, 0.90f));
-            var horizon = Tri(new Color(0.05f, 0.08f, 0.16f), new Color(0.98f, 0.62f, 0.42f), new Color(0.70f, 0.84f, 0.97f));
+            var zenith = Tri(new Color(0.02f, 0.035f, 0.09f), new Color(0.24f, 0.32f, 0.58f), new Color(0.065f, 0.39f, 0.81f));
+            var horizon = Tri(new Color(0.05f, 0.08f, 0.16f), new Color(0.98f, 0.62f, 0.42f), new Color(0.72f, 0.90f, 0.98f));
             var sunColor = Tri(new Color(0.55f, 0.65f, 0.95f), new Color(1f, 0.62f, 0.38f), new Color(1f, 0.97f, 0.90f));
             var ambient = Tri(new Color(0.32f, 0.36f, 0.55f), new Color(0.85f, 0.80f, 0.85f), Color.white);
             var intensity = SunHeight > 0f ? Mathf.Lerp(0.65f, 1.05f, Mathf.Clamp01(SunHeight / 0.4f)) : 0.3f;
@@ -184,8 +184,8 @@ namespace Zeldexile.World.Atmosphere
             Shader.SetGlobalColor(HorizonId, new Color(horizon.r, horizon.g, horizon.b, 1f));
             Shader.SetGlobalColor(GroundId, Color.Lerp(horizon, new Color(0.2f, 0.22f, 0.2f), 0.5f));
             Shader.SetGlobalColor(FogColorId, fogColor);
-            Shader.SetGlobalVector(FogParamsId, new Vector4(_fogNear * FogDistanceScale, _fogFar * FogDistanceScale, 0.012f / FogDistanceScale, 0.72f));
-            Shader.SetGlobalColor(AerialId, new Color(0.42f, 0.56f, 0.84f, Mathf.Lerp(0.72f, 0.25f, overcast)));
+            Shader.SetGlobalVector(FogParamsId, new Vector4(_fogNear * FogDistanceScale, _fogFar * FogDistanceScale, 0.015f / FogDistanceScale, Mathf.Lerp(0.56f, 0.83f, overcast)));
+            Shader.SetGlobalColor(AerialId, new Color(0.25f, 0.45f, 0.79f, Mathf.Lerp(0.72f, 0.25f, overcast)));
             Shader.SetGlobalColor(SunColorId, sunColor);
             Shader.SetGlobalVector(SunDirId, new Vector4(toSun.x, toSun.y, toSun.z, isDay ? 1f : 0f));
             Shader.SetGlobalColor(AmbientId, new Color(ambient.r * Mathf.Lerp(0.8f, 1f, _darken), ambient.g * Mathf.Lerp(0.8f, 1f, _darken), ambient.b, 1f));
@@ -193,8 +193,9 @@ namespace Zeldexile.World.Atmosphere
             var hemiGround = Tri(Color.white, new Color(0.98f, 0.88f, 0.8f), new Color(0.94f, 0.95f, 0.78f));
             Shader.SetGlobalColor(HemiSkyId, new Color(hemiSky.r, hemiSky.g, hemiSky.b, 1f));
             Shader.SetGlobalColor(HemiGroundId, hemiGround);
-            Shader.SetGlobalVector(CloudId, new Vector4(_cloudCover, 0.012f, 1f, isDay ? Mathf.Lerp(0.25f, 0.1f, overcast) : 0f));
-            Shader.SetGlobalVector(WindId, new Vector4(0.8f, 0.6f, Mathf.Lerp(0.4f, 1f, RainIntensity), 0f));
+            Shader.SetGlobalVector(CloudId, new Vector4(_cloudCover, 0.008f, 0.014f, isDay ? Mathf.Lerp(0.35f, 0.1f, overcast) : 0f));
+            var gust = Mathf.PerlinNoise(Time.time * 0.18f, 9.7f);
+            Shader.SetGlobalVector(WindId, new Vector4(0.8f, 0.6f, Mathf.Lerp(0.22f + gust * 0.6f, 1f, RainIntensity), gust));
             Shader.SetGlobalFloat(WetId, Wetness);
             Shader.SetGlobalFloat(FlashId, _flash);
 

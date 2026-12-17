@@ -10,8 +10,8 @@ Shader "Zeldexile/ToonOutlineTextured"
         _Color ("Color", Color) = (1,1,1,1)
         _ShadowTint ("Shadow Tint", Color) = (0.66,0.58,0.72,1)
         _BandOffset ("Band Offset (N.L)", Range(-0.5,0.5)) = -0.12
-        _BandSoftness ("Band Softness", Range(0.001,0.2)) = 0.012
-        _RimStrength ("Rim Strength", Range(0,1)) = 0.22
+        _BandSoftness ("Band Softness", Range(0.001,0.2)) = 0.075
+        _RimStrength ("Rim Strength", Range(0,1)) = 0.16
         _OutlineColor ("Outline Color", Color) = (0.07,0.05,0.06,1)
         _OutlineWidth ("Outline Width (m)", Range(0,0.05)) = 0.008
         _OutlineMinPx ("Outline Min (px)", Range(0,4)) = 1.2
@@ -81,6 +81,7 @@ Shader "Zeldexile/ToonOutlineTextured"
         CGPROGRAM
         #pragma surface TexturedSurf ToonTextured fullforwardshadows noambient nofog nometa finalcolor:TexturedFinal
         #pragma target 3.0
+        #pragma multi_compile_local __ ZX_ENAMEL
         #include "Atmosphere.cginc"
 
         sampler2D _MainTex;
@@ -89,6 +90,7 @@ Shader "Zeldexile/ToonOutlineTextured"
         half _BandSoftness;
         half _BandOffset;
         half _RimStrength;
+        float3 _DiscCenter, _DiscU, _DiscV;
 
         struct Input
         {
@@ -97,15 +99,46 @@ Shader "Zeldexile/ToonOutlineTextured"
             float3 worldNormal;
         };
 
-        // ToonSurf with the texture as base color (no vertex color on the Meshy export).
+        // Eight rays set in a double ring, with enamel between the raised brass lines.
+        #if defined(ZX_ENAMEL)
+        float3 Compass(float3 world, out float brass)
+        {
+            float3 localP = mul(unity_WorldToObject, float4(world, 1)).xyz - _DiscCenter;
+            float2 p = float2(dot(localP, _DiscU), dot(localP, _DiscV));
+            float radius = length(p);
+            float2 a = abs(p);
+            float2 b = abs(float2(p.x+p.y, p.x-p.y)) * 0.7071;
+            float rays = min(max(a.x,a.y) + 3.6 * min(a.x,a.y) - 0.88,
+                             max(b.x,b.y) + 3.2 * min(b.x,b.y) - 0.68);
+            float rings = min(abs(radius - 0.885) - 0.021, abs(radius - 0.395) - 0.019);
+            float d = min(rings, rays * 0.27);
+            float aa = max(0.003, fwidth(radius) * 0.60);
+            brass = 1.0 - smoothstep(-aa, aa, d);
+            float3 base = lerp(float3(0.06,0.17,0.25), float3(0.12,0.51,0.53), saturate(radius + p.y * 0.30));
+            base *= 1.0 - 0.35 * smoothstep(0.90,0.96,radius);
+            return lerp(base, float3(1.0,0.74,0.34), brass);
+        }
+        #endif
+
         void TexturedSurf (Input IN, inout SurfaceOutput o)
         {
             float up = saturate(IN.worldNormal.y);
+        #if defined(ZX_ENAMEL)
+            float brass;
+            float3 albedo = Compass(IN.worldPos, brass);
+            o.Specular = brass;
+        #else
             float3 albedo = tex2D(_MainTex, IN.uv_MainTex).rgb * _Color.rgb;
+            // Pigment masks from the painted jacket, excluding the neutral wraps and skin.
+            float teal = smoothstep(0.035,0.18,min(albedo.b,albedo.g) - albedo.r);
+            float trim = smoothstep(0.16,0.31,albedo.g - albedo.b) * smoothstep(0.54,0.78,albedo.g);
+            albedo *= lerp(1.0, float3(0.86,1.21,1.12), teal);
+            albedo = lerp(albedo, float3(1.0,0.75,0.32), trim * 0.43);
+            o.Specular = trim * 0.52;
+        #endif
             albedo *= lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
             o.Albedo = albedo;
             o.Gloss = ZxCloudShadow(IN.worldPos);
-            o.Specular = 0;
             o.Alpha = 1;
         }
 
@@ -131,8 +164,11 @@ Shader "Zeldexile/ToonOutlineTextured"
             // to the place and the hour; a thin rim, sky-colored in shade and sun-colored in light, keeps the
             // silhouette apart from the background.
             half3 shadowSide = s.Albedo * _ShadowTint.rgb * ZxAmbientFor(s.Normal);
-            half3 litSide = s.Albedo * _LightColor0.rgb;
+            half3 litSide = s.Albedo * _LightColor0.rgb * (0.92 + 0.13 * saturate(ndl));
             half3 c = lerp(shadowSide, litSide, lit);
+            half3 h = normalize(lightDir + normalize(viewDir));
+            half glint = smoothstep(0.935, 0.98, dot(h, s.Normal));
+            c += _LightColor0.rgb * lit * glint * (s.Specular * half3(0.38,0.30,0.18) + _ZxWetness * 0.075);
             half rim = smoothstep(0.68, 0.82, 1.0 - saturate(dot(normalize(viewDir), s.Normal)));
             half3 rimColor = lerp(_ZxSkyHorizon.rgb * ZxAmbient(), _LightColor0.rgb, lit);
             c += rimColor * rim * _RimStrength * (0.45 + 0.55 * lit);

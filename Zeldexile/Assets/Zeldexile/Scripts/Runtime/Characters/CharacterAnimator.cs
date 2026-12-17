@@ -743,6 +743,20 @@ namespace Zeldexile.Characters
             }
 
             var pose = Mix(idle, gait, moving);
+            if (Rig.Idle != null && !ActionPlaying && !Aiming && !Guarding && !Kneeling && !Crouching)
+            {
+                // Let the eyes lead a change of direction. Long pauses allow a glance off the path,
+                // on a separate clock from the captured breathing cycle.
+                var t = _idleTime;
+                var rest = Mathf.SmoothStep(0f, 1f, (_stillTime - 1.4f) * 0.8f) * (1f - moving);
+                var glance = Mathf.SmoothStep(0f, 1f, (Mathf.Sin(t * 1.13f + Mathf.Sin(t * 0.49f)) - 0.24f) * 1.5f);
+                var yaw = rest * glance * Mathf.Sin(0.63f * t) * 23f;
+                var turn = Mathf.Clamp(_yawRate * 0.065f, -14f, 14f) * moving;
+                var rain = Shader.GetGlobalFloat("_ZxWetness");
+                pose.Head = N(pose.Head) * E(rain * 7f - rest * glance * 5f, yaw + turn, -yaw * 0.14f);
+                pose.Torso = N(pose.Torso) * E(2f * rain, yaw * 0.13f, 0f);
+                if (!Armed) pose.WristR = N(pose.WristR) * E(rest * Mathf.Sin(t * 1.7f) * 5f);
+            }
             if (crouch != null) pose = Mix(pose, crouch.Sample(_clipProgress + crouch.LeftStrike), _crouchWeight);
 
             if (_oneShot != null)

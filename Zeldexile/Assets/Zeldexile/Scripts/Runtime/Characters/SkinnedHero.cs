@@ -452,23 +452,65 @@ namespace Zeldexile.Characters
             var m = source.transform;
             foreach (var renderer in source.GetComponentsInChildren<Renderer>(true))
             {
-                if (CharacterRig.Classify(renderer.name) == GearPart.None) continue;
+                var part = CharacterRig.Classify(renderer.name);
+                if (part == GearPart.None) continue;
                 var name = renderer.name.Substring(0, renderer.name.IndexOf('~'));
                 if (!joints.ContainsKey(name) && GearFallback.TryGetValue(name, out var fallback)) name = fallback;
                 var anchor = m.Find(name);
                 if (!joints.TryGetValue(name, out var joint) || anchor == null) continue;
                 // Both rigs have identity-rotation joints under the Visual root, so the offset carries over as is.
                 var offset = rig.transform.InverseTransformVector(renderer.transform.position - anchor.position);
+                // The borrowed rib cage starts much lower than Spine2 on the skinned skeleton.
+                // Lower the whole assembly together, including the straps, to clear the hair.
+                if (part == GearPart.ShieldBack) offset += new Vector3(-0.03f, -0.26f, -0.025f);
+                if (part == GearPart.BowBack || part == GearPart.SwordBack) offset.y -= 0.23f;
+                if (part == GearPart.ShieldBack || part == GearPart.ShieldHand)
+                    EnamelShield(renderer);
                 var rotation = Quaternion.Inverse(rig.transform.rotation) * renderer.transform.rotation;
                 var scale = renderer.transform.lossyScale;
                 renderer.transform.SetParent(joint, false);
                 renderer.transform.localPosition = offset;
                 renderer.transform.localRotation = rotation;
                 renderer.transform.localScale = new Vector3(scale.x / joint.lossyScale.x, scale.y / joint.lossyScale.y, scale.z / joint.lossyScale.z);
+                if (part == GearPart.ShieldBack && renderer.name.Contains("Aro"))
+                    ShieldPennant.Attach(joint, offset, rig.transform);
             }
 
             Object.Destroy(source);
             CharacterRig.HideHandGear(rig);
+        }
+
+        private static void EnamelShield(Renderer piece)
+        {
+            if (piece.name.Contains("Umbo") || piece.name.Contains("Rebite"))
+                piece.sharedMaterial = Palette.SmoothToon(new Color(1f, 0.73f, 0.32f), false, false, false);
+            else if (piece.name.Contains("Aro"))
+                piece.sharedMaterial = Palette.SmoothToon(new Color(0.28f, 0.34f, 0.42f), true, false, false);
+            else if (piece.name.Contains("Tábuas"))
+            {
+                const string key = "Escudo Solar";
+                if (!Materials.TryGetValue(key, out var enamel) || enamel == null)
+                {
+                    var shader = Shader.Find("Zeldexile/ToonOutlineTextured");
+                    if (shader == null) return;
+                    enamel = new Material(shader) { name = key };
+                    enamel.EnableKeyword("ZX_ENAMEL");
+                    enamel.SetFloat("_OutlineWidth", 0f);
+                    Materials[key] = enamel;
+                }
+                // The two exported copies have different axes. Project on the two broadest
+                // dimensions of the local mesh so the painted compass turns with the wrist.
+                var bounds = piece.localBounds;
+                var e = bounds.extents;
+                var x = e.x <= Mathf.Min(e.y, e.z) ? Vector3.up : Vector3.right;
+                var y = e.z <= Mathf.Min(e.x, e.y) ? Vector3.up : Vector3.forward;
+                var block = new MaterialPropertyBlock();
+                block.SetVector("_DiscCenter", bounds.center);
+                block.SetVector("_DiscU", x / Mathf.Max(0.0001f, Vector3.Dot(e, x)));
+                block.SetVector("_DiscV", y / Mathf.Max(0.0001f, Vector3.Dot(e, y)));
+                piece.sharedMaterial = enamel;
+                piece.SetPropertyBlock(block);
+            }
         }
 
         /// <summary>The paraglider of the procedural rig, folded above the shoulders until the animator opens it.</summary>

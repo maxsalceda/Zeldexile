@@ -32,6 +32,7 @@ Shader "Zeldexile/Water"
             #include "UnityCG.cginc"
             #include "UnityLightingCommon.cginc"
             #include "Atmosphere.cginc"
+            #include "SurfaceRipples.cginc"
 
             fixed4 _Shallow, _Deep, _Foam, _ShadowTint;
             float _DepthRange, _FoamWidth, _WaveHeight, _WaveScale, _WaveSpeed;
@@ -69,6 +70,7 @@ Shader "Zeldexile/Water"
                 // Flat (faceted) normal per triangle.
                 float3 n = normalize(cross(ddy(i.world), ddx(i.world)));
                 if (n.y < 0) n = -n;
+                float rings = ZxRipples(i.world, n);
 
                 float ndl = dot(n, normalize(_WorldSpaceLightPos0.xyz));
                 float lit = smoothstep(0.0, 0.04, ndl);
@@ -83,14 +85,12 @@ Shader "Zeldexile/Water"
                 float3 viewDirW = normalize(_WorldSpaceCameraPos - i.world);
                 float fresnel = pow(1.0 - saturate(dot(n, viewDirW)), 4.0);
                 c.rgb = lerp(c.rgb, _ZxSkyHorizon.rgb, fresnel * 0.5 * step(0.001, _ZxSkyHorizon.a));
-                // Rain: tiny flickering ripples.
-                float ripple = step(0.985, ZxHash(floor(i.world.xz * 3.0) + floor(_Time.y * 6.0)));
-                c.rgb += ripple * _ZxWetness * 0.25;
+
 
                 // Sun glint: a hard highlight band on facets facing the reflection.
                 float3 view = normalize(_WorldSpaceCameraPos - i.world);
                 float3 h = normalize(view + normalize(_WorldSpaceLightPos0.xyz));
-                c.rgb += step(0.985, dot(n, h)) * 0.35 * lit;
+                c.rgb += smoothstep(0.985, 0.996, dot(n, h)) * 0.35 * lit;
 
                 // Shore foam: a wobbling band of fixed width.
                 float wobble = sin(i.world.x * 1.3 + _Time.y * 2.0) * sin(i.world.z * 1.1 - _Time.y * 1.6) * 0.12;
@@ -98,6 +98,8 @@ Shader "Zeldexile/Water"
                 float3 foamLight = lerp(_ShadowTint.rgb * ZxAmbient(), _LightColor0.rgb, max(lit, 0.35));
                 c = lerp(c, fixed4(_Foam.rgb * foamLight, _Foam.a), foam * _Foam.a);
 
+                c.rgb = lerp(c.rgb, _Foam.rgb * foamLight, rings * 0.78);
+                c.a = max(c.a, rings);
                 c.rgb = ZxApplyAtmosphere(c.rgb, i.world);
                 return c;
             }
