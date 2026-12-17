@@ -85,7 +85,7 @@ namespace Zeldexile.World.Atmosphere
             Strike(ground, false);
         }
 
-        private void Strike(Vector3 point, bool onTarget)
+        internal void Strike(Vector3 point, bool onTarget)
         {
             Bolt(point);
             Atmosphere.Flash(1f);

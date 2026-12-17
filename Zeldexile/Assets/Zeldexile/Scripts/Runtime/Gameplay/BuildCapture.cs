@@ -47,6 +47,7 @@ namespace Zeldexile.Gameplay
             var routine = Array.IndexOf(args, "-zxpickup") >= 0 ? JumpSequence(args[index + 1], pickup: true)
                 : Array.IndexOf(args, "-zxstride") >= 0 ? JumpSequence(args[index + 1], stride: true)
                 : Array.IndexOf(args, "-zxgrove") >= 0 ? GroveSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxsquall") >= 0 ? Squall(args[index + 1])
                 : Array.IndexOf(args, "-zxsky") >= 0 ? SkySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxrunas") >= 0 ? Runes(args[index + 1])
                 : Array.IndexOf(args, "-zximpact") >= 0 ? JumpSequence(args[index + 1], impact: true)
@@ -1646,6 +1647,93 @@ namespace Zeldexile.Gameplay
             Time.captureFramerate = 0;
             Pilot.ScriptedMove = null;
             yield return new WaitForSecondsRealtime(0.55f);
+            Application.Quit();
+        }
+
+        // Follow the hero through a squall and under the canvas. The bolt is
+        // aimed at empty ground using the regular damage and lighting path.
+        private static IEnumerator Squall(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var sample = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxsample") >= 0;
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 45; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world?.Motor;
+            var camera = Camera.main;
+            var pot = FindAnyObjectByType<World.CookingPot>();
+            var weather = FindAnyObjectByType<World.Atmosphere.WeatherEffects>();
+            if (motor == null || camera == null || pot == null || weather == null)
+            {
+                Debug.LogError("Use -zxsquall in ValeInicial.");
+                Application.Quit(1);
+                yield break;
+            }
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            motor.CameraRig.enabled = false;
+            var control = Quaternion.Euler(0f, -motor.CameraRig.Yaw, 0f);
+            var fire = pot.transform.position;
+            var ridge = fire + new Vector3(2.65f, 0f, 3.84f);
+            var stop = ridge - new Vector3(0.21f, 0f, 0.21f);
+            var sky = weather.Atmosphere;
+            var bolt = world.WorldAt(world.Data.spawn.u - 13f, world.Data.spawn.v + 24f);
+            var route = new[] { fire + new Vector3(-1.68f,0f,0.52f), fire + new Vector3(-0.20f,0f,1.55f), stop };
+            int turn = 0, dry = 0;
+            var end = new WaitForEndOfFrame();
+            var metrics = new System.Text.StringBuilder("frame,rain,wet,windX,windZ,strength,gust,x,y,z,dist,speed\n");
+            sky.Set(16.79f, WeatherKind.Rain);
+            for (int i = -30; i < 336; i++)
+            {
+                if (i == 78) sky.Set(17.53f, WeatherKind.Storm);
+                if (i == 125) weather.Strike(bolt, false);
+                if (i == 167) sky.Set(18.22f, WeatherKind.Rain);
+                var d = route[turn] - motor.transform.position;
+                d.y = 0f;
+                float pace = i < 0 || (i >= 66 && i < 164) ? 0f : i < 66 ? 0.5f : 0.78f;
+                if (turn == 2) pace = Mathf.Min(pace, Mathf.Max(0f, d.magnitude - 0.08f) * 1.1f);
+                else if (d.magnitude < 0.34f) turn++;
+                var walk = control * d.normalized;
+                Pilot.ScriptedMove = new Vector2(walk.x, walk.z) * pace;
+                yield return null;
+                var actor = motor.transform.position;
+                var approach = Mathf.SmoothStep(0f, 1f, (i - 164) / 130f);
+                var t = Mathf.SmoothStep(0f, 1f, i / 77f);
+                var q = Quaternion.Euler(3.5f, -48f - 68f * t, 0f);
+                var pivot = actor + Vector3.up * Mathf.Lerp(0.83f, 1.39f, t);
+                var dist = Mathf.Lerp(3.28f, 1.78f, t);
+                camera.fieldOfView = 43f;
+                if (i >= 78 && i < 167)
+                {
+                    pivot = actor + Vector3.up * 0.88f;
+                    q = Quaternion.Euler(-8f, -25f - 11f * (i - 78) / 89f, 0f);
+                    camera.fieldOfView = 60f;
+                    dist = 4.8f;
+                }
+                if (i >= 167)
+                {
+                    pivot = Vector3.Lerp(actor, fire, 0.12f) + Vector3.up * 1.01f;
+                    q = Quaternion.Euler(14f - 11f * approach, 51f - 39f * approach, 0f);
+                    dist = 5.1f - 1.33f * approach;
+                    camera.fieldOfView = 51f;
+                }
+                camera.transform.SetPositionAndRotation(pivot - q * Vector3.forward * dist, q);
+                if (i < 0) continue;
+                if (!sample || i % 8 == 0 || i >= 124 && i <= 135 || i == 335)
+                    ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                var wind = Shader.GetGlobalVector("_ZxWind");
+                float range = new Vector2(actor.x - ridge.x, actor.z - ridge.z).magnitude;
+                if (range < 0.80f) dry++;
+                float speed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
+                metrics.AppendLine(FormattableString.Invariant($"{i},{sky.RainIntensity:F3},{sky.Wetness:F3},{wind.x:F3},{wind.y:F3},{wind.z:F3},{wind.w:F3},{actor.x:F3},{actor.y:F3},{actor.z:F3},{range:F3},{speed:F3}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", metrics.ToString());
+            Debug.Log($"Squall route={turn} under ridge={dry} frames");
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.7f);
             Application.Quit();
         }
 
