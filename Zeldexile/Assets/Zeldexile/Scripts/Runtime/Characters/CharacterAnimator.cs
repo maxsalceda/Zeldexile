@@ -694,9 +694,13 @@ namespace Zeldexile.Characters
                 shiftR = _plantR.Pivot(Rig, Rig.AnkleR, sensorR, pointR, shiftR, loadR, w, dt);
                 // The free leg follows its swing instead of inheriting the
                 // previous frame's lateral displacement as a second anchor.
-                if (_pivotLeft) shiftR *= 1f - 0.71f * w;
-                else shiftL *= 1f - 0.71f * w;
+                // Release the lateral constraint only. Keep the forward lag
+                // so a trailing boot cannot snap up to the knee on turn-in.
                 var across = transform.right;
+                var free = _pivotLeft ? shiftR : shiftL;
+                var release = across * (Vector3.Dot(free, across) * (1f - Mathf.Exp(-37f * dt)) * w);
+                if (_pivotLeft) shiftR -= release;
+                else shiftL -= release;
                 float span = Vector3.Dot(Rig.AnkleR.position + shiftR - Rig.AnkleL.position - shiftL, across);
                 var arc = across * (w * Mathf.Clamp(0.075f - span, 0f, 0.237f));
                 if (_pivotLeft) shiftR += arc;

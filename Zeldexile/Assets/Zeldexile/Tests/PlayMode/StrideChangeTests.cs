@@ -321,6 +321,7 @@ namespace Zeldexile.Tests
                 var elapsed = 0f;
                 float span = float.PositiveInfinity;
                 int crossed = 0;
+                float swingSpeed = 0f;
                 var direction = change == Change.Stop ? Vector2.zero : change == Change.Reverse ? Vector2.down : Vector2.up;
                 PlayerInputReader.ScriptedMove = direction * tilt;
                 PlayerInputReader.ScriptedSprint = change != Change.Stop && sprint;
@@ -330,6 +331,8 @@ namespace Zeldexile.Tests
                     var prev = body.position;
                     var yaw = body.eulerAngles.y;
                     var hipY = hips.position.y;
+                    var ankleL = rig.AnkleL.position;
+                    var ankleR = rig.AnkleR.position;
                     yield return null;
                     elapsed += Time.deltaTime;
                     if (change == Change.Reverse && Mathf.Abs(Mathf.DeltaAngle(yaw, body.eulerAngles.y)) * fps > 200f)
@@ -337,6 +340,9 @@ namespace Zeldexile.Tests
                         float width = Vector3.Dot(rig.AnkleR.position - rig.AnkleL.position, body.right);
                         span = Mathf.Min(span, width);
                         if (width < 0f) crossed++;
+                        float travel = Mathf.Max(Vector3.Distance(ankleL, rig.AnkleL.position),
+                            Vector3.Distance(ankleR, rig.AnkleR.position));
+                        swingSpeed = Mathf.Max(swingSpeed, travel / Time.deltaTime);
                     }
                     Assert.That(motor.IsGrounded && !motor.Dodging, Is.True);
                     window.Sample(motor, change, pace, elapsed, left, right, origin, prev, yaw, hips.position.y - hipY);
@@ -344,7 +350,7 @@ namespace Zeldexile.Tests
                 Assert.That(elapsed, Is.EqualTo(0.8f).Within(0.002f));
                 if (change == Change.Reverse)
                 {
-                    Debug.Log($"Pivot {pace:F1} m/s {fps} Hz, minimum ankle spacing {span:F3} m, crossed {crossed} frames.");
+                    Debug.Log($"Pivot {pace:F1} m/s {fps} Hz, minimum ankle spacing {span:F3} m, crossed {crossed} frames, peak ankle speed {swingSpeed:F2} m/s.");
                     Assert.That(span, Is.InRange(0.015f, 0.50f), "Ankles crossed or the turn was skipped.");
                 }
                 window.Check(motor, change, pace, fps, elapsed);

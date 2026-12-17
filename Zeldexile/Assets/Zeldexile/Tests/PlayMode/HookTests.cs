@@ -21,8 +21,11 @@ namespace Zeldexile.Tests
         [UnitySetUp]
         public IEnumerator SetUp()
         {
-            _island = new GameObject("Zeldexile").AddComponent<PrototypeWorld>();
-            yield return null;
+            // Other fixtures can leave a loaded island behind. Two islands
+            // give us two clocks, and a sword can belong to the wrong moon.
+            yield return UnityEngine.SceneManagement.SceneManager.LoadSceneAsync("Prototype");
+            _island = Object.FindObjectsByType<PrototypeWorld>().Single();
+            Assert.That(AtmosphereController.Current, Is.SameAs(_island.Atmosphere));
             // Let physics run so colliders created this frame are visible to queries.
             yield return new WaitForFixedUpdate();
             yield return new WaitForFixedUpdate();
