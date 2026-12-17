@@ -82,6 +82,12 @@ namespace Zeldexile.Gameplay
         public string MaterialId = "ambar";
 
         public bool Opened { get; private set; }
+        private TrialCoffer _art;
+
+        private void Start()
+        {
+            if (!Opened) _art = TrialCoffer.Dress(this);
+        }
 
         public override string Prompt => Opened ? "" : $"Abrir baú ({TrialName})";
 
@@ -95,7 +101,15 @@ namespace Zeldexile.Gameplay
             if (!player.GiveWeapon(weapon)) WeaponPickup.Spawn(weapon, transform.position + Vector3.forward * 1.2f);
             var material = MaterialCatalog.Find(MaterialId);
             if (material != null) player.AddMaterial(material, 2);
-            transform.localScale = new Vector3(transform.localScale.x, transform.localScale.y * 0.4f, transform.localScale.z);
+            if (_art == null) _art = TrialCoffer.Dress(this);
+            var delay = 0f;
+            if (_art != null && player.TryGetComponent<Characters.CharacterAnimator>(out var actor)
+                && (_art.Latch - player.transform.position).sqrMagnitude < 2.1f
+                && actor.Gathering.Begin(actor, _art.Latch))
+                delay = Mathf.Max(0f, actor.Gathering.Contact - 0.11f);
+            const float squash = 0.4f;
+            transform.localScale = new Vector3(transform.localScale.x, transform.localScale.y * squash, transform.localScale.z);
+            if (_art != null) _art.Reveal(squash, delay);
             enabled = false;
         }
     }

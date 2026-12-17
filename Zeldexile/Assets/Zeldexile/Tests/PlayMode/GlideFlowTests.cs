@@ -17,6 +17,48 @@ namespace Zeldexile.Tests
         public IEnumerator FoldInFlightReopenAndBankLeft() =>
             HeroRunway.Run(0f, false, (motor, rig) => Flight(motor, rig, true), maxFrames: 750);
 
+        [UnityTest]
+        public IEnumerator CatchAndLeaveUpdraft() =>
+            HeroRunway.Run(0f, false, Thermal, maxFrames: 390);
+
+        private static IEnumerator Thermal(PlayerMotor motor, CharacterRig rig)
+        {
+            var body = motor.transform;
+            var floor = body.parent;
+            var draft = World.UpdraftZone.Create(floor.position + Vector3.forward * 5f, 7f, 14f, 9f);
+            draft.transform.SetParent(floor, true);
+            var wing = rig.Glider.GetComponent<WindGlider>();
+            for (int i = 0; i < 18; i++) yield return null;
+            var hp = motor.Character.Health.Current;
+            PlayerInputReader.ScriptedJump = true;
+            for (int i = 0; i < 18; i++) yield return null;
+            Assert.That(motor.Locomotion, Is.EqualTo(Locomotion.Airborne));
+            PlayerInputReader.ScriptedJump = true;
+            float peak = 0f, speed = 0f, grip = 0f, pitch = 0f, freePitch = 0f;
+            for (int i = 0; i < 194; i++)
+            {
+                yield return null;
+                if (i == 0) continue;
+                Assert.That(motor.Locomotion, Is.EqualTo(Locomotion.Gliding));
+                speed = Mathf.Max(speed, motor.Velocity.y);
+                peak = Mathf.Max(peak, body.localPosition.y);
+                if (wing.Open < 0.98f) continue;
+                var left = Vector3.Distance(rig.WristL.position, wing.LeftGrip.position);
+                var right = Vector3.Distance(rig.WristR.position, wing.RightGrip.position);
+                grip = Mathf.Max(grip, Mathf.Max(left, right));
+                var gaze = Vector3.Dot(rig.Head.forward, Vector3.up);
+                if (i == 77) pitch = gaze;
+                if (i == 193) freePitch = gaze;
+            }
+            Debug.Log($"Thermal peak={peak:F2}m, ascent={speed:F2}m/s, grip={grip:F3}m, gaze={pitch:F2}/{freePitch:F2}");
+            Assert.That(speed, Is.EqualTo(9f).Within(0.1f));
+            Assert.That(peak, Is.InRange(14f, 18f));
+            Assert.That(motor.Velocity.y, Is.EqualTo(-1.8f).Within(0.1f));
+            Assert.That(grip, Is.LessThan(0.13f));
+            Assert.That(pitch, Is.GreaterThan(freePitch + 0.05f));
+            Assert.That(motor.Character.Health.Current, Is.EqualTo(hp));
+        }
+
         private static void Plateau(PlayerMotor motor)
         {
             const float height = 14f;

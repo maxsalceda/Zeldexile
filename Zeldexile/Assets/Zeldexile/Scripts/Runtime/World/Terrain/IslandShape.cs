@@ -76,6 +76,9 @@ namespace Zeldexile.World.Terrain
             else if (center.y < WaterSurface + 0.5f && InLakeArea(center)) c = Color.Lerp(new Color(0.88f, 0.80f, 0.56f), new Color(0.82f, 0.74f, 0.50f), variation);
             else if (center.y > 18f) c = Color.Lerp(new Color(0.53f, 0.70f, 0.33f), new Color(0.62f, 0.74f, 0.38f), variation);
             else c = Color.Lerp(new Color(0.40f, 0.62f, 0.27f), new Color(0.50f, 0.68f, 0.30f), variation);
+            // The valley ground shader uses vertex alpha for outcrop coverage.
+            var cliff = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.92f, 0.54f, normalY));
+            c.a = cliff;
             return c;
         }
 

@@ -20,7 +20,7 @@ namespace Zeldexile.Characters
 
         private static bool Free(CharacterAnimator a) =>
             a.isActiveAndEnabled && a.Rig != null && a.Source?.Locomotion == Locomotion.Grounded &&
-            a.PreviewClip == null && !a.ActionPlaying && !a.Kneeling && !a.Aiming && !a.Guarding &&
+            a.PreviewClip == null && !a.Impacts.Flinching && !a.ActionPlaying && !a.Kneeling && !a.Aiming && !a.Guarding &&
             !a.Tracking && !a.Armed && !a.ShieldInHand && !a.WarmingHands &&
             (a.Rig.Direct == null || !a.Rig.Direct.Playing) && !(a.Source is Player.PlayerMotor m && m.Dodging);
 

@@ -30,6 +30,8 @@ namespace Zeldexile.Combat
         public bool Unfreezable { get; set; }
 
         public event Action<Health, float, Element> Damaged;
+        /// <summary>Travel of the last accepted hit in world space. Zero for ambient damage.</summary>
+        public Vector3 LastHitDirection { get; private set; }
         public event Action<Health> Died;
 
         private float _frozenUntil;
@@ -76,7 +78,7 @@ namespace Zeldexile.Combat
         /// Applies a hit. Defense is subtracted unless <paramref name="fixedDamage"/> (fire, falls, cold,
         /// lasers). Elements add their status: ice freezes, fire burns, lightning shocks.
         /// </summary>
-        public void TakeDamage(float amount, Element element, bool fixedDamage = false)
+        public void TakeDamage(float amount, Element element, bool fixedDamage = false, Vector3 direction = default)
         {
             if (IsDead || amount <= 0f || IsInvulnerable) return;
             if (!fixedDamage && Defense > 0) amount = DamageRules.Taken(Mathf.RoundToInt(amount), Defense);
@@ -85,6 +87,7 @@ namespace Zeldexile.Combat
             var fromTemporary = Mathf.Min(Temporary, amount);
             Temporary -= fromTemporary;
             Current = Mathf.Max(0f, Current - (amount - fromTemporary));
+            LastHitDirection = direction.normalized;
             Damaged?.Invoke(this, amount, element);
 
             if (element == Element.Ice && !Unfreezable) _frozenUntil = Time.time + 1.2f;

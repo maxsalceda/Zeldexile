@@ -114,7 +114,6 @@ namespace Zeldexile.World.Atmosphere
             }
 
             Destroy(go, 0.25f);
-            Effects.Flash(ground + Vector3.up, 3f, Palette.ForElement(Element.Lightning));
         }
 
         private ParticleSystem CreateRain()

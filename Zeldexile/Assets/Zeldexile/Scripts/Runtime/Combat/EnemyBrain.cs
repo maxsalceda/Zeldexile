@@ -252,7 +252,8 @@ namespace Zeldexile.Combat
                 attack = through;
             }
 
-            if (attack > 0) _targetHealth.TakeDamage(attack, Element.None);
+            if (attack > 0) _targetHealth.TakeDamage(attack, Element.None,
+                direction: _targetHealth.transform.position - transform.position);
 
             if (Weapon != null)
             {

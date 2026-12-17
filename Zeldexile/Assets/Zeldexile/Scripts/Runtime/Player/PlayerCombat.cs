@@ -437,7 +437,7 @@ namespace Zeldexile.Player
                 if (target.IsFrozen) multiplier *= DamageRules.FrozenMultiplier;
                 var damage = Mathf.Max(1f, Mathf.Round(hit.Damage * multiplier));
                 var before = target.Current + target.Temporary;
-                target.TakeDamage(damage, Element.None);
+                target.TakeDamage(damage, Element.None, direction: target.transform.position - transform.position);
                 var dealt = before - (target.Current + target.Temporary);
                 if (dealt > 0f)
                 {
@@ -552,11 +552,13 @@ namespace Zeldexile.Player
                 GameFeel.AddTrauma(0.15f);
                 Character.AddLog("Defesa perfeita!");
                 Act(ActionKind.Parry);
+                GetComponent<CharacterAnimator>()?.Brace(-to, attack, true, 0);
                 return true;
             }
 
             var shield = Character.Shield;
             through = shield.Block(attack, out var broke);
+            GetComponent<CharacterAnimator>()?.Brace(-to, attack, false, through);
             GameFeel.AddTrauma(0.1f);
             if (broke) Character.OnWeaponBroke(shield);
             return true;

@@ -114,14 +114,14 @@ namespace Zeldexile.World
                 if (sneak) damage *= impact.SneakMultiplier;
                 if (health.IsFrozen && impact.Element != Element.Ice) damage *= DamageRules.FrozenMultiplier;
                 var before = health.Current + health.Temporary;
-                health.TakeDamage(damage, impact.Element, impact.FixedDamage);
+                var direction = impact.Direction.sqrMagnitude > 0.01f ? impact.Direction : health.transform.position - impact.Position;
+                health.TakeDamage(damage, impact.Element, impact.FixedDamage, impact.SkipSurfaces ? default : direction);
                 var after = health.Current + health.Temporary;
                 hitCreature = !health.IsDead || after < before;
                 if (after < before) Damaged?.Invoke(health, before - after, impact, sneak);
                 if (impact.Force > 0f)
                 {
-                    var dir = health.transform.position - impact.Position;
-                    if (impact.Direction.sqrMagnitude > 0.01f) dir = impact.Direction;
+                    var dir = direction;
                     dir.y = 0f;
                     if (health.TryGetComponent<IKnockbackReceiver>(out var receiver))
                         receiver.Knockback(dir.normalized * impact.Force + Vector3.up * impact.Force * 0.2f);
@@ -169,6 +169,7 @@ namespace Zeldexile.World
                 Chained?.Invoke(from, to);
                 var hop = impact;
                 hop.Position = to;
+                hop.Direction = to - from;
                 hop.Force = 0f;
                 ApplyTo(best, hop, hitHealth, hitSurfaces);
                 from = to;

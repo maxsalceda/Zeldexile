@@ -86,7 +86,7 @@ namespace Zeldexile.Characters
             trail.emitting = visible;
         }
 
-        public void Fly(float open, Vector3 leftTip, Vector3 rightTip, float speed, float bank, float dt)
+        public void Fly(float open, Vector3 leftTip, Vector3 rightTip, float speed, float bank, float dt, float lift = 0f)
         {
             if (!gameObject.activeSelf)
             {
@@ -127,7 +127,7 @@ namespace Zeldexile.Characters
             var gust = Mathf.Clamp01(wind.z * (0.69f + 0.52f * wind.w));
             bank = Mathf.Clamp(bank, -32f, 32f);
             var turn = Mathf.Abs(bank) / 32f;
-            var rush = Mathf.InverseLerp(1.5f, 8f, speed);
+            var rush = Mathf.Max(Mathf.InverseLerp(1.5f, 8f, speed), lift);
             var flow = Mathf.Clamp01(0.58f * rush + 0.27f * gust + 0.22f * turn);
             var k = 1f - Mathf.Exp(-9f * dt);
             _strength = Mathf.Lerp(_strength, flow * open, k);
@@ -136,7 +136,7 @@ namespace Zeldexile.Characters
 
             var gustTrail = Mathf.InverseLerp(0.57f, 0.95f, gust) * 0.75f;
             var curveTrail = Mathf.InverseLerp(0.15f, 0.88f, turn);
-            _trail = Mathf.Lerp(_trail, rush * Mathf.Max(gustTrail, curveTrail), k);
+            _trail = Mathf.Lerp(_trail, rush * Mathf.Max(gustTrail, Mathf.Max(lift, curveTrail)), k);
             var visible = _trail * Mathf.InverseLerp(0.8f, 0.98f, open);
             Trace(_left, leftTip, visible * (1f + bank * 0.006f));
             Trace(_right, rightTip, visible * (1f - bank * 0.006f));

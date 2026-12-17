@@ -14,7 +14,7 @@ namespace Zeldexile.Characters
         public Vector3 LeftTip { get; private set; }
         public Vector3 RightTip { get; private set; }
 
-        private float _time, _load, _lag, _velocity, _hands, _spread;
+        private float _time, _load, _lag, _velocity, _hands, _spread, _lift;
         private SailMesh _sail;
         private GliderAir _air;
 
@@ -33,7 +33,7 @@ namespace Zeldexile.Characters
             return wing;
         }
 
-        internal void Advance(bool flying, float speed, float turn, float dt)
+        internal void Advance(bool flying, float speed, float turn, float dt, float vertical)
         {
             HandRelease = flying ? 1f : Mathf.MoveTowards(HandRelease, 0f, dt / 0.39f);
             if (!flying && Open == 0f) return;
@@ -41,12 +41,16 @@ namespace Zeldexile.Characters
             {
                 _sail ??= new SailMesh(transform.parent);
                 if (_air == null) _air = GliderAir.Attach(this);
-                _time = _hands = _velocity = _lag = Bank = 0f;
+                _time = _hands = _velocity = _lag = _lift = Bank = 0f;
             }
 
             _time += dt;
             Open = Mathf.MoveTowards(Open, flying ? 1f : 0f, dt / (flying ? 0.295f : 0.195f));
             _spread = Mathf.SmoothStep(0f, 1f, Open);
+            // An updraft tensions the fabric. Let the passenger straighten below
+            // the grips, then settle slowly as the vertical speed fades.
+            var lift = flying ? _spread * Mathf.InverseLerp(1.5f, 8f, vertical) : 0f;
+            _lift = Mathf.Lerp(_lift, lift, 1f - Mathf.Exp((lift > _lift ? -9f : -5f) * dt));
             var roll = Mathf.Clamp(-turn * speed * 0.041f, -29f, 29f);
             Bank = Mathf.Lerp(Bank, flying ? roll : 0f, 1f - Mathf.Exp(-7.6f * dt));
             _lag = Mathf.SmoothDamp(_lag, Bank, ref _velocity, 0.28f, 220f, dt);
@@ -60,11 +64,11 @@ namespace Zeldexile.Characters
         {
             float wave = Mathf.Sin(_time * 3.8f + 0.31f), trail = Mathf.Sin(_time * 2.55f);
             var inertia = (Bank - _lag) * 0.35f;
-            pose.HipsOffsetY = -0.055f * _load + 0.009f * wave;
+            pose.HipsOffsetY = -0.055f * _load + 0.009f * wave - 0.045f * _lift;
             pose.Hips = Quaternion.Euler(3f * wave - 3f, 4f * trail, _lag * 0.34f - inertia);
             pose.Torso = Quaternion.Euler(10f + 7f * _load - 2f * wave, -Bank * 0.15f, Bank * 0.28f + inertia);
-            pose.Head = Quaternion.Euler(-5f - 4f * _load, -Bank * 0.24f, -_lag * 0.42f);
-            var tuck = 12f * _load;
+            pose.Head = Quaternion.Euler(-5f - 4f * _load - 14f * _lift, -Bank * 0.24f, -_lag * 0.42f);
+            var tuck = 12f * _load - 14f * _lift;
             pose.LegL = Quaternion.Euler(-8f + 8f * trail - tuck - _lag * 0.22f, -6f, -5f - inertia);
             pose.LegR = Quaternion.Euler(6f - 6f * trail - tuck + _lag * 0.18f, 7f, 6f - inertia);
             pose.KneeL = Quaternion.Euler(45f + 7f * wave + tuck, 0f, 0f);
@@ -79,7 +83,7 @@ namespace Zeldexile.Characters
             var root = transform.parent;
             var shoulders = root.InverseTransformPoint((rig.ArmL.position + rig.ArmR.position) * 0.5f);
             var roll = Quaternion.Euler(0f, 0f, Bank + 1.25f * Mathf.Sin(_time * 2.8f));
-            var lift = new Vector3(0, 0.435f + _load * 0.019f, 0.134f);
+            var lift = new Vector3(0, 0.435f + _load * 0.019f + 0.033f * _lift, 0.134f);
             var hook = shoulders + Quaternion.Slerp(Quaternion.identity, roll, 0.54f) * lift;
             _hands = Mathf.MoveTowards(_hands, occupied ? 0f : 1f, dt * 6f);
             var brace = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.21f, 0.83f, Open)) * _hands;
@@ -101,12 +105,12 @@ namespace Zeldexile.Characters
 
             var centre = Vector3.Lerp(shoulders + new Vector3(0f, 0.14f, -0.31f),
                 hook + roll * new Vector3(0f, 0.47f - _load * 0.024f, -0.07f), _spread);
-            var pitch = -6f - 7f * _load + Mathf.Sin(_time * 2.3f) * 1.8f;
+            var pitch = -6f - 7f * _load + Mathf.Sin(_time * 2.3f) * 1.8f - 9f * _lift;
             _sail.Shape(centre, roll * Quaternion.Euler(pitch, 0, 0), _spread, _time,
                 LeftGrip.localPosition, RightGrip.localPosition, shoulders, out var left, out var right);
             LeftTip = root.TransformPoint(left);
             RightTip = root.TransformPoint(right);
-            _air.Fly(Open, LeftTip, RightTip, speed, Bank, dt);
+            _air.Fly(Open, LeftTip, RightTip, speed, Bank, dt, _lift);
         }
 
         private void OnDestroy() => _sail?.Release();

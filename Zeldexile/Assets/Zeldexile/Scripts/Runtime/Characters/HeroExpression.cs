@@ -42,7 +42,7 @@ namespace Zeldexile.Characters
             _t += dt;
             var rain = Shader.GetGlobalFloat(Wetness);
             var active = _actor != null;
-            var hurt = active && _actor.ActionPlaying && _actor.CurrentAction == ActionKind.Hurt;
+            var hurt = active && (_actor.Impacts.Flinching || _actor.ActionPlaying && _actor.CurrentAction == ActionKind.Hurt);
             var aiming = active && _actor.Aiming;
             var intent = active && (aiming || _actor.Guarding || _actor.Tracking || _actor.Armed);
             var motion = active ? _actor.Source : null;
@@ -53,7 +53,7 @@ namespace Zeldexile.Characters
             var effort = Mathf.Lerp(-0.64f + 0.19f * Mathf.Sin(_t * 1.77f), 0.74f, Mathf.InverseLerp(0.15f, 6.9f, speed));
             if (intent) effort = Mathf.Max(effort, aiming ? 0.98f : 0.54f);
             if (active && _actor.Crouching) effort = Mathf.Max(effort, 0.27f);
-            if (active && _actor.ActionPlaying && _actor.CurrentAction != ActionKind.Pickup) effort = 1f;
+            if (hurt || active && _actor.ActionPlaying && _actor.CurrentAction != ActionKind.Pickup) effort = 1f;
             if (rain > 0.25f) effort = Mathf.Max(effort, rain * 0.48f);
             _effort = Mathf.Lerp(_effort, effort, 1f - Mathf.Exp((effort > _effort ? -10f : -3f) * dt));
 

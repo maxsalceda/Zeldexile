@@ -166,6 +166,10 @@ namespace Zeldexile.World
         public void Repaint()
         {
             if (Kind == SurfaceKind.Metal) return;
+            // The island meadow shares a single burn map between adjacent triggers.
+            // Its children can include live flames, which must keep their own shader.
+            if (transform.parent != null && transform.parent.TryGetComponent<Terrain.TrialGrass>(out var meadow)
+                && meadow.Repaint(transform, Kind)) return;
             if (_renderers == null || _renderers.Length == 0) _renderers = GetComponentsInChildren<Renderer>();
             foreach (var r in _renderers)
                 if (r != null && r.enabled)

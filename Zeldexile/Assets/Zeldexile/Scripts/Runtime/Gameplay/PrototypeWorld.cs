@@ -108,7 +108,9 @@ namespace Zeldexile.Gameplay
         private void BuildTerrain()
         {
             var bounds = Rect.MinMaxRect(IslandShape.MinX, IslandShape.MinZ, IslandShape.MaxX, IslandShape.MaxZ);
-            FacetedTerrain.Build(_root, IslandShape.Height, IslandShape.FaceColor, bounds, 2f, 24, Palette.Solid(Color.white));
+            var terrain = Shader.Find("Zeldexile/Terrain");
+            var surface = terrain != null ? new Material(terrain) : Palette.Solid(Color.white);
+            FacetedTerrain.Build(_root, IslandShape.Height, IslandShape.FaceColor, bounds, 2f, 24, surface);
 
             // The border mountains are the natural frontier; these colliders only stop falls off the mesh edge.
             InvisibleWall(new Vector3(IslandShape.MinX, -10f, IslandShape.MinZ), new Vector3(IslandShape.MaxX, 80f, IslandShape.MinZ + 1f));
@@ -208,7 +210,7 @@ namespace Zeldexile.Gameplay
             combat.Acted += kind => animator.Play(kind);
             interactor.Interacted += () =>
             {
-                if (interactor.Current is not (WeaponPickup or CookingPot or GoddessStatue))
+                if (interactor.Current is not (WeaponPickup or CookingPot or GoddessStatue or TrialChest))
                     animator.Play(ActionKind.Pickup);
             };
             motor.Landed += meters => { if (meters > 3f) animator.Play(ActionKind.Land); };
@@ -219,7 +221,6 @@ namespace Zeldexile.Gameplay
             motor.SwimDashed += () => animator.Play(ActionKind.SwimDash);
 
             health.Damaged += (_, amount, _) => GameFeel.AddTrauma(Mathf.Clamp(amount / 12f, 0.15f, 0.6f));
-            health.Damaged += (_, _, _) => animator.Play(ActionKind.Hurt);
             if (GameFeel.Current != null) GameFeel.Current.Player = go;
 
             health.Died += _ =>
@@ -235,6 +236,7 @@ namespace Zeldexile.Gameplay
             presenter.Combat = combat;
             presenter.Animator = animator;
             presenter.Rig = visual;
+            BladeRibbon.Attach(visual, animator, combat);
             presenter.Kneeling = () => hud.Kneeling;
             presenter.Crouching = () => motor.Crouching;
             presenter.Sprinting = () => motor.Sprinting;
@@ -350,7 +352,7 @@ namespace Zeldexile.Gameplay
                 var box = patch.AddComponent<BoxCollider>();
                 box.size = new Vector3(size * 0.98f, 0.3f, size * 0.98f);
                 box.isTrigger = true;
-                Visual(patch.transform, "grama", box.size, Palette.Grass, Vector3.zero, ((x * 7 + z * 3) % 4) * 90f);
+                TrialGrass.Build(patch.transform);
                 var surface = patch.AddComponent<ElementalSurface>();
                 surface.Kind = SurfaceKind.Grass;
                 surface.Repaint();
@@ -400,6 +402,7 @@ namespace Zeldexile.Gameplay
                 gate.Conductors.Add(post.AddComponent<MetalConductor>());
             }
 
+            SolarTrial.Attach(gate);
             gate.Opened += _ => _player.AddLog("O portão se abriu!");
         }
 
@@ -436,7 +439,6 @@ namespace Zeldexile.Gameplay
                 brain.Weapon == null ? ActionKind.SlashLight
                 : brain.Weapon.Class == WeaponClass.TwoHanded ? ActionKind.SlashHeavy
                 : brain.Weapon.Class == WeaponClass.Spear ? ActionKind.Thrust : ActionKind.SlashLight);
-            go.GetComponent<Health>().Damaged += (_, _, _) => animator.Play(ActionKind.Hurt);
             brain.Target = target;
             brain.Setup(family, tier, new WeaponInstance(WeaponCatalog.ForTier(weaponClass, Mathf.Max(weaponTier, EnemyStats.WeaponTierOf(tier)))));
         }

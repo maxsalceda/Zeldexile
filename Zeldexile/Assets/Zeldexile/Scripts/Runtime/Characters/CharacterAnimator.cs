@@ -95,6 +95,26 @@ namespace Zeldexile.Characters
         public bool ShieldInHand { get; set; }
         private readonly SneakMotion _sneak = new();
         internal readonly GatherMotion Gathering = new();
+        internal readonly ImpactMotion Impacts = new();
+        private Combat.Health _health;
+        private bool ActiveParry => CurrentAction == ActionKind.Parry && Impacts.Parrying;
+
+        private void OnEnable()
+        {
+            if (TryGetComponent(out _health)) _health.Damaged += OnDamaged;
+        }
+
+        private void OnDisable()
+        {
+            if (_health != null) _health.Damaged -= OnDamaged;
+            Impacts.Clear();
+        }
+
+        private void OnDamaged(Combat.Health victim, float damage, Domain.Element element) =>
+            Impacts.Hit(this, victim.LastHitDirection, damage, element);
+
+        internal void Brace(Vector3 direction, int attack, bool perfect, int through) =>
+            Impacts.Block(this, direction, attack, perfect, through);
         internal Vector3? Hearth;
         internal bool WarmingHands => _sneak.Warmth > 0.75f;
         /// <summary>Low stance, shared with the controller while under cover.</summary>
@@ -297,12 +317,16 @@ namespace Zeldexile.Characters
                 _crouchWeight = Mathf.SmoothStep(0f, 1f, stance.CrouchWeight);
             else _crouchWeight = Mathf.MoveTowards(_crouchWeight, Crouching ? 1f : 0f, dt * 4f);
             if (_crouchWeight <= 0f) _sneak.Reset();
-            if (Rig.Direct != null) Rig.Direct.LowStance = _crouchWeight;
+            if (Rig.Direct != null)
+            {
+                Rig.Direct.LowStance = _crouchWeight;
+                Rig.Direct.Impacts = Impacts;
+            }
 
             var airborne = Source.Locomotion == Locomotion.Airborne;
             var gliding = Source.Locomotion == Locomotion.Gliding;
             UpdateFlight(airborne, gliding, grounded, speed, velocity.y, dt);
-            Rig.Wing?.Advance(gliding && PreviewClip == null, speed, _yawRate, dt);
+            Rig.Wing?.Advance(gliding && PreviewClip == null, speed, _yawRate, dt, velocity.y);
 
             Pose pose;
             EyeLead = Vector2.zero;
@@ -344,7 +368,7 @@ namespace Zeldexile.Characters
                 else if (Guarding) pose = Mix(pose, Guard(run), 1f);
             }
 
-            var locomoting = grounded && !Kneeling && !ActionPlaying && PreviewClip == null;
+            var locomoting = grounded && !Kneeling && (!ActionPlaying || ActiveParry) && PreviewClip == null;
             if (locomoting && _recovery < 0.3f) AbsorbLanding(ref pose);
             var twist = locomoting && !FacingTarget && !Crouching && speed < 4.6f
                 ? Mathf.InverseLerp(210f, 635f, Mathf.Abs(yawRate)) * Mathf.Sign(yawRate) : 0f;
@@ -359,6 +383,7 @@ namespace Zeldexile.Characters
             _dodge.Apply(motor, Rig, ref pose, ShieldGuardArm, ShieldInHand, Armed, speed, dt);
             ApplyAction(ref pose);
             Gathering.Apply(this, ref pose, _crouchWeight, dt);
+            Impacts.Apply(this, ref pose, grounded && !Kneeling, _crouchWeight);
             var transfer = locomoting ? Mathf.InverseLerp(0.1f, 1.4f, speed) : 0f;
             _rollWeight = Mathf.Lerp(_rollWeight, transfer, 1f - Mathf.Exp(-11f * dt));
             // Transfer the centre of mass over the supporting leg, less at running speed.
@@ -538,7 +563,7 @@ namespace Zeldexile.Characters
             var plane = Rig.transform.TransformPoint(new Vector3(0f, Rig.GroundY, 0f)).y;
             var groundL = Probe(Rig.AnkleL, Rig.ToesL, plane, out var normalL, out var soleL, out var pointL, out var sensorL);
             var groundR = Probe(Rig.AnkleR, Rig.ToesR, plane, out var normalR, out var soleR, out var pointR, out var sensorR);
-            var planting = on && !ActionPlaying && PreviewClip == null
+            var planting = on && (!ActionPlaying || ActiveParry) && PreviewClip == null
                 && (_groundSpeed > 0.1f || _crouchWeight > 0.025f || Gathering.Drop > 0.01f) && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
             float reach = Mathf.Lerp(0.118f, 0.082f, Mathf.InverseLerp(1.7f, 3.9f, _groundSpeed));
             reach = Mathf.Lerp(reach, 0.164f, Mathf.Abs(_pivot));
@@ -551,10 +576,10 @@ namespace Zeldexile.Characters
             var tiltR = on ? FootTilt(normalR, soleR) : Quaternion.identity;
             _footLiftL = FollowSlope(Rig.AnkleL, pointL, normalL, shiftL, tiltL, on ? groundL : 0f, _footLiftL, dt);
             _footLiftR = FollowSlope(Rig.AnkleR, pointR, normalR, shiftR, tiltR, on ? groundR : 0f, _footLiftR, dt);
-            _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR)) - Gathering.Drop;
-            Rig.Hips.position += Vector3.up * _hipsDrop;
-            Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, _footLiftL - _hipsDrop, tiltL, shiftL);
-            Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, _footLiftR - _hipsDrop, tiltR, shiftR);
+            _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR)) - Gathering.Drop - Impacts.Drop;
+            Rig.Hips.position += Vector3.up * _hipsDrop + Impacts.Push;
+            Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, _footLiftL - _hipsDrop, tiltL, shiftL - Impacts.Push);
+            Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, _footLiftR - _hipsDrop, tiltR, shiftR - Impacts.Push);
         }
 
         private static Quaternion FootTilt(Vector3 normal, float planted) =>
@@ -651,7 +676,7 @@ namespace Zeldexile.Characters
         private static Quaternion E(float x, float y = 0f, float z = 0f) => Quaternion.Euler(x, y, z);
 
         /// <summary>Unset quaternions in a pose (all zero) mean "no rotation".</summary>
-        private static Quaternion N(Quaternion q) =>
+        internal static Quaternion N(Quaternion q) =>
             q.x == 0f && q.y == 0f && q.z == 0f && q.w == 0f ? Quaternion.identity : q;
 
         private static Quaternion S(Quaternion a, Quaternion b, float t) => Quaternion.Slerp(N(a), N(b), t);
@@ -1428,7 +1453,10 @@ namespace Zeldexile.Characters
                 case ActionKind.Cast: target = Cast(pose); break;
                 case ActionKind.Hurt: target = Hurt(); weight = 1f - t; break;
                 case ActionKind.Pickup: target = Pickup(); break;
-                case ActionKind.Parry: target = Parry(t); break;
+                case ActionKind.Parry:
+                    if (ActiveParry) return;
+                    target = Parry(t);
+                    break;
                 case ActionKind.Land: target = Land(); weight = 1f - t; break;
                 case ActionKind.ClimbJump: target = ClimbJump(); break;
                 case ActionKind.Kick:

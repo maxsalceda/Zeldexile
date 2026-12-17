@@ -71,7 +71,6 @@ namespace Zeldexile.Player
                     Force = stats.Force, Direction = flat.normalized, Owner = gameObject,
                     SneakMultiplier = stats.SneakMultiplier
                 }, stats.Range, 35f + stats.Radius * 3f);
-                Effects.Flash(origin + flat.normalized * 2f, stats.Radius * 0.6f, Palette.ForElement(stats.Element));
                 return;
             }
 

@@ -45,6 +45,8 @@ namespace Zeldexile.Gameplay
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
             var routine = Array.IndexOf(args, "-zxpickup") >= 0 ? JumpSequence(args[index + 1], pickup: true)
+                : Array.IndexOf(args, "-zxrunas") >= 0 ? Runes(args[index + 1])
+                : Array.IndexOf(args, "-zximpact") >= 0 ? JumpSequence(args[index + 1], impact: true)
                 : Array.IndexOf(args, "-zxorchard") >= 0 ? Orchard(args[index + 1])
                 : Array.IndexOf(args, "-zxloot") >= 0 ? IslandLoot(args[index + 1])
                 : Array.IndexOf(args, "-zxcamp") >= 0 ? CampSequence(args[index + 1])
@@ -682,7 +684,7 @@ namespace Zeldexile.Gameplay
         // "-zxshot jump.png -zxjump": three profile jumps followed by a reversal and
         // slow walk. Approach the first straight of Circuito do Vale using the stick,
         // preserving the controller contacts, stamina and animation history.
-        private static IEnumerator JumpSequence(string path, bool sneak = false, bool pickup = false)
+        private static IEnumerator JumpSequence(string path, bool sneak = false, bool pickup = false, bool impact = false)
         {
             Time.captureFramerate = 24;
             Pilot.ScriptedMove = Vector2.zero;
@@ -718,6 +720,11 @@ namespace Zeldexile.Gameplay
             for (var i = 0; i < 36; i++) yield return null;
 
             var stem = System.IO.Path.ChangeExtension(path, null);
+            if (impact)
+            {
+                yield return Impacts(stem, motor, rig);
+                yield break;
+            }
             if (pickup)
             {
                 yield return Gather(stem, motor, world, null);
@@ -1067,6 +1074,199 @@ namespace Zeldexile.Gameplay
             Debug.Log($"Bridge {bridge.Name} crossed={crossed} grounded={grounded}/{frames} wooden steps={maker?.WoodenSteps}");
             yield return new WaitForSecondsRealtime(0.6f);
             Application.Quit(crossed ? 0 : 1);
+        }
+
+        // Island route. Trigger the actual gate and fire reactions, then fly through
+        // the rising air using the same controller as the player.
+        private static IEnumerator Runes(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 52; i++) yield return null;
+            var gate = FindAnyObjectByType<World.PowerGate>();
+            var motor = FindAnyObjectByType<Player.PlayerMotor>();
+            if (gate == null || gate.Conductors.Count != 3 || motor == null)
+            {
+                Debug.LogError("Use -ilha with -zxrunas.");
+                Application.Quit(1);
+                yield break;
+            }
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var cam = Camera.main;
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            motor.CameraRig.enabled = false;
+            var viewToInput = Quaternion.Euler(0f, -motor.CameraRig.Yaw, 0f);
+            var end = new WaitForEndOfFrame();
+            var middle = gate.Conductors[1].GetComponent<Collider>().bounds.center;
+            var start = new Vector3(7f, 40f, -24.5f);
+            Physics.Raycast(start, Vector3.down, out var ground, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var patch = Vector3.zero;
+            float distance = float.PositiveInfinity;
+            var surfaces = FindObjectsByType<World.ElementalSurface>();
+            foreach (var grass in surfaces)
+            {
+                if (grass.Kind != SurfaceKind.Grass) continue;
+                var at = grass.transform.position;
+                var sq = new Vector2(at.x - 5f, at.z + 33f).sqrMagnitude;
+                if (sq >= distance) continue;
+                distance = sq;
+                patch = at;
+            }
+            float highest = 0f;
+            int rising = 0, maxBurn = 0;
+            int deaths = 0;
+            bool summit = false;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var chest = Array.Find(FindObjectsByType<TrialChest>(), c => c.transform.position.y > 24f);
+            var coffer = chest != null ? chest.GetComponentInChildren<TrialCoffer>() : null;
+            var hand = motor.GetComponent<CharacterAnimator>().Gathering;
+            float nearest = float.PositiveInfinity;
+            motor.Character.Health.Died += _ => deaths++;
+            var log = new System.Text.StringBuilder("frame,x,y,z,vy,hp,state,burning,updraft\n");
+            for (int frame = 0; frame < 430; frame++)
+            {
+                int i = frame - 82;
+                if (i == -59)
+                    World.ImpactResolver.Resolve(new World.ElementalImpact { Element = Element.Lightning,
+                        Radius = 1.75f, Position = gate.Conductors[0].GetComponent<Collider>().bounds.center,
+                        Chains = 2, ChainRange = 9f, Damage = 1f });
+                if (i == -17)
+                {
+                    var capsule = motor.GetComponent<CharacterController>();
+                    capsule.enabled = false;
+                    motor.transform.SetPositionAndRotation(ground.point + Vector3.up * 0.11f, Quaternion.Euler(0f, 180f, 0f));
+                    capsule.enabled = true;
+                }
+                if (i == 8)
+                    World.ImpactResolver.Resolve(new World.ElementalImpact { Element = Element.Fire,
+                        Radius = 1.56f, Position = patch, Damage = 2f, Owner = motor.gameObject });
+                var at = motor.transform.position;
+                var flight = new Vector3(-1.05f - at.x, 0f, -44.81f - at.z);
+                var walk = i < 10 ? Vector3.zero : i < 46 ? Vector3.back :
+                    i < 108 ? new Vector3(-0.48f, 0f, -0.11f) :
+                    summit ? Vector3.zero : i < 163 ? Vector3.ClampMagnitude(flight * 0.16f, 1f) :
+                    new Vector3(-0.104f, 0f, -0.068f);
+                var direction = viewToInput * walk;
+                Pilot.ScriptedMove = new Vector2(direction.x, direction.z);
+                Pilot.ScriptedJump = i == 23 || i == 31 ||
+                    (motor.Locomotion == Locomotion.Gliding && i > 157 && at.y < 29.1f);
+                InputSystem.QueueStateEvent(keyboard, i == 290 ? new KeyboardState(Key.E) : default(KeyboardState));
+                yield return null;
+                var p = motor.transform.position;
+                if (i < 0)
+                {
+                    var arc = frame / 82f;
+                    var face = Quaternion.Euler(14f - 3f * arc, -12f + arc * 8f, 0f);
+                    var aim = middle + Vector3.forward * 3.8f + Vector3.up * 0.58f;
+                    cam.fieldOfView = 47f;
+                    cam.transform.SetPositionAndRotation(aim - face * Vector3.forward * (16.8f - arc * 4.5f), face);
+                }
+                else
+                {
+                    if (motor.Locomotion == Locomotion.Gliding && motor.Velocity.y > 0f && World.UpdraftZone.LiftAt(p) > 0f)
+                        rising++;
+                    int burn = 0;
+                    foreach (var s in surfaces) if (s != null && s.Kind == SurfaceKind.BurningGrass) burn++;
+                    maxBurn = Mathf.Max(maxBurn, burn);
+                    highest = Mathf.Max(highest, p.y - ground.point.y);
+                    summit |= motor.IsGrounded && p.y > 25.5f;
+                    if (coffer != null && hand.Active && hand.Wrist != null)
+                        nearest = Mathf.Min(nearest, Vector3.Distance(coffer.Latch, hand.Wrist.position));
+                    log.AppendLine(FormattableString.Invariant($"{i},{p.x:F3},{p.y:F3},{p.z:F3},{motor.Velocity.y:F3},{motor.Character.Health.Current},{motor.Locomotion},{burn},{World.UpdraftZone.LiftAt(p):F3}"));
+                    var arc = Mathf.SmoothStep(0f, 1f, (i - 13f) / 80f);
+                    var land = Mathf.SmoothStep(0f, 1f, (i - 81f) / 82f);
+                    var prize = Mathf.SmoothStep(0f, 1f, (i - 253f) / 49f);
+                    var q = Quaternion.Euler(23f + 17f * arc - 12f * land - 11f * prize, 233f + 42f * arc - 79f * land - 52f * prize, 0f);
+                    var aim = p + Vector3.up * 1.1f - Vector3.forward * (2.1f * (1f - arc));
+                    if (chest != null) aim = Vector3.Lerp(aim, (p + new Vector3(chest.transform.position.x, p.y + 0.4f, chest.transform.position.z)) * 0.5f + Vector3.up * 0.68f, prize);
+                    cam.fieldOfView = 48f - 8f * prize;
+                    cam.transform.SetPositionAndRotation(aim - q * Vector3.forward * (8.4f + arc * 2.8f - 4.9f * land - 2.3f * prize), q);
+                }
+                ScreenCapture.CaptureScreenshot(stem + "-" + frame.ToString("D3") + ".png");
+                yield return end;
+            }
+            Time.captureFramerate = 0;
+            Pilot.ScriptedMove = null;
+            System.IO.File.WriteAllText(stem + ".csv", log.ToString());
+            InputSystem.RemoveDevice(keyboard);
+            bool opened = chest != null && chest.Opened;
+            Debug.Log($"Rune gate={gate.IsOpen} burn={maxBurn} liftFrames={rising} climbed={highest:F2}m deaths={deaths} summit={summit} opened={opened} latch={nearest:F3}m.");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit(gate.IsOpen && maxBurn > 5 && rising > 0 && deaths == 0 && summit && opened ? 0 : 1);
+        }
+
+        // Same speed and route, four horizontal strikes, ordinary and
+        // perfect guards. Log the final pose after direct clips and IK.
+        private static IEnumerator Impacts(string stem, Player.PlayerMotor motor, CharacterRig rig)
+        {
+            var body = motor.transform;
+            var hero = motor.Character;
+            var animator = motor.GetComponent<CharacterAnimator>();
+            var combat = motor.GetComponent<Player.PlayerCombat>();
+            var view = Camera.main;
+            var heading = Quaternion.Euler(0f, motor.CameraRig.Yaw + 90f, 0f);
+            motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var end = new WaitForEndOfFrame();
+            var csv = new System.Text.StringBuilder();
+            csv.AppendLine("frame,hp,speed,headX,headY,headZ,hipY,bootL,bootR,shieldZ,armZ,travel,action,clip");
+            var start = body.position;
+            int blocks = 0, parries = 0;
+            hero.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 2)), true, true);
+            var elemental = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxelement") >= 0;
+            for (int i = 0; i < 390; i++)
+            {
+                Pilot.ScriptedMove = i >= 9 && i < 117 ? Vector2.right * 0.5f : Vector2.zero;
+                var keys = i == 179 ? new KeyboardState(Key.Q, Key.Space)
+                    : i >= 121 && i < 197 ? new KeyboardState(Key.Q) : new KeyboardState();
+                InputSystem.QueueStateEvent(keyboard, keys);
+                Pilot.ScriptedAttackPress = i == 206;
+                Pilot.ScriptedHeavyPress = i == 282;
+                Pilot.ScriptedHeavyRelease = i == 284;
+                yield return null;
+                if (i == 22 || i == 47 || i == 72 || i == 97)
+                {
+                    var strike = i == 22 ? -body.forward : i == 47 ? -body.right : i == 72 ? body.right : body.forward;
+                    var element = !elemental ? Element.None : i == 22 ? Element.Fire :
+                        i == 47 ? Element.Ice : i == 72 ? Element.Lightning : Element.Wind;
+                    hero.Health.TakeDamage(i == 97 ? 3f : 2f, element, true, strike);
+                }
+                if (i == 156 || i == 181)
+                {
+                    if (combat.TryIntercept(6, body.position + body.forward * 1.7f, out var through, out var perfect))
+                    {
+                        if (perfect) parries++;
+                        else blocks++;
+                        if (through > 0) hero.Health.TakeDamage(through, Element.None, false, -body.forward);
+                    }
+                }
+
+                var orbit = Mathf.SmoothStep(0f, 1f, (i - 15f) / 33f) - Mathf.SmoothStep(0f, 1f, (i - 80f) / 25f);
+                var guard = Mathf.SmoothStep(0f, 1f, (i - 114f) / 34f);
+                var turn = Mathf.SmoothStep(0f, 1f, (i - 195f) / 95f);
+                var q = heading * Quaternion.Euler(9f, -92f - 86f * orbit - 137f * guard + 128f * turn, 0f);
+                var focus = body.position + Vector3.up * 0.87f + body.forward * (0.14f + 0.12f * guard);
+                view.fieldOfView = 42f;
+                view.transform.SetPositionAndRotation(focus - q * Vector3.forward * (3.84f + turn * 1.37f), q);
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                var head = body.InverseTransformDirection(rig.Head.position - rig.Hips.position);
+                float y = body.position.y;
+                var v = motor.Velocity;
+                var left = body.InverseTransformPoint(rig.WristL.position);
+                var right = body.InverseTransformPoint(rig.WristR.position);
+                csv.AppendLine(FormattableString.Invariant($"{i},{hero.Health.Current},{new Vector2(v.x,v.z).magnitude:F5},{head.x:F5},{head.y:F5},{head.z:F5},{rig.Hips.position.y-y:F5},{rig.AnkleL.position.y-y:F5},{rig.AnkleR.position.y-y:F5},{left.z:F5},{right.z:F5},{Vector3.Distance(start,body.position):F4},{animator.CurrentAction},{combat.CurrentClip}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            InputSystem.RemoveDevice(keyboard);
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            Debug.Log($"Impacts health={hero.Health.Current} blocks={blocks} parries={parries}.");
+            yield return new WaitForSecondsRealtime(0.6f);
+            Application.Quit(blocks == 1 && parries == 1 ? 0 : 1);
         }
 
         // Find a real piece of fallen fruit with room for a walk on both

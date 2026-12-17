@@ -87,13 +87,22 @@ namespace Zeldexile.World.Terrain
             var center = (a + b + c) / 3f;
             // Per-face variation from a hash of its position: gives the hand-painted facet look.
             var variation = Mathf.Abs(Mathf.Sin(center.x * 12.9898f + center.z * 78.233f) * 43758.5453f) % 1f;
+            // Carry soil colour continuously over the banks of the lake.
+            // Keep the slope and the normal per face for the cliff strata.
             var color = faceColor(center, normal.y, variation);
             vertices.Add(a);
             vertices.Add(b);
             vertices.Add(c);
-            colors.Add(color);
-            colors.Add(color);
-            colors.Add(color);
+            if (normal.y < 0.74f)
+            {
+                colors.Add(color);
+                colors.Add(color);
+                colors.Add(color);
+                return;
+            }
+            colors.Add(faceColor(a, normal.y, 0.48f));
+            colors.Add(faceColor(b, normal.y, 0.48f));
+            colors.Add(faceColor(c, normal.y, 0.48f));
         }
     }
 }

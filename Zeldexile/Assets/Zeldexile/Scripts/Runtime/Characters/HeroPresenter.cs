@@ -37,6 +37,8 @@ namespace Zeldexile.Characters
         private Vector3 _gripOffset;
         private Transform _shield, _backSocket, _armSocket, _pennant, _medallion, _harness;
         private MeshFilter _weaponMesh, _scabbard;
+        internal MeshFilter EquippedMesh => _weaponMesh;
+        internal Transform ShieldFace => _armSocket;
         private MeshRenderer _weaponRenderer;
         private WeaponDefinition _equipped, _fittedShield;
         private static readonly int ShieldTier = Shader.PropertyToID("_ShieldTier");

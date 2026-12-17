@@ -40,6 +40,7 @@ namespace Zeldexile.Characters
 
         private Quaternion[] _pose, _fromPose, _procedural;
         internal float LowStance;
+        internal ImpactMotion Impacts;
         private float[] _lowerBody;
 
         // A sword can be drawn, swung or stowed under a beam. Keep the
@@ -235,6 +236,7 @@ namespace Zeldexile.Characters
             var rootWeight = w * (1f - LowStance);
             hipsBone.localPosition = rootWeight >= 1f ? hips : Vector3.Lerp(proceduralHips, hips, rootWeight);
 
+            Impacts?.OnClip(Skeleton, w);
             if (Driver != null) Driver.FollowBones();
             if (GroundRig != null && _clip == GroundRig.Sprint && Driver != null)
             {
