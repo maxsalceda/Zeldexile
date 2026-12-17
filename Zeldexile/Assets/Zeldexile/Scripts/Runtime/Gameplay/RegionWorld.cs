@@ -266,7 +266,9 @@ namespace Zeldexile.Gameplay
             }
 
             // The code-built trees read as soft masses: no contour, like the trees of anime open worlds.
-            if (family == "arvore" || family == "laranjeira" || family == "pereira" || family == "cipreste" || family == "arbusto") kind.Outline = false;
+            // Rocks drop it too: like the dressed stone of the ruins, their faces and grain carry the form.
+            if (family == "arvore" || family == "laranjeira" || family == "pereira" || family == "cipreste" || family == "arbusto" ||
+                family == "rocha") kind.Outline = false;
 
             if (lod)
             {

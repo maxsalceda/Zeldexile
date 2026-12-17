@@ -5,9 +5,10 @@ namespace Zeldexile.World.Region
 {
     /// <summary>
     /// Rocks built in code: the same block layouts as the Blender rocks (boulders, medium rocks, pebbles), but each
-    /// block is a finely subdivided sphere with broad low-frequency lumps, a sheared flat top and smooth normals, so
-    /// stone reads as soft worn masses instead of big facets. The top of the main block turns to moss where it faces
-    /// up, the base darkens toward the ground. Same mesh conventions as <see cref="NatureMeshes"/>; the near mesh
+    /// block is a finely subdivided sphere cut by a handful of fracture planes, with a sheared flat top and smooth
+    /// normals: broad split faces with worn edges, between the soft pebbles of a cartoon and hard low-poly facets,
+    /// matching the dressed stone of the ruins. Each face keeps its own shade; the top of the main block turns to
+    /// moss where it faces up, the base darkens toward the ground. Same mesh conventions as <see cref="NatureMeshes"/>; the near mesh
     /// stays readable because rocks reuse it as their MeshCollider.
     /// </summary>
     public static class StylizedRock
@@ -55,8 +56,8 @@ namespace Zeldexile.World.Region
             switch (bare.Substring(0, cut + 1))
             {
                 case "rocha_grande_": return Build(Boulders[Mathf.Clamp(variant, 0, 2)], 300 + variant * 10, far ? 2 : 3, true, name);
-                case "rocha_": return Build(Rocks[Mathf.Clamp(variant, 0, 2)], 1 + variant * 2, far ? 1 : 2, true, name);
-                case "seixo_": return Build(Pebbles(variant), 600 + variant, 1, false, name);
+                case "rocha_": return Build(Rocks[Mathf.Clamp(variant, 0, 2)], 1 + variant * 2, far ? 1 : 3, true, name);
+                case "seixo_": return Build(Pebbles(variant), 600 + variant, 2, false, name);
                 default: return null;
             }
         }
@@ -95,13 +96,30 @@ namespace Zeldexile.World.Region
             {
                 var block = blocks[k];
                 var rng = new System.Random(seed + k);
-                // Low-frequency lumps along a few directions keep the faces broad; a little noise breaks symmetry.
-                var dirs = new Vector3[5];
-                var amps = new float[5];
-                for (var d = 0; d < 5; d++)
+                // Gentle low-frequency lumps keep the mass from looking machined; a little noise breaks symmetry.
+                var dirs = new Vector3[4];
+                var amps = new float[4];
+                for (var d = 0; d < 4; d++)
                 {
                     dirs[d] = new Vector3(StylizedTree.Range(rng, -1f, 1f), StylizedTree.Range(rng, -0.6f, 0.6f), StylizedTree.Range(rng, -1f, 1f)).normalized;
-                    amps[d] = StylizedTree.Range(rng, -0.16f, 0.16f);
+                    amps[d] = StylizedTree.Range(rng, -0.07f, 0.07f);
+                }
+
+                // Fracture planes shave broad faces off the mass, so the block reads as split stone with flat
+                // facets and worn edges (like the dressed blocks of the ruins) instead of a soft pebble.
+                // Each plane keeps a faint bulge and its own shade, the way neighbouring faces weather apart.
+                var cuts = 6 + rng.Next(4);
+                var planes = new Vector3[cuts];
+                var depths = new float[cuts];
+                var shades = new float[cuts];
+                var spin = StylizedTree.Range(rng, 0f, Mathf.PI * 2f);
+                for (var c = 0; c < cuts; c++)
+                {
+                    var angle = spin + c * Mathf.PI * 2f / cuts + StylizedTree.Range(rng, -0.35f, 0.35f);
+                    var rise = c % 3 == 2 ? StylizedTree.Range(rng, 0.55f, 1.1f) : StylizedTree.Range(rng, -0.35f, 0.4f);
+                    planes[c] = new Vector3(Mathf.Cos(angle), rise, Mathf.Sin(angle)).normalized;
+                    depths[c] = StylizedTree.Range(rng, 0.29f, 0.41f);
+                    shades[c] = StylizedTree.Range(rng, 0.9f, 1.07f);
                 }
 
                 var turn = Quaternion.Euler(0f, k * 37f, 0f);
@@ -109,17 +127,33 @@ namespace Zeldexile.World.Region
                 var center = new Vector4(block.At.x, block.At.y, block.At.z, 1f);
                 var start = b.Vertices.Count;
                 var local = new Vector3[sphere.Vertices.Count];
+                var tone = new float[sphere.Vertices.Count];
                 for (var v = 0; v < sphere.Vertices.Count; v++)
                 {
                     var n = sphere.Vertices[v];
                     var lump = 1f;
-                    for (var d = 0; d < 5; d++) lump += amps[d] * Mathf.Pow(Mathf.Max(0f, Vector3.Dot(n, dirs[d])), 2f);
-                    lump += (StylizedTree.Noise(n * 2.3f + Vector3.one * (seed + k)) - 0.5f) * 0.08f;
+                    for (var d = 0; d < 4; d++) lump += amps[d] * Mathf.Pow(Mathf.Max(0f, Vector3.Dot(n, dirs[d])), 2f);
+                    lump += (StylizedTree.Noise(n * 2.3f + Vector3.one * (seed + k)) - 0.5f) * 0.06f;
                     var p = n * 0.5f * lump;
+                    var shade = 1f;
+                    var deepest = 0f;
+                    for (var c = 0; c < cuts; c++)
+                    {
+                        var excess = Vector3.Dot(p, planes[c]) - depths[c];
+                        if (excess <= 0f) continue;
+                        p -= planes[c] * (excess * 0.94f);
+                        if (excess > deepest)
+                        {
+                            deepest = excess;
+                            shade = shades[c];
+                        }
+                    }
+
                     // Sheared flat top (and side), the worn look of the rocks, with the rim kept round.
-                    if (p.y > 0.5f * block.FlatTop) p.y = 0.5f * block.FlatTop + (p.y - 0.5f * block.FlatTop) * 0.12f;
-                    if (block.FlatSide > 0f && p.x > 0.5f * block.FlatSide) p.x = 0.5f * block.FlatSide + (p.x - 0.5f * block.FlatSide) * 0.15f;
+                    if (p.y > 0.5f * block.FlatTop) p.y = 0.5f * block.FlatTop + (p.y - 0.5f * block.FlatTop) * 0.1f;
+                    if (block.FlatSide > 0f && p.x > 0.5f * block.FlatSide) p.x = 0.5f * block.FlatSide + (p.x - 0.5f * block.FlatSide) * 0.12f;
                     local[v] = p;
+                    tone[v] = shade;
                 }
 
                 // Smooth normals from the displaced shell itself.
@@ -139,7 +173,7 @@ namespace Zeldexile.World.Region
                     var p = block.At + turn * Vector3.Scale(local[v], block.Size);
                     var n = (turn * new Vector3(normals[v].x / block.Size.x, normals[v].y / block.Size.y, normals[v].z / block.Size.z)).normalized;
                     var height = Mathf.InverseLerp(bottom, top, p.y);
-                    var c = color * Mathf.Lerp(0.72f, 1.08f, Mathf.SmoothStep(0f, 1f, height));
+                    var c = color * (Mathf.Lerp(0.74f, 1.06f, Mathf.SmoothStep(0f, 1f, height)) * tone[v]);
                     // UV0.x describes how exposed this shelf is to moss. Its edge and
                     // the stone grain are painted in world space for both LODs.
                     float shelf = moss ? Ramp(0.15f, 0.89f, n.y) * Ramp(0.33f, 0.74f, height) : 0f;

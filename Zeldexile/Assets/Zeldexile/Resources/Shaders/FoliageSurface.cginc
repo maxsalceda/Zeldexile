@@ -45,36 +45,74 @@ float ZxLeafMarks(float2 p, float blur)
     return (1.0 - smoothstep(0.85 - blur, 1.05 + blur, leaf)) * (h * 1.5 - 0.47);
 }
 
-// Blocks share a palette with the cliffs. Mineral faces cut across the rounded
-// hull, and the same fissure carries a shadow and a thin worn edge. Nothing
-// moves with the camera or depends on which mesh LOD happens to be visible.
+// One projection of the stone pattern, in metres (x across the face, y up it): mottling, mineral stain,
+// the fissure multiplier and the fine grain. The fissure carries a shadow and a thin worn lip, like the
+// dressed blocks of the ruins. Fine layers fade before they could shimmer.
+float4 ZxStonePattern(float2 p, float pixel, float close)
+{
+    float speckle = ZxNoise(p * float2(1.45, 2.3));
+    float bedding = ZxNoise(float2(p.x * 0.47 + p.y * 0.1, p.y * 0.83 - p.x * 0.16));
+    float grain = 0.5;
+    float fissure = 1.0;
+    UNITY_BRANCH
+    if (close > 0.0)
+    {
+        grain = lerp(0.5, ZxNoise(float2(p.x * 6.1 - p.y * 1.3, p.y * 7.4 + p.x * 0.8)), close);
+        float cut = bedding - 0.43 + (speckle * 0.6 + grain * 0.4 - 0.5) * 0.17;
+        float blur = 0.004 + pixel * 0.6;
+        float crack = 1.0 - smoothstep(0.004, 0.02 + blur, abs(cut));
+        float lip = 1.0 - smoothstep(0.002, 0.016 + blur, abs(cut - 0.032));
+        fissure = 1.0 + (0.16 * lip - 0.34 * crack) * smoothstep(0.34, 0.62, speckle) * close;
+    }
+    return float4(speckle * 0.56 + grain * 0.28 + bedding * 0.16, bedding, fissure, grain);
+}
+
+// Weathered stone in the manner of the ruins: mottled grey with warm and cool mineral beds, fine grain,
+// thin fissures, moss in broken patches on the shelves and around the damp foot. Projected along the
+// axes each face looks down, so the grain keeps its size on walls and tops. Nothing moves with the
+// camera or depends on which mesh LOD happens to be visible. The light wraps softly around the mass.
 void ZxWeatheredBlock(Input IN, float pixel, inout SurfaceOutput o)
 {
     float3 w = IN.worldPos;
-    float2 uv = float2(w.x * 0.83 - w.z * 0.55, w.z * 0.83 + w.x * 0.55);
-    float slab = ZxNoise(uv * 0.92 + w.y * float2(0.34, -0.17));
-    float bed = ZxNoise(float2(uv.y * 1.29, w.y * 2.18 + uv.x * 0.42));
+    float3 n = normalize(IN.worldNormal);
+    float up = saturate(n.y);
     float fade = 1.0 - smoothstep(0.055, 0.28, pixel);
-    float face = smoothstep(0.34, 0.51, slab * 0.62 + bed * 0.38);
-    float3 rock = lerp(float3(0.87, 0.92, 0.99), float3(1.26, 1.17, 1.05), face);
-    float cover = IN.color.a;
-    float moss = smoothstep(0.72, 0.91, cover * 0.57 + slab * 0.36 + bed * 0.19);
     float close = 1.0 - smoothstep(0.025, 0.088, pixel);
-    if (close > 0.0)
+    float across = smoothstep(-0.3, 0.3, abs(n.x) - abs(n.z));
+    float top = smoothstep(0.55, 0.85, abs(n.y));
+    float4 pat = 0;
+    UNITY_BRANCH
+    if (top < 1.0)
     {
-        float grain = ZxNoise(uv * 4.6 + w.y * float2(3.8, -2.3)) - 0.5;
-        float cut = slab - 0.44 + (bed - 0.5) * 0.16 + grain * 0.048;
-        float blur = 0.006 + pixel * 0.7;
-        float joint = 1.0 - smoothstep(0.009, 0.019 + blur, abs(cut));
-        float lip = 1.0 - smoothstep(0.006, 0.016 + blur, abs(cut - 0.034));
-        rock *= 1.0 + (0.18 * lip - 0.38 * joint) * smoothstep(0.28, 0.66, bed) * close;
-        moss = saturate(moss + grain * (1.0 - abs(moss * 2.0 - 1.0)) * close * 1.7);
-        rock *= 1.0 + 0.13 * smoothstep(0.19, 0.32, grain) * close;
+        float4 side = 0;
+        UNITY_BRANCH
+        if (across < 1.0) side += ZxStonePattern(float2(w.x, w.y), pixel, close) * (1.0 - across);
+        UNITY_BRANCH
+        if (across > 0.0) side += ZxStonePattern(float2(w.z + 17.3, w.y), pixel, close) * across;
+        pat += side * (1.0 - top);
     }
-    float3 lichen = lerp(float3(0.54, 1.01, 0.61), float3(1.17, 1.54, 0.56), smoothstep(0.27, 0.74, bed));
-    float3 distant = lerp(float3(1.07, 1.05, 1.02), float3(0.96, 1.30, 0.68), cover);
-    o.Albedo *= lerp(distant, lerp(rock, lichen, moss), fade);
-    o.Specular *= 0.27;
+    UNITY_BRANCH
+    if (top > 0.0) pat += ZxStonePattern(float2(w.x * 0.83 - w.z * 0.55, w.z * 0.83 + w.x * 0.55), pixel, close) * top;
+    float mottling = pat.x, bedding = pat.y, grain = pat.w;
+
+    float stain = smoothstep(0.29, 0.62, bedding + (grain - 0.5) * 0.26);
+    float3 rock = lerp(float3(0.85, 0.89, 0.96), float3(1.13, 1.05, 0.95), stain);
+    rock *= (1.0 + (mottling - 0.5) * 0.46) * pat.z;
+
+    float cover = IN.color.a;
+    float damp = 1.0 - smoothstep(0.05, 1.3, w.y - ZxFoliageRoot().y);
+    // Moss settles on the shelves and the damp foot, in crumbling patches rather than painted blots.
+    float moss = smoothstep(0.66, 0.88, mottling * 0.72 + grain * 0.28 + cover * 0.42 + damp * 0.12 - (1.0 - up) * 0.18);
+    float3 green = lerp(float3(0.30, 0.41, 0.22), float3(0.57, 0.63, 0.31), grain);
+    float wet = lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
+    float3 stone = o.Albedo * rock;
+    float3 near = lerp(stone, green * wet, moss * 0.62);
+    float3 distant = o.Albedo * lerp(float3(1.0, 0.99, 0.96), float3(0.93, 1.22, 0.74), cover * 0.55);
+    o.Albedo = lerp(distant, near, fade);
+    // A little warm light bounced from the ground keeps shaded faces grey instead of violet.
+    o.Emission = o.Albedo * float3(0.06, 0.05, 0.035) * ZxAmbientFor(n);
+    o.Specular *= 0.2;
+    o.Alpha = 0.22;
 }
 
 void FoliageSurf(Input IN, inout SurfaceOutput o)

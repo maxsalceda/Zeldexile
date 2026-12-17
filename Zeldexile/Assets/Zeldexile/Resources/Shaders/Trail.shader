@@ -97,7 +97,13 @@ Shader "Zeldexile/Trail"
                 float turf = smoothstep(0.015, 0.14, IN.color.g - IN.color.r);
                 float3 meadow = IN.color.rgb * patch;
                 meadow *= lerp(float3(0.96, 0.94, 1.06),
-                    lerp(float3(0.54, 0.87, 1.78), float3(1.04, 1.01, 1.04), warm), turf);
+                    lerp(float3(0.70, 0.92, 1.36), float3(1.05, 1.01, 0.98), warm), turf);
+                // Same tussocks as the terrain underneath (Terrain.shader), so the apron leaves no seam.
+                float fineTurf = 1.0 - smoothstep(0.05, 0.15, pixel);
+                float tussock = ZxNoise(uv * 0.83 + 3.7) * 0.6
+                              + lerp(0.5, ZxNoise(uv * float2(2.9, 2.3) - 1.9), fineTurf) * 0.4;
+                meadow *= lerp(1.0, lerp(0.82, 1.08, smoothstep(0.27, 0.73, tussock)),
+                               turf * (1.0 - smoothstep(0.2, 0.55, pixel)));
 
                 // The same ochre vein continues across the apron, bends and junctions.
                 float clay = ZxNoise(uv * float2(0.53, 0.76));

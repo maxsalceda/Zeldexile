@@ -16,7 +16,10 @@ namespace Zeldexile.World.Region
         public Transform Player;
 
         [SerializeField] private float cellSize = 16f;
-        [SerializeField] private float clumpsPerSquareMeter = 2.6f;
+        [SerializeField] private float clumpsPerSquareMeter = 3.6f;
+        /// <summary>Share of the candidates that open ground keeps; hillsides keep them all, because a slope
+        /// faces the camera and shows its ground between the clumps far more than a flat meadow does.</summary>
+        [SerializeField] private float flatShare = 0.72f;
         [SerializeField] private float drawDistance = 75f;
         [SerializeField] private int bladesPerClump = 26;
         /// <summary>Beyond this, cells draw a lighter clump (fewer, wider blades in one piece).</summary>
@@ -362,10 +365,17 @@ namespace Zeldexile.World.Region
                 }
                 if (density <= 0f) continue;
                 var stand = Stand(s, u, v, wear, out var growth);
-                density *= (1f - contact * 0.75f) * stand;
+                // Hillsides keep their turf: it thins and shortens as the slope steepens and only gives way
+                // where the stone breaks through (the terrain turns to bare rock between 0.8 and 0.62).
+                var normalY = _field.NormalY(u, v);
+                var hold = RegionMath.SmoothStep(0.63f, 0.8f, normalY);
+                density *= (1f - contact * 0.75f) * stand * hold;
+                density *= Mathf.Lerp(flatShare, 1f, RegionMath.SmoothStep(0.97f, 0.8f, normalY));
                 if (density <= 0f || RegionMath.Hash01(_seed, cx, cz, i * 4 + 2) > density) continue;
-                if (_field.NormalY(u, v) < 0.82f) continue;
-                var y = _origin.y + _field.Height(u, v) - 0.04f;
+                growth *= Mathf.Lerp(0.68f, 1f, RegionMath.SmoothStep(0.66f, 0.9f, normalY));
+                // Seat the clump on its uphill side, so no blade root floats above a steep bank.
+                var rise = Mathf.Sqrt(Mathf.Max(0f, 1f - normalY * normalY)) / Mathf.Max(normalY, 0.5f);
+                var y = _origin.y + _field.Height(u, v) - 0.04f - Mathf.Min(rise * 0.24f, 0.3f);
                 var r = RegionMath.Hash01(_seed, cx, cz, i * 4 + 3);
                 // Taller in open meadows, shorter by paths and under trees.
                 var tall = Mathf.Lerp(0.85f, 1.5f, (1f - wear) * (1f - s.Forest * 0.5f) * Mathf.Clamp01(s.Variation * 1.3f));

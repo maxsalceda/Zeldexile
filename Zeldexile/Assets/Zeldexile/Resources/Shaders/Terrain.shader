@@ -152,8 +152,8 @@ Shader "Zeldexile/Terrain"
             float patch = ZxGroundPatch(w.xz, warm);
             float3 soil = IN.color.rgb * patch;
             float turf = smoothstep(0.015, 0.14, IN.color.g - IN.color.r);
-            soil *= lerp(float3(0.96, 0.94, 1.06), lerp(float3(0.54, 0.87, 1.78),
-                         float3(1.04, 1.01, 1.04), warm), turf);
+            soil *= lerp(float3(0.96, 0.94, 1.06), lerp(float3(0.70, 0.92, 1.36),
+                         float3(1.05, 1.01, 0.98), warm), turf);
 
             // Cross-grain brush strokes break up bare turf. Use pixel footprint to suppress
             // tiny shapes before they start shimmering on distant, edge-on slopes.
@@ -162,6 +162,37 @@ Shader "Zeldexile/Terrain"
             float dust = ZxNoise(uv * float2(2.4, 6.2));
             float paint = smoothstep(0.35, 0.68, dust) - 0.5;
             soil *= 1.0 + paint * 0.085 * (1.0 - smoothstep(0.04, 0.16, footprint));
+
+            // Turf: tussocks and the shaded gaps between them at two scales, so a meadow or a hillside
+            // reads as grass between the blades and far beyond their reach, not as a painted sheet.
+            float upward = saturate(IN.worldNormal.y);
+            float fine = 1.0 - smoothstep(0.05, 0.15, footprint);
+            float tussock = ZxNoise(uv * 0.83 + 3.7) * 0.6
+                          + lerp(0.5, ZxNoise(uv * float2(2.9, 2.3) - 1.9), fine) * 0.4;
+            float clumps = smoothstep(0.27, 0.73, tussock);
+            float sward = turf * (1.0 - smoothstep(0.2, 0.55, footprint));
+            soil *= lerp(1.0, lerp(0.82, 1.08, clumps), sward);
+            // Close up, short leaf strokes and the shade between them, combed one way by the wind.
+            UNITY_BRANCH
+            if (fine > 0.0)
+            {
+                float2 comb = float2(uv.x * 7.3 + uv.y * 1.9, uv.y * 2.1 - uv.x * 0.6);
+                float leaf = ZxNoise(comb + tussock * 1.3);
+                soil *= 1.0 + (smoothstep(0.38, 0.7, leaf) - 0.5) * 0.12 * fine * turf;
+            }
+
+            // Hillsides: grazing steps follow the contour lines (a darker riser under each pale tread),
+            // broken into short runs. Sunny steep turf dries to straw at the tops of the tussocks.
+            float hill = turf * smoothstep(0.97, 0.8, upward);
+            float contour = w.y * 1.3 + ZxNoise(uv * 0.19) * 1.7 + tussock * 0.42;
+            float lineBlur = fwidth(contour);
+            float tread = frac(contour);
+            float riser = smoothstep(0.6, 0.84 + lineBlur, tread) * (1.0 - smoothstep(0.9, 0.99, tread));
+            float lipLine = 1.0 - smoothstep(0.0, 0.09 + lineBlur, tread);
+            float runs = smoothstep(0.36, 0.62, ZxNoise(uv * 0.31 + 5.1)) * (1.0 - smoothstep(0.25, 0.6, lineBlur));
+            soil *= 1.0 + (0.055 * lipLine - 0.1 * riser) * hill * runs;
+            float straw = smoothstep(0.55, 0.85, tussock + warm * 0.2) * hill;
+            soil = lerp(soil, soil * float3(1.1, 1.03, 0.76), straw * 0.45);
 
             // Small limestone chips set into packed earth. Vary the shape, scatter and
             // brightness by cell, keeping the dark lower lip registered to each chip.
