@@ -60,3 +60,9 @@ desktop.ini
 
 # Animações e modelos baixados (fonte); as cópias usadas ficam em Resources/Models/Skinned
 MAXFiles/
+
+# REA (ferramenta de engenharia reversa, repositório próprio)
+Tools/rea/
+
+# Configuração local de MCP (pode conter chaves de API)
+.mcp.json
