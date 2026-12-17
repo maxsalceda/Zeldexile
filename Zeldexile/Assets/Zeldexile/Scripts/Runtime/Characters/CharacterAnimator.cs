@@ -288,6 +288,7 @@ namespace Zeldexile.Characters
             var airborne = Source.Locomotion == Locomotion.Airborne;
             var gliding = Source.Locomotion == Locomotion.Gliding;
             UpdateFlight(airborne, gliding, grounded, speed, velocity.y, dt);
+            Rig.Wing?.Advance(gliding && PreviewClip == null, speed, _yawRate, dt);
 
             Pose pose;
             EyeLead = Vector2.zero;
@@ -298,7 +299,10 @@ namespace Zeldexile.Characters
                     pose = Rig.Climb != null ? CapturedClimb(velocity, dt) : Climbing(velocity, dt);
                     if (climber != null) _climb.Prepare(climber, Rig, ref pose, dt);
                     break;
-                case Locomotion.Gliding: pose = Gliding(); break;
+                case Locomotion.Gliding:
+                    pose = Gliding();
+                    Rig.Wing?.Swing(ref pose);
+                    break;
                 case Locomotion.Swimming:
                     var dash = ActionPlaying && CurrentAction == ActionKind.SwimDash
                         ? Mathf.SmoothStep(0f, 1f, ActionProgress * 5f) * Mathf.SmoothStep(0f, 1f, (1f - ActionProgress) * 3f) : 0f;
@@ -353,6 +357,8 @@ namespace Zeldexile.Characters
                 _swim.Float(Rig, swimWater, 1f - shelf);
             if (AdaptFeet) AdaptFeetToGround(grounded && !Kneeling, dt);
             if (climber != null) _climb.Attach(Rig, climber);
+            Rig.Wing?.Fly(Rig, Aiming || ActionPlaying || climber != null || swimming ||
+                Rig.Direct != null && Rig.Direct.Playing, speed, dt);
             Secondary(velocity, dt);
 
             if (Rig.Glider.gameObject.activeSelf != pose.ShowGlider) Rig.Glider.gameObject.SetActive(pose.ShowGlider);
@@ -372,12 +378,15 @@ namespace Zeldexile.Characters
             Split(Rig.Neck, Rig.Head, N(pose.Head), NeckShare, k);
             Blend(Rig.Jaw, N(pose.Jaw), k);
 
-            Arm(Rig.ClavicleL, Rig.ArmL, N(pose.ArmL), -1f, k);
-            Arm(Rig.ClavicleR, Rig.ArmR, N(pose.ArmR), 1f, k);
-            Blend(Rig.ElbowL, N(pose.ElbowL), k);
-            Blend(Rig.ElbowR, N(pose.ElbowR), k);
-            Blend(Rig.WristL, N(pose.WristL), k);
-            Blend(Rig.WristR, N(pose.WristR), k);
+            // Let the hands travel up to and away from the grips over several frames.
+            var hands = Rig.Wing != null && Rig.Wing.HandRelease > 0f && !ActionPlaying
+                ? Mathf.Lerp(k, 1f - Mathf.Exp(-6.8f * dt), Mathf.Min(1f, Rig.Wing.HandRelease * 1.85f)) : k;
+            Arm(Rig.ClavicleL, Rig.ArmL, N(pose.ArmL), -1f, hands);
+            Arm(Rig.ClavicleR, Rig.ArmR, N(pose.ArmR), 1f, hands);
+            Blend(Rig.ElbowL, N(pose.ElbowL), hands);
+            Blend(Rig.ElbowR, N(pose.ElbowR), hands);
+            Blend(Rig.WristL, N(pose.WristL), hands);
+            Blend(Rig.WristR, N(pose.WristR), hands);
             Blend(Rig.FingersL, N(pose.FingersL), k);
             Blend(Rig.FingersR, N(pose.FingersR), k);
 

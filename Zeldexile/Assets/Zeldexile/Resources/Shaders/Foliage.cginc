@@ -8,6 +8,39 @@
 
 half _WindStrength;
 
+// The near grove yields between the lens and the traveller using a stable
+// screen threshold. The shadow, LOD and solid geometry stay in place.
+void ZxRevealTraveller(float3 world, float part)
+{
+#if !defined(UNITY_PASS_SHADOWCASTER)
+    if (part < -3.5 || abs(part) < 0.5 || _ZxPlayerPos.w < 0.5) return;
+    float3 eye = _WorldSpaceCameraPos;
+    float3 toHero = (_ZxPlayerPos.xyz + float3(0,1.17,0)) - eye;
+    float l2 = dot(toHero,toHero);
+    if (l2 > 232.0 || l2 < 0.16) return;
+    float3 delta = world - eye;
+    float progress = dot(delta,toHero) / l2;
+    // The exposed face of a fruit may sit on the far side of a lobe.
+    // Soften it just ahead of its leaves, avoiding floating fruit silhouettes.
+    float fruit = step(0.5, part);
+    float edge = 1.11 + fruit * 0.18;
+    if (progress > edge) return;
+    float3 d = delta - progress * toHero;
+    d.y *= 0.60;
+    float reach = 0.39 + progress * 0.78 + fruit * 0.23;
+    float mask = 1.0 - smoothstep(reach*(0.43 + fruit * 0.2),reach*1.22,length(d));
+    mask = max(mask,1.0 - smoothstep(0.29,1.24,length(delta)));
+    mask *= 1.0 - smoothstep(0.87 + fruit * 0.18,edge,progress);
+    if (mask > 0.0)
+    {
+        float4 screen = UnityWorldToClipPos(world);
+        float2 pixel = floor((screen.xy / screen.w * 0.5 + 0.5) * _ScreenParams.xy);
+        float noise = frac(52.982 * frac(dot(pixel,float2(0.06711056,0.00583715))));
+        clip(noise - mask);
+    }
+#endif
+}
+
 float3 ZxFoliageRoot()
 {
     return mul(unity_ObjectToWorld, float4(0, 0, 0, 1)).xyz;

@@ -92,6 +92,7 @@ namespace Zeldexile.Gameplay
             CliffGarden.Build(this);
             Mark("vegetação e rochas");
             BuildLandmarks();
+            SundialRuins.Build(this, _root);
             BuildCamp();
             RegionTerrainBuilder.ShadeContacts(_terrain, Field, _contacts);
             Mark("marcos");

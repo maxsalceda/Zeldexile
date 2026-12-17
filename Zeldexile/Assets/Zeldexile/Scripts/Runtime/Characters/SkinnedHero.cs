@@ -134,7 +134,8 @@ namespace Zeldexile.Characters
                 driver.AddHand(curl, fingers);
             }
 
-            rig.Glider = Glider(r, upper, style);
+            rig.Wing = WindGlider.Build(r);
+            rig.Glider = rig.Wing.transform;
             BorrowGear(rig, style);
             if (style.SkinnedModel == "heroi_meshy")
             {
@@ -520,19 +521,6 @@ namespace Zeldexile.Characters
                 piece.sharedMaterial = enamel;
                 piece.SetPropertyBlock(block);
             }
-        }
-
-        /// <summary>The paraglider of the procedural rig, folded above the shoulders until the animator opens it.</summary>
-        private static Transform Glider(Transform root, Transform upper, RigStyle style)
-        {
-            var glider = new GameObject("Planador").transform;
-            glider.SetParent(upper, false);
-            // Same place as on the procedural rig: about 2 m up, just behind the head.
-            glider.position = root.TransformPoint(new Vector3(0f, TargetHeight + 0.25f, 0.05f));
-            LowPoly.Part("Asa", glider, LowPoly.Glider(), Palette.Solid(style.Accent), Vector3.zero, new Vector3(2.1f, 0.6f, 1.1f));
-            LowPoly.Part("Haste", glider, LowPoly.Prism(4), Palette.Outlined(style.Boots), new Vector3(0f, -0.5f, 0f), new Vector3(0.04f, 0.5f, 0.04f));
-            glider.gameObject.SetActive(false);
-            return glider;
         }
 
         private static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();

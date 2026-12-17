@@ -42,6 +42,7 @@ namespace Zeldexile.World.Region
         private readonly Plane[] _planes = new Plane[6];
         private Material _outlined;
         private Material _plain;
+        private Material _grove;
         private Material _outlinedStill;
         private Material _plainStill;
 
@@ -60,8 +61,28 @@ namespace Zeldexile.World.Region
         {
             _outlined = Make("Materials/FolhagemContorno", "Zeldexile/FoliageOutline", 1f);
             _plain = Make("Materials/Folhagem", "Zeldexile/Foliage", 1f);
+            if (_plain != null)
+            {
+                _grove = new Material(_plain);
+                _grove.EnableKeyword("ZX_NEAR_FOLIAGE");
+            }
             _outlinedStill = Make("Materials/FolhagemContorno", "Zeldexile/FoliageOutline", 0f);
             _plainStill = Make("Materials/Folhagem", "Zeldexile/Foliage", 0f);
+        }
+
+        private void OnDestroy()
+        {
+            static void Release(Material m)
+            {
+                if (m == null) return;
+                if (Application.isPlaying) Destroy(m);
+                else DestroyImmediate(m);
+            }
+            Release(_grove);
+            Release(_plain);
+            Release(_plainStill);
+            Release(_outlined);
+            Release(_outlinedStill);
         }
 
         private static Material Make(string saved, string shaderName, float wind)
@@ -129,6 +150,8 @@ namespace Zeldexile.World.Region
                 var outline = near && k.Outline && d2 < k.OutlineDistance * k.OutlineDistance;
                 var still = k.WindStrength <= 0f;
                 var material = outline ? (still ? _outlinedStill : _outlined) : (still ? _plainStill : _plain);
+                // Preserve early depth rejection in all but the nearest moving cells.
+                if (material == _plain && d2 < 17f * 17f) material = _grove;
                 var rp = new RenderParams(material)
                 {
                     worldBounds = b.Bounds,

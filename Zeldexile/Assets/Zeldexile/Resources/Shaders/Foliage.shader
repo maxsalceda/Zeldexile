@@ -20,6 +20,7 @@ Shader "Zeldexile/Foliage"
         #pragma surface FoliageSurf Toon fullforwardshadows addshadow noambient nofog finalcolor:ToonFinal vertex:FoliageVert
         #pragma target 3.0
         #pragma multi_compile_instancing
+        #pragma multi_compile_local _ ZX_NEAR_FOLIAGE
         #include "FoliageSurface.cginc"
         ENDCG
     }

@@ -39,7 +39,7 @@ namespace Zeldexile.Player
         private float _impact;
         private float _impactTime;
 
-        private float _aim, _swimZoom;
+        private float _aim, _swimZoom, _flying;
         private float _waterOrbit;
         public float Pitch => _pitch;
         public float Yaw => _yaw;
@@ -118,6 +118,8 @@ namespace Zeldexile.Player
             var drawing = _motor != null && _motor.BowAiming;
             _aim = Mathf.Lerp(_aim, drawing ? 1f : 0f, 1f - Mathf.Exp(-9f * dt));
             var free = locked == null && !drawing && (_motor == null || !_motor.Focusing);
+            var glide = free && _motor != null && _motor.Current == PlayerMotor.State.Gliding;
+            _flying = Mathf.Lerp(_flying, glide ? wide : 0f, 1f - Mathf.Exp(-(drawing ? 12f : 4f) * dt));
             var pace = free ? Mathf.InverseLerp(4f, 7f, velocity.magnitude) * wide : 0f;
             if (_view != null)
                 _view.fieldOfView = Mathf.Lerp(_view.fieldOfView, _baseFov + pace * 4f - _aim * 9f, 1f - Mathf.Exp(-(4f + _aim * 5f) * dt));
@@ -129,7 +131,7 @@ namespace Zeldexile.Player
             _impactTime += Time.deltaTime;
             var pulse = _impactTime * 14f;
             var dip = _impact * pulse * Mathf.Exp(1f - pulse);
-            var center = followed + Vector3.up * (pivotHeight + _heightOffset - dip);
+            var center = followed + Vector3.up * (pivotHeight + _heightOffset - dip + 0.30f * _flying);
             // Check the far end of the orbit too. From dry sand the camera can
             // already be in the lake when the player looks up at the hills.
             if (water == null && _pitch < 0f)
@@ -145,7 +147,7 @@ namespace Zeldexile.Player
             _waterOrbit = Mathf.Max(minOrbit, Mathf.MoveTowards(_waterOrbit, minPitch, 95f * dt));
             var rotation = Quaternion.Euler(Mathf.Max(_pitch, _waterOrbit), _yaw, 0f);
             var shoulder = Mathf.Lerp(shoulderOffset * Mathf.Lerp(0.55f, 1f, wide), 0.76f, _aim);
-            var lateral = rotation * Vector3.right * shoulder + _lead;
+            var lateral = rotation * Vector3.right * (shoulder * (1f - _flying * 0.8f)) + _lead;
             // A shoulder or lead offset must never put the cast origin behind a wall.
             if (lateral.sqrMagnitude > 0.0001f && Physics.SphereCast(center, collisionRadius, lateral.normalized,
                     out var sideHit, lateral.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -155,7 +157,7 @@ namespace Zeldexile.Player
 
             // The player sits on the Ignore Raycast layer, so default casts never hit it.
             // Keep the user's wheel setting while moving closer to sight down the bow.
-            var wanted = Mathf.Lerp(distance, Mathf.Min(2.85f, distance), _aim);
+            var wanted = Mathf.Lerp(distance + 0.54f * _flying, Mathf.Min(2.85f, distance), _aim);
             wanted = Mathf.Lerp(wanted, Mathf.Min(wanted, 4.7f), _swimZoom);
             if (Physics.SphereCast(pivot, collisionRadius, back, out var hit, wanted,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))

@@ -43,7 +43,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxclimb") >= 0 ? ClimbSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxglide") >= 0 ? GlideSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxclimb") >= 0 ? ClimbSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxface") >= 0 ? FaceSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
@@ -425,6 +426,11 @@ namespace Zeldexile.Gameplay
                 cam.fieldOfView = 55f;
                 cam.transform.SetPositionAndRotation(world.Origin + new Vector3(749f, 1.15f, 300f), Quaternion.Euler(21f, 28f, 0f));
                 SaveView("nenufares");
+                cam.transform.SetPositionAndRotation(world.WorldAt(563.3f, 880.6f, 44f), Quaternion.Euler(-8f, 334f, 0f));
+                SaveView("observatorio");
+                cam.fieldOfView = 46f;
+                cam.transform.SetPositionAndRotation(world.WorldAt(566f, 712.1f, 26.4f), Quaternion.Euler(4f, 145f, 0f));
+                SaveView("astrolabio");
                 Destroy(cam.gameObject);
                 Destroy(tex);
                 rt.Release();
@@ -811,6 +817,92 @@ namespace Zeldexile.Gameplay
             Pilot.ScriptedMove = null;
             Time.captureFramerate = 0;
             Debug.Log($"Climbing {count} frames, final state {motor.Current}.");
+            yield return new WaitForSecondsRealtime(0.7f);
+            Application.Quit(count > 0 ? 0 : 1);
+        }
+
+        // -zxglide starts on Pedra do Vigia and then uses ordinary player input.
+        private static IEnumerator GlideSequence(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 0; i < 36; i++) yield return null;
+            var region = RegionWorld.Current;
+            var motor = region?.Motor;
+            var rig = motor?.GetComponent<CharacterAnimator>()?.Rig;
+            var cam = Camera.main;
+            if (rig == null || cam == null)
+            {
+                Debug.LogError("Glide capture requires the valley and its hero.");
+                Application.Quit(1);
+                yield break;
+            }
+            var control = motor.GetComponent<CharacterController>();
+            control.enabled = false;
+            motor.transform.SetPositionAndRotation(region.WorldAt(570.5f, 700f, 0.16f), Quaternion.Euler(0, 180f, 0));
+            control.enabled = true;
+            var yaw = motor.CameraRig.Yaw;
+            motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(10f, WeatherKind.Clear);
+            cam.fieldOfView = 43f;
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var csv = new System.Text.StringBuilder(32768);
+            var wing = rig.Glider.GetComponent<WindGlider>();
+            csv.AppendLine("frame,state,x,z,feet,head,hips,wristL,wristR,vy,yaw,energy,open,gapL,gapR,span,bank");
+            var end = new WaitForEndOfFrame();
+            int count = 0, landed = 0;
+            bool playerView = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxorbit") >= 0;
+            if (playerView) motor.CameraRig.enabled = true;
+            bool archery = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxaimflight") >= 0;
+            Gamepad pad = null;
+            var arrows = region.Player.Arrows;
+            if (archery && region.Player.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.Bow, 2)), true, true))
+                pad = InputSystem.AddDevice<Gamepad>();
+            for (int i = -18; i < 480; i++)
+            {
+                float Ease(float start, float duration) => Mathf.SmoothStep(0f, 1f, (i - start) / duration);
+                var turn = -61f * Ease(68, 44) + 104f * Ease(154, 54) - 74f * Ease(242, 59);
+                if (playerView) Pilot.ScriptedLook = Vector2.right * (Mathf.Clamp(Mathf.DeltaAngle(motor.CameraRig.Yaw, 180f + turn), -14f, 14f) / 1.6f);
+                var dir = Quaternion.Euler(0f, 180f - (playerView ? motor.CameraRig.Yaw : yaw) + turn, 0f) * Vector3.forward;
+                Pilot.ScriptedMove = i < 0 || landed > 11 ? Vector2.zero : new Vector2(dir.x, dir.z);
+                Pilot.ScriptedJump = i == 27 || i == 39 || !archery && (i == 142 || i == 153);
+                if (pad != null)
+                {
+                    var state = new GamepadState { rightTrigger = i >= 76 && i < 148 ? 1f : 0f };
+                    if (i == 133) state = state.WithButton(GamepadButton.West);
+                    InputSystem.QueueStateEvent(pad, state);
+                }
+                Pilot.ScriptedSprint = i >= 0 && i < 27;
+                yield return null;
+                var root = motor.transform.position;
+                if (!playerView)
+                {
+                    var target = root + Vector3.up * (0.93f + 0.35f * Ease(27, 16) - 0.32f * Ease(318, 54));
+                    var orbit = -22f + 52f * Ease(38, 70) + 119f * Ease(106, 104) + 185f * Ease(217, 100);
+                    var q = Quaternion.Euler(9f + 15f * Ease(52, 63) - 31f * Ease(135, 62) + 26f * Ease(250, 50) - 4f * Ease(310, 46),
+                        180f + turn + orbit, 0f);
+                    var zoom = 4.4f + Ease(26, 15) + 0.86f * Ease(70, 36) - 1.36f * Ease(165, 60) - 0.5f * Ease(259, 45);
+                    cam.transform.SetPositionAndRotation(target - q * Vector3.forward * zoom, q);
+                }
+                if (i < 0) continue;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                if (motor.Locomotion == Locomotion.Gliding) count++;
+                var gapL = Vector3.Distance(rig.WristL.position, wing.LeftGrip.position);
+                var gapR = Vector3.Distance(rig.WristR.position, wing.RightGrip.position);
+                var span = Vector3.Distance(wing.LeftTip, wing.RightTip);
+                csv.AppendLine(FormattableString.Invariant($"{i},{motor.Current},{root.x:F4},{root.z:F4},{root.y:F4},{rig.Head.position.y:F4},{rig.Hips.position.y:F4},{rig.WristL.position.y:F4},{rig.WristR.position.y:F4},{motor.Velocity.y:F4},{motor.transform.eulerAngles.y:F3},{motor.Character.Stamina.Current:F3},{wing.Open:F4},{gapL:F4},{gapR:F4},{span:F4},{wing.Bank:F3}"));
+                if (i > 160 && motor.IsGrounded && ++landed > 42) break;
+            }
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            Pilot.ScriptedMove = null;
+            Pilot.ScriptedSprint = false;
+            Pilot.ScriptedLook = Vector2.zero;
+            Time.captureFramerate = 0;
+            if (pad != null) InputSystem.RemoveDevice(pad);
+            Debug.Log($"Gliding {count} frames, final state {motor.Current}, arrows {arrows - region.Player.Arrows}.");
             yield return new WaitForSecondsRealtime(0.7f);
             Application.Quit(count > 0 ? 0 : 1);
         }

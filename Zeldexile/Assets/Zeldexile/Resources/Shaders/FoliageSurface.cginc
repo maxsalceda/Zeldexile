@@ -79,6 +79,9 @@ void ZxWeatheredBlock(Input IN, float pixel, inout SurfaceOutput o)
 
 void FoliageSurf(Input IN, inout SurfaceOutput o)
 {
+#ifdef ZX_NEAR_FOLIAGE
+    ZxRevealTraveller(IN.worldPos, IN.foliage.w);
+#endif
     ToonSurf(IN, o);
     float id = IN.foliage.w;
     if (abs(id) < 0.5) return;

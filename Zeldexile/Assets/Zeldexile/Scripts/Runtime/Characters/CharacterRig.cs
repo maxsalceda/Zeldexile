@@ -208,6 +208,7 @@ namespace Zeldexile.Characters
         /// <summary>Secondary bone: the satchel on the right hip.</summary>
         public Transform Bag;
         public Transform Glider;
+        internal WindGlider Wing;
         /// <summary>Captured standing loop; when set, the hero stands with it instead of the procedural idle.</summary>
         public MotionClip Idle;
         /// <summary>Captured gait loops; when set, the animator walks and runs with them instead of its own curves.</summary>
