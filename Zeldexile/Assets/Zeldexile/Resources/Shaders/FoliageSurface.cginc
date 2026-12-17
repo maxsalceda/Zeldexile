@@ -6,7 +6,7 @@
 #include "ToonLighting.cginc"
 
 // The pattern follows the tree, even when wind bends its crown. The part code is
-// constant on each triangle. The first UV stores leaf exposure or fruit rank.
+// constant on each triangle. UV0.x stores leaf exposure, fruit rank or moss cover.
 void FoliageVert(inout appdata_full v, out Input o)
 {
     UNITY_INITIALIZE_OUTPUT(Input, o);
@@ -45,11 +45,49 @@ float ZxLeafMarks(float2 p, float blur)
     return (1.0 - smoothstep(0.85 - blur, 1.05 + blur, leaf)) * (h * 1.5 - 0.47);
 }
 
+// Blocks share a palette with the cliffs. Mineral faces cut across the rounded
+// hull, and the same fissure carries a shadow and a thin worn edge. Nothing
+// moves with the camera or depends on which mesh LOD happens to be visible.
+void ZxWeatheredBlock(Input IN, float pixel, inout SurfaceOutput o)
+{
+    float3 w = IN.worldPos;
+    float2 uv = float2(w.x * 0.83 - w.z * 0.55, w.z * 0.83 + w.x * 0.55);
+    float slab = ZxNoise(uv * 0.92 + w.y * float2(0.34, -0.17));
+    float bed = ZxNoise(float2(uv.y * 1.29, w.y * 2.18 + uv.x * 0.42));
+    float fade = 1.0 - smoothstep(0.055, 0.28, pixel);
+    float face = smoothstep(0.34, 0.51, slab * 0.62 + bed * 0.38);
+    float3 rock = lerp(float3(0.87, 0.92, 0.99), float3(1.26, 1.17, 1.05), face);
+    float cover = IN.color.a;
+    float moss = smoothstep(0.72, 0.91, cover * 0.57 + slab * 0.36 + bed * 0.19);
+    float close = 1.0 - smoothstep(0.025, 0.088, pixel);
+    if (close > 0.0)
+    {
+        float grain = ZxNoise(uv * 4.6 + w.y * float2(3.8, -2.3)) - 0.5;
+        float cut = slab - 0.44 + (bed - 0.5) * 0.16 + grain * 0.048;
+        float blur = 0.006 + pixel * 0.7;
+        float joint = 1.0 - smoothstep(0.009, 0.019 + blur, abs(cut));
+        float lip = 1.0 - smoothstep(0.006, 0.016 + blur, abs(cut - 0.034));
+        rock *= 1.0 + (0.18 * lip - 0.38 * joint) * smoothstep(0.28, 0.66, bed) * close;
+        moss = saturate(moss + grain * (1.0 - abs(moss * 2.0 - 1.0)) * close * 1.7);
+        rock *= 1.0 + 0.13 * smoothstep(0.19, 0.32, grain) * close;
+    }
+    float3 lichen = lerp(float3(0.54, 1.01, 0.61), float3(1.17, 1.54, 0.56), smoothstep(0.27, 0.74, bed));
+    float3 distant = lerp(float3(1.07, 1.05, 1.02), float3(0.96, 1.30, 0.68), cover);
+    o.Albedo *= lerp(distant, lerp(rock, lichen, moss), fade);
+    o.Specular *= 0.27;
+}
+
 void FoliageSurf(Input IN, inout SurfaceOutput o)
 {
     ToonSurf(IN, o);
     float id = IN.foliage.w;
     if (abs(id) < 0.5) return;
+    if (id < -3.5)
+    {
+        float pixel = max(length(ddx(IN.worldPos)), length(ddy(IN.worldPos)));
+        ZxWeatheredBlock(IN, pixel, o);
+        return;
+    }
     float3 p = IN.foliage.xyz;
     float dist = distance(IN.worldPos, _WorldSpaceCameraPos);
     float detail = 1.0 - smoothstep(12.0, 44.0, dist);

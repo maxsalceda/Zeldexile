@@ -122,7 +122,7 @@ namespace Zeldexile.Characters
             reach.x *= side;
             var goal = arm.position + root.TransformDirection(reach);
             var pole = root.TransformDirection(new Vector3(side * 0.78f, Mathf.Lerp(-0.52f, 0.83f, _pace), -0.33f));
-            ArmReach.Solve(arm, elbow, wrist, goal, pole, weight);
+            LimbReach.Solve(arm, elbow, wrist, goal, pole, weight);
             var pitch = Mathf.Lerp(-69f, -26f - 47f * Mathf.Cos(a), _pace);
             var hand = root.rotation * Quaternion.Euler(Mathf.Lerp(pitch, -86f, _dash), side * (1f - _dash) * 14f, side * 10f);
             wrist.rotation = Quaternion.Slerp(wrist.rotation, hand, weight);

@@ -1,0 +1,148 @@
+using UnityEngine;
+using Zeldexile.Domain.Regions;
+using Zeldexile.Gameplay;
+using Builder = Zeldexile.World.Region.StylizedTree.Builder;
+
+namespace Zeldexile.World.Region
+{
+    /// <summary>Hanging stonecrop and flowering creepers on the limestone.
+    /// Each rosette roots on a terrain triangle and grows along its plane.</summary>
+    internal static class CliffGarden
+    {
+        public static void Build(RegionWorld world)
+        {
+            var field = world.Field;
+            var nature = world.Nature;
+            var kinds = new InstancedNature.Kind[3];
+            for (int i = 0; i < kinds.Length; i++)
+                kinds[i] = nature.AddKind(new InstancedNature.Kind
+                {
+                    Name = "hera_" + i,
+                    Near = Sprig(i, false), Far = Sprig(i, true),
+                    WindStrength = 0.64f, CastShadows = true, Outline = false,
+                    LodDistance = 42f, DrawDistance = 218f
+                });
+
+            Vector3 At(int i, int j) => new Vector3(i * field.Cell, field.At(i, j).H, j * field.Cell);
+            var seed = field.Data.seed + 837;
+            void Plant(int i, int j, int face, Vector3 a, Vector3 b, Vector3 c)
+            {
+                var n = Vector3.Cross(b - a, c - a);
+                var area = n.magnitude * 0.5f;
+                n.Normalize();
+                if (n.y > 0.62f) return;
+                var id = 2 * i + face;
+                float Roll(int k) => RegionMath.Hash01(seed, id, j, k);
+                // A wet belt supports more runners. Leave large areas of bare stone.
+                float groups = RegionMath.Fbm(a.x * 0.13f + a.y * 0.047f, a.z * 0.13f, seed, 2);
+                float density = Mathf.SmoothStep(0.004f, 0.114f, Mathf.InverseLerp(-0.32f, 0.44f, groups));
+                int count = Mathf.Min(5, Mathf.FloorToInt(area * density + Roll(0)));
+                for (int k = 0; k < count; k++)
+                {
+                    var start = 1 + 6*k;
+                    var u = Mathf.Sqrt(0.13f + 0.79f * Roll(start));
+                    var v = 0.06f + 0.88f * Roll(start + 1);
+                    var surface = Vector3.Lerp(a, Vector3.Lerp(b, c, v), u);
+                    if (surface.y < 0.4f || field.Nearest(surface.x, surface.z).Water != WaterKind.None) continue;
+                    float size = 0.42f + 1.02f * Roll(start + 2);
+                    int variant = Roll(start + 3) < 0.24f ? 2 : Roll(start + 4) < 0.5f ? 0 : 1;
+                    var rotation = Quaternion.LookRotation(n, Vector3.up) * Quaternion.Euler(0f, 0f, 42f * Roll(start + 5) - 21f);
+                    var origin = world.Origin + surface - rotation * Vector3.up * (1.25f * size) - n * 0.011f;
+                    nature.Add(kinds[variant], Matrix4x4.TRS(origin, rotation, Vector3.one * size), size * 1.08f);
+                }
+            }
+
+            for (int j = 0; j < field.CountV - 1; j++)
+            for (int i = 0; i < field.CountU - 1; i++)
+            {
+                var a = At(i, j);
+                var b = At(i, j+1);
+                var c = At(i+1, j+1);
+                var d = At(i+1, j);
+                if (Mathf.Max(Mathf.Max(a.y,b.y), Mathf.Max(c.y,d.y)) -
+                    Mathf.Min(Mathf.Min(a.y,b.y), Mathf.Min(c.y,d.y)) < field.Cell * 0.84f) continue;
+                if (field.MainDiagonal(i, j))
+                {
+                    Plant(i,j,0,a,b,c);
+                    Plant(i,j,1,a,c,d);
+                }
+                else
+                {
+                    Plant(i,j,0,a,b,d);
+                    Plant(i,j,1,b,c,d);
+                }
+            }
+        }
+
+        private static Mesh Sprig(int variant, bool far)
+        {
+            var b = new Builder();
+            var heart = new Vector3(0, 1.25f, 0.012f);
+            var dark = new Color(0.073f, 0.254f, 0.13f, 0.02f);
+            var leaf = variant == 0 ? new Color(0.32f, 0.68f, 0.19f, 0.42f) : new Color(0.22f, 0.61f, 0.28f, 0.49f);
+            var yellow = new Color(0.73f, 0.83f, 0.22f, 0.51f);
+            int Add(Vector3 p, Color col, float tilt = 0.3f) =>
+                b.Add(p, new Vector3(0f, tilt, 1f).normalized, col, Vector4.zero);
+            void Face(int x, int y, int z) => b.Tri(x, y, z, b.Vertices[x] - Vector3.forward);
+            void Petal(Vector3 root, Vector3 tip, float width, Color low, Color high)
+            {
+                var mid = Vector3.Lerp(root, tip, 0.42f);
+                var side = Vector3.Cross(tip-root, Vector3.forward).normalized * width;
+                var a = Add(root, low);
+                var l = Add(mid - side, Color.Lerp(low, high, 0.66f), 0.5f);
+                var r = Add(mid + side, Color.Lerp(low, high, 0.29f), -0.1f);
+                var peak = Add(tip, high);
+                Face(a, l, peak);
+                Face(a, peak, r);
+            }
+            for (int arm = -1; arm <= 1; arm++)
+            {
+                float length = (arm == 0 ? 1.12f : arm < 0 ? 0.65f : 0.48f) * (variant == 1 ? 0.54f : 1f);
+                var basePoint = heart + Vector3.right * (arm * 0.053f);
+                int nodes = Mathf.CeilToInt(length * (far ? 3.1f : 10f));
+                var last = basePoint;
+                for (int i = 1; i <= nodes; i++)
+                {
+                    float t = i / (float)nodes;
+                    var p = basePoint + new Vector3(arm * 0.21f * t + 0.042f * Mathf.Sin(8f*t + variant*2) + (variant - 1) * 0.16f * t,
+                        -t * length, 0.026f * t + 0.03f * Mathf.Sin(t * Mathf.PI));
+                    if (far)
+                        Petal(last, p + Vector3.down * 0.09f, 0.139f - 0.05f*t, dark, leaf);
+                    else
+                    {
+                        var w = Vector3.right * 0.008f;
+                        int a = Add(last-w,dark), d = Add(last+w,dark), e = Add(p-w,dark), f = Add(p+w,dark);
+                        Face(a,d,e);
+                        Face(d,e,f);
+                        int side = (i+arm) % 2 == 0 ? 1 : -1;
+                        float scale = 0.18f - 0.082f*t;
+                        Petal(p, p + new Vector3(side*scale, -scale*0.71f, 0.047f), 0.46f*scale, dark,
+                            Color.Lerp(leaf, yellow, 0.43f * Mathf.Pow(t, 2)));
+                    }
+                    last = p;
+                }
+            }
+            for (int i = 0; i < (far ? 6 : 14); i++)
+            {
+                var angle = i*2.4f + variant;
+                float size = (0.21f + 0.056f * Mathf.Cos(0.82f * i)) * (variant == 1 ? 1.18f : 1f);
+                var p = heart + new Vector3(size * Mathf.Cos(angle), size * Mathf.Sin(angle), 0.03f + 0.009f*i);
+                Petal(heart, p, far ? 0.11f : 0.058f, dark, Color.Lerp(leaf, yellow, i/19f));
+            }
+            if (variant == 2 && !far)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    var p = heart + new Vector3(0.119f * (j-1), 0.042f - 0.145f*(j%2), 0.14f);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float a = i * 1.25664f + j;
+                        var tip = p + new Vector3(Mathf.Cos(a)*0.066f, Mathf.Sin(a)*0.066f, 0.028f);
+                        Petal(p, tip, 0.024f, new Color(0.99f, 0.39f, 0.06f, 0.2f), new Color(1f, 0.86f, 0.41f, 0.37f));
+                    }
+                }
+            }
+            return StylizedTree.Finish(b, "Hera de falésia " + variant);
+        }
+    }
+}

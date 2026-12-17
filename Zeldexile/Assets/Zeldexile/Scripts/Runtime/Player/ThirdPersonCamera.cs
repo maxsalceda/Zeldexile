@@ -98,6 +98,12 @@ namespace Zeldexile.Player
             distance = Mathf.Lerp(distance, _targetDistance, 1f - Mathf.Exp(-zoomSmoothing * dt));
 
             var targetY = Target.position.y;
+            if (_motor != null && _motor.PullUp >= 0f)
+            {
+                // The capsule clears the edge before the hero stands up.
+                var press = Mathf.Sin(_motor.PullUp * Mathf.PI);
+                targetY -= press * press * 0.48f;
+            }
             _followY = float.IsNaN(_followY) || Mathf.Abs(targetY - _followY) > 3f
                 ? targetY
                 : Mathf.Lerp(_followY, targetY, 1f - Mathf.Exp(-12f * dt));

@@ -14,7 +14,7 @@ namespace Zeldexile.Player
     /// Falls hurt from 6 m and kill from 30 m, unless the glider is open or the landing is deep water.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
-    public sealed class PlayerMotor : MonoBehaviour, IAnimationSource, IVisualOffset
+    public sealed partial class PlayerMotor : MonoBehaviour, IAnimationSource, IVisualOffset
     {
         public enum State
         {
@@ -529,82 +529,6 @@ namespace Zeldexile.Player
             MoveInAir(moveDir, dt);
         }
 
-        private void TickClimbing(float dt)
-        {
-            var chest = transform.position + Vector3.up * 1.1f;
-            var feet = transform.position + Vector3.up * 0.3f;
-            var reach = _controller.radius + 0.6f;
-            _fallTracked = false;
-
-            if (!FindWall(chest, -_wallNormal, reach, out var hit))
-            {
-                // No wall at chest height: either a ledge to pull up on, or the wall ended.
-                if (FindWall(feet, -_wallNormal, reach, out _)) Vault();
-                else Detach(Vector3.zero);
-                return;
-            }
-
-            _wallNormal = hit.normal;
-            var move = Input.Move;
-            var right = Vector3.Cross(Vector3.up, -_wallNormal).normalized;
-            var speed = climbSpeed * Stats.Multiplier(StatId.ClimbSpeedPercent);
-            var moving = move.sqrMagnitude > 0.01f;
-
-            var direction = move.y > 0.1f ? 1f : 0.5f;
-            var raining = AtmosphereController.Current != null && AtmosphereController.Current.IsRaining;
-            var cost = (moving ? climbCost * direction : climbIdleCost) * Stats.CostFactor(StatId.ClimbCostReduction) *
-                       (raining ? rainClimbFactor : 1f);
-            if (!Stamina.Drain(cost * dt))
-            {
-                BeginFall();
-                Detach(_wallNormal * 1.5f);
-                return;
-            }
-
-            // Rain: wet rock makes the climber slip down now and then while going up.
-            if (raining && move.y > 0.1f && Time.time >= _nextSlip)
-            {
-                if (_nextSlip > 0f)
-                {
-                    _controller.Move(Vector3.down * 1.1f);
-                    Stamina.Drain(rainSlipStamina);
-                    GameFeel.AddTrauma(0.2f);
-                }
-
-                _nextSlip = Time.time + Random.Range(2f, 4f);
-            }
-            else if (!raining || move.y <= 0.1f)
-            {
-                _nextSlip = 0f;
-            }
-
-            if (Input.JumpPressed)
-            {
-                if (moving && move.y > 0.5f && Stamina.Drain(climbJumpCost * Stats.CostFactor(StatId.ClimbCostReduction)))
-                {
-                    // Climb jump: a fast burst upward, still on the wall.
-                    _controller.Move(Vector3.up * 1.4f);
-                    ClimbJumped?.Invoke();
-                    return;
-                }
-
-                BeginFall();
-                Detach(_wallNormal * 4f + Vector3.up * 3f);
-                return;
-            }
-
-            if (move.y < -0.1f && _controller.isGrounded)
-            {
-                Current = State.Grounded;
-                _regrabCooldown = 0.4f;
-                return;
-            }
-
-            _velocity = (Vector3.up * move.y + right * move.x) * speed;
-            transform.rotation = Quaternion.LookRotation(-_wallNormal, Vector3.up);
-            _controller.Move((_velocity - _wallNormal * 1.5f) * dt);
-        }
-
         private void TickSwimming(Vector3 moveDir, float dt)
         {
             var water = WaterVolume.At(transform.position + Vector3.up * 1f);
@@ -659,6 +583,8 @@ namespace Zeldexile.Player
             if (Vector3.Dot(moveDir.normalized, -hit.normal) < 0.5f) return false;
 
             _wallNormal = hit.normal;
+            _pullingUp = false;
+            _climbImpulse = _nextSlip = 0f;
             _velocity = Vector3.zero;
             _fallTracked = false;
             Current = State.Climbing;
@@ -677,17 +603,6 @@ namespace Zeldexile.Player
             return Physics.Raycast(origin, direction.normalized, out hit, distance, Physics.DefaultRaycastLayers,
                        QueryTriggerInteraction.Ignore) &&
                    Mathf.Abs(hit.normal.y) < maxClimbNormalY;
-        }
-
-        private void Vault()
-        {
-            _controller.Move(Vector3.up * 1.3f);
-            _controller.Move(-_wallNormal * 0.8f);
-            _velocity = Vector3.zero;
-            Current = State.Airborne;
-            _airTime = 0f;
-            _regrabCooldown = 0.3f;
-            Vaulted?.Invoke();
         }
 
         private void Detach(Vector3 push)

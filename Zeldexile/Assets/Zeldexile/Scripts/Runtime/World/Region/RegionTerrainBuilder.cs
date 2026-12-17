@@ -7,13 +7,13 @@ namespace Zeldexile.World.Region
     /// <summary>
     /// Builds the playable ground of a region, one mesh + collider per sector (200 m), straight from the baked
     /// height field. Soil shares its vertices, with normals and colors taken from the field itself, so meadows and
-    /// hills shade smoothly; triangles that are mostly rock get their own vertices and a flat normal, so cliffs read
-    /// as faceted stone. Sectors share their edge samples and the triangle split follows world cell parity, so there
+    /// hills shade smoothly; triangles that are mostly rock get a hint of their own facet in the shading normal.
+    /// Sectors share their edge samples and the triangle split follows world cell parity, so there
     /// are no seams between sectors or with a neighbor region built the same way.
     /// </summary>
     public static class RegionTerrainBuilder
     {
-        /// <summary>Above this vertex rockiness (color alpha) a triangle is drawn as a flat stone facet.</summary>
+        /// <summary>Above this average rock coverage a triangle can show a stone facet.</summary>
         private const float RockFacet = 0.5f;
 
         public static Transform Build(Transform parent, HeightField field, WorldGrid grid, Material material)
@@ -163,14 +163,17 @@ namespace Zeldexile.World.Region
             }
 
             var face = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).normalized;
+            // Flat normals at the crest cast alternating triangles of full sun
+            // and shade. Retain a little facet contrast on the wall, easing
+            // back to the common normal and stone coverage at each grassy lip.
+            float facet = 0.18f * Mathf.Clamp01((0.72f - face.y) * 2f);
             foreach (var k in new[] { a, b, c })
             {
                 triangles.Add(vertices.Count);
                 vertices.Add(vertices[k]);
-                normals.Add(face);
-                var color = colors[k];
-                color.a = Mathf.Max(color.a, rock);
-                colors.Add(color);
+                var n = normals[k];
+                normals.Add(Vector3.Lerp(n, face, facet * Mathf.Clamp01((0.68f - n.y) * 2f)).normalized);
+                colors.Add(colors[k]);
             }
         }
 

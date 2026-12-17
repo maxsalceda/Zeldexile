@@ -43,7 +43,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxclimb") >= 0 ? ClimbSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxface") >= 0 ? FaceSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
@@ -730,6 +731,86 @@ namespace Zeldexile.Gameplay
             Pilot.ScriptedSprint = false;
             Time.captureFramerate = 0;
             Debug.Log($"Swimming {count} frames, final state {motor.Current}.");
+            yield return new WaitForSecondsRealtime(0.7f);
+            Application.Quit(count > 0 ? 0 : 1);
+        }
+
+        // -zxclimb captures the Pedra do Vigia ascent (-zxrain for a wet face).
+        // Add -ilha instead for a traverse and pull-up at the rear of the gate.
+        // All movement after placement is input. -zxboost adds one climbing jump.
+        private static IEnumerator ClimbSequence(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 32; i++) yield return null;
+            var motor = FindAnyObjectByType<Zeldexile.Player.PlayerMotor>();
+            var rig = motor?.GetComponent<CharacterAnimator>()?.Rig;
+            var cam = Camera.main;
+            var region = RegionWorld.Current;
+            var valley = region != null;
+            var start = valley ? region.Origin + new Vector3(570.4f, 68f, 682.5f) : new Vector3(81f, 24f, 13.1f);
+            if (rig == null || cam == null || !Physics.Raycast(start, Vector3.down,
+                out var ground, 90f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                Debug.LogError("Climb capture requires the island gate or the valley.");
+                Application.Quit(1);
+                yield break;
+            }
+
+            var control = motor.GetComponent<CharacterController>();
+            control.enabled = false;
+            var yaw = valley ? 0f : 180f;
+            motor.transform.SetPositionAndRotation(ground.point + Vector3.up * 0.13f, Quaternion.Euler(0f, yaw, 0f));
+            control.enabled = true;
+            var dir = Quaternion.Euler(0, yaw - motor.CameraRig.Yaw, 0) * Vector3.forward;
+            var forward = new Vector2(dir.x, dir.z);
+            motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            var rain = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxrain") >= 0;
+            Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(10f, rain ? WeatherKind.Rain : WeatherKind.Clear);
+            cam.fieldOfView = 37f;
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var csv = new System.Text.StringBuilder(32768);
+            csv.AppendLine("frame,state,x,z,feet,head,hips,hipsZ,handLX,handLY,handLZ,handRX,handRY,handRZ,footLY,footLZ,footRY,footRZ");
+            var end = new WaitForEndOfFrame();
+            var count = 0;
+            var frame = -1;
+            var jump = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxboost") >= 0;
+            for (int i = -18; i < (valley ? 226 : 162); i++)
+            {
+                if (motor.Locomotion == Locomotion.Climbing && frame < 0) frame = i;
+                int age = frame < 0 ? -1 : i - frame;
+                Pilot.ScriptedMove = i < 0 || i >= 128 || (age >= 0 && motor.Locomotion != Locomotion.Climbing) ? Vector2.zero : age < 0 ? forward :
+                    age < 19 ? Vector2.up : age < 30 ? Vector2.zero : age < 48 ? Vector2.right :
+                    age < 58 ? Vector2.down : age < 68 ? Vector2.zero : Vector2.up;
+                if (valley && i >= 0)
+                    Pilot.ScriptedMove = i > 205 || (age >= 92 && age < 108) ? Vector2.zero :
+                        motor.Locomotion == Locomotion.Climbing ? Vector2.up : forward;
+                Pilot.ScriptedJump = jump && age == 69;
+                yield return null;
+                var root = motor.transform.position;
+                var focus = root + new Vector3(0, 0.99f, -0.12f);
+                var orbit = Mathf.SmoothStep(0f, 1f, (i - 28f) / 66f);
+                var pull = motor.PullUp;
+                if (pull >= 0f) focus.y -= 0.45f * Mathf.Pow(Mathf.Sin(Mathf.PI * pull), 2f);
+                var q = valley ? Quaternion.Euler(12f - 17f * Mathf.SmoothStep(0f, 1f, i / 60f) + orbit * 10f, -42f + orbit * 83f, 0f)
+                               : Quaternion.Euler(6f + orbit * 9f, 142f - orbit * 44f, 0f);
+                cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * (valley ? 4.6f : 3.88f), q);
+                if (i < 0) continue;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                if (motor.Locomotion == Locomotion.Climbing) count++;
+                var l = rig.WristL.position;
+                var r = rig.WristR.position;
+                var a = rig.ToesL.position;
+                var b = rig.ToesR.position;
+                csv.AppendLine(FormattableString.Invariant($"{i},{motor.Current},{root.x:F4},{root.z:F4},{root.y:F4},{rig.Head.position.y:F4},{rig.Hips.position.y:F4},{rig.Hips.position.z:F4},{l.x:F4},{l.y:F4},{l.z:F4},{r.x:F4},{r.y:F4},{r.z:F4},{a.y:F4},{a.z:F4},{b.y:F4},{b.z:F4}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            Debug.Log($"Climbing {count} frames, final state {motor.Current}.");
             yield return new WaitForSecondsRealtime(0.7f);
             Application.Quit(count > 0 ? 0 : 1);
         }

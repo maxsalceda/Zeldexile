@@ -121,6 +121,7 @@ namespace Zeldexile.Characters
         public bool ActionPlaying => CurrentAction != ActionKind.None && ActionProgress < 1f;
 
         private readonly SwimMotion _swim = new();
+        private readonly ClimbMotion _climb = new();
         private float _phase;
         private float _clipProgress;
         // The sprint brings the left foot forward just before 1/3 of the cycle.
@@ -250,9 +251,9 @@ namespace Zeldexile.Characters
                 case ActionKind.Pickup: return 0.55f;
                 case ActionKind.Parry: return 0.28f;
                 case ActionKind.Land: return 0.35f;
-                case ActionKind.ClimbJump: return 0.3f;
+                case ActionKind.ClimbJump: return Player.PlayerMotor.BoostDuration;
                 case ActionKind.Kick: return 1.3f;
-                case ActionKind.Vault: return 1.1f;
+                case ActionKind.Vault: return Player.PlayerMotor.VaultDuration;
                 case ActionKind.SwimDash: return 0.5f;
                 default: return 0.3f;
             }
@@ -263,6 +264,8 @@ namespace Zeldexile.Characters
             if (Rig == null || Source == null) return;
             var dt = Time.deltaTime;
             if (Rig.Direct != null && Rig.Direct.Driver != null) Rig.Direct.Driver.RestoreJointOffsets();
+            var climber = Source.Locomotion == Locomotion.Climbing && PreviewClip == null ? Source as Player.PlayerMotor : null;
+            _climb.Restore(Rig, climber != null);
             RestoreFeet();
             var swimming = Source.Locomotion == Locomotion.Swimming;
             _swim.Restore(Rig, swimming);
@@ -291,7 +294,10 @@ namespace Zeldexile.Characters
             switch (Source.Locomotion)
             {
                 case Locomotion.Airborne: pose = _airClip != null ? CapturedAir(velocity.y) : Airborne(velocity.y); break;
-                case Locomotion.Climbing: pose = Rig.Climb != null ? CapturedClimb(velocity, dt) : Climbing(velocity, dt); break;
+                case Locomotion.Climbing:
+                    pose = Rig.Climb != null ? CapturedClimb(velocity, dt) : Climbing(velocity, dt);
+                    if (climber != null) _climb.Prepare(climber, Rig, ref pose, dt);
+                    break;
                 case Locomotion.Gliding: pose = Gliding(); break;
                 case Locomotion.Swimming:
                     var dash = ActionPlaying && CurrentAction == ActionKind.SwimDash
@@ -346,6 +352,7 @@ namespace Zeldexile.Characters
             if (swimming && PreviewClip == null)
                 _swim.Float(Rig, swimWater, 1f - shelf);
             if (AdaptFeet) AdaptFeetToGround(grounded && !Kneeling, dt);
+            if (climber != null) _climb.Attach(Rig, climber);
             Secondary(velocity, dt);
 
             if (Rig.Glider.gameObject.activeSelf != pose.ShowGlider) Rig.Glider.gameObject.SetActive(pose.ShowGlider);
@@ -1223,7 +1230,11 @@ namespace Zeldexile.Characters
             var clip = Rig.Climb;
             var speed = velocity.magnitude;
             var travel = Mathf.Max(0.2f, clip.VerticalTravel);
-            if (speed > 0.05f) _clipProgress += Mathf.Min(speed / travel, 2.5f / clip.Duration) * dt;
+            if (speed > 0.05f)
+            {
+                var change = Mathf.Min(speed / travel, 2.5f / clip.Duration) * dt;
+                _clipProgress = Mathf.Repeat(_clipProgress + (velocity.y < -0.05f ? -change : change), 1f);
+            }
             var pose = clip.Sample(_clipProgress);
             pose.FingersL = E(Grip);
             pose.FingersR = E(Grip);
@@ -1401,7 +1412,8 @@ namespace Zeldexile.Characters
                     else target = SlashLight(t, _actionIndex);
                     break;
                 case ActionKind.Vault:
-                    target = Rig.Vault != null ? Rig.Vault.Sample(t * 0.98f) : ClimbJump();
+                    var progress = Source is Player.PlayerMotor player && player.PullUp >= 0f ? Mathf.Min(0.96f, t * 1.21f + 0.12f) : t * 0.98f;
+                    target = Rig.Vault != null ? Rig.Vault.Sample(progress) : ClimbJump();
                     weight = Mathf.SmoothStep(0f, 1f, t / 0.08f) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.85f, 1f, t)));
                     break;
                 case ActionKind.SwimDash: target = SwimDash(pose); break;

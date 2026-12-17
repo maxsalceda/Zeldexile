@@ -21,14 +21,14 @@ namespace Zeldexile.Characters
             var length = Mathf.Sqrt(Mathf.Max(0f, radius * radius - toLine.sqrMagnitude + axial * axial)) - axial;
             var left = nock + aim * Mathf.Max(0.21f, length);
             var right = nock - aim * (0.076f + 0.052f * release) + root.right * (0.018f + 0.059f * release);
-            ArmReach.Solve(rig.ArmL, rig.ElbowL, rig.WristL, left, -root.right - root.up * 0.5f, weight);
-            ArmReach.Solve(rig.ArmR, rig.ElbowR, rig.WristR, right, root.right * 0.81f - root.forward - root.up * 0.18f, weight);
+            LimbReach.Solve(rig.ArmL, rig.ElbowL, rig.WristL, left, -root.right - root.up * 0.5f, weight);
+            LimbReach.Solve(rig.ArmR, rig.ElbowR, rig.WristR, right, root.right * 0.81f - root.forward - root.up * 0.18f, weight);
         }
 
     }
 
-    // Used both for holding a drawn bow and for the swimmer's overhead recovery.
-    internal static class ArmReach
+    // Two-bone solver shared by archery, swimming and climbing.
+    internal static class LimbReach
     {
         public static void Solve(Transform arm, Transform elbow, Transform wrist, Vector3 target, Vector3 pole, float weight)
         {

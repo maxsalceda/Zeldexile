@@ -89,6 +89,7 @@ namespace Zeldexile.Gameplay
 
             BuildScatter();
             LakeGarden.Build(this);
+            CliffGarden.Build(this);
             Mark("vegetação e rochas");
             BuildLandmarks();
             BuildCamp();
@@ -314,6 +315,13 @@ namespace Zeldexile.Gameplay
                 var layer = layers[inst.Layer].Id;
                 var model = ModelOf(layer, inst.Variant);
                 var position = Origin + new Vector3(inst.U, inst.H - inst.Sink, inst.V);
+                if (layer == ScatterCatalog.Boulder || layer == ScatterCatalog.Rock)
+                {
+                    // A vertical offset barely seats a block on a high cliff.
+                    // Sink the mesh and its collider into the same rock face.
+                    var face = GroundNormal(inst.U, inst.V);
+                    position -= face * (inst.Scale * 0.4f * Mathf.InverseLerp(0.69f, 0.22f, face.y));
+                }
                 var rotation = Orientation(layer, inst);
                 var id = Scatterer.IdOf(inst);
                 var hash = RegionMath.Hash01(Data.seed, RegionMath.HashString(layer), inst.CellU, inst.CellV);

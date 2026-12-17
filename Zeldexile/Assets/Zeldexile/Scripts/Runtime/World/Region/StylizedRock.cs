@@ -83,7 +83,6 @@ namespace Zeldexile.World.Region
         {
             var b = new StylizedTree.Builder();
             var sphere = StylizedTree.UnitSphere(detail);
-            var mossColor = NaturePalette.Slot("moss");
             var bottom = float.MaxValue;
             var top = float.MinValue;
             foreach (var block in blocks)
@@ -141,9 +140,11 @@ namespace Zeldexile.World.Region
                     var n = (turn * new Vector3(normals[v].x / block.Size.x, normals[v].y / block.Size.y, normals[v].z / block.Size.z)).normalized;
                     var height = Mathf.InverseLerp(bottom, top, p.y);
                     var c = color * Mathf.Lerp(0.72f, 1.08f, Mathf.SmoothStep(0f, 1f, height));
-                    if (moss && k == 0) c = Color.Lerp(c, mossColor, Ramp(0.72f, 0.9f, n.y) * Ramp(0.55f, 0.8f, height));
+                    // UV0.x describes how exposed this shelf is to moss. Its edge and
+                    // the stone grain are painted in world space for both LODs.
+                    float shelf = moss ? Ramp(0.15f, 0.89f, n.y) * Ramp(0.33f, 0.74f, height) : 0f;
                     c.a = 0f;
-                    b.Add(p, n, c, center);
+                    b.Add(p, n, c, center, new Vector2(shelf, -4f));
                 }
 
                 for (var t = 0; t < sphere.Triangles.Count; t += 3)

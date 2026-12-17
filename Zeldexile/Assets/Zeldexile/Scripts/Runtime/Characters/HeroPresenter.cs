@@ -247,13 +247,14 @@ namespace Zeldexile.Characters
         private void Update()
         {
             if (Character == null) return;
-            var swimming = Combat != null && Combat.Motor != null && Combat.Motor.Current == PlayerMotor.State.Swimming;
-            var aiming = !swimming && Combat != null && Combat.Aiming;
-            var guarding = !aiming && Combat != null && Combat.Guarding;
+            var freeHands = Combat != null && Combat.Motor != null &&
+                (Combat.Motor.Current == PlayerMotor.State.Swimming || Combat.Motor.Current == PlayerMotor.State.Climbing);
+            var aiming = !freeHands && Combat != null && Combat.Aiming;
+            var guarding = !freeHands && !aiming && Combat != null && Combat.Guarding;
             var kneeling = Kneeling != null && Kneeling();
             var sheath = _sheath != null && Combat != null && Combat.UsesSheath;
             // With the waist sheath the sword is in the hand only between the draw's grab and the sheathe's release.
-            var drawn = !swimming && Combat != null && !aiming && (sheath ? Combat.SwordInHand : Combat.InCombatStance && !aiming && !kneeling);
+            var drawn = !freeHands && Combat != null && !aiming && (sheath ? Combat.SwordInHand : Combat.InCombatStance && !aiming && !kneeling);
 
             var hasWeapon = Character.Weapon != null && Character.Weapon.IsUsable;
             var hasShield = Character.Shield != null && Character.Shield.IsUsable;
