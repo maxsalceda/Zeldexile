@@ -134,20 +134,22 @@ namespace Zeldexile.Characters
         private float _lastSupport = float.NaN;
         private FootAnchor _plantL, _plantR;
 
-        // World-space support during the loaded part of the step. Hold the ball of the foot
-        // rather than the ankle so that the heel is free to roll through toe-off.
+        // Track the part of the sole which is actually bearing weight during the step.
         private struct FootAnchor
         {
             private Vector3 _point, _correction;
             private bool _down;
+            private int _contact;
 
-            public Vector3 Follow(Transform foot, float load, float dt, float reach)
+            public Vector3 Follow(Vector3 point, int contact, float load, float dt, float reach)
             {
-                var point = foot.position;
-                if (load > 0.74f && !_down)
+                // The centre of pressure rolls from heel to midsole to the toe.
+                // Carry the displacement across that change, not the old contact position.
+                if (_down ? _contact != contact : load > 0.74f)
                 {
                     _point = point + _correction;
                     _down = true;
+                    _contact = contact;
                 }
                 if (load < 0.29f || (point - _point).sqrMagnitude > (reach + 0.23f) * (reach + 0.23f)) _down = false;
                 if (_down)
@@ -469,43 +471,70 @@ namespace Zeldexile.Characters
             _feetAdapted = true;
 
             var plane = Rig.transform.TransformPoint(new Vector3(0f, Rig.GroundY, 0f)).y;
-            var k = 1f - Mathf.Exp(-14f * dt);
-            var groundL = Probe(Rig.AnkleL, Rig.ToesL, plane, out var normalL, out var soleL);
-            var groundR = Probe(Rig.AnkleR, Rig.ToesR, plane, out var normalR, out var soleR);
-            _footLiftL = Mathf.Lerp(_footLiftL, on ? groundL : 0f, k);
-            _footLiftR = Mathf.Lerp(_footLiftR, on ? groundR : 0f, k);
-            _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR));
+            var groundL = Probe(Rig.AnkleL, Rig.ToesL, plane, out var normalL, out var soleL, out var pointL, out var sensorL);
+            var groundR = Probe(Rig.AnkleR, Rig.ToesR, plane, out var normalR, out var soleR, out var pointR, out var sensorR);
             var planting = on && !ActionPlaying && PreviewClip == null
                 && _groundSpeed > 0.1f && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
             float reach = Mathf.Lerp(0.118f, 0.082f, Mathf.InverseLerp(1.7f, 3.9f, _groundSpeed));
             reach = Mathf.Lerp(reach, 0.164f, Mathf.Abs(_pivot));
             var loadL = Mathf.Lerp(soleL, _duel.LoadLeft, _duel.Weight);
             var loadR = Mathf.Lerp(soleR, _duel.LoadRight, _duel.Weight);
-            var shiftL = _plantL.Follow(Rig.ToesL != null ? Rig.ToesL : Rig.AnkleL, planting ? loadL : 0f, dt, reach);
-            var shiftR = _plantR.Follow(Rig.ToesR != null ? Rig.ToesR : Rig.AnkleR, planting ? loadR : 0f, dt, reach);
+            var shiftL = _plantL.Follow(pointL, sensorL, planting ? loadL : 0f, dt, reach);
+            var shiftR = _plantR.Follow(pointR, sensorR, planting ? loadR : 0f, dt, reach);
 
+            var tiltL = on ? FootTilt(normalL, soleL) : Quaternion.identity;
+            var tiltR = on ? FootTilt(normalR, soleR) : Quaternion.identity;
+            _footLiftL = FollowSlope(Rig.AnkleL, pointL, normalL, shiftL, tiltL, on ? groundL : 0f, _footLiftL, dt);
+            _footLiftR = FollowSlope(Rig.AnkleR, pointR, normalR, shiftR, tiltR, on ? groundR : 0f, _footLiftR, dt);
+            _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR));
             Rig.Hips.position += Vector3.up * _hipsDrop;
-            Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, _footLiftL - _hipsDrop, on ? normalL : Vector3.up, soleL, shiftL);
-            Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, _footLiftR - _hipsDrop, on ? normalR : Vector3.up, soleR, shiftR);
+            Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, _footLiftL - _hipsDrop, tiltL, shiftL);
+            Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, _footLiftR - _hipsDrop, tiltR, shiftR);
+        }
+
+        private static Quaternion FootTilt(Vector3 normal, float planted) =>
+            Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, normal), planted * 0.8f);
+
+        private static float FollowSlope(Transform ankle, Vector3 contact, Vector3 normal, Vector3 shift,
+            Quaternion tilt, float target, float previous, float dt)
+        {
+            // Tilting about the ankle raises the toe on an ascent. Keep the
+            // pressure point on the same tangent plane after rotating and planting.
+            var offset = contact - ankle.position;
+            target -= Vector3.Dot(normal, tilt * offset - offset + shift) / normal.y;
+            // Track gradual slopes tightly. Ease over a curb or a sudden drop.
+            float rate = Mathf.Lerp(43f, 14f, Mathf.InverseLerp(0.028f, 0.12f, Mathf.Abs(previous - target)));
+            return Mathf.Lerp(previous, Mathf.Clamp(target, -0.4f, 0.4f), 1f - Mathf.Exp(-rate * dt));
         }
 
         /// <summary>
         /// Height of the ground under a foot relative to the flat ground the pose assumes (clamped to a step), its
         /// normal, and how close the sole is to the pose's ground (1 = planted, 0 = lifted 8 cm or more).
         /// </summary>
-        private float Probe(Transform ankle, Transform toes, float plane, out Vector3 normal, out float planted)
+        private float Probe(Transform ankle, Transform toes, float plane, out Vector3 normal, out float planted,
+            out Vector3 sole, out int sensor)
         {
-            var sole = new Vector3(0f, float.MaxValue, 0f);
-            foreach (var (bone, local) in Rig.Contacts)
+            sensor = -1;
+            sole = new Vector3(0f, float.MaxValue, 0f);
+            for (int i = 0; i < Rig.Contacts.Count; i++)
             {
+                var (bone, local) = Rig.Contacts[i];
                 if (bone != ankle && bone != toes) continue;
                 var w = bone.TransformPoint(local);
-                if (w.y < sole.y) sole = w;
+                if (w.y < sole.y)
+                {
+                    sole = w;
+                    sensor = i;
+                }
             }
 
             normal = Vector3.up;
             planted = 0f;
-            if (sole.y == float.MaxValue) return 0f;
+            if (sensor < 0)
+            {
+                sole = ankle.position;
+                return 0f;
+            }
             planted = 1f - Mathf.Clamp01((sole.y - plane) / 0.08f);
             if (!Physics.Raycast(new Vector3(sole.x, plane + 0.6f, sole.z), Vector3.down, out var hit, 1.2f,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
@@ -518,7 +547,7 @@ namespace Zeldexile.Characters
         /// Two-bone reach: the knee bends (law of cosines) and the thigh swings so the ankle rises by
         /// <paramref name="lift"/> meters; the foot keeps its orientation, tilted toward the ground normal while planted.
         /// </summary>
-        private static void Reach(Transform thigh, Transform knee, Transform ankle, float lift, Vector3 normal, float planted, Vector3 shift)
+        private static void Reach(Transform thigh, Transform knee, Transform ankle, float lift, Quaternion tilt, Vector3 shift)
         {
             var footRotation = ankle.rotation;
             if (Mathf.Abs(lift) > 0.002f || shift.sqrMagnitude > 0.000001f)
@@ -535,7 +564,7 @@ namespace Zeldexile.Characters
                 thigh.rotation = Quaternion.FromToRotation(ankle.position - a, target - a) * thigh.rotation;
             }
 
-            ankle.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, normal), planted * 0.8f) * footRotation;
+            ankle.rotation = tilt * footRotation;
         }
 
         public struct Pose
@@ -795,6 +824,13 @@ namespace Zeldexile.Characters
             // arms swing further from rest, so a 7 m/s sprint on a 4 m/s capture still covers its ground.
             var wanted = speed / Mathf.Max(0.05f, cycle);
             var rate = Mathf.Min(wanted, 1.4f / loop);
+            // A light stick tilt shortens the step. Slowing the entire clip instead
+            // leaves a foot hanging in mid-air for over a second at 0.64 m/s.
+            var natural = (0.53f + speed * 0.29f) * Mathf.SmoothStep(0f, 1f, speed / 0.35f);
+            var shortStep = Mathf.InverseLerp(2.1f, 1.53f, speed) * (1f - _crouchWeight);
+            rate = Mathf.Lerp(rate, Mathf.Max(rate, natural), shortStep);
+            var travel = Mathf.Clamp01(wanted / Mathf.Max(0.01f, rate));
+            moving = Mathf.Lerp(moving, Mathf.Min(travel, Mathf.SmoothStep(0f, 1f, speed / 0.62f)), shortStep);
             if (Rig.Direct != null && Rig.Sprint != null && Rig.Direct.Current == Rig.Sprint && Rig.Direct.Weight >= 0.99f)
                 _clipProgress = Mathf.Repeat(Rig.Direct.Time / Rig.Sprint.Duration - 0.26f, 1f);
             if (speed > 0.05f) _clipProgress = Mathf.Repeat(_clipProgress + rate * dt, 1f);
@@ -843,6 +879,13 @@ namespace Zeldexile.Characters
             }
 
             var pose = Mix(idle, gait, moving);
+            if (shortStep > 0f)
+            {
+                // Keep toe clearance when shortening the fore-aft arc of the legs.
+                var lift = shortStep * (1f - travel) * Mathf.Clamp01(speed * 3f);
+                float Fold(float p) => 28f * lift * Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(p - 0.75f) / 0.26f);
+                SoftenKnees(ref pose, Fold(_clipProgress), Fold(Mathf.Repeat(_clipProgress + 0.5f, 1f)));
+            }
             if (Rig.Idle != null && !ActionPlaying && !Aiming && !Guarding && !Kneeling && !Crouching)
             {
                 // Let the eyes lead a change of direction. Long pauses allow a glance off the path,
@@ -903,6 +946,28 @@ namespace Zeldexile.Characters
                 pose.Hips = S(_brakePose.Hips, idle.Hips, (front + rear) * 0.5f);
             }
 
+            if (moving > 0f && !Crouching && !Guarding && !Aiming && !Kneeling && !ActionPlaying)
+            {
+                // Let the wrist follow the arm through each reversal. Ease the
+                // dominant shoulder on the backswing with the satchel at the hip.
+                var phase = _clipProgress * 2f * Mathf.PI;
+                var trail = Mathf.Sin(phase - 0.55f) * moving;
+                var relaxed = (1f - runW) * moving;
+                if (!Armed)
+                {
+                    pose.ArmR = S(pose.ArmR, E(-5f, -4f, 8f), moving * 0.14f);
+                    pose.ElbowR = N(pose.ElbowR) * E(-4f * relaxed + 3.5f * trail);
+                    pose.WristR = N(pose.WristR) * E(-6f * trail, 0f, 2f * relaxed);
+                }
+                if (!ShieldInHand)
+                {
+                    pose.ArmL = S(pose.ArmL, E(-5f, 4f, -8f), moving * 0.045f);
+                    pose.ElbowL = N(pose.ElbowL) * E(-3f * relaxed - 4f * trail);
+                    pose.WristL = N(pose.WristL) * E(6f * trail, 0f, -2f * relaxed);
+                }
+                pose.Torso = E(2.6f * relaxed, 0f, -1.2f * trail) * N(pose.Torso);
+                pose.Head = E(-2f * relaxed, 0f, 0.8f * trail) * N(pose.Head);
+            }
             if (Armed)
             {
                 // A carried sword still swings from the shoulder opposite the leading leg.

@@ -14,6 +14,9 @@ struct Input
     float4 color : COLOR;
     float3 worldPos;
     float3 worldNormal;
+#ifdef ZX_FOLIAGE_SURFACE
+    float4 foliage;
+#endif
 };
 
 // Albedo from color x vertex color, darkened when wet; cloud shadow travels in Gloss, specular strength in Specular.

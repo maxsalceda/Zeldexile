@@ -43,7 +43,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxjump") >= 0 ? JumpSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxjump") >= 0 ? JumpSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxduel") >= 0 ? DuelSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxfield") >= 0 ? FieldSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxvistas") >= 0 ? ViewSequence(args[index + 1])
@@ -173,6 +174,104 @@ namespace Zeldexile.Gameplay
             Application.Quit();
         }
 
+        // "-zxshot path.png -zxhero": actual gameplay rig from several angles, with
+        // the normal camera's post processing and automatic exposure in the valley.
+        private static IEnumerator HeroSequence(string path)
+        {
+            Time.captureFramerate = 30;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 0; i < 65; i++) yield return null;
+            var world = RegionWorld.Current;
+            var cam = Camera.main;
+            if (world == null || world.Motor == null || cam == null)
+            {
+                Debug.LogError("Hero capture requires the valley player and camera.");
+                Application.Quit(1);
+                yield break;
+            }
+            var motor = world.Motor;
+            var root = motor.transform;
+            if (motor.CameraRig != null) motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            cam.nearClipPlane = 0.035f;
+            cam.fieldOfView = 30f;
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var sky = Zeldexile.World.Atmosphere.AtmosphereController.Current;
+            sky?.Set(10f, WeatherKind.Clear);
+            IEnumerator Portrait(string name, float yaw, float y, float distance, float pitch)
+            {
+                var focus = root.position + Vector3.up * (y - 0.08f);
+                var q = Quaternion.Euler(pitch, root.eulerAngles.y + 180f + yaw, 0f);
+                cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * distance, q);
+                for (int i = 0; i < 9; i++) yield return null;
+                ScreenCapture.CaptureScreenshot(stem + "-" + name + ".png");
+                yield return new WaitForEndOfFrame();
+            }
+            yield return Portrait("frente", 0f, 0.89f, 3.85f, 2f);
+            yield return Portrait("esquerda", -75f, 0.89f, 3.85f, 5f);
+            yield return Portrait("costas", 163f, 0.89f, 3.85f, 4f);
+            yield return Portrait("direita", 81f, 0.89f, 3.85f, 3f);
+            yield return Portrait("rosto", 0f, 1.56f, 0.97f, 1f);
+            yield return Portrait("perfil", -46f, 1.54f, 1.05f, 1f);
+            yield return Portrait("cinto", -62f, 0.9f, 1.66f, 13f);
+            yield return Portrait("bolsa", 124f, 1.02f, 1.9f, 8f);
+            yield return Portrait("botas", -17f, 0.27f, 1.44f, 16f);
+            sky?.Set(17.8f, WeatherKind.Clear);
+            yield return Portrait("tarde", 24f, 1.39f, 1.86f, 3f);
+            sky?.Set(23f, WeatherKind.Clear);
+            yield return Portrait("noite", -24f, 1.39f, 1.86f, 3f);
+            for (int i = 0; i < 12; i++) yield return null;
+            Application.Quit();
+        }
+
+        private struct ViewTotals
+        {
+            private long _triangles;
+            private int _matrices, _batches;
+
+            public void Add(long triangles, int matrices)
+            {
+                _triangles += triangles;
+                _matrices += matrices;
+                _batches++;
+            }
+
+            public override string ToString() => $"triangulos={_triangles} matrizes={_matrices} lotes={_batches}";
+        }
+
+        // Count the actual mesh and instance slice selected for this view, including shadow casters.
+        // This measures InstancedNature submissions, separate from the streamed grass renderer.
+        private static void RenderView(RegionWorld world, Camera cam, string id)
+        {
+            var all = new ViewTotals();
+            var vegetation = new ViewTotals();
+            var ferns = new ViewTotals();
+            void Count(Camera target, string model, Mesh mesh, int matrices)
+            {
+                if (target != cam) return;
+                long triangles = (long)(mesh.GetIndexCount(0) / 3) * matrices;
+                all.Add(triangles, matrices);
+                if (model.StartsWith("ponte_", StringComparison.Ordinal) ||
+                    model.StartsWith("rocha_", StringComparison.Ordinal) ||
+                    model.StartsWith("seixo_", StringComparison.Ordinal)) return;
+                vegetation.Add(triangles, matrices);
+                if (model.StartsWith("samambaia_", StringComparison.Ordinal)) ferns.Add(triangles, matrices);
+            }
+
+            var nature = world.Nature;
+            if (nature != null) nature.CaptureBatch += Count;
+            try
+            {
+                world.RenderFor(cam);
+            }
+            finally
+            {
+                if (nature != null) nature.CaptureBatch -= Count;
+            }
+            Debug.Log($"ZXVISTAS ponto={id} InstancedNature[{all}] vegetacao[{vegetation}] samambaias[{ferns}]");
+        }
+
         /// <summary>
         /// "-zxshot path.png -zxvistas": every documented camera spot of the open-world region (entrance, valley,
         /// woods, lookout...) at 10 h with clear sky, saved as path-{id}.png at 1600 x 900, then the game quits.
@@ -202,7 +301,7 @@ namespace Zeldexile.Gameplay
                     cam.fieldOfView = s.fov;
                     cam.transform.SetPositionAndRotation(world.WorldAt(s.u, s.v, s.above), Quaternion.Euler(s.pitch, s.yaw, 0f));
                     cam.targetTexture = rt;
-                    world.RenderFor(cam);
+                    RenderView(world, cam, s.id);
                     cam.targetTexture = null;
                     RenderTexture.active = rt;
                     tex.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);

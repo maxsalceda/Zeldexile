@@ -1,0 +1,144 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Zeldexile.Characters;
+using Zeldexile.Player;
+
+namespace Zeldexile.Tests
+{
+    public sealed class WalkTempoTests
+    {
+        private static readonly float[] Tilts = { 0.20f, 0.38f, 0.50f, 0.75f, 1f };
+
+        [UnityTest]
+        public IEnumerator StraightLine([ValueSource(nameof(Tilts))] float tilt) =>
+            HeroRunway.Run(tilt, false, (motor, rig) => Measure(motor, rig, tilt), maxFrames: 720);
+
+        private sealed class Side
+        {
+            public readonly Transform Ankle;
+            public float Height { get; private set; }
+            public int Samples { get; private set; }
+            public float Swing => _high - _low;
+            private readonly Transform _shoulder, _elbow;
+            private readonly (Transform bone, Vector3 local)[] _sole;
+            private readonly Vector3[] _previous;
+            private float _low = float.MaxValue, _high = float.MinValue, _slip, _vertical;
+            private bool _raised;
+
+            public Side(CharacterRig rig, bool left)
+            {
+                Ankle = left ? rig.AnkleL : rig.AnkleR;
+                var toes = left ? rig.ToesL : rig.ToesR;
+                _sole = rig.Contacts.Where(p => p.bone == Ankle || p.bone == toes).ToArray();
+                Assert.That(_sole.Length, Is.GreaterThan(0));
+                _previous = new Vector3[_sole.Length];
+                var skeleton = rig.Direct.Skeleton;
+                var prefix = left ? "Left" : "Right";
+                _shoulder = skeleton.Bones[skeleton.IndexOf(prefix + "Arm")];
+                _elbow = skeleton.Bones[skeleton.IndexOf(prefix + "ForeArm")];
+            }
+
+            public void Sample(float floor, float dt)
+            {
+                // Peak-to-peak sagittal swing of the visible upper arm. The runway faces +Z.
+                var arm = _elbow.position - _shoulder.position;
+                var angle = Mathf.Atan2(arm.z, -arm.y) * Mathf.Rad2Deg;
+                _low = Mathf.Min(_low, angle);
+                _high = Mathf.Max(_high, angle);
+
+                var last = Height;
+                Height = float.MaxValue;
+                for (var i = 0; i < _sole.Length; i++)
+                {
+                    var (bone, local) = _sole[i];
+                    var point = bone.TransformPoint(local);
+                    // Track the same material point through heel-to-toe roll.
+                    if (point.y - floor < Height)
+                    {
+                        Height = point.y - floor;
+                        var travel = point - _previous[i];
+                        _slip = new Vector2(travel.x, travel.z).magnitude / dt;
+                    }
+                    _previous[i] = point;
+                }
+                _vertical = Mathf.Abs(Height - last) / dt;
+            }
+
+            public bool LoadedAfterSwing(float oppositeHeight, List<float> slips)
+            {
+                // A light step clears less ground. Ignore double support and brief running flight.
+                if (Height > oppositeHeight + 0.02f) _raised = true;
+                if (Mathf.Abs(Height) > 0.035f || Height > oppositeHeight - 0.02f || _vertical > 0.3f)
+                    return false;
+                slips.Add(_slip);
+                Samples++;
+                var step = _raised;
+                _raised = false;
+                return step;
+            }
+        }
+
+        private static IEnumerator Measure(PlayerMotor motor, CharacterRig rig, float tilt)
+        {
+            Assert.That(rig.Walk, Is.Not.Null);
+            Assert.That(rig.Run, Is.Not.Null);
+            Assert.That(rig.Direct, Is.Not.Null);
+            var left = new Side(rig, true);
+            var right = new Side(rig, false);
+            var steps = new List<(Side foot, float time, float z)>();
+            var slips = new List<float>();
+            var body = motor.transform;
+            var floor = body.parent.position.y;
+            var expected = tilt <= 0.5f ? tilt * 3.2f : Mathf.Lerp(1.6f, 4f, (tilt - 0.5f) * 2f);
+            // Let acceleration and the opening step finish. Observe at least six metres even at a light tilt.
+            for (var i = 0; i < 60; i++) yield return null;
+            var start = body.position.z;
+            var elapsed = 0f;
+            var duration = Mathf.Max(3.5f, 6f / expected);
+            while (elapsed < duration)
+            {
+                left.Sample(floor, Time.deltaTime);
+                right.Sample(floor, Time.deltaTime);
+                if (elapsed > 0f)
+                {
+                    if (left.LoadedAfterSwing(right.Height, slips)) steps.Add((left, elapsed, left.Ankle.position.z));
+                    if (right.LoadedAfterSwing(left.Height, slips)) steps.Add((right, elapsed, right.Ankle.position.z));
+                }
+                yield return null;
+                Assert.That(motor.IsGrounded && !motor.Sprinting, Is.True);
+                elapsed += Time.deltaTime;
+            }
+
+            var speed = (body.position.z - start) / elapsed;
+            slips.Sort();
+            var median = slips.Count == 0 ? float.NaN : (slips[(slips.Count - 1) / 2] + slips[slips.Count / 2]) * 0.5f;
+            var n = steps.Count - 1;
+            var cadence = n > 0 ? 60f * n / (steps[n].time - steps[0].time) : float.NaN;
+            var length = n > 0 ? (steps[n].z - steps[0].z) / n : float.NaN;
+            Debug.Log(System.FormattableString.Invariant(
+                $"WalkTempo tilt={tilt:F2} speed={speed:F3} m/s supportL/R={left.Samples}/{right.Samples} medianSlip={median:F3} m/s armSwingL/R={left.Swing:F1}/{right.Swing:F1} deg steps={steps.Count} stepLength={length:F3} m cadence={cadence:F1} steps/min"));
+
+            Assert.That(speed, Is.EqualTo(expected).Within(0.05f));
+            if (tilt <= 0.5f)
+            {
+                Assert.That(cadence, Is.InRange(70f, 136f), "Walking cadence should stay natural at a light tilt.");
+                Assert.That(length, Is.InRange(0.32f, 0.88f), "Walk stride did not shorten.");
+                Assert.That(median, Is.LessThan(0.08f), "Walking foot lost its support on the runway.");
+            }
+            Assert.That(Mathf.Min(left.Swing, right.Swing), Is.GreaterThan(2f), "An arm stayed frozen.");
+            Assert.That(Mathf.Min(left.Samples, right.Samples), Is.GreaterThan(8), "Missing loaded sole.");
+            Assert.That(steps.Count, Is.GreaterThanOrEqualTo(4), "Too few steps after distinct swings.");
+            for (var i = 1; i < steps.Count; i++)
+            {
+                Assert.That(steps[i].foot, Is.Not.SameAs(steps[i - 1].foot), "The same foot landed twice.");
+                Assert.That(steps[i].time - steps[i - 1].time, Is.InRange(0.16f, 1.9f), "Irregular step timing.");
+                Assert.That(steps[i].z, Is.GreaterThan(steps[i - 1].z), "The new support did not advance.");
+            }
+            Assert.That(median, Is.LessThan(Mathf.Min(1f, speed * 0.6f)), "Gross sliding during support.");
+        }
+    }
+}

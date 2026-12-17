@@ -90,17 +90,23 @@ Shader "Zeldexile/Grass"
                 world.xz += (sway + away / max(pd, 0.16) * push * 0.55) * bend * fade;
                 world.y -= push * h * 0.22 * fade;
 
+                o.tint = ZxHash(root.xz);
                 #if defined(ZX_BLOOM)
-                float violet = smoothstep(0.38, 0.59, ZxNoise(root.xz * 0.078) + (ZxHash(root.xz) - 0.5) * 0.14);
+                // A stalk directly under a boot has almost no lateral push direction.
+                world.y -= (0.44 * saturate(1.0 - pd * 2.3)) * push * h * fade;
+                float violet = smoothstep(0.38, 0.59, ZxNoise(root.xz * 0.078) + (o.tint - 0.5) * 0.14);
                 float3 throat = lerp(float3(1.0, 0.49, 0.08), float3(0.41, 0.26, 0.83), violet);
                 float3 rim = lerp(float3(1.0, 0.92, 0.42), float3(0.89, 0.78, 1.0), violet);
                 float3 pigment = lerp(throat, rim, saturate(v.uv.x - 2.0));
-                o.petal = float4(lerp(pigment, float3(1, 0.8, 0.18), step(3.5, v.uv.x)), step(1.5, v.uv.x));
+                pigment = lerp(pigment, float3(1, 0.8, 0.18), step(3.5, v.uv.x));
+                // The same near-field material shades the amber husks and pale tips of grass ears.
+                float3 straw = lerp(float3(0.42, 0.34, 0.09), float3(1.0, 0.89, 0.51),
+                                    saturate(v.uv.x - 5.0 + (o.tint - 0.5) * 0.25));
+                o.petal = float4(lerp(pigment, straw, step(4.5, v.uv.x)), step(1.5, v.uv.x));
                 #endif
                 o.world = world;
                 o.pos = UnityWorldToClipPos(world);
                 o.height = h;
-                o.tint = ZxHash(root.xz);
                 o.blade = saturate(v.uv.x);
                 float warm;
                 float patch = ZxGroundPatch(root.xz, warm);

@@ -53,6 +53,13 @@ Shader "Zeldexile/FoliageOutline"
             {
                 UNITY_SETUP_INSTANCE_ID(v);
                 v2f o;
+                // A two-sided leaf has no closed volume for an inverted hull.
+                if (abs(v.mark.y) == 2.0)
+                {
+                    o.pos = float4(2,2,2,1);
+                    o.world = 0;
+                    return o;
+                }
                 float3 root = ZxFoliageRoot();
                 v.vertex.xyz = ZxFruitVertex(v.vertex.xyz, v.mark, v.center.xyz, root);
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
@@ -77,21 +84,10 @@ Shader "Zeldexile/FoliageOutline"
         }
 
         CGPROGRAM
-        #pragma surface ToonSurf Toon fullforwardshadows addshadow noambient nofog finalcolor:ToonFinal vertex:FoliageVert
+        #pragma surface FoliageSurf Toon fullforwardshadows addshadow noambient nofog finalcolor:ToonFinal vertex:FoliageVert
         #pragma target 3.0
         #pragma multi_compile_instancing
-        #include "ToonLighting.cginc"
-        #include "Foliage.cginc"
-
-        void FoliageVert(inout appdata_full v)
-        {
-            float3 root = ZxFoliageRoot();
-            v.vertex.xyz = ZxFruitVertex(v.vertex.xyz, v.texcoord.xy, v.texcoord1.xyz, root);
-            float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
-            float3 offset = ZxFoliageWind(root, world, v.color.a);
-            v.vertex.xyz += mul((float3x3)unity_WorldToObject, offset);
-            v.color.rgb *= ZxFoliageTint(root);
-        }
+        #include "FoliageSurface.cginc"
         ENDCG
     }
 

@@ -222,9 +222,15 @@ namespace Zeldexile.Gameplay
                     kind.CastShadows = false;
                     kind.WindStrength = 0f;
                     break;
+                case "raiz":
+                    kind.DrawDistance = 65f;
+                    kind.Outline = false;
+                    kind.WindStrength = 0f;
+                    break;
                 case "galho":
                 case "folhas":
-                    kind.DrawDistance = 80f;
+                case "cogumelos":
+                    kind.DrawDistance = model == "folhas_cobre" || model == "cogumelos_mel" ? 45f : 80f;
                     kind.Outline = false;
                     kind.CastShadows = false;
                     kind.WindStrength = 0f;
@@ -234,7 +240,13 @@ namespace Zeldexile.Gameplay
                     kind.Outline = false;
                     kind.CastShadows = false;
                     break;
-                default: // samambaia, flores
+                case "samambaia":
+                    kind.LodDistance = 29f;
+                    kind.DrawDistance = 90f;
+                    kind.Outline = false;
+                    kind.CastShadows = false;
+                    break;
+                default: // flores
                     kind.DrawDistance = 90f;
                     kind.Outline = false;
                     kind.CastShadows = false;
@@ -311,6 +323,9 @@ namespace Zeldexile.Gameplay
                 if (kind.Near == null) continue;
                 Nature.Add(kind, Matrix4x4.TRS(position, rotation, Vector3.one * inst.Scale), RadiusOf(layer) * inst.Scale);
                 AddCollider(colliders, layer, inst, id, position, rotation, kind);
+                if (layer == ScatterCatalog.BroadTree) ForestFloor.UnderTree(this, inst, false);
+                else if (layer == ScatterCatalog.OrangeTree || layer == ScatterCatalog.PearTree)
+                    ForestFloor.UnderTree(this, inst, true);
                 var contact = ContactOf(layer);
                 if (contact.x > 0f)
                     _contacts.Add(new RegionTerrainBuilder.ContactSpot { U = inst.U, V = inst.V, Radius = contact.x * inst.Scale, Strength = contact.y });
@@ -336,6 +351,8 @@ namespace Zeldexile.Gameplay
         private Quaternion Orientation(string layer, ScatterInstance inst)
         {
             var yaw = Quaternion.Euler(0f, inst.Yaw, 0f);
+            if (layer == ScatterCatalog.Fern)
+                return Quaternion.FromToRotation(Vector3.up, GroundNormal(inst.U, inst.V)) * yaw;
             if (layer == ScatterCatalog.Log || layer == ScatterCatalog.Branch || layer == ScatterCatalog.Rock ||
                 layer == ScatterCatalog.Boulder || layer == ScatterCatalog.Pebble)
             {
@@ -403,6 +420,7 @@ namespace Zeldexile.Gameplay
                     go = new GameObject(id);
                     var cap = go.AddComponent<CapsuleCollider>();
                     cap.radius = radius * inst.Scale;
+                    ForestFloor.Roots(this, position, cap.radius, inst.Yaw * Mathf.Deg2Rad);
                     cap.height = (layer == ScatterCatalog.BroadTree ? 5f : 2.6f) * inst.Scale;
                     cap.center = Vector3.up * cap.height * 0.5f;
                     break;
@@ -471,6 +489,7 @@ namespace Zeldexile.Gameplay
                 if (poi.kind != "arvore_ancia") continue;
                 var kind = Kind("arvore_ancia");
                 var p = WorldAt(poi.u, poi.v, -0.3f);
+                ForestFloor.Roots(this, p, 1f, 0.52f);
                 Nature.Add(kind, Matrix4x4.TRS(p, Quaternion.Euler(0f, 30f, 0f), Vector3.one), 12f);
                 _contacts.Add(new RegionTerrainBuilder.ContactSpot { U = poi.u, V = poi.v, Radius = 5f, Strength = 0.35f });
                 var trunk = new GameObject(poi.id).AddComponent<CapsuleCollider>();

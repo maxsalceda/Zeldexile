@@ -46,6 +46,22 @@ namespace Zeldexile.Tests
             foreach (var (stage, ms) in _world.Timings) TestContext.WriteLine($"{stage}: {ms} ms");
         }
 
+        [Test]
+        public void UnderstoryUsesInstancedMeshesWithCheaperDistantFronds()
+        {
+            foreach (var model in new[] { "raiz", "folhas_cobre", "cogumelos_mel", "samambaia_0", "samambaia_1" })
+            {
+                var kind = _world.Kind(model);
+                Assert.That(kind.Near, Is.Not.Null, model);
+                Assert.That(kind.Near.bounds.size.sqrMagnitude, Is.GreaterThan(0.001f), model);
+                Assert.That(kind.Near.vertexCount, Is.EqualTo(kind.Near.normals.Length), model);
+                if (!model.StartsWith("samambaia")) continue;
+                Assert.That(kind.Far, Is.Not.Null, model);
+                Assert.That(kind.Far.GetIndexCount(0), Is.LessThan(kind.Near.GetIndexCount(0) / 4), model);
+                Assert.That(kind.LodDistance, Is.LessThan(kind.DrawDistance), model);
+            }
+        }
+
         /// <summary>Writes the expansion connections (with their built heights) and the land cover shares.</summary>
         [Test]
         public void WritesConnectionsAndCover()

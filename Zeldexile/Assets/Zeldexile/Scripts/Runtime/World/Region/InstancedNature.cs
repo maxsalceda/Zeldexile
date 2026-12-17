@@ -34,20 +34,25 @@ namespace Zeldexile.World.Region
         }
 
         public const float CellSize = 50f;
+        private const int MaxMatrices = 500;
 
         private readonly List<Kind> _kinds = new List<Kind>();
         private readonly Dictionary<(Kind, int, int), Batch> _lookup = new Dictionary<(Kind, int, int), Batch>();
         private readonly List<Batch> _batches = new List<Batch>();
+        private readonly Plane[] _planes = new Plane[6];
         private Material _outlined;
         private Material _plain;
         private Material _outlinedStill;
         private Material _plainStill;
 
         public int InstanceCount { get; private set; }
-        public int BatchCount => _batches.Count;
+        public int BatchCount { get; private set; }
         /// <summary>Instances and draw calls submitted in the last frame (for the performance report).</summary>
         public int DrawnInstances { get; private set; }
         public int DrawnBatches { get; private set; }
+
+        // Capture-only, scoped to the explicit camera draw in RegionWorld.RenderFor.
+        internal event System.Action<Camera, string, Mesh, int> CaptureBatch;
 
         private static readonly int WindId = Shader.PropertyToID("_WindStrength");
 
@@ -88,6 +93,7 @@ namespace Zeldexile.World.Region
                 _batches.Add(batch);
             }
 
+            if (batch.Matrices.Count % MaxMatrices == 0) BatchCount++;
             batch.Matrices.Add(matrix);
             var extent = Vector3.one * radius;
             batch.Bounds.Encapsulate(new Bounds((Vector3)p + Vector3.up * radius, extent * 2f));
@@ -106,7 +112,7 @@ namespace Zeldexile.World.Region
         public void Draw(Camera cam, bool exclusive)
         {
             var eye = cam.transform.position;
-            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             var shadowRange = QualitySettings.shadowDistance + CellSize;
             DrawnInstances = 0;
             DrawnBatches = 0;
@@ -116,7 +122,7 @@ namespace Zeldexile.World.Region
                 var d2 = b.Bounds.SqrDistance(eye);
                 if (d2 > k.DrawDistance * k.DrawDistance) continue;
                 var castsShadow = k.CastShadows && d2 < shadowRange * shadowRange;
-                if (!castsShadow && !GeometryUtility.TestPlanesAABB(planes, b.Bounds)) continue;
+                if (!castsShadow && !GeometryUtility.TestPlanesAABB(_planes, b.Bounds)) continue;
                 var near = d2 < k.LodDistance * k.LodDistance || k.Far == null;
                 var mesh = near ? k.Near : k.Far;
                 if (mesh == null) continue;
@@ -128,12 +134,22 @@ namespace Zeldexile.World.Region
                     worldBounds = b.Bounds,
                     shadowCastingMode = castsShadow ? ShadowCastingMode.On : ShadowCastingMode.Off,
                     receiveShadows = true,
-                    layer = gameObject.layer,
-                    camera = exclusive ? cam : null
+                    layer = gameObject.layer
                 };
-                Graphics.RenderMeshInstanced(rp, mesh, 0, b.Matrices);
+                // Preserve the entire cell's bounds, LOD and shadows across slices. The List
+                // overload accepts a start index, so even large cells need no temporary arrays.
+                for (int start = 0; start < b.Matrices.Count; start += MaxMatrices)
+                {
+                    int count = Mathf.Min(MaxMatrices, b.Matrices.Count - start);
+                    if (exclusive)
+                    {
+                        rp.camera = cam;
+                        CaptureBatch?.Invoke(cam, k.Name, mesh, count);
+                    }
+                    Graphics.RenderMeshInstanced(rp, mesh, 0, b.Matrices, count, start);
+                    DrawnBatches++;
+                }
                 DrawnInstances += b.Matrices.Count;
-                DrawnBatches++;
             }
         }
     }

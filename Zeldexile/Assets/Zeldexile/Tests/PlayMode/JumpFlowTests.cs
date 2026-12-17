@@ -10,21 +10,10 @@ using Zeldexile.Player;
 
 namespace Zeldexile.Tests
 {
-    public sealed class JumpFlowTests
+    internal static class HeroRunway
     {
-        [UnityTest]
-        public IEnumerator WalkJumpAndKeepWalking() => Run(0.5f, false, false);
-
-        [UnityTest]
-        public IEnumerator SprintReleasesTheBodyUntilTouchdown() => Run(1f, true, false);
-
-        [UnityTest]
-        public IEnumerator OpenGliderAndLandRunning() => Run(1f, false, true);
-
-        [UnityTest]
-        public IEnumerator CloseGliderAndResumeFalling() => Run(1f, false, true, close: true);
-
-        private static IEnumerator Run(float tilt, bool sprint, bool glide, bool close = false)
+        internal static IEnumerator Run(float tilt, bool sprint, System.Func<PlayerMotor, CharacterRig, IEnumerator> drive,
+            int maxFrames = 240)
         {
             var fps = Time.captureFramerate;
             var move = PlayerInputReader.ScriptedMove;
@@ -32,7 +21,7 @@ namespace Zeldexile.Tests
             var jump = PlayerInputReader.ScriptedJump;
             // ScriptedJump is consumed by the first reader. Keep any existing scene and its player intact.
             var readers = Object.FindObjectsByType<PlayerInputReader>().Where(r => r.enabled).ToArray();
-            var floor = new GameObject("Jump test runway");
+            var floor = new GameObject("Movement test runway");
             try
             {
                 foreach (var reader in readers) reader.enabled = false;
@@ -48,11 +37,11 @@ namespace Zeldexile.Tests
                 var motor = BuildHero(floor.transform, out var rig);
                 Physics.SyncTransforms();
                 var sampler = floor.AddComponent<MovementPoseSampler>();
-                sampler.Frames = Drive(motor, rig, sprint, glide, close);
-                for (var i = 0; i < 240 && sampler != null && sampler.Frames != null; i++) yield return null;
-                Assert.That(sampler != null, Is.True, "The test scene disappeared during the jump.");
+                sampler.Frames = drive(motor, rig);
+                for (var i = 0; i < maxFrames && sampler != null && sampler.Frames != null; i++) yield return null;
+                Assert.That(sampler != null, Is.True, "The test scene disappeared during movement.");
                 if (sampler.Error != null) ExceptionDispatchInfo.Capture(sampler.Error).Throw();
-                Assert.That(sampler.Frames, Is.Null, "LateUpdate did not finish the jump.");
+                Assert.That(sampler.Frames, Is.Null, "LateUpdate did not finish the movement test.");
             }
             finally
             {
@@ -72,7 +61,7 @@ namespace Zeldexile.Tests
 
         private static PlayerMotor BuildHero(Transform parent, out CharacterRig rig)
         {
-            var hero = new GameObject("Jump test hero") { layer = 2 };
+            var hero = new GameObject("Movement test hero") { layer = 2 };
             hero.transform.SetParent(parent, false);
             hero.transform.localPosition = Vector3.up * 0.1f;
             var controller = hero.AddComponent<CharacterController>();
@@ -106,6 +95,24 @@ namespace Zeldexile.Tests
             presenter.Sprinting = () => motor.Sprinting;
             return motor;
         }
+    }
+
+    public sealed class JumpFlowTests
+    {
+        [UnityTest]
+        public IEnumerator WalkJumpAndKeepWalking() => Run(0.5f, false, false);
+
+        [UnityTest]
+        public IEnumerator SprintReleasesTheBodyUntilTouchdown() => Run(1f, true, false);
+
+        [UnityTest]
+        public IEnumerator OpenGliderAndLandRunning() => Run(1f, false, true);
+
+        [UnityTest]
+        public IEnumerator CloseGliderAndResumeFalling() => Run(1f, false, true, close: true);
+
+        private static IEnumerator Run(float tilt, bool sprint, bool glide, bool close = false) =>
+            HeroRunway.Run(tilt, sprint, (motor, rig) => Drive(motor, rig, sprint, glide, close));
 
         private static IEnumerator Drive(PlayerMotor motor, CharacterRig rig, bool sprint, bool glide, bool close)
         {

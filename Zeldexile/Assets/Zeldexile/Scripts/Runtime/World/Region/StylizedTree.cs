@@ -15,10 +15,11 @@ namespace Zeldexile.World.Region
     {
         public const string Prefix = "arvore_copa_";
 
-        private struct Lobe
+        private sealed class Lobe
         {
             public Vector3 Center;
             public Vector3 Radii;
+            public Vector3[] Surface;
         }
 
         internal sealed class Builder
@@ -27,7 +28,8 @@ namespace Zeldexile.World.Region
             public readonly List<Vector3> Normals = new List<Vector3>();
             public readonly List<Color> Colors = new List<Color>();
             public readonly List<Vector4> Centers = new List<Vector4>();
-            /// <summary>TEXCOORD0: x = a fruit's rank among the tree's fruit (0..1), y = 1 on fruit, 0 elsewhere.</summary>
+            /// <summary>UV0.y: foliage -1, spray -2, wood -3, fruit/stem 1, fruit leaf 2.
+            /// UV0.x: local light, tip weight, or the shared rank of the fruit assembly.</summary>
             public readonly List<Vector2> Marks = new List<Vector2>();
             public readonly List<int> Triangles = new List<int>();
 
@@ -78,6 +80,7 @@ namespace Zeldexile.World.Region
         /// <summary>The mesh for a nature model name built in code, or null when the name is not one of them.</summary>
         public static Mesh ForModel(string name)
         {
+            if (name == "raiz") return Root(name);
             var far = name.EndsWith("_lod");
             var bare = far ? name.Substring(0, name.Length - 4) : name;
             if (bare == "arvore_ancia") return Crowned(Ancient(), far, name);
@@ -209,12 +212,12 @@ namespace Zeldexile.World.Region
             for (var i = 0; i < ring; i++)
             {
                 var a = turn + i * Mathf.PI * 2f / ring + Range(rng, -0.25f, 0.25f);
-                var reach = crownRadius * Range(rng, spec.Reach - 0.06f, spec.Reach + 0.06f);
-                var r = crownRadius * Range(rng, spec.LobeSize - 0.05f, spec.LobeSize + 0.05f);
+                var reach = crownRadius * Range(rng, spec.Reach - 0.11f, spec.Reach + 0.14f);
+                var r = crownRadius * Range(rng, spec.LobeSize - 0.08f, spec.LobeSize + 0.07f);
                 lobes.Add(new Lobe
                 {
-                    Center = crown + new Vector3(Mathf.Cos(a) * reach, crownHeight * Range(rng, -0.28f, 0.18f), Mathf.Sin(a) * reach),
-                    Radii = new Vector3(r, r * Range(rng, 0.72f, 0.86f), r)
+                    Center = crown + new Vector3(Mathf.Cos(a) * reach, crownHeight * Range(rng, -0.36f, 0.25f), Mathf.Sin(a) * reach),
+                    Radii = new Vector3(r * Range(rng, 0.91f, 1.14f), r * Range(rng, 0.54f, 0.78f), r)
                 });
             }
 
@@ -222,11 +225,11 @@ namespace Zeldexile.World.Region
             {
                 var a = turn + 0.6f + i * Mathf.PI * 2f / spec.Tops;
                 var r = crownRadius * Range(rng, 0.4f, 0.48f);
-                var off = spec.Tops > 1 ? crownRadius * 0.28f : 0f;
+                var off = spec.Tops > 1 ? crownRadius * Range(rng, 0.17f, 0.4f) : 0f;
                 lobes.Add(new Lobe
                 {
-                    Center = crown + new Vector3(Mathf.Cos(a) * off, crownHeight * Range(rng, 0.42f, 0.55f), Mathf.Sin(a) * off),
-                    Radii = new Vector3(r, r * 0.8f, r)
+                    Center = crown + new Vector3(Mathf.Cos(a) * off, crownHeight * Range(rng, 0.36f, 0.62f), Mathf.Sin(a) * off),
+                    Radii = new Vector3(r, r * 0.72f, r * 0.87f)
                 });
             }
 
@@ -236,8 +239,24 @@ namespace Zeldexile.World.Region
                 var r = crownRadius * Range(rng, 0.32f, 0.38f);
                 lobes.Add(new Lobe
                 {
-                    Center = crown + new Vector3(Mathf.Cos(a) * crownRadius * 0.62f, -crownHeight * 0.42f, Mathf.Sin(a) * crownRadius * 0.62f),
-                    Radii = new Vector3(r, r * 0.75f, r)
+                    Center = crown + new Vector3(Mathf.Cos(a) * crownRadius * 0.56f, -crownHeight * 0.43f, Mathf.Sin(a) * crownRadius * 0.56f),
+                    Radii = new Vector3(r, r * 0.57f, r)
+                });
+            }
+
+            // Secondary shelves overhang the lower margins. At distance the same peaks,
+            // clearances and fruit anchors remain, only the leaf sprays disappear.
+            for (var i = 1; i <= ring; i++)
+            {
+                var host = lobes[i];
+                var outwards = Vector3.ProjectOnPlane(host.Center - crown, Vector3.up).normalized;
+                var side = Vector3.Cross(outwards, Vector3.up);
+                var drop = Range(rng, -0.6f, 0.35f);
+                var offset = outwards * 0.61f + side * (i % 2 == 0 ? 0.37f : -0.42f) + Vector3.up * drop;
+                lobes.Add(new Lobe
+                {
+                    Center = host.Center + Vector3.Scale(host.Radii, offset),
+                    Radii = Vector3.Scale(host.Radii, new Vector3(0.59f, 0.53f, 0.6f))
                 });
             }
 
@@ -247,33 +266,50 @@ namespace Zeldexile.World.Region
             var barkDark = NaturePalette.Slot("barkdark");
             barkDark.a = 0f;
 
-            // Trunk: flared roots, a slight bend toward the lean, then limbs fanning into the side lobes.
-            var sides = far ? 5 : 8;
-            var trunkPoints = new List<Vector3>();
-            var trunkRadii = new List<float>();
-            for (var k = 0; k <= 4; k++)
+            if (spec.Trunk)
             {
-                var t = k / 4f;
-                trunkPoints.Add(new Vector3(lean.x * t * t, trunkHeight * t * 1.05f - 0.15f, lean.z * t * t));
-                trunkRadii.Add(trunkRadius * (k == 0 ? spec.Flare : Mathf.Lerp(1.15f, 0.62f, t)));
-            }
-
-            if (spec.Trunk) Tube(b, trunkPoints, trunkRadii, sides, barkDark, bark);
-            if (!far && spec.Limbs)
-            {
-                var scale = crownRadius / 4.8f;
-                for (var i = 1; i <= ring; i++)
+                // A counterbend below the fork and low root ridges break the straight pole.
+                var bend = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)) * trunkRadius * 0.52f;
+                var trunk = new List<Vector3>
                 {
-                    var end = Vector3.Lerp(top, lobes[i].Center, 0.72f) + Vector3.down * 0.3f * scale;
-                    var start = top + Vector3.down * Range(rng, 0.4f, 1.1f) * trunkHeight / 3.9f;
-                    var mid = Vector3.Lerp(start, end, 0.5f) + Vector3.up * 0.35f * scale;
-                    Tube(b, new List<Vector3> { start, mid, end },
-                        new List<float> { trunkRadius * 0.45f, trunkRadius * 0.3f, trunkRadius * 0.14f }, 5, bark, bark);
+                    Vector3.down * Mathf.Max(0.26f, trunkRadius),
+                    bend * 0.17f + Vector3.up * trunkHeight * 0.11f,
+                    bend + top * 0.41f,
+                    top * 0.7f + bend * 0.24f,
+                    top,
+                    Vector3.Lerp(top, crown, 0.6f)
+                };
+                Tube(b, trunk, new List<float> { trunkRadius * spec.Flare, trunkRadius * 1.09f,
+                    trunkRadius * 0.91f, trunkRadius * 0.79f, trunkRadius * 0.54f, trunkRadius * 0.23f },
+                    far ? 5 : 9, barkDark, bark);
+
+                var limbs = new System.Random(spec.Seed + 311);
+                for (var i = 1; spec.Limbs && i <= ring; i++)
+                {
+                    var end = lobes[i].Center;
+                    var start = Vector3.Lerp(trunk[3], top, Range(limbs, 0.05f, 0.87f));
+                    var twist = Vector3.Cross(Vector3.up, end - start).normalized * Range(limbs, -0.16f, 0.16f) * crownRadius;
+                    var elbow = Vector3.Lerp(start, end, 0.48f) + twist - Vector3.up * crownHeight * 0.09f;
+                    var tip = Vector3.Lerp(elbow, end, 0.62f) + Vector3.up * crownHeight * 0.08f;
+                    var radius = trunkRadius * Range(limbs, 0.38f, 0.54f);
+                    if (far)
+                    {
+                        if (i % 2 == 0) continue;
+                        Tube(b, new List<Vector3> { start, elbow, end },
+                            new List<float> { radius, radius * 0.7f, radius * 0.23f }, 3, barkDark, bark);
+                        continue;
+                    }
+                    Tube(b, new List<Vector3> { start, elbow, tip, end },
+                        new List<float> { radius, radius * 0.74f, radius * 0.4f, radius * 0.15f }, 5, barkDark, bark);
+                    var fork = end - twist * 0.75f - Vector3.up * lobes[i].Radii.y * 0.29f;
+                    Tube(b, new List<Vector3> { elbow, Vector3.Lerp(elbow, fork, 0.54f) - twist * 0.32f, fork },
+                        new List<float> { radius * 0.44f, radius * 0.29f, radius * 0.08f }, 3, barkDark, bark);
                 }
             }
 
-            var detail = far ? 1 : 2;
-            foreach (var lobe in lobes) AddLobe(b, lobe, lobes, crown, crownRadii, detail, far, spec);
+            var largeCount = lobes.Count - ring;
+            for (var i = 0; i < lobes.Count; i++)
+                AddLobe(b, lobes[i], lobes, crown, crownRadii, i < largeCount ? 1 : 0, far, spec);
             if (spec.Fruit != null) AddFruit(b, rng, lobes, spec, far);
             return Finish(b, name);
         }
@@ -290,13 +326,13 @@ namespace Zeldexile.World.Region
             color.a = 1f;
             var size = spec.FruitSize * Mathf.Clamp(spec.CrownRadius / 2.2f, 1f, 1.6f);
             var radii = pear ? new Vector3(size * 0.85f, size * 1.15f, size * 0.85f) : Vector3.one * size;
-            var sphere = UnitSphere(far ? 1 : 2);
-            var count = far ? spec.FruitCount / 2 : spec.FruitCount;
+            var sphere = UnitSphere(far ? 0 : 1);
+            var count = spec.FruitCount;
             var placed = 0;
             var taken = new List<Vector3>();
             for (var attempt = 0; placed < count && attempt < count * 40; attempt++)
             {
-                var lobe = lobes[rng.Next(lobes.Count)];
+                var lobe = lobes[rng.Next(lobes.Count - spec.Ring)];
                 var a = Range(rng, 0f, Mathf.PI * 2f);
                 var y = Range(rng, -0.6f, 0.45f);
                 var group = rng.NextDouble() < 0.35 ? 1 : rng.Next(2, 4);
@@ -308,8 +344,9 @@ namespace Zeldexile.World.Region
                     var gy = Mathf.Clamp(y + Range(rng, -spread, spread * 0.4f), -0.75f, 0.55f);
                     var r = Mathf.Sqrt(Mathf.Max(0f, 1f - gy * gy));
                     var dir = new Vector3(Mathf.Cos(ga) * r, gy, Mathf.Sin(ga) * r);
-                    var surface = LobeSurface(lobe, dir, far, out var normal);
-                    var at = surface + normal * size * 0.45f;
+                    if (!LobeSurface(lobe, dir, out var surface)) continue;
+                    var normal = new Vector3(dir.x / lobe.Radii.x, dir.y / lobe.Radii.y, dir.z / lobe.Radii.z).normalized;
+                    var at = surface + normal * size * 0.59f - Vector3.up * size * 0.15f;
                     if (Buried(at, lobe, lobes) || Crowded(at, taken, size * 2.1f)) continue;
                     taken.Add(at);
                     var mark = new Vector2((placed + 0.5f) / Mathf.Max(1, count), 1f);
@@ -320,14 +357,17 @@ namespace Zeldexile.World.Region
                         var q = Vector3.Scale(u, radii);
                         if (pear)
                         {
-                            var swell = 1f + 0.32f * Mathf.Pow(0.5f - 0.5f * u.y, 2f);
+                            var swell = 1f - 0.27f * u.y - 0.22f * Mathf.Max(0f, u.y);
                             q = new Vector3(q.x * swell, q.y, q.z * swell);
                         }
-                        b.Add(at + q, u, color, new Vector4(at.x, at.y, at.z, 0.4f), mark);
+                        var shade = color * (0.84f + 0.16f * u.y + 0.07f * Hash(placed, spec.Seed, 17));
+                        shade.a = 1f;
+                        b.Add(at + q, u, shade, new Vector4(at.x, at.y, at.z, 0.25f), mark);
                     }
 
                     for (var t = 0; t < sphere.Triangles.Count; t += 3)
                         b.Tri(start + sphere.Triangles[t], start + sphere.Triangles[t + 1], start + sphere.Triangles[t + 2], at);
+                    if (!far && spec.Trunk) FruitStem(b, at, radii.y, normal, mark);
                     placed++;
                 }
             }
@@ -340,13 +380,76 @@ namespace Zeldexile.World.Region
             return false;
         }
 
-        /// <summary>A point on a lobe's displaced surface along a unit direction, and its outward normal.</summary>
-        private static Vector3 LobeSurface(Lobe lobe, Vector3 dir, bool far, out Vector3 normal)
+        // Intersect the actual triangles, not the analytic ellipsoid: the latter can leave
+        // floating fruit on large trees, especially where a low-poly face cuts across a bulge.
+        private static bool LobeSurface(Lobe lobe, Vector3 direction, out Vector3 surface)
         {
-            var raw = lobe.Center + Vector3.Scale(dir, lobe.Radii);
-            var bump = (Noise(raw * 0.42f) - 0.5f) * 0.34f + (Noise(raw * 1.25f + Vector3.one * 7.1f) - 0.5f) * 0.2f;
-            normal = new Vector3(dir.x / lobe.Radii.x, dir.y / lobe.Radii.y, dir.z / lobe.Radii.z).normalized;
-            return lobe.Center + Vector3.Scale(dir, lobe.Radii) * (1f + bump * (far ? 0.6f : 1f));
+            var ray = Vector3.Scale(direction, lobe.Radii);
+            var tris = UnitSphere(1).Triangles;
+            for (var i = 0; i < tris.Count; i += 3)
+            {
+                var a = lobe.Surface[tris[i]];
+                var ab = lobe.Surface[tris[i + 1]] - a;
+                var ac = lobe.Surface[tris[i + 2]] - a;
+                var h = Vector3.Cross(ray, ac);
+                var det = Vector3.Dot(ab, h);
+                if (Mathf.Abs(det) < 1e-7f) continue;
+                var v = lobe.Center - a;
+                var u = Vector3.Dot(v, h) / det;
+                if (u < 0f || u > 1f) continue;
+                var q = Vector3.Cross(v, ab);
+                var w = Vector3.Dot(ray, q) / det;
+                if (w < 0f || u + w > 1f || Vector3.Dot(ac, q) / det <= 0f) continue;
+                surface = a + ab * u + ac * w;
+                return true;
+            }
+            surface = default;
+            return false;
+        }
+
+        private static void FruitStem(Builder b, Vector3 at, float height, Vector3 n, Vector2 mark)
+        {
+            var outward = Vector3.ProjectOnPlane(n, Vector3.up).normalized;
+            var side = Vector3.Cross(outward, Vector3.up);
+            var stalk = Leaf("barkdark");
+            var basePoint = at + Vector3.up * (0.85f * height);
+            var node = at + (Vector3.up * 1.35f - outward * 0.23f) * height;
+            var center = new Vector4(at.x, at.y, at.z, 0f);
+            var start = b.Vertices.Count;
+            for (var i = 0; i < 3; i++)
+            {
+                var a = i * 2f * Mathf.PI / 3f;
+                var d = outward * Mathf.Cos(a) + side * Mathf.Sin(a);
+                b.Add(basePoint + d * (0.11f * height), d, stalk, center, mark);
+                b.Add(node + d * (0.07f * height), d, stalk, center, mark);
+            }
+            for (var i = 0; i < 3; i++)
+            {
+                var k = start + 2 * i;
+                var next = start + 2 * ((i + 1) % 3);
+                b.Tri(k, k + 1, next, basePoint);
+                b.Tri(k + 1, next + 1, next, basePoint);
+            }
+            var tip = node + (side * (mark.x > 0.5f ? 1.35f : -1.35f) + outward * 0.47f - Vector3.up * 0.27f) * height;
+            Blade(b, node, tip, (outward - Vector3.up) * (height * 0.29f), (outward + Vector3.up).normalized,
+                Leaf("leafdark"), Leaf("fruitleaf"), center, new Vector2(mark.x, 2f));
+        }
+
+        // The same vertex normals on both faces keep the painted leaf color continuous at grazing angles.
+        private static void Blade(Builder b, Vector3 root, Vector3 tip, Vector3 width, Vector3 normal,
+            Color baseColor, Color tipColor, Vector4 center, Vector2 mark)
+        {
+            var mid = Vector3.Lerp(root, tip, 0.46f) + normal * width.magnitude * 0.42f;
+            var start = b.Add(root, normal, baseColor, center, mark);
+            if (mark.y < 0f) mark.x = 0.48f;
+            var left = b.Add(mid - width, normal, Color.Lerp(baseColor, tipColor, 0.45f), center, mark);
+            var right = b.Add(mid + width, normal, tipColor, center, mark);
+            if (mark.y < 0f) mark.x = 1f;
+            var end = b.Add(tip, normal, tipColor, center, mark);
+            b.Triangles.Add(start); b.Triangles.Add(left); b.Triangles.Add(right);
+            b.Triangles.Add(left); b.Triangles.Add(end); b.Triangles.Add(right);
+            b.Triangles.Add(start); b.Triangles.Add(right); b.Triangles.Add(left);
+            b.Triangles.Add(left); b.Triangles.Add(right); b.Triangles.Add(end);
         }
 
         /// <summary>
@@ -359,8 +462,8 @@ namespace Zeldexile.World.Region
             var rng = new System.Random(700 + variant * 13);
             var height = new[] { 9f, 12f }[variant];
             var baseRadius = new[] { 2.1f, 2.6f }[variant];
-            var tiers = far ? 4 : new[] { 6, 7 }[variant];
-            var segments = far ? 7 : 14;
+            var tiers = new[] { 6, 7 }[variant];
+            var segments = far ? 6 : 12;
 
             var b = new Builder();
             var bark = NaturePalette.Slot("barkdark");
@@ -383,7 +486,8 @@ namespace Zeldexile.World.Region
                 var y0 = bottom + i * spacing;
                 var tall = spacing * (i == tiers - 1 ? 2.4f : 1.9f);
                 var radius = Mathf.Lerp(baseRadius, baseRadius * 0.28f, t) * Range(rng, 0.92f, 1.08f);
-                var apex = new Vector3(Range(rng, -0.06f, 0.06f), y0 + tall, Range(rng, -0.06f, 0.06f));
+                var offset = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)) * (t * t * baseRadius * 0.14f);
+                var apex = new Vector3(Range(rng, -0.06f, 0.06f), y0 + tall, Range(rng, -0.06f, 0.06f)) + offset;
                 var axis = new Vector3(0f, y0 + tall * 0.4f, 0f);
                 var twist = turn + i * 0.7f;
 
@@ -396,23 +500,49 @@ namespace Zeldexile.World.Region
                 {
                     var a = twist + s * Mathf.PI * 2f / segments;
                     var radial = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                    var tip = s % 2 == 0 ? 1f : 0.8f;
-                    var rr = radius * tip * (1f + (Noise(new Vector3(a * 3f, i * 5.3f, variant)) - 0.5f) * 0.18f);
-                    var rimPos = radial * rr + Vector3.up * (y0 - (tip > 0.9f ? radius * 0.14f : 0f));
-                    var waistPos = radial * rr * 0.58f + Vector3.up * (y0 + tall * 0.42f);
-                    var underPos = radial * radius * 0.22f + Vector3.up * (y0 + tall * 0.12f);
-                    rim[s] = b.Add(rimPos, PineNormal(rimPos, radial, 0.35f, center, whole), Shade(dark, mid, light, 0.35f + t * 0.35f), outline);
-                    waist[s] = b.Add(waistPos, PineNormal(waistPos, radial, 0.6f, center, whole), Shade(dark, mid, light, 0.6f + t * 0.35f), outline);
-                    under[s] = b.Add(underPos, Vector3.down, Shade(dark, mid, light, 0.05f), outline);
+                    var tip = s % 2 == 0 || far ? 1f : 0.69f;
+                    var whorl = Noise(new Vector3(a * 3f, i * 5.3f, variant)) - 0.5f;
+                    var rr = radius * tip * (1f + whorl * 0.35f);
+                    var rimPos = radial * rr + Vector3.up * (y0 - radius * ((tip > 0.9f ? 0.16f : 0f) + whorl * 0.32f)) + offset;
+                    var waistPos = radial * rr * 0.58f + Vector3.up * (y0 + tall * 0.42f) + offset;
+                    var underPos = radial * radius * 0.22f + Vector3.up * (y0 + tall * 0.12f) + offset;
+                    var lum = 0.36f + t * 0.36f + whorl * 0.22f;
+                    rim[s] = b.Add(rimPos, PineNormal(rimPos, radial, 0.35f, center, whole), Shade(dark, mid, light, lum), outline, new Vector2(lum, -1f));
+                    waist[s] = b.Add(waistPos, PineNormal(waistPos, radial, 0.6f, center, whole), Shade(dark, mid, light, lum + 0.2f), outline, new Vector2(lum + 0.2f, -1f));
+                    if (far) continue;
+                    under[s] = b.Add(underPos, Vector3.down, dark, outline, new Vector2(0.05f, -1f));
+
+                    // Drooping sprays fan out along the long branches. Draw their
+                    // tips back up towards the light, breaking the conical silhouette.
+                    var side = Vector3.Cross(Vector3.up, radial);
+                    var spray = new Vector4(rimPos.x, rimPos.y, rimPos.z, 0f);
+                    var baseTint = Shade(dark, mid, light, lum - 0.12f);
+                    float length = radius * (0.26f + whorl * 0.10f);
+                    for (int j = -1; j <= 1; j++)
+                    {
+                        var root = Vector3.Lerp(rimPos, waistPos, j == 0 ? 0.12f : 0.30f);
+                        var dir = radial * (j == 0 ? 1.0f : 0.66f) + side * (j * 0.63f + whorl * 0.23f);
+                        var end = root + length * (dir - Vector3.up * (0.72f + whorl * 0.33f));
+                        var normal = (dir + Vector3.up * 1.14f).normalized;
+                        var width = Vector3.Cross(Vector3.up, dir).normalized * (length * 0.40f);
+                        var tint = Shade(dark, mid, light, lum + 0.21f + whorl * 0.17f);
+                        Blade(b, root, end, width, normal, baseTint, tint, spray, new Vector2(0f, -2f));
+                    }
                 }
 
-                var peak = b.Add(apex, Vector3.up, Shade(dark, mid, light, 1f), outline);
+                var peak = b.Add(apex, Vector3.up, light, outline, new Vector2(1f, -1f));
+                var bottomCap = far ? b.Add(new Vector3(0f, y0, 0f), Vector3.down, dark, outline, new Vector2(0f, -1f)) : -1;
                 for (var s = 0; s < segments; s++)
                 {
                     var n = (s + 1) % segments;
                     b.Tri(rim[s], waist[s], rim[n], axis);
                     b.Tri(rim[n], waist[s], waist[n], axis);
                     b.Tri(waist[s], peak, waist[n], axis);
+                    if (far)
+                    {
+                        b.Tri(rim[s], rim[n], bottomCap, axis);
+                        continue;
+                    }
                     b.Tri(rim[s], rim[n], under[s], axis + Vector3.up * tall);
                     b.Tri(rim[n], under[n], under[s], axis + Vector3.up * tall);
                 }
@@ -458,95 +588,121 @@ namespace Zeldexile.World.Region
             var light = spec.Light;
             var sphere = UnitSphere(detail);
             var center = new Vector4(crown.x, crown.y, crown.z, 1f);
-            var lumps = far ? 0.6f : 1f;
-
             var index = new int[sphere.Vertices.Count];
-            var positions = new Vector3[sphere.Vertices.Count];
+            var inside = new uint[sphere.Vertices.Count];
+            var positions = lobe.Surface = new Vector3[sphere.Vertices.Count];
+            var lobeTone = Noise(lobe.Center * 2.8f);
             for (var k = 0; k < sphere.Vertices.Count; k++)
             {
                 var u = sphere.Vertices[k];
                 var raw = lobe.Center + Vector3.Scale(u, lobe.Radii);
-                var bump = (Noise(raw * 0.42f) - 0.5f) * 0.34f + (Noise(raw * 1.25f + Vector3.one * 7.1f) - 0.5f) * 0.2f;
-                var p = lobe.Center + Vector3.Scale(u, lobe.Radii) * (1f + bump * lumps);
+                var grain = Noise(raw * 1.31f + Vector3.one * 7.1f);
+                var bump = (Noise(raw * 0.61f) - 0.5f) * 0.34f + (grain - 0.5f) * 0.26f;
+                var p = lobe.Center + Vector3.Scale(u, lobe.Radii) * (1f + bump);
                 positions[k] = p;
+                for (var i = 0; i < all.Count && i < 32; i++)
+                    if (all[i] != lobe && RadiusSquared(p, all[i]) < 0.52f) inside[k] |= 1u << i;
 
                 var own = new Vector3(u.x / lobe.Radii.x, u.y / lobe.Radii.y, u.z / lobe.Radii.z).normalized;
-                var whole = new Vector3((p.x - crown.x) / crownRadii.x, (p.y - crown.y) / crownRadii.y, (p.z - crown.z) / crownRadii.z).normalized;
-                var n = Vector3.Lerp(own, whole, 0.72f).normalized;
+                var radial = new Vector3((p.x - crown.x) / crownRadii.x, (p.y - crown.y) / crownRadii.y, (p.z - crown.z) / crownRadii.z);
+                var whole = radial.normalized;
+                var n = Vector3.Lerp(own, whole, 0.54f).normalized;
+                var depth = Mathf.Clamp01(radial.magnitude);
+                var lightness = Mathf.Clamp01(0.52f + radial.y * 0.23f + own.y * 0.19f + (depth - 0.78f) * 0.52f
+                    + (grain - 0.5f) * 0.27f + (lobeTone - 0.5f) * 0.26f);
+                var c = Shade(dark, mid, light, lightness);
+                index[k] = b.Add(p, n, c, center, new Vector2(lightness, -1f));
+                if (far || depth < 0.63f || Buried(p, lobe, all)) continue;
+                var seed = Hash(k, spec.Seed, Mathf.RoundToInt(lobe.Center.x * 113f));
+                if (seed > (detail == 0 ? 0.51f : 0.34f)) continue;
 
-                // Underside and inner pockets darker, the sunny top lighter.
-                var height = Mathf.Clamp01((p.y - (crown.y - crownRadii.y)) / (2f * crownRadii.y));
-                var depth = Mathf.Clamp01(new Vector3((p.x - crown.x) / crownRadii.x, (p.y - crown.y) / crownRadii.y, (p.z - crown.z) / crownRadii.z).magnitude);
-                var k01 = Mathf.Clamp01(0.15f + height * 0.6f + whole.y * 0.2f + (depth - 0.75f) * 0.6f);
-                var c = k01 < 0.5f ? Color.Lerp(dark, mid, k01 * 2f) : Color.Lerp(mid, light, (k01 - 0.5f) * 2f);
-                c.a = 1f;
-                index[k] = b.Add(p, n, c, center);
-                if (far || k % 5 != 0 || depth < 0.74f || Buried(p, lobe, all)) continue;
-                // Paired leaf fans interrupt the round outer silhouette. Keep crown normals
-                // and attach at the same wind weight as their supporting branches.
-                var tangent = Vector3.Cross(own, Vector3.up).normalized;
+                // Asymmetric sprays start on mesh vertices. Their stems follow the wind with
+                // the lobe; only the tips receive additional flutter in the foliage shader.
+                var tangent = Vector3.Cross(own, Mathf.Abs(own.y) > 0.97f ? Vector3.right : Vector3.up).normalized;
+                var size = Mathf.Clamp(spec.CrownRadius * 0.17f, 0.13f, 0.62f) * (0.81f + grain * 0.52f);
                 var axis = Vector3.Cross(tangent, own);
-                var size = Mathf.Clamp(spec.CrownRadius * 0.119f, 0.12f, 0.49f);
-                for (int side = -1; side <= 1; side += 2)
+                var spray = new Vector4(p.x, p.y, p.z, 0f);
+                for (var j = -1; j <= 1; j++)
                 {
-                    var spread = axis * (0.35f + bump * 3f) + tangent * (side * 0.8f);
-                    var end = p + size * (spread + own * 0.48f - Vector3.up * 0.18f);
-                    var width = Vector3.Cross(own, spread).normalized * (size * 0.34f);
-                    var middle = Vector3.Lerp(p, end, 0.51f) + own * size * 0.15f;
-                    var tint = Color.Lerp(c, light, side > 0 ? 0.31f : 0.15f);
-                    tint.a = 1f;
-                    var left = b.Add(middle - width, n, c, center);
-                    var right = b.Add(middle + width, n, tint, center);
-                    var tip = b.Add(end, n, tint, center);
-                    b.Tri(index[k], left, right, lobe.Center);
-                    b.Tri(left, right, tip, lobe.Center);
+                    var spread = 0.77f * j + 1.3f * (seed - 0.22f);
+                    var direction = own * (0.65f - Mathf.Abs(spread) * 0.21f) + tangent * spread
+                        + axis * (0.29f + bump * 2.3f) - Vector3.up * (0.15f + 0.24f * (1f - lightness));
+                    var tip = p + direction * size * (j == 0 ? 1.24f : 0.92f);
+                    var vein = (n + Vector3.up * 0.42f + tangent * spread * 0.29f).normalized;
+                    var width = Vector3.Cross(vein, direction).normalized * size * (j == 0 ? 0.32f : 0.23f);
+                    var tint = Shade(dark, mid, light, lightness + 0.08f + 0.16f * seed + j * 0.055f);
+                    Blade(b, p, tip, width, vein, c, tint, spray, new Vector2(0f, -2f));
                 }
             }
 
             var tris = sphere.Triangles;
             for (var t = 0; t < tris.Count; t += 3)
             {
-                // Faces buried inside another lobe never show: skip them.
-                if (Buried(positions[tris[t]], lobe, all) && Buried(positions[tris[t + 1]], lobe, all) && Buried(positions[tris[t + 2]], lobe, all)) continue;
+                // Only drop a face if the SAME lobe encloses all three corners. Removing
+                // corners buried in different lobes cuts daylight holes through the crown.
+                if ((inside[tris[t]] & inside[tris[t + 1]] & inside[tris[t + 2]]) != 0) continue;
                 b.Tri(index[tris[t]], index[tris[t + 1]], index[tris[t + 2]], lobe.Center);
             }
+        }
+
+        private static float RadiusSquared(Vector3 p, Lobe lobe)
+        {
+            var d = p - lobe.Center;
+            var r = lobe.Radii;
+            return new Vector3(d.x / r.x, d.y / r.y, d.z / r.z).sqrMagnitude;
         }
 
         private static bool Buried(Vector3 p, Lobe self, List<Lobe> all)
         {
             foreach (var other in all)
-            {
-                if (other.Center == self.Center) continue;
-                var d = p - other.Center;
-                var e = new Vector3(d.x / other.Radii.x, d.y / other.Radii.y, d.z / other.Radii.z);
-                if (e.sqrMagnitude < 0.8f) return true;
-            }
+                if (other != self && RadiusSquared(p, other) < 0.88f) return true;
 
             return false;
         }
 
-        /// <summary>Closed tube through points with a radius per point; root color at the base, tip color above.</summary>
+        // +Z runs from buried tip to trunk collar. ForestFloor scales the axis to
+        // each slope, while the flared section retains the trunk's radial scale.
+        private static Mesh Root(string name)
+        {
+            var b = new Builder();
+            var spine = new List<Vector3>
+            {
+                Vector3.zero, new Vector3(0.19f, -0.07f, 0.35f),
+                new Vector3(-0.06f, -0.27f, 0.69f), Vector3.forward
+            };
+            Tube(b, spine, new List<float> { 0.075f, 0.26f, 0.45f, 0.39f }, 5,
+                NaturePalette.Slot("barkdark"), NaturePalette.Slot("bark"));
+            return Finish(b, name);
+        }
+
+        /// <summary>Tapered wood through points. Parallel transport keeps ridges from twisting through bends.</summary>
         private static void Tube(Builder b, List<Vector3> points, List<float> radii, int sides, Color baseColor, Color color)
         {
             var rings = new List<int>();
+            var side = Vector3.right;
             for (var i = 0; i < points.Count; i++)
             {
                 var prev = points[Mathf.Max(0, i - 1)];
                 var next = points[Mathf.Min(points.Count - 1, i + 1)];
                 var dir = (next - prev).normalized;
-                var side = Vector3.Cross(dir, Vector3.forward);
-                if (side.sqrMagnitude < 0.01f) side = Vector3.Cross(dir, Vector3.right);
+                side = Vector3.ProjectOnPlane(side, dir);
+                if (side.sqrMagnitude < 0.01f) side = Vector3.Cross(dir, Vector3.forward);
+                if (side.sqrMagnitude < 0.01f) side = Vector3.Cross(dir, Vector3.up);
                 side.Normalize();
                 var up = Vector3.Cross(side, dir).normalized;
                 var mid = (points[0] + points[points.Count - 1]) * 0.5f;
                 var center = new Vector4(mid.x, mid.y, mid.z, 1f);
-                var c = i == 0 ? baseColor : color;
+                var c = Color.Lerp(baseColor, color, Mathf.Clamp01(i * 0.58f));
+                if (points[0].y < 0f || points[points.Count - 1].y < 0f) c.a *= Mathf.Clamp01(points[i].y);
                 rings.Add(b.Vertices.Count);
                 for (var s = 0; s < sides; s++)
                 {
                     var a = s * Mathf.PI * 2f / sides;
                     var radial = side * Mathf.Cos(a) + up * Mathf.Sin(a);
-                    b.Add(points[i] + radial * radii[i], radial, c, center);
+                    var ridge = Hash(s, sides, 6);
+                    var shade = c * (0.80f + ridge * 0.27f);
+                    shade.a = c.a;
+                    b.Add(points[i] + radial * radii[i] * (0.93f + ridge * 0.14f), radial, shade, center, new Vector2(ridge, -3f));
                 }
             }
 
@@ -560,6 +716,13 @@ namespace Zeldexile.World.Region
                 var axis = (points[i] + points[i + 1]) * 0.5f;
                 b.Tri(a0, b0, a1, axis);
                 b.Tri(a1, b0, b1, axis);
+            }
+            // Seal both ends, including exposed tips and the underside on ledges.
+            var last = rings.Count - 1;
+            for (var i = 1; i < sides - 1; i++)
+            {
+                b.Tri(rings[0], rings[0] + i, rings[0] + i + 1, points[1]);
+                b.Tri(rings[last], rings[last] + i, rings[last] + i + 1, points[last - 1]);
             }
         }
 

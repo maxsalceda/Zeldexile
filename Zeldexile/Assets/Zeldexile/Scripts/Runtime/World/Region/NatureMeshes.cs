@@ -20,8 +20,8 @@ namespace Zeldexile.World.Region
         {
             if (Cache.TryGetValue(name, out var cached)) return cached;
             Mesh mesh = null;
-            // Trees, bushes and rocks are generated in code, not loaded from Blender.
-            mesh = StylizedTree.ForModel(name) ?? StylizedRock.ForModel(name);
+            // Trees, bushes, rocks and forest floor plants are generated in code, not loaded from Blender.
+            mesh = StylizedTree.ForModel(name) ?? StylizedRock.ForModel(name) ?? ForestFloor.ForModel(name);
             if (mesh != null)
             {
                 Cache[name] = mesh;
