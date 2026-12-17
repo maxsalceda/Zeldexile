@@ -24,15 +24,15 @@ namespace Zeldexile.Tests
                 Transform Bone(string name) => skeleton.Bones[skeleton.IndexOf(name)];
                 float Length(string a, string b) => Vector3.Distance(Bone(a).position, Bone(b).position);
 
-                Assert.That(rig.HipsHeight, Is.EqualTo(0.985f).Within(0.002f));
-                Assert.That(Length("Hips", "Neck"), Is.EqualTo(0.451f).Within(0.002f));
+                Assert.That(rig.HipsHeight, Is.EqualTo(0.955f).Within(0.002f));
+                Assert.That(Length("Hips", "Neck"), Is.EqualTo(0.481f).Within(0.002f));
                 Assert.That(Length("LeftArm", "RightArm"), Is.EqualTo(0.334f).Within(0.002f));
                 foreach (var side in new[] { "Left", "Right" })
                 {
                     Assert.That(Length(side + "Arm", side + "ForeArm"), Is.EqualTo(0.255f).Within(0.002f));
                     Assert.That(Length(side + "ForeArm", side + "Hand"), Is.EqualTo(0.217f).Within(0.002f));
-                    Assert.That(Length(side + "UpLeg", side + "Leg"), Is.EqualTo(0.437f).Within(0.002f));
-                    Assert.That(Length(side + "Leg", side + "Foot"), Is.EqualTo(0.405f).Within(0.002f));
+                    Assert.That(Length(side + "UpLeg", side + "Leg"), Is.EqualTo(0.421f).Within(0.002f));
+                    Assert.That(Length(side + "Leg", side + "Foot"), Is.EqualTo(0.391f).Within(0.002f));
                     var hand = side + "Hand";
                     float reach = Length(hand, hand + "Middle1");
                     for (int j = 1; j < 4; ++j) reach += Length(hand + "Middle" + j, hand + "Middle" + (j + 1));
@@ -79,7 +79,7 @@ namespace Zeldexile.Tests
                     var joint = side < 0 ? rig.ArmL : rig.ArmR;
                     var collar = side < 0 ? rig.ClavicleL : rig.ClavicleR;
                     Assert.That(collar.position.y - joint.position.y, Is.InRange(0.024f, 0.036f));
-                    Assert.That(joint.position.y, Is.EqualTo(1.368f).Within(0.002f));
+                    Assert.That(joint.position.y, Is.EqualTo(1.359f).Within(0.002f));
                     float Cap(float low, float high) => verts
                         .Where(p => p.x * side > low && p.x * side < high && p.y < 1.51f).Max(p => p.y);
                     float width = verts.Where(p => p.y > 1.32f && p.y < 1.46f).Max(p => p.x * side);

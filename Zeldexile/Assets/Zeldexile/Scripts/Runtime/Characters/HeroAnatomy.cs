@@ -10,8 +10,11 @@ namespace Zeldexile.Characters
     /// </summary>
     internal static class HeroAnatomy
     {
-        private const float Pelvis = 0.985f;
-        private const float Thigh = 0.437f, Shin = 0.405f;
+        // Preserve both the boot sole and the crown when redistributing
+        // height between the legs and the torso.
+        private const float Thigh = 0.421f, Shin = 0.391f;
+        private const float HipJoint = 0.1054f + Shin + Thigh;
+        private const float Pelvis = HipJoint + 0.0376f;
         // Measured from the lowered shoulder sockets. In the standing pose
         // the wrists clear the belt and the middle fingers reach mid-thigh.
         private const float UpperArm = 0.255f, Forearm = 0.217f;
@@ -60,10 +63,10 @@ namespace Zeldexile.Characters
             var hips = B("Hips");
             hips.position = root.TransformPoint(Vector3.up * Pelvis);
             if (skeleton != null) skeleton.HipsHeight = hips.localPosition.y;
-            Segment("Hips", "Spine", 0.091f);
-            Segment("Spine", "Spine1", 0.112f, 1.035f);
-            Segment("Spine1", "Spine2", 0.125f, 1.045f);
-            Segment("Spine2", "Neck", 0.123f, 1.055f);
+            Segment("Hips", "Spine", 0.097f);
+            Segment("Spine", "Spine1", 0.120f, 1.035f);
+            Segment("Spine1", "Spine2", 0.133f, 1.045f);
+            Segment("Spine2", "Neck", 0.131f, 1.055f);
             Segment("Neck", "Head", 0.097f);
             shape[B("Head")] = Matrix4x4.Scale(Vector3.one * SkullScale);
             if (bones.TryGetValue("HeadTop_End", out var crown)) crown.localPosition *= SkullScale;
@@ -76,8 +79,8 @@ namespace Zeldexile.Characters
                 // deltoid. Keep the shoulder axis available for raising the arm.
                 var clavicle = B(side + "Shoulder");
                 var arm = B(side + "Arm");
-                clavicle.position = root.TransformPoint(new Vector3(0.045f * sign, 1.398f, 0.008f));
-                var shoulder = new Vector3(0.167f * sign, 1.368f, 0.002f);
+                clavicle.position = root.TransformPoint(new Vector3(0.045f * sign, 1.391f, 0.008f));
+                var shoulder = new Vector3(0.167f * sign, 1.359f, 0.002f);
                 var socket = At(arm) - At(clavicle);
                 // The right sleeve was cut higher on the imported coat.
                 var taper = Matrix4x4.Scale(new Vector3(1f, side == "Left" ? 0.82f : 0.731f, 0.84f));
@@ -111,7 +114,7 @@ namespace Zeldexile.Characters
                     }
                 }
 
-                B(side + "UpLeg").position = root.TransformPoint(new Vector3(0.079f * sign, 0.9474f, -0.004f));
+                B(side + "UpLeg").position = root.TransformPoint(new Vector3(0.079f * sign, HipJoint, -0.004f));
                 Segment(side + "UpLeg", side + "Leg", Thigh);
                 Segment(side + "Leg", side + "Foot", Shin);
                 var ankle = B(side + "Foot");
