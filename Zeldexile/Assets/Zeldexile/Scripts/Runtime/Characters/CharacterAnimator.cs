@@ -83,6 +83,9 @@ namespace Zeldexile.Characters
         /// <summary>Held stances, set every frame by the owner.</summary>
         public bool Guarding { get; set; }
         public bool Aiming { get; set; }
+        public bool Tracking { get; set; }
+        private bool FacingTarget => Tracking || Guarding || Aiming;
+        private readonly DuelFootwork _duel = new DuelFootwork();
         public bool Kneeling { get; set; }
         /// <summary>Sword in hand: the right forearm stays raised so the blade never drags on the ground.</summary>
         public bool Armed { get; set; }
@@ -298,14 +301,16 @@ namespace Zeldexile.Characters
                 else if (Guarding) pose = Mix(pose, Guard(run), 1f);
             }
 
-            ApplyAction(ref pose);
             var locomoting = grounded && !Kneeling && !ActionPlaying && PreviewClip == null;
+            _duel.Apply(Rig, ref pose, transform.InverseTransformDirection(horizontal),
+                locomoting && FacingTarget, Guarding, Aiming, Crouching, dt);
+            ApplyAction(ref pose);
             var transfer = locomoting ? Mathf.InverseLerp(0.1f, 1.4f, speed) : 0f;
             _rollWeight = Mathf.Lerp(_rollWeight, transfer, 1f - Mathf.Exp(-11f * dt));
             // Transfer the centre of mass over the supporting leg, less at running speed.
             var lateral = -Mathf.Sin((_clipProgress - 0.035f) * Mathf.PI * 2f)
                         * Mathf.Lerp(0.033f, 0.014f, Mathf.InverseLerp(1.6f, 4f, speed));
-            _balanceX = Mathf.Lerp(_balanceX, lateral * _rollWeight, 1f - Mathf.Exp(-19f * dt));
+            _balanceX = Mathf.Lerp(_balanceX, Mathf.Lerp(lateral * _rollWeight, _duel.Sway, _duel.Weight), 1f - Mathf.Exp(-19f * dt));
             ApplyPose(pose, grounded, dt);
             Lean(speed, grounded, dt);
             if (AdaptFeet) AdaptFeetToGround(grounded && !Kneeling, dt);
@@ -336,14 +341,17 @@ namespace Zeldexile.Characters
             Blend(Rig.FingersL, N(pose.FingersL), k);
             Blend(Rig.FingersR, N(pose.FingersR), k);
 
-            Blend(Rig.LegL, N(pose.LegL), k);
-            Blend(Rig.LegR, N(pose.LegR), k);
-            Blend(Rig.KneeL, N(pose.KneeL), k);
-            Blend(Rig.KneeR, N(pose.KneeR), k);
-            Blend(Rig.AnkleL, Foot(pose.Hips, pose.LegL, pose.KneeL, pose.AnkleL, grounded ? pose.FootFreeL : 1f), k);
-            Blend(Rig.AnkleR, Foot(pose.Hips, pose.LegR, pose.KneeR, pose.AnkleR, grounded ? pose.FootFreeR : 1f), k);
-            Blend(Rig.ToesL, N(pose.ToesL), k);
-            Blend(Rig.ToesR, N(pose.ToesR), k);
+            // The duel steps already interpolate their targets. A second slow filter would
+            // shorten the stride and move a planted boot while the character circles.
+            var footK = Mathf.Lerp(k, 1f - Mathf.Exp(-54f * dt), _duel.Weight);
+            Blend(Rig.LegL, N(pose.LegL), footK);
+            Blend(Rig.LegR, N(pose.LegR), footK);
+            Blend(Rig.KneeL, N(pose.KneeL), footK);
+            Blend(Rig.KneeR, N(pose.KneeR), footK);
+            Blend(Rig.AnkleL, Foot(pose.Hips, pose.LegL, pose.KneeL, pose.AnkleL, grounded ? pose.FootFreeL : 1f), footK);
+            Blend(Rig.AnkleR, Foot(pose.Hips, pose.LegR, pose.KneeR, pose.AnkleR, grounded ? pose.FootFreeR : 1f), footK);
+            Blend(Rig.ToesL, N(pose.ToesL), footK);
+            Blend(Rig.ToesR, N(pose.ToesR), footK);
 
             // Hips: free poses ease toward their authored height; on the ground the legs decide it.
             var freeY = Rig.HipsHeight + pose.HipsOffsetY;
@@ -362,6 +370,7 @@ namespace Zeldexile.Characters
                 _lastSupport = Mathf.Lerp(_lastSupport, planted, 1f - Mathf.Exp(-23f * dt));
                 float flight = Mathf.InverseLerp(2f, 4f, _groundSpeed) * _rollWeight;
                 var support = Mathf.Max(planted - 0.007f, Mathf.Min(_lastSupport, planted + 0.032f * flight));
+                support += _duel.Weight * _duel.Flight;
                 y = Mathf.Lerp(_freeHipsY, support, _groundWeight);
             }
 
@@ -410,8 +419,8 @@ namespace Zeldexile.Characters
             }
 
             _leanSpeed = speed;
-            var roll = grounded ? Mathf.Clamp(-_yawRate * speed * 0.0125f, -12f, 12f) : 0f;
-            var pitch = grounded ? Mathf.Clamp(_accel * 0.3f, -5f, 6f) : 0f;
+            var roll = grounded ? Mathf.Clamp(-_yawRate * speed * 0.0125f, -12f, 12f) * (1f - _duel.Weight) : 0f;
+            var pitch = grounded ? Mathf.Clamp(_accel * 0.3f, -5f, 6f) * (1f - _duel.Weight) : 0f;
             _lean = Vector2.Lerp(_lean, new Vector2(pitch, roll), 1f - Mathf.Exp(-8f * dt));
             var offset = Source is IVisualOffset visual ? visual.VisualOffsetY : 0f;
             Rig.transform.localPosition = _rootPosition + Vector3.up * offset;
@@ -461,10 +470,12 @@ namespace Zeldexile.Characters
             _footLiftL = Mathf.Lerp(_footLiftL, on ? groundL : 0f, k);
             _footLiftR = Mathf.Lerp(_footLiftR, on ? groundR : 0f, k);
             _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR));
-            var planting = on && !ActionPlaying && !Aiming && !Guarding && PreviewClip == null
+            var planting = on && !ActionPlaying && PreviewClip == null
                 && _groundSpeed > 0.28f && Mathf.Abs(_yawRate) < 180f && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
-            var shiftL = _plantL.Follow(Rig.ToesL != null ? Rig.ToesL : Rig.AnkleL, planting ? soleL : 0f, dt);
-            var shiftR = _plantR.Follow(Rig.ToesR != null ? Rig.ToesR : Rig.AnkleR, planting ? soleR : 0f, dt);
+            var loadL = Mathf.Lerp(soleL, _duel.LoadLeft, _duel.Weight);
+            var loadR = Mathf.Lerp(soleR, _duel.LoadRight, _duel.Weight);
+            var shiftL = _plantL.Follow(Rig.ToesL != null ? Rig.ToesL : Rig.AnkleL, planting ? loadL : 0f, dt);
+            var shiftR = _plantR.Follow(Rig.ToesR != null ? Rig.ToesR : Rig.AnkleR, planting ? loadR : 0f, dt);
 
             Rig.Hips.position += Vector3.up * _hipsDrop;
             Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, _footLiftL - _hipsDrop, on ? normalL : Vector3.up, soleL, shiftL);
@@ -927,7 +938,7 @@ namespace Zeldexile.Characters
             const float still = 0.15f;
             var walkingPace = walk.Speed * 1.6f;
             _recentPeak = Mathf.Max(speed, _recentPeak - 6f * dt);
-            if (!Crouching)
+            if (!Crouching && !FacingTarget)
             {
                 // The start and stop clips step off and settle at a walking pace; a jog sets off and halts on its own
                 // loop, whose cadence follows the speed, so the feet stay planted.

@@ -2,6 +2,11 @@ using System;
 using Pilot = Zeldexile.Player.PlayerInputReader;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using Zeldexile.Characters;
+using Zeldexile.Combat;
+using Zeldexile.Domain;
 
 namespace Zeldexile.Gameplay
 {
@@ -38,7 +43,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxfield") >= 0 ? FieldSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxduel") >= 0 ? DuelSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxfield") >= 0 ? FieldSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxvistas") >= 0 ? ViewSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxclips") >= 0 ? ClipSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxwalk") >= 0 ? WalkSequence(args[index + 1])
@@ -280,6 +286,86 @@ namespace Zeldexile.Gameplay
             }
             yield return new WaitForSecondsRealtime(1f);
             Application.Quit();
+        }
+
+        // "-zxshot duel.png -zxduel": 9 seconds at 24 fps. Keep the opponent at its
+        // post so changes of distance and bearing come from the actual player motor.
+        private static IEnumerator DuelSequence(string path)
+        {
+            yield return new WaitForSecondsRealtime(4f);
+            var motor = FindFirstObjectByType<Player.PlayerMotor>();
+            if (motor == null || motor.Targeting == null || motor.CameraRig == null)
+            {
+                Debug.LogError("Duel requires the player, targeting and camera in the valley.");
+                Application.Quit(1);
+                yield break;
+            }
+
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var forward = Quaternion.Euler(0f, motor.CameraRig.Yaw, 0f) * Vector3.forward;
+            var probe = motor.transform.position + forward * 5.6f + Vector3.up * 3f;
+            if (!Physics.Raycast(probe, Vector3.down, out var ground, 8f, Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore))
+            {
+                Debug.LogError("Duel could not find the ground in front of the player.");
+                Application.Quit(1);
+                yield break;
+            }
+
+            var opponent = new GameObject("Sentinela de treino");
+            opponent.transform.SetPositionAndRotation(ground.point + Vector3.up * 0.1f, Quaternion.LookRotation(-forward));
+            var controller = opponent.AddComponent<CharacterController>();
+            controller.height = 1.6f;
+            controller.radius = 0.45f;
+            controller.center = Vector3.up * 0.8f;
+            var rig = CharacterRig.Build(opponent.transform, RigStyle.ForTier(EnemyTier.Red));
+            var brain = opponent.AddComponent<EnemyBrain>();
+            brain.Setup(EnemyFamily.Grunt, EnemyTier.Red, null);
+            var animator = opponent.AddComponent<CharacterAnimator>();
+            animator.Rig = rig;
+            animator.Source = brain;
+
+            // The same tap / hold / release timing as a real pad. Only the move stick
+            // uses the build override so its angle and magnitude are independent of dead zones.
+            var pad = InputSystem.AddDevice<Gamepad>();
+            Time.captureFramerate = 24;
+            var failed = false;
+            for (var i = 0; i < 216; i++)
+            {
+                var state = new GamepadState();
+                if (i < 15)
+                {
+                    state.rightStick = Vector2.up;
+                    state = state.WithButton(GamepadButton.RightStick);
+                }
+                if (i < 2 || i >= 70 && i < 130 || i >= 180 && i < 182)
+                    state = state.WithButton(GamepadButton.LeftShoulder);
+                InputSystem.QueueStateEvent(pad, state);
+                Pilot.ScriptedMove = i < 48 ? Vector2.zero
+                    : i < 78 ? Vector2.right * 0.56f
+                    : i < 108 ? Vector2.left * 0.56f
+                    : i < 132 ? Vector2.down * 0.5f
+                    : i < 156 ? new Vector2(0.4f, 0.48f)
+                    : i < 180 ? new Vector2(-0.4f, -0.4f)
+                    : Vector2.zero;
+                Pilot.ScriptedSheathePress = i == 186;
+                yield return null;
+                if (i >= 6 && i < 180 && motor.Targeting.Target != brain) failed = true;
+                if (i >= 188 && motor.Targeting.Target != null) failed = true;
+                if (i % 12 == 0)
+                {
+                    var local = motor.transform.InverseTransformDirection(motor.Velocity);
+                    Debug.Log($"Duel {i:D3} lock={motor.Targeting.Target == brain} guard={motor.Input.GuardHeld} right={local.x:F2} forward={local.z:F2}");
+                }
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+            }
+            yield return null;
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            InputSystem.RemoveDevice(pad);
+            if (failed) Debug.LogError("Duel: unexpected lock state during capture.");
+            yield return new WaitForSecondsRealtime(1f);
+            Application.Quit(failed ? 1 : 0);
         }
 
         private static IEnumerator Capture(string path)

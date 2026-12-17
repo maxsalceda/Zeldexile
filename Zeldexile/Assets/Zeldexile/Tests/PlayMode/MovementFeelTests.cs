@@ -15,6 +15,30 @@ using Zeldexile.World.Atmosphere;
 
 namespace Zeldexile.Tests
 {
+    // Drive the test after the camera, IK and final skeleton layer. A UnityTest yielding
+    // null resumes between Update and LateUpdate, when the capsule has already advanced
+    // but its feet still have the previous pose. WaitForEndOfFrame stalls in batch mode.
+    [DefaultExecutionOrder(2000)]
+    internal sealed class MovementPoseSampler : MonoBehaviour
+    {
+        public IEnumerator Frames;
+        public System.Exception Error;
+
+        private void LateUpdate()
+        {
+            if (Frames == null) return;
+            try
+            {
+                if (!Frames.MoveNext()) Frames = null;
+            }
+            catch (System.Exception e)
+            {
+                Error = e;
+                Frames = null;
+            }
+        }
+    }
+
     /// <summary>
     /// Plays the hero with scripted stick input (the real PlayerMotor, camera and animator) along the Circuito do Vale
     /// and on the island, and measures how the movement feels: time to speed, stopping, how the body turns, whether
@@ -135,13 +159,36 @@ namespace Zeldexile.Tests
 
         private static IEnumerator Run(PlayerMotor motor, string name, System.Func<Vector3> path)
         {
+            for (var i = 0; i < 20; i++) yield return null;
+            var sampler = motor.gameObject.AddComponent<MovementPoseSampler>();
+            try
+            {
+                sampler.Frames = SampleFrames(motor, name, path);
+                while (sampler != null && sampler.Frames != null) yield return null;
+                Assert.That(sampler != null, Is.True, "The player disappeared during the movement circuit.");
+                if (sampler.Error != null)
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(sampler.Error).Throw();
+            }
+            finally
+            {
+                if (sampler != null)
+                {
+                    sampler.Frames = null;
+                    Object.Destroy(sampler);
+                }
+            }
+        }
+
+        // Each yield spans exactly one motor/animation tick. Set input for the next
+        // Update, then record the resulting physics, bones and image together.
+        private static IEnumerator SampleFrames(PlayerMotor motor, string name, System.Func<Vector3> path)
+        {
             var frames = Dir(name);
             var animator = motor.GetComponent<CharacterAnimator>();
             var rig = animator.Rig;
             var cam = motor.CameraRig;
             var character = motor.GetComponent<PlayerCharacter>();
             var camera = cam.GetComponent<Camera>();
-            for (var i = 0; i < 20; i++) yield return null;
 
             Time.captureFramerate = Fps;
             var csv = new StringBuilder("t;trecho;estado;x;y;z;vel;yaw;yaw_vel;erro_frente;giro_s;pe_e_alt;pe_d_alt;pe_e_vel;pe_d_vel;apoio_desliza;pose_salto;apoio_vfrente;apoio_vlado;apoio_id;fase_sprint;apoio_local_z\n");

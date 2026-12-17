@@ -24,6 +24,7 @@ namespace Zeldexile.Characters
         private float _time;
         private float _strideTime;
         private float _slopeLift;
+        private float _slopePitch;
         private bool _loop;
         private float _speed = 1f;
         private float _weight;
@@ -79,8 +80,8 @@ namespace Zeldexile.Characters
                 _crossRate = fade > 0f ? 1f / fade : 1000f;
             }
 
+            if (_weight <= 0f || clip != _clip) _slopeLift = _slopePitch = 0f;
             _clip = clip;
-            if (_weight <= 0f) _slopeLift = 0f;
             _strideTime = _time = start;
             _loop = loop;
             _speed = speed;
@@ -96,22 +97,54 @@ namespace Zeldexile.Characters
             _fadeRate = fade > 0f ? 1f / fade : 1000f;
         }
 
-        private static float SprintSupportHeight(CharacterRig rig, Vector3 strideOffset)
+        private static bool GroundLevel(Vector3 point, float plane, out float y)
         {
-            var sole = Vector3.up * float.MaxValue;
+            point.y = plane + 0.6f;
+            if (Physics.Raycast(point, Vector3.down, out var hit, 1.2f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.normal.y >= 0.65f)
+            {
+                y = hit.point.y;
+                return true;
+            }
+            y = plane;
+            return false;
+        }
+
+        // Probe the direction of travel independently of the alternating feet. The
+        // slight forward bias anticipates a crest while the pitch filter catches up.
+        private static float SprintGrade(Transform visual, float plane)
+        {
+            var forward = Vector3.ProjectOnPlane(visual.forward, Vector3.up).normalized;
+            if (!GroundLevel(visual.position + forward * 0.74f, plane, out var ahead) ||
+                !GroundLevel(visual.position - forward * 0.36f, plane, out var behind)) return 0f;
+            var grade = Mathf.Atan2(ahead - behind, 1.10f) * Mathf.Rad2Deg;
+            // Preserve the athlete's forward lean and ignore small ripples in the path.
+            var pitch = -Mathf.Sign(grade) * Mathf.Max(0f, Mathf.Abs(grade) - 3f) * 0.85f;
+            return Mathf.Clamp(pitch, -10.5f, 12f);
+        }
+
+        // A swinging boot can be nearer to a rising surface than the lowest boot
+        // in world space. Compare both clearances before translating the pelvis.
+        private static float SprintSupportHeight(CharacterRig rig, Vector3 strideOffset, float plane, float lift)
+        {
+            var left = Vector3.up * float.MaxValue;
+            var right = left;
             foreach (var (bone, local) in rig.Contacts)
             {
                 if (bone == rig.KneeL || bone == rig.KneeR) continue;
                 var point = bone.TransformPoint(local);
-                if (point.y < sole.y) sole = point;
+                if (bone == rig.AnkleL || bone == rig.ToesL)
+                {
+                    if (point.y < left.y) left = point;
+                }
+                else if (point.y < right.y) right = point;
             }
-            if (sole.y == float.MaxValue) return 0f;
-            var plane = rig.transform.TransformPoint(Vector3.up * rig.GroundY).y;
-            var origin = sole + strideOffset;
-            origin.y = plane + 0.42f;
-            if (!Physics.Raycast(origin, Vector3.down, out var hit, 0.84f,
-                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.65f) return 0f;
-            return Mathf.Clamp(hit.point.y - plane, -0.12f, 0.16f);
+            if (left.y == float.MaxValue || right.y == float.MaxValue) return 0f;
+            left += strideOffset;
+            right += strideOffset;
+            GroundLevel(left, plane, out var l);
+            GroundLevel(right, plane, out var r);
+            return Mathf.Clamp(lift - Mathf.Min(left.y - l, right.y - r), -0.24f, 0.26f);
         }
 
         private void OnDestroy()
@@ -193,11 +226,22 @@ namespace Zeldexile.Characters
                 float push = Mathf.SmoothStep(0f, 1f, -Mathf.Cos(stepAngle - 0.2f));
                 float lift = Mathf.Max(0.043f * push, height - 0.025f);
                 var travel = -0.047f * Mathf.Sin(stepAngle - 0.08f) + 0.011f * Mathf.Sin(2f * stepAngle - 0.28f);
-                var delta = GroundRig.transform.TransformVector(new Vector3(0f, lift - height, travel) * w);
-                // Match the contact on inclined ground without retwisting the authored
-                // knees. The root filter prevents steps at collider seams.
-                var surface = SprintSupportHeight(GroundRig, delta);
-                _slopeLift = Mathf.Lerp(_slopeLift, surface, 1f - Mathf.Exp(-32f * dt));
+                var visual = GroundRig.transform;
+                var plane = visual.TransformPoint(Vector3.up * GroundRig.GroundY).y;
+                var delta = visual.TransformVector(new Vector3(0f, lift - height, travel) * w);
+                // CharacterAnimator.Lean supplies a fresh visual rotation each frame.
+                // Rotate both hierarchies about the hips, leaving bone locals intact.
+                _slopePitch = Mathf.Lerp(_slopePitch, SprintGrade(visual, plane), 1f - Mathf.Exp(-16f * dt));
+                if (Mathf.Abs(_slopePitch) > 0.01f)
+                {
+                    var pivot = hipsBone.position;
+                    var side = Vector3.Cross(Vector3.up, visual.forward).normalized;
+                    visual.rotation = Quaternion.AngleAxis(_slopePitch * w, side) * visual.rotation;
+                    delta += pivot - hipsBone.position;
+                }
+                var surface = SprintSupportHeight(GroundRig, delta, plane, lift);
+                _slopeLift = Mathf.Lerp(_slopeLift, surface, 1f - Mathf.Exp(-42f * dt));
+                _slopeLift = Mathf.Clamp(_slopeLift, surface - 0.012f, surface + 0.025f);
                 delta.y += w * _slopeLift;
                 hipsBone.position += delta;
                 GroundRig.Hips.position += delta;

@@ -251,6 +251,7 @@ namespace Zeldexile.Characters
             {
                 Animator.Guarding = guarding;
                 Animator.Aiming = aiming;
+                Animator.Tracking = Combat != null && Combat.Targeting != null && Combat.Targeting.Target != null;
                 Animator.Kneeling = kneeling;
                 Animator.Crouching = Crouching != null && Crouching();
                 Animator.Armed = hasWeapon && drawn;
@@ -289,7 +290,9 @@ namespace Zeldexile.Characters
             var source = Animator != null ? Animator.Source : null;
             var speed = source != null ? new Vector3(source.Velocity.x, 0f, source.Velocity.z).magnitude : 0f;
             var sprint = Rig.Sprint != null && Sprinting != null && Sprinting() && source != null
-                         && source.Locomotion == Locomotion.Grounded && speed > 3f;
+                         && source.Locomotion == Locomotion.Grounded && speed > 3f
+                         && !Animator.Guarding && !Animator.Aiming && (!Animator.Tracking ||
+                             Vector3.Dot(transform.forward, source.Velocity) > 0.9f * speed);
             if (sprint)
             {
                 direct.GroundRig = Rig;
