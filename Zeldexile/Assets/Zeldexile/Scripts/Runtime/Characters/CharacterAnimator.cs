@@ -170,14 +170,51 @@ namespace Zeldexile.Characters
             private Vector3 _point, _correction;
             private bool _down;
             private int _contact;
+            private Matrix4x4 _ankle, _toes;
+            private bool _valid;
 
-            public Vector3 Follow(Vector3 point, int contact, float load, float dt, float reach)
+            public Vector3 Pivot(CharacterRig rig, Transform ankle, int sensor,
+                Vector3 point, Vector3 shift, float load, float weight, float dt)
+            {
+                if (!_valid || weight <= 0f || sensor < 0) return shift;
+                // The support rolls about the ball as the hips turn. The free
+                // leg draws a short arc rather than crossing the body at once.
+                var (bone, local) = rig.Contacts[sensor];
+                var previous = (bone == ankle ? _ankle : _toes).MultiplyPoint3x4(local);
+                Vector3 delta = previous - point;
+                delta.y = 0f;
+                if (delta.sqrMagnitude > 0.8f) return shift;
+                float limit = Mathf.Lerp(5.6f, 0.09f, Mathf.SmoothStep(0f, 1f, load));
+                var follow = Vector3.MoveTowards(delta, shift, dt * limit);
+                follow = Vector3.ClampMagnitude(follow, 0.315f);
+                shift = Vector3.Lerp(shift, follow, weight);
+                _point = point + shift;
+                _correction = shift;
+                return shift;
+            }
+
+            public void Record(Transform ankle, Transform toes)
+            {
+                _ankle = ankle.localToWorldMatrix;
+                _toes = toes != null ? toes.localToWorldMatrix : _ankle;
+                _valid = true;
+            }
+
+            public Vector3 Follow(CharacterRig rig, Transform ankle, Vector3 point, int contact, float load, float dt, float reach, bool rolling)
             {
                 // The centre of pressure rolls from heel to midsole to the toe.
                 // Carry the displacement across that change, not the old contact position.
                 if (_down ? _contact != contact : load > 0.74f)
                 {
                     _point = point + _correction;
+                    // When the heel lifts the new pressure point is still part
+                    // of the previous pose. Start from where it actually was.
+                    if (rolling && _down && _valid && contact >= 0)
+                    {
+                        var (bone, local) = rig.Contacts[contact];
+                        var prev = (bone == ankle ? _ankle : _toes).MultiplyPoint3x4(local);
+                        if (Mathf.Abs(prev.y - point.y) < 0.085f) _point = prev;
+                    }
                     _down = true;
                     _contact = contact;
                 }
@@ -197,6 +234,7 @@ namespace Zeldexile.Characters
         private float _flightTime, _arrivalSpeed, _recovery = 1f;
         private float _pivot;
         private bool _pivotLeft;
+        private bool _reversing;
         private float _lastYaw = float.NaN;
         private float _yawRate;
         private float _turnWeight;
@@ -217,6 +255,9 @@ namespace Zeldexile.Characters
         private float _settleTime = 1f;
         private Pose _brakePose;
         private float _settleBend;
+        private float _easyStance;
+        private bool _standRight;
+        private float _opening = 1f;
         private bool _trailLeft;
         private float _actionStart = -10f;
         private float _actionDuration;
@@ -347,11 +388,11 @@ namespace Zeldexile.Characters
                     pose = _swim.Pose(speed, dt, dash);
                     if (shelf > 0f)
                     {
-                        var wade = Rig.Walk != null || Rig.Run != null ? CapturedGround(speed, horizontal, dt) : Ground(speed, run, dt);
+                        var wade = Rig.Walk != null || Rig.Run != null ? CapturedGround(speed, dt) : Ground(speed, run, dt);
                         pose = Mix(pose, wade, shelf);
                     }
                     break;
-                default: pose = Rig.Walk != null || Rig.Run != null ? CapturedGround(speed, horizontal, dt) : Ground(speed, run, dt); break;
+                default: pose = Rig.Walk != null || Rig.Run != null ? CapturedGround(speed, dt) : Ground(speed, run, dt); break;
             }
 
             if (PreviewClip != null)
@@ -372,8 +413,21 @@ namespace Zeldexile.Characters
             if (locomoting && _recovery < 0.3f) AbsorbLanding(ref pose);
             var twist = locomoting && !FacingTarget && !Crouching && speed < 4.6f
                 ? Mathf.InverseLerp(210f, 635f, Mathf.Abs(yawRate)) * Mathf.Sign(yawRate) : 0f;
+            // Start turning the shoulders as the leading foot brakes, before
+            // the heavier hips have picked up enough angular velocity.
+            if (locomoting && !FacingTarget && !Crouching && Source is Player.PlayerMotor mover)
+            {
+                float lead = Mathf.InverseLerp(108f, 163f, Mathf.Abs(mover.TurnRequest))
+                             * Mathf.InverseLerp(2.6f, 4.8f, speed);
+                if (lead > Mathf.Abs(twist)) twist = Mathf.Sign(mover.TurnRequest) * lead;
+            }
             if (Mathf.Abs(twist) > 0.05f && Mathf.Abs(_pivot) < 0.045f && Rig.AnkleL != null && Rig.AnkleR != null)
-                _pivotLeft = Rig.AnkleL.position.y < Rig.AnkleR.position.y;
+            {
+                var span = Rig.AnkleL.position - Rig.AnkleR.position;
+                // The front foot is already coming down when the trailing heel
+                // is high. Use the shorter path to the new pivot.
+                _pivotLeft = Vector3.Dot(span, transform.forward) - span.y * 1.6f > 0f;
+            }
             _pivot = Mathf.Lerp(_pivot, twist, 1f - Mathf.Exp(-21f * dt));
             if (locomoting && !FacingTarget && Mathf.Abs(_pivot) > 0.01f) TurnStep(ref pose);
             _duel.Apply(Rig, ref pose, transform.InverseTransformDirection(horizontal),
@@ -439,7 +493,8 @@ namespace Zeldexile.Characters
             // The duel steps already interpolate their targets. A second slow filter would
             // shorten the stride and move a planted boot while the character circles.
             var footK = Mathf.Lerp(k, 1f - Mathf.Exp(-54f * dt), Mathf.Max(_duel.Weight, _crouchWeight));
-            footK = Mathf.Lerp(footK, 1f - Mathf.Exp(-32f * dt), Mathf.Abs(_pivot));
+            var launch = Mathf.SmoothStep(0f, 1f, _opening / 0.094f) * (1f - Mathf.SmoothStep(0f, 1f, _opening / 0.25f));
+            footK = Mathf.Lerp(footK, 1f - Mathf.Exp(-32f * dt), Mathf.Max(launch, Mathf.Abs(_pivot)));
             Blend(Rig.LegL, N(pose.LegL), footK);
             Blend(Rig.LegR, N(pose.LegR), footK);
             Blend(Rig.KneeL, N(pose.KneeL), footK);
@@ -563,23 +618,86 @@ namespace Zeldexile.Characters
             var plane = Rig.transform.TransformPoint(new Vector3(0f, Rig.GroundY, 0f)).y;
             var groundL = Probe(Rig.AnkleL, Rig.ToesL, plane, out var normalL, out var soleL, out var pointL, out var sensorL);
             var groundR = Probe(Rig.AnkleR, Rig.ToesR, plane, out var normalR, out var soleR, out var pointR, out var sensorR);
+            var settling = _easyStance > 0.98f && _groundSpeed < 0.15f && !FacingTarget && !Crouching;
             var planting = on && (!ActionPlaying || ActiveParry) && PreviewClip == null
-                && (_groundSpeed > 0.1f || _crouchWeight > 0.025f || Gathering.Drop > 0.01f) && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
+                && (settling || _groundSpeed > 0.1f || _crouchWeight > 0.025f || Gathering.Drop > 0.01f) && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
             float reach = Mathf.Lerp(0.118f, 0.082f, Mathf.InverseLerp(1.7f, 3.9f, _groundSpeed));
-            reach = Mathf.Lerp(reach, 0.164f, Mathf.Abs(_pivot));
+            reach = Mathf.Lerp(reach, 0.246f, Mathf.Abs(_pivot));
+            if (settling || _settleTime < 0.33f) reach = Mathf.Max(reach, 0.213f);
             var loadL = Mathf.Lerp(Mathf.Lerp(soleL, _sneak.LoadLeft, _crouchWeight), _duel.LoadLeft, _duel.Weight);
             var loadR = Mathf.Lerp(Mathf.Lerp(soleR, _sneak.LoadRight, _crouchWeight), _duel.LoadRight, _duel.Weight);
-            var shiftL = _plantL.Follow(pointL, sensorL, planting ? loadL : 0f, dt, reach);
-            var shiftR = _plantR.Follow(pointR, sensorR, planting ? loadR : 0f, dt, reach);
+            float liftL = 0f, liftR = 0f;
+            var rolling = planting && !FacingTarget && !Crouching && _crouchWeight < 0.01f && _recovery >= 0.3f
+                && Gathering.Drop <= 0f && !ActionPlaying && Rig.Walk != null && !Kneeling;
+            if (rolling)
+            {
+                // The filtered walk rolls onto each heel about a fifth of a cycle
+                // after the unfiltered ankle reaches its forward extremum.
+                float walk = Mathf.InverseLerp(0.14f, 0.50f, _groundSpeed) * Mathf.InverseLerp(2.5f, 1.8f, _groundSpeed);
+                float left = SwingArc(_clipProgress) * walk;
+                float right = SwingArc(Mathf.Repeat(_clipProgress + 0.5f, 1f)) * walk;
+                var launch = 1f - Mathf.SmoothStep(0f, 1f, (_opening - 0.09f) / 0.12f);
+                reach = Mathf.Lerp(reach, 0.231f, launch);
+                var takeoff = Mathf.SmoothStep(0f, 1f, (_opening + dt) / 0.085f);
+                left = Mathf.Lerp(left, _standRight ? takeoff : 0f, launch);
+                right = Mathf.Lerp(right, _standRight ? 0f : takeoff, launch);
+                var pivot = Mathf.SmoothStep(0f, 1f, Mathf.Abs(_pivot) * 1.65f);
+                left = Mathf.Lerp(left, _pivotLeft ? 0f : 1f, pivot);
+                right = Mathf.Lerp(right, _pivotLeft ? 1f : 0f, pivot);
+                if (_settleTime < 0.33f)
+                {
+                    var swing = Mathf.Sin(Mathf.PI * Mathf.Clamp01((_settleTime - 0.04f) / 0.26f));
+                    left = _trailLeft ? swing : 0f;
+                    right = _trailLeft ? 0f : swing;
+                }
+                float height = Mathf.Lerp(0.057f, 0.088f, Mathf.InverseLerp(0.32f, 1.52f, _groundSpeed));
+                float gapL = pointL.y - plane, gapR = pointR.y - plane;
+                float pin = settling ? Mathf.SmoothStep(0f, 1f, _settleTime / 0.122f) : 0f;
+                liftL = Clearance(gapL, left * height, Mathf.Max(pin, right));
+                liftR = Clearance(gapR, right * height, Mathf.Max(pin, left));
+                loadL = Mathf.Clamp01(1f - (gapL + liftL) / 0.08f);
+                loadR = Mathf.Clamp01(1f - (gapR + liftR) / 0.08f);
+                if (left > 0.36f) loadL = 0f;
+                if (right > 0.36f) loadR = 0f;
+            }
+            var shiftL = _plantL.Follow(Rig, Rig.AnkleL, pointL, sensorL, planting ? loadL : 0f, dt, reach, rolling);
+            var shiftR = _plantR.Follow(Rig, Rig.AnkleR, pointR, sensorR, planting ? loadR : 0f, dt, reach, rolling);
+
+            if (rolling && Mathf.Abs(_pivot) > 0.045f)
+            {
+                float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.045f, 0.39f, Mathf.Abs(_pivot)));
+                shiftL = _plantL.Pivot(Rig, Rig.AnkleL, sensorL, pointL, shiftL, loadL, w, dt);
+                shiftR = _plantR.Pivot(Rig, Rig.AnkleR, sensorR, pointR, shiftR, loadR, w, dt);
+            }
 
             var tiltL = on ? FootTilt(normalL, soleL) : Quaternion.identity;
             var tiltR = on ? FootTilt(normalR, soleR) : Quaternion.identity;
             _footLiftL = FollowSlope(Rig.AnkleL, pointL, normalL, shiftL, tiltL, on ? groundL : 0f, _footLiftL, dt);
             _footLiftR = FollowSlope(Rig.AnkleR, pointR, normalR, shiftR, tiltR, on ? groundR : 0f, _footLiftR, dt);
-            _hipsDrop = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR)) - Gathering.Drop - Impacts.Drop;
+            float heightL = _footLiftL + liftL;
+            float heightR = _footLiftR + liftR;
+            _hipsDrop = Mathf.Min(0f, Mathf.Min(heightL, heightR)) - Gathering.Drop - Impacts.Drop;
             Rig.Hips.position += Vector3.up * _hipsDrop + Impacts.Push;
-            Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, _footLiftL - _hipsDrop, tiltL, shiftL - Impacts.Push);
-            Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, _footLiftR - _hipsDrop, tiltR, shiftR - Impacts.Push);
+            Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, heightL - _hipsDrop, tiltL, shiftL - Impacts.Push);
+            Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, heightR - _hipsDrop, tiltR, shiftR - Impacts.Push);
+            if (on)
+            {
+                _plantL.Record(Rig.AnkleL, Rig.ToesL);
+                _plantR.Record(Rig.AnkleR, Rig.ToesR);
+            }
+        }
+
+        private static float SwingArc(float phase)
+        {
+            float t = Mathf.Repeat(phase - 0.695f, 1f);
+            return Mathf.SmoothStep(0f, 1f, t / 0.128f) * Mathf.SmoothStep(0f, 1f, (0.46f - t) / 0.21f);
+        }
+
+        private static float Clearance(float gap, float arc, float support)
+        {
+            var lift = Mathf.Max(0f, arc - gap);
+            var contact = support * (1f - Mathf.Clamp01(arc * 38f));
+            return Mathf.Lerp(lift, Mathf.Clamp(-gap, -0.034f, 0.026f), contact);
         }
 
         private static Quaternion FootTilt(Vector3 normal, float planted) =>
@@ -877,12 +995,11 @@ namespace Zeldexile.Characters
         /// <list type="bullet">
         /// <item>crouched, the low step takes over, with a separate landing after braking;</item>
         /// <item>turning while walking blends in the turning loop, mirrored for right turns;</item>
-        /// <item>one-shots: the start clip when setting off from standing, the stop clip when halting after a
-        /// walk, the about-turn clip when the walk reverses.</item>
+        /// <item>upper body follow-through when starting and stopping.</item>
         /// </list>
         /// The drawn sword and the forearm shield keep their procedural holds over the clips' arm swing.
         /// </summary>
-        private Pose CapturedGround(float speed, Vector3 horizontal, float dt)
+        private Pose CapturedGround(float speed, float dt)
         {
             var walk = Rig.Walk ?? Rig.Run;
             var runClip = Rig.Run ?? Rig.Walk;
@@ -894,6 +1011,30 @@ namespace Zeldexile.Characters
                 _idleTime += dt;
                 idle = Rig.Idle.Sample(_idleTime / Rig.Idle.Duration);
             }
+            var motor = Source as Player.PlayerMotor;
+            var intent = motor != null ? motor.RequestedGroundSpeed : speed;
+            var plain = !Crouching && !FacingTarget && !Kneeling && !ActionPlaying && PreviewClip == null;
+            _easyStance = Mathf.MoveTowards(_easyStance, plain && !Armed ? 1f : 0f, 4.6f * dt);
+            // Take off from the foot already ahead. At mid-support it can travel
+            // back under the belt while the opposite boot comes through.
+            _opening += dt;
+            if (plain && _lastSpeed < 0.15f && speed >= 0.15f && _stillTime > 0.27f)
+            {
+                _clipProgress = (_standRight ? 0.5f : 0f) + (intent > 2.5f ? 0.174f : 0.207f);
+                _opening = 0f;
+            }
+            // A reversal can begin on either boot. Match the loop beneath the
+            // pivot pose while its legs are tucked, before accelerating again.
+            float bearing = motor != null ? Mathf.Abs(motor.TurnRequest) : 0f;
+            if (!plain || intent <= 0f || motor == null || !motor.IsGrounded) _reversing = false;
+            else if (bearing > 121f) _reversing = true;
+            else if (_reversing && bearing < 85f)
+            {
+                if (Mathf.Abs(_pivot) > 0.36f)
+                    _clipProgress = (_pivotLeft ? 0f : 0.5f) + (intent < 2.4f ? 0.385f : 0.282f);
+                _reversing = false;
+            }
+            if (_easyStance > 0f) RelaxStance(ref idle, _easyStance, _standRight);
             var moving = Mathf.SmoothStep(0f, 1f, speed / 1.18f);
             var walkTop = walk.Speed * 1.2f;
             var runW = runClip == walk ? 0f
@@ -921,12 +1062,13 @@ namespace Zeldexile.Characters
 
             // Capture the last loaded step before the velocity blend would fold
             // both legs into idle together. Let the leading foot come down first.
-            if (_lastSpeed > 1.35f && speed <= 1.35f && _walkTime > 0.24f && !Crouching &&
+            if (_lastSpeed > 0.15f && speed <= 1.35f && intent < 0.1f && _settleTime >= 0.33f && _walkTime > 0.15f && !Crouching &&
                 !ActionPlaying && Rig.AnkleL != null && Rig.AnkleR != null && _groundWeight > 0.99f)
             {
                 float separation = Vector3.Dot(Rig.AnkleL.position - Rig.AnkleR.position, transform.forward);
                 _trailLeft = separation < 0f;
-                _settleBend = Mathf.Lerp(15f, 47f, Mathf.InverseLerp(0.08f, 0.72f, Mathf.Abs(separation)));
+                _standRight = _trailLeft;
+                _settleBend = Mathf.Lerp(24f, 53f, Mathf.InverseLerp(0.06f, 0.62f, Mathf.Abs(separation)));
                 _brakePose = new Pose
                 {
                     Hips = Rig.Hips.localRotation,
@@ -939,9 +1081,9 @@ namespace Zeldexile.Characters
                 _settleTime = 0f;
             }
             _settleTime += dt;
-            if (speed > 1.35f || (speed > 0.15f && speed >= _lastSpeed) || Crouching || ActionPlaying ||
+            if (intent >= 0.15f || speed > 1.35f || (speed > 0.15f && speed >= _lastSpeed) || Crouching || ActionPlaying ||
                 Aiming || Guarding || Kneeling || _stillTime > 0.45f) _settleTime = 1f;
-            Transitions(speed, horizontal, walk, dt);
+            Transitions(speed, intent, walk, dt);
 
             var gait = walk.Sample(_clipProgress + walk.LeftStrike);
             if (runW > 0f) gait = Mix(gait, runClip.Sample(_clipProgress + runClip.LeftStrike), runW);
@@ -1009,16 +1151,18 @@ namespace Zeldexile.Characters
                 {
                     var w = Mathf.SmoothStep(0f, 1f, u / 0.12f) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.75f, 1f, u)));
                     var sampled = _oneShot.Sample(Mathf.Lerp(_oneShotStart, _oneShotEnd, u));
-                    if (_oneShot == Rig.StopWalk)
+                    if (_oneShot == Rig.StopWalk || _oneShot == Rig.StartWalk)
                     {
-                        // Keep the captured shoulder follow-through. The recorded feet
-                        // belong to a stride that may start on the opposite side.
-                        sampled.LegL = idle.LegL; sampled.LegR = idle.LegR;
-                        sampled.KneeL = idle.KneeL; sampled.KneeR = idle.KneeR;
-                        sampled.AnkleL = idle.AnkleL; sampled.AnkleR = idle.AnkleR;
-                        sampled.ToesL = idle.ToesL; sampled.ToesR = idle.ToesR;
-                        sampled.Hips = idle.Hips;
-                        w *= 0.54f;
+                        // These captures start and end on fixed feet. Keep only the
+                        // upper-body impulse and let the distance-driven stride lead.
+                        var upper = pose;
+                        upper.Torso = sampled.Torso;
+                        upper.Head = sampled.Head;
+                        upper.ArmL = sampled.ArmL; upper.ArmR = sampled.ArmR;
+                        upper.ElbowL = sampled.ElbowL; upper.ElbowR = sampled.ElbowR;
+                        upper.WristL = sampled.WristL; upper.WristR = sampled.WristR;
+                        sampled = upper;
+                        w *= _oneShot == Rig.StartWalk ? 0.46f * (1f - Mathf.SmoothStep(0f, 1f, _oneShotTime / 0.37f)) : 0.54f;
                     }
                     pose = Mix(pose, sampled, w * _oneShotFade * (1f - _crouchWeight));
                 }
@@ -1036,8 +1180,11 @@ namespace Zeldexile.Characters
                 pose.LegR = S(_brakePose.LegR, idle.LegR, right) * E(-r * 0.55f);
                 pose.KneeL = S(_brakePose.KneeL, idle.KneeL, left) * E(l);
                 pose.KneeR = S(_brakePose.KneeR, idle.KneeR, right) * E(r);
-                pose.AnkleL = S(_brakePose.AnkleL, idle.AnkleL, left) * E(-l * 0.45f);
-                pose.AnkleR = S(_brakePose.AnkleR, idle.AnkleR, right) * E(-r * 0.45f);
+                // _brakePose holds joint rotations. Convert the idle target to
+                // the same space once, or the ankle undoes the knee bend twice.
+                pose.AnkleL = S(_brakePose.AnkleL, Foot(idle.Hips, idle.LegL, idle.KneeL, idle.AnkleL, idle.FootFreeL), left) * E(-l * 0.45f);
+                pose.AnkleR = S(_brakePose.AnkleR, Foot(idle.Hips, idle.LegR, idle.KneeR, idle.AnkleR, idle.FootFreeR), right) * E(-r * 0.45f);
+                pose.FootFreeL = pose.FootFreeR = 1f;
                 pose.ToesL = S(_brakePose.ToesL, idle.ToesL, left);
                 pose.ToesR = S(_brakePose.ToesR, idle.ToesR, right);
                 pose.Hips = S(_brakePose.Hips, idle.Hips, (front + rear) * 0.5f);
@@ -1102,8 +1249,25 @@ namespace Zeldexile.Characters
             p.ArmR = A(p.ArmR, k);
         }
 
-        /// <summary>Watches speed, heading and turning to start the one-shot transition clips.</summary>
-        private void Transitions(float speed, Vector3 horizontal, MotionClip walk, float dt)
+        // The source idle has a wide fighting stance. Narrow the boots and
+        // unlock the knees for exploration without straightening the spine.
+        private static void RelaxStance(ref Pose idle, float weight, bool right)
+        {
+            var neutral = idle;
+            var hips = Quaternion.Inverse(N(idle.Hips));
+            neutral.LegL = hips * E(right ? -4f : -13f, -6f, -3f);
+            neutral.LegR = hips * E(right ? -13f : -4f, 6f, 3f);
+            neutral.KneeL = E(right ? 16f : 14f);
+            neutral.KneeR = E(right ? 14f : 16f);
+            neutral.AnkleL = E(0f, -10f, 0f);
+            neutral.AnkleR = E(0f, 10f, 0f);
+            neutral.ToesL = neutral.ToesR = Quaternion.identity;
+            neutral.FootFreeL = neutral.FootFreeR = 0f;
+            idle = Mix(idle, neutral, weight);
+        }
+
+        /// <summary>Use the intended gait for the first step, before speed has ramped up.</summary>
+        private void Transitions(float speed, float intent, MotionClip walk, float dt)
         {
             const float still = 0.15f;
             var walkingPace = walk.Speed * 1.6f;
@@ -1112,13 +1276,10 @@ namespace Zeldexile.Characters
             {
                 // The start and stop clips step off and settle at a walking pace; a jog sets off and halts on its own
                 // loop, whose cadence follows the speed, so the feet stay planted.
-                if (_lastSpeed < still && speed >= still && _stillTime > 0.3f && speed < walkingPace && Rig.StartWalk != null)
+                if (_lastSpeed < still && speed >= still && _stillTime > 0.3f && intent < walkingPace && Rig.StartWalk != null)
                     PlayLocomotion(Rig.StartWalk, Rig.StartWalk.StartWindow(), 1.15f);
                 else if (_lastSpeed >= still && speed < still && _walkTime > 0.5f && _recentPeak < walkingPace && Rig.StopWalk != null)
                     PlayLocomotion(Rig.StopWalk, Rig.StopWalk.StopWindow(), 1.15f);
-                else if (speed > 0.5f && speed < walkingPace && Rig.TurnAround != null && _oneShot != Rig.TurnAround
-                         && Vector3.Angle(horizontal, transform.forward) > 135f)
-                    PlayLocomotion(Rig.TurnAround, (0f, 0.9f), 1.4f);
             }
 
             // Setting off cancels a stop; halting, or speeding past a walk, cancels a start.
@@ -1212,14 +1373,14 @@ namespace Zeldexile.Characters
             // running stride around the capsule. Roll onto the ball of the loaded foot.
             if (narrow > 0f)
             {
-                pose.LegL = S(pose.LegL, E(_pivotLeft ? -12f : -37f, -6f, -4f), narrow);
-                pose.LegR = S(pose.LegR, E(_pivotLeft ? -37f : -12f, 6f, 4f), narrow);
-                pose.KneeL = S(pose.KneeL, E(_pivotLeft ? 42f : 66f), narrow);
-                pose.KneeR = S(pose.KneeR, E(_pivotLeft ? 66f : 42f), narrow);
-                pose.AnkleL = S(pose.AnkleL, E(_pivotLeft ? -21f : -17f), narrow);
-                pose.AnkleR = S(pose.AnkleR, E(_pivotLeft ? -17f : -21f), narrow);
-                pose.ToesL = S(pose.ToesL, E(_pivotLeft ? -9f : 0f), narrow);
-                pose.ToesR = S(pose.ToesR, E(_pivotLeft ? 0f : -9f), narrow);
+                pose.LegL = S(pose.LegL, E(_pivotLeft ? -11f : -36f, -6f, -4f), narrow);
+                pose.LegR = S(pose.LegR, E(_pivotLeft ? -36f : -11f, 6f, 4f), narrow);
+                pose.KneeL = S(pose.KneeL, E(_pivotLeft ? 42f : 65f), narrow);
+                pose.KneeR = S(pose.KneeR, E(_pivotLeft ? 65f : 42f), narrow);
+                pose.AnkleL = S(pose.AnkleL, E(_pivotLeft ? -16f : -17f), narrow);
+                pose.AnkleR = S(pose.AnkleR, E(_pivotLeft ? -17f : -16f), narrow);
+                pose.ToesL = S(pose.ToesL, E(_pivotLeft ? -13f : 0f), narrow);
+                pose.ToesR = S(pose.ToesR, E(_pivotLeft ? 0f : -13f), narrow);
                 pose.FootFreeL = Mathf.Lerp(pose.FootFreeL, 1f, narrow);
                 pose.FootFreeR = Mathf.Lerp(pose.FootFreeR, 1f, narrow);
             }

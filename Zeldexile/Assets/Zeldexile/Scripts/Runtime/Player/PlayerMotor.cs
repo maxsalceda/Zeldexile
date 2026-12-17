@@ -146,6 +146,10 @@ namespace Zeldexile.Player
         public float CrouchWeight { get; private set; }
         public Vector3 Velocity => _velocity;
         public float MaxGroundSpeed => sprintSpeed;
+        /// <summary>Intent before acceleration and alignment limit the first step.</summary>
+        public float RequestedGroundSpeed { get; private set; }
+        public float TurnRequest { get; private set; }
+        private bool _brakingTurn;
         public bool IsGrounded => Current == State.Grounded;
         public WaterVolume SwimWater { get; private set; }
         /// <summary>On the ground with the run button held and stamina to spend (the sprint clip plays).</summary>
@@ -213,6 +217,7 @@ namespace Zeldexile.Player
             _ledgeGrace = Mathf.Max(0f, _ledgeGrace - dt);
             UpdateFocus();
 
+            RequestedGroundSpeed = TurnRequest = 0f;
             var moveDir = CameraRelative(Input.Move);
             if (Current != State.Swimming && Current != State.Climbing)
             {
@@ -235,7 +240,7 @@ namespace Zeldexile.Player
                 case State.Swimming: TickSwimming(moveDir, dt); break;
             }
 
-            if (!IsGrounded) Sprinting = Crouching = _wantsCrouch = false;
+            if (!IsGrounded) Sprinting = Crouching = _wantsCrouch = _brakingTurn = false;
             if (Current != State.Swimming) SwimWater = null;
             if (Current != State.Airborne) _dodgeTime = -1f;
             if (Current != State.Airborne) _ledgeGrace = 0f;
@@ -387,10 +392,12 @@ namespace Zeldexile.Player
 
             BlendStance(Crouching, dt);
             target *= SpeedFactor();
+            RequestedGroundSpeed = target;
 
             var horizontal = new Vector3(_velocity.x, 0f, _velocity.z);
             var current = horizontal.magnitude;
             var wanted = tilt > 0.01f ? moveDir / tilt : Vector3.zero;
+            if (locked || BowAiming || tilt < 0.01f) _brakingTurn = false;
             if (locked || BowAiming)
             {
                 // Strafing: the velocity follows the stick directly while the body faces the target.
@@ -406,10 +413,15 @@ namespace Zeldexile.Player
                     // Brake on the old bearing before pivoting. Turning a full-speed velocity
                     // through 180 degrees in place makes the feet skid across the whole arc.
                     var facing = Vector3.Dot(Flat(transform.forward), wanted);
+                    TurnRequest = Vector3.SignedAngle(Flat(transform.forward), wanted, Vector3.up);
                     var pivot = Mathf.InverseLerp(-0.55f, -0.95f, facing) * Mathf.InverseLerp(1.4f, 4f, current);
                     Face(wanted, dt, Mathf.Lerp(turnRateStanding, turnRateSprinting, current / sprintSpeed) * (1f - pivot * 0.68f));
                     var align = Vector3.Dot(Flat(transform.forward), wanted);
-                    target *= Mathf.InverseLerp(-0.5f, 0.4f, align);
+                    // Finish braking on a reversal before driving across the
+                    // planted foot. Preserve running arcs and small corrections.
+                    if (facing < -0.82f && current > 1.45f) _brakingTurn = true;
+                    if (align > 0.62f) _brakingTurn = false;
+                    target *= _brakingTurn ? Mathf.InverseLerp(0.01f, 0.62f, align) : Mathf.InverseLerp(-0.5f, 0.4f, align);
                 }
 
                 var rate = target > current ? (current >= runSpeed ? sprintAcceleration : acceleration)

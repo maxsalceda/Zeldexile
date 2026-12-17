@@ -131,9 +131,14 @@ namespace Zeldexile.Tests
                 Assert.That(_distance, Is.InRange(0.001f, pace * elapsed + 0.1f));
                 Assert.That(change == Change.Reverse ? -_travelZ : _travelZ, Is.GreaterThan(0f),
                     "The capsule never travelled in the commanded direction.");
-                Assert.That(_lowest, Is.InRange(-0.14f, 0.035f));
-                Assert.That(peak, Is.InRange(0f, float.MaxValue));
-                Assert.That(_hipStep, Is.InRange(0f, float.MaxValue));
+                Assert.That(_lowest, Is.InRange(-0.028f, 0.035f));
+                Assert.That(peak, Is.InRange(0f, 7f), "A sole snapped across the runway.");
+                Assert.That(_hipStep, Is.InRange(0f, 3.6f / fps));
+                // The band includes heel roll and toe-off as well as loaded steps.
+                // A reversal turns the sole through a half circle around the pivot.
+                float budget = change == Change.Reverse ? (pace > 5f ? 1.1f : 0.81f)
+                    : pace > 2f ? 0.55f : 0.32f;
+                Assert.That(_nearPath, Is.LessThan(budget), "Excess travel near the ground.");
                 var target = change == Change.Stop ? 0f : change == Change.Reverse ? -pace : pace;
                 Assert.That(motor.Velocity.z, Is.EqualTo(target).Within(0.06f));
                 Assert.That(Mathf.Abs(motor.Velocity.x), Is.LessThan(0.08f));
@@ -144,8 +149,143 @@ namespace Zeldexile.Tests
                 }
                 if (change == Change.Stop)
                 {
+                    Assert.That(_haltedPath, Is.LessThan(0.22f), "Feet shuffled after stopping.");
                     Assert.That(_bothTime, Is.GreaterThan(0f), "Both feet never settled near the ground.");
                     Assert.That(motor.Sprinting, Is.False);
+                }
+            }
+        }
+
+        private static readonly int[] ReleasePhases = { 0, 1, 2 };
+
+        [UnityTest]
+        public IEnumerator ShortSteps([ValueSource(nameof(ReleasePhases))] int phase) =>
+            HeroRunway.Run(0f, false, (motor, rig) => Pulses(motor, rig, phase), maxFrames: 900);
+
+        // Measure a single material point from touchdown until it leaves the
+        // 20 mm band. Rolling from heel to toe starts a separate measurement.
+        private sealed class TapSupport
+        {
+            private readonly (Transform bone, Vector3 local)[] _sensors;
+            private readonly Vector3[] _landing, _last;
+            private readonly float _ceiling;
+            public float MaxTravel, MaxFrame, TimeNear;
+
+            public TapSupport(CharacterRig rig, bool left, float floor)
+            {
+                var foot = left ? rig.AnkleL : rig.AnkleR;
+                var toes = left ? rig.ToesL : rig.ToesR;
+                _sensors = rig.Contacts.Where(c => c.bone == foot || c.bone == toes).ToArray();
+                _ceiling = floor + 0.02f;
+                _landing = new Vector3[_sensors.Length];
+                _last = new Vector3[_sensors.Length];
+                for (int i = 0; i < _sensors.Length; i++)
+                    _landing[i] = _last[i] = _sensors[i].bone.TransformPoint(_sensors[i].local);
+            }
+
+            public bool Sample(out float step)
+            {
+                step = 0f;
+                bool supported = false;
+                for (int i = 0; i < _sensors.Length; i++)
+                {
+                    var (bone, local) = _sensors[i];
+                    var p = bone.TransformPoint(local);
+                    if (p.y <= _ceiling && _last[i].y <= _ceiling)
+                    {
+                        supported = true;
+                        step = Mathf.Max(step, Planar(p - _last[i]));
+                        MaxTravel = Mathf.Max(MaxTravel, Planar(p - _landing[i]));
+                    }
+                    else _landing[i] = p;
+                    _last[i] = p;
+                }
+                if (supported) TimeNear += Time.deltaTime;
+                MaxFrame = Mathf.Max(MaxFrame, step);
+                return supported;
+            }
+        }
+
+        private static IEnumerator Pulses(PlayerMotor motor, CharacterRig rig, int phase)
+        {
+            Time.captureFramerate = 60;
+            var body = motor.transform;
+            var animator = motor.GetComponent<CharacterAnimator>();
+            var hips = rig.Direct.Skeleton.Bones[rig.Direct.Skeleton.Hips];
+            var go = Vector2.up;
+            var rest = Vector2.zero;
+            var side = phase == 1 ? Vector2.left : Vector2.right;
+            var resume = new[] { (rest, 8), (go, 18), (rest, 34) };
+            var taps = new[] { (go, 6), (rest, 7), (go, 9), (rest, 8), (go, 7), (rest, 34) };
+            var turns = new[] { (side, 23), (-side, 25), (side, 25), (rest, 34) };
+            for (int i = 0; i < 30; i++) yield return null;
+
+            foreach (float tilt in new[] { 0.5f, 0.2f })
+            {
+                var pace = tilt * 3.2f;
+                // SprintStart is the public gait clock plus the fixed sprint
+                // offset. Sample three release points a third of a cycle apart.
+                PlayerInputReader.ScriptedMove = go * tilt;
+                for (int i = 0; i < 54; i++) yield return null;
+                float target = 0.08f + phase / 3f;
+                float Phase() => Mathf.Repeat(animator.SprintStart - 0.26f, 1f);
+                for (int i = 0; i < 100 && Mathf.Abs(Phase() - target) > 0.012f; i++) yield return null;
+                Assert.That(Phase(), Is.EqualTo(target).Within(0.013f));
+                Assert.That(motor.Velocity.z, Is.EqualTo(pace).Within(0.05f));
+
+                foreach (var (name, commands) in new[] { ("Resume", resume), ("Taps", taps), ("Sides", turns) })
+                {
+                    var left = new TapSupport(rig, true, body.parent.position.y);
+                    var right = new TapSupport(rig, false, body.parent.position.y);
+                    float dual = 0f, peakDual = 0f, stopped = 0f, hipPeak = 0f, bodyPath = 0f;
+                    float press90 = 0f, release = 0f, hipLow = hips.position.y, hipHigh = hipLow;
+                    float startPhase = Phase();
+                    foreach (var (axis, frames) in commands)
+                    {
+                        PlayerInputReader.ScriptedMove = axis * tilt;
+                        var direction = new Vector3(axis.x, 0f, axis.y);
+                        float response = -1f, elapsed = 0f;
+                        for (int frame = 1; frame <= frames; frame++)
+                        {
+                            var before = body.position;
+                            float hip = hips.position.y;
+                            yield return null;
+                            Assert.That(motor.IsGrounded && !motor.Dodging && !motor.Sprinting, Is.True);
+                            elapsed += Time.deltaTime;
+                            var still = Planar(motor.Velocity) <= 0.02f;
+                            if (response < 0f && (axis == rest ? still : Vector3.Dot(motor.Velocity, direction) >= 0.9f * pace))
+                                response = elapsed;
+
+                            bool l = left.Sample(out float dl);
+                            bool r = right.Sample(out float dr);
+                            if (l && r)
+                            {
+                                dual += Time.deltaTime;
+                                peakDual = Mathf.Max(peakDual, Mathf.Max(dl, dr));
+                            }
+                            if (axis == rest && still) stopped = Mathf.Max(stopped, Mathf.Max(dl, dr));
+                            hipPeak = Mathf.Max(hipPeak, Mathf.Abs(hips.position.y - hip));
+                            hipLow = Mathf.Min(hipLow, hips.position.y);
+                            hipHigh = Mathf.Max(hipHigh, hips.position.y);
+                            bodyPath += Planar(body.position - before);
+                        }
+                        Assert.That(response, Is.GreaterThan(0f), $"{name} missed input {axis} in {frames} frames.");
+                        if (axis == rest) release = Mathf.Max(release, response);
+                        else press90 = Mathf.Max(press90, response);
+                    }
+
+                    Debug.Log(System.FormattableString.Invariant(
+                        $"StridePulse {name} phase={phase} gait={startPhase:F3} pace={pace:F2} press90_s={press90:F3} stop_s={release:F3} body_m={bodyPath:F3} driftL_mm={1000f*left.MaxTravel:F1} driftR_mm={1000f*right.MaxTravel:F1} frameL_mm={1000f*left.MaxFrame:F1} frameR_mm={1000f*right.MaxFrame:F1} dualMax_mm={1000f*peakDual:F1} stoppedMax_mm={1000f*stopped:F1} nearL_s={left.TimeNear:F3} nearR_s={right.TimeNear:F3} dual_s={dual:F3} hipStep_mm={1000f*hipPeak:F1} hipSpan_mm={1000f*(hipHigh-hipLow):F1}"));
+                    Assert.That(bodyPath, Is.GreaterThan(0.025f));
+                    Assert.That(Planar(motor.Velocity), Is.LessThan(0.02f));
+                    Assert.That(left.TimeNear + right.TimeNear, Is.GreaterThan(0f));
+                    Assert.That(hipPeak, Is.InRange(0f, 0.055f));
+                    Assert.That(press90, Is.LessThan(name == "Sides" ? 0.32f : 0.12f));
+                    Assert.That(release, Is.LessThan(0.135f));
+                    Assert.That(stopped, Is.LessThan(0.028f), "Boot snapped while at rest.");
+                    Assert.That(peakDual, Is.LessThan(0.032f), "Both soles slid in the same frame.");
+                    if (name != "Sides")
+                        Assert.That(Mathf.Max(left.MaxTravel, right.MaxTravel), Is.LessThan(0.18f));
                 }
             }
         }

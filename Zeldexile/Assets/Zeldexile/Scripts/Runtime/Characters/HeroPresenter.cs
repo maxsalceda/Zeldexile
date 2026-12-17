@@ -391,7 +391,8 @@ namespace Zeldexile.Characters
             _clipSerial = -1;
             var source = Animator != null ? Animator.Source : null;
             var speed = source != null ? new Vector3(source.Velocity.x, 0f, source.Velocity.z).magnitude : 0f;
-            var sprint = Rig.Sprint != null && Sprinting != null && Sprinting() && source != null
+            var pivoting = source is PlayerMotor mover && Mathf.Abs(mover.TurnRequest) > 38f;
+            var sprint = !pivoting && Rig.Sprint != null && Sprinting != null && Sprinting() && source != null
                          && source.Locomotion == Locomotion.Grounded && speed > 3f
                          && !Animator.Guarding && !Animator.Aiming && (!Animator.Tracking ||
                              Vector3.Dot(transform.forward, source.Velocity) > 0.9f * speed);
@@ -405,7 +406,7 @@ namespace Zeldexile.Characters
             {
                 bool takeoff = direct.Current == Rig.Sprint && source != null && source.Locomotion != Locomotion.Grounded;
                 var evade = Combat.Motor != null && Combat.Motor.Dodging;
-                direct.Stop(takeoff ? 0.085f : evade ? 0.145f : 0.2f);
+                direct.Stop(takeoff ? 0.085f : pivoting ? 0.115f : evade ? 0.145f : 0.2f);
                 if (takeoff) direct.GroundRig = null;
             }
         }
