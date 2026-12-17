@@ -449,7 +449,9 @@ namespace Zeldexile.World.Region
                 _lastStepTime = Time.time;
                 _left = support < 0;
                 sole.y = p.y;
-                Footfall(sole, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false, trail, transform.forward);
+                var pressure = Mathf.Lerp(0.18f, 0.95f, speed / 7f);
+                if (_motor != null) pressure *= Mathf.Lerp(1f, 0.46f, _motor.CrouchWeight);
+                Footfall(sole, pressure, false, trail, transform.forward);
                 return;
             }
             var stride = Mathf.Clamp(0.38f + speed * 0.2f, 0.55f, 1.85f);

@@ -28,6 +28,8 @@ namespace Zeldexile.Player
         /// <summary>Seconds between damage ticks, 0 when safe.</summary>
         public float DamageInterval { get; private set; }
         public bool NearFire { get; private set; }
+        /// <summary>Nearest lit hearth. Burning grass gives heat but is never a place to rest.</summary>
+        internal Vector3? Hearth { get; private set; }
         public int ColdLevel => Temperature.ColdLevel(Celsius);
         public int HeatLevel => Temperature.HeatLevel(Celsius);
         public bool InDanger => DamageInterval > 0f;
@@ -57,6 +59,8 @@ namespace Zeldexile.Player
         private float FireProximity()
         {
             var best = 0f;
+            var closest = fireRadius;
+            Hearth = null;
             var count = Physics.OverlapSphereNonAlloc(transform.position, fireRadius, Buffer, Physics.AllLayers,
                 QueryTriggerInteraction.Collide);
             for (var i = 0; i < count; i++)
@@ -65,6 +69,11 @@ namespace Zeldexile.Player
                 var campfire = Buffer[i].GetComponent<Campfire>();
                 if ((surface == null || surface.Kind != SurfaceKind.BurningGrass) && (campfire == null || !campfire.IsLit)) continue;
                 var d = Vector3.Distance(transform.position, Buffer[i].bounds.center);
+                if (campfire != null && campfire.IsLit && d < closest)
+                {
+                    Hearth = campfire.transform.position;
+                    closest = d;
+                }
                 best = Mathf.Max(best, 1f - d / fireRadius);
             }
 

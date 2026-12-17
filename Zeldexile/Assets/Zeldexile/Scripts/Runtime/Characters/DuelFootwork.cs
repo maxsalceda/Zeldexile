@@ -13,7 +13,7 @@ namespace Zeldexile.Characters
         private Vector3 _velocity;
 
         public void Apply(CharacterRig rig, ref Pose pose, Vector3 local, bool active, bool guard, bool aim,
-            bool crouch, float dt)
+            float crouch, float dt)
         {
             if (!active && Weight <= 0f) return;
             if (rig.KneeL == null || rig.KneeR == null || rig.AnkleL == null || rig.AnkleR == null) return;
@@ -21,7 +21,7 @@ namespace Zeldexile.Characters
             var forward = speed > 0.001f ? local.z / speed : 0f;
             var straight = guard || aim ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.73f, 0.95f, forward))
                 * Mathf.SmoothStep(0f, 1f, speed / 1.7f);
-            var desired = active ? 1f - straight : 0f;
+            var desired = active ? 1f - straight * (1f - crouch) : 0f;
             if (Weight <= 0f && desired <= 0f) return;
             Weight = Mathf.MoveTowards(Weight, desired, dt * 7.5f);
             if (Weight <= 0f)
@@ -54,7 +54,7 @@ namespace Zeldexile.Characters
             var facing = (aim ? 20f : 10f) + 10f * side - twist * stride.z * 2f;
             stance.Hips = Quaternion.Euler(2f, facing, 2.3f * transfer);
             stance.HipsOffsetZ = 0f;
-            var pitch = aim ? 4f : 6f + 4f * _brace + 3f * run;
+            var pitch = (aim ? 4f : 6f + 4f * _brace + 3f * run) + 15f * crouch;
             stance.Torso = Quaternion.Euler(pitch, -facing + twist * 3f, -4.5f * side - 2f * transfer);
             stance.Head = Quaternion.Euler(-pitch * 0.8f, -twist * 3f, 3f * side);
             if (aim)
@@ -84,7 +84,7 @@ namespace Zeldexile.Characters
             right.x -= Sway;
             // Share a single pelvis height. Lower it on the wide beat before a boot reaches
             // the limit of its chain, keeping a little flexion even at full extension.
-            float compression = 0.069f + 0.041f * _brace + (crouch ? 0.14f : 0f) - rise
+            float compression = 0.069f + 0.041f * _brace + crouch * (0.271f - 0.034f * _brace) - rise
                               + move * (0.027f * Mathf.Cos(beat * 2f - 0.52f) + 0.023f);
             var neutral = rig.LegL.localPosition.y + rig.KneeL.localPosition.y + rig.AnkleL.localPosition.y;
             var height = Mathf.Min(-neutral - compression,

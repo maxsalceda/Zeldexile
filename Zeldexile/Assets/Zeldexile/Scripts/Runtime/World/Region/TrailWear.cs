@@ -1,0 +1,107 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Zeldexile.Domain.Regions;
+
+namespace Zeldexile.World.Region
+{
+    /// <summary>
+    /// The real edges of the rendered roads, queried only when a grass cell is generated.
+    /// A 2.5 m terrain sample can be outside a narrow path even with its nearest grass
+    /// root in the middle. Keep the two widths of every ribbon row instead.
+    /// </summary>
+    public sealed class TrailWear : MonoBehaviour
+    {
+        private const float Cell = 4f;
+        private const float Fringe = 0.73f;
+
+        private readonly struct Row
+        {
+            public readonly P2 Center, Left;
+            public readonly float RightWidth, LeftWidth;
+
+            public Row(P2 center, P2 left, P2 right)
+            {
+                Center = center;
+                Left = (left - center).Normalized;
+                LeftWidth = P2.Distance(left, center);
+                RightWidth = P2.Distance(right, center);
+            }
+        }
+
+        private readonly Dictionary<(int, int), List<Row>> _rows = new();
+
+        internal void Add(P2 center, P2 left, P2 right)
+        {
+            var row = new Row(center, left, right);
+            var reach = Mathf.Max(row.LeftWidth, row.RightWidth) + Fringe;
+            for (var v = Bucket(center.v - reach); v <= Bucket(center.v + reach); v++)
+            for (var u = Bucket(center.u - reach); u <= Bucket(center.u + reach); u++)
+            {
+                if (!_rows.TryGetValue((u, v), out var rows)) _rows.Add((u, v), rows = new List<Row>());
+                rows.Add(row);
+            }
+        }
+
+        private static int Bucket(float x) => Mathf.FloorToInt(x / Cell);
+
+        internal float Coverage(HeightField field, float u, float v)
+        {
+            var p = new P2(u, v);
+            var edge = CampEdge(field, p);
+            if (_rows.TryGetValue((Bucket(u), Bucket(v)), out var rows))
+            {
+                foreach (var row in rows)
+                {
+                    var delta = p - row.Center;
+                    var radius = P2.Dot(delta, row.Left) > 0f ? row.LeftWidth : row.RightWidth;
+                    var sq = P2.Dot(delta, delta);
+                    if (sq < (radius - 0.10f) * (radius - 0.10f)) return 1f;
+                    if (sq < (radius + Fringe) * (radius + Fringe))
+                        edge = Mathf.Min(edge, Mathf.Sqrt(sq) - radius);
+                }
+            }
+
+            if (edge >= Fringe) return 0f;
+            // Short tufts in the compact verge, taller stands as the meadow recovers.
+            edge += RegionMath.Noise(u * 1.1f, v * 1.1f, field.Data.seed + 1021) * 0.24f;
+            return 1f - RegionMath.SmoothStep(-0.14f, Fringe, edge);
+        }
+
+        internal static P2 Hearth(HeightField field) =>
+            new P2(field.Data.spawn.u + 7f, field.Data.spawn.v + 6f);
+
+        // Signed distance in metres. Include the shelter, the log seats, the traffic
+        // from the road and the place where the cook walks around the pot.
+        internal static float CampEdge(HeightField field, P2 p)
+        {
+            var d = p - Hearth(field);
+            if (Mathf.Abs(d.u) > 10f || Mathf.Abs(d.v) > 9f) return 4f;
+            var hearth = new P2(d.u * 0.90f, d.v).Length - 3.22f;
+            var shelter = ShelterEdge(d) - 0.26f;
+            var entry = RegionMath.SegmentDistance(d, new P2(-5.72f, -5.15f), new P2(-1.8f, -0.8f), out _) - 1.25f;
+            var stores = RegionMath.SegmentDistance(d, new P2(-1.22f, 2.95f), new P2(2.15f, 2.55f), out _) - 1.07f;
+            return Mathf.Min(Mathf.Min(hearth, shelter), Mathf.Min(entry, stores));
+        }
+
+        private static float ShelterEdge(P2 d)
+        {
+            var tent = d - new P2(2.65f, 3.84f);
+            var across = Mathf.Abs(tent.u - tent.v) * 0.7071f - 1.76f;
+            var along = Mathf.Abs(tent.u + tent.v) * 0.7071f - 1.21f;
+            return Mathf.Max(across, along);
+        }
+
+        internal static float CampShade(P2 local)
+        {
+            var shade = Mathf.Lerp(0.80f, 1f, RegionMath.SmoothStep(-0.64f, 0.48f, ShelterEdge(local)));
+            foreach (var (du, dv, yaw) in CampfireLook.Seats)
+            {
+                var half = new P2(Mathf.Cos(yaw * Mathf.Deg2Rad), -Mathf.Sin(yaw * Mathf.Deg2Rad)) * 1.08f;
+                var seat = new P2(du, dv);
+                var distance = RegionMath.SegmentDistance(local, seat - half, seat + half, out _);
+                shade *= Mathf.Lerp(0.54f, 1f, RegionMath.SmoothStep(0.10f, 0.69f, distance));
+            }
+            return shade;
+        }
+    }
+}

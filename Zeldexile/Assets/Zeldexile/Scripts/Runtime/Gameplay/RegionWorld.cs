@@ -538,15 +538,13 @@ namespace Zeldexile.Gameplay
             trigger.radius = 1.2f;
             trigger.isTrigger = true;
             fire.AddComponent<Campfire>();
-            CampfireLook.Build(fire.transform, Nature, Kind);
+            ColliderCount += CampfireLook.Build(fire.transform, this);
             fire.AddComponent<CookingPot>().Range = 2.8f;
 
-            var log = Kind("tronco_caido_0");
-            foreach (var (du, dv, yaw) in new[] { (2.6f, 0.4f, 80f), (-0.6f, 2.7f, 175f) })
+            foreach (var (du, dv, yaw) in CampfireLook.Seats)
             {
                 var p = WorldAt(u + du, v + dv, -0.05f);
                 var r = Quaternion.Euler(0f, yaw, 0f);
-                Nature.Add(log, Matrix4x4.TRS(p, r, Vector3.one * 0.55f), 2f);
                 var seat = new GameObject("Assento").AddComponent<CapsuleCollider>();
                 seat.transform.SetParent(_root, false);
                 seat.transform.SetPositionAndRotation(p, r);

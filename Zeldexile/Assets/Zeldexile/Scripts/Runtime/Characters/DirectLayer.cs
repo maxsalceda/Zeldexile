@@ -39,6 +39,22 @@ namespace Zeldexile.Characters
         private float _crossRate = 8f;
 
         private Quaternion[] _pose, _fromPose, _procedural;
+        internal float LowStance;
+        private float[] _lowerBody;
+
+        // A sword can be drawn, swung or stowed under a beam. Keep the
+        // procedural support through the hips. Ease in the swing up the spine.
+        private void MapLegs()
+        {
+            _lowerBody = new float[Skeleton.Bones.Count];
+            for (int i = 0; i < _lowerBody.Length; i++)
+            {
+                int parent = Skeleton.Parents[i];
+                _lowerBody[i] = i == Skeleton.Hips || parent < 0 ? 1f :
+                    Skeleton.Names[i] == "Spine" ? 0.38f :
+                    Skeleton.Names[i] == "Spine1" ? 0f : _lowerBody[parent];
+            }
+        }
         private readonly List<DirectClip> _owned = new List<DirectClip>();
 
         public DirectClip Current => _clip;
@@ -210,13 +226,19 @@ namespace Zeldexile.Characters
             }
 
             var w = Mathf.SmoothStep(0f, 1f, _weight);
+            if (LowStance > 0f && (_lowerBody == null || _lowerBody.Length != n)) MapLegs();
             for (var i = 0; i < n; i++)
-                bones[i].localRotation = w >= 1f ? _pose[i] : Quaternion.Slerp(_procedural[i], _pose[i], w);
-            hipsBone.localPosition = w >= 1f ? hips : Vector3.Lerp(proceduralHips, hips, w);
+            {
+                float blend = LowStance > 0f ? w * (1f - LowStance * _lowerBody[i]) : w;
+                bones[i].localRotation = blend >= 1f ? _pose[i] : Quaternion.Slerp(_procedural[i], _pose[i], blend);
+            }
+            var rootWeight = w * (1f - LowStance);
+            hipsBone.localPosition = rootWeight >= 1f ? hips : Vector3.Lerp(proceduralHips, hips, rootWeight);
 
             if (Driver != null) Driver.FollowBones();
             if (GroundRig != null && _clip == GroundRig.Sprint && Driver != null)
             {
+                w = rootWeight;
                 // The retargeted sprint has a raised root. Remove the excess height while
                 // retaining the airborne beat and all authored joint rotations.
                 float height = GroundRig.LowestContactHeight();

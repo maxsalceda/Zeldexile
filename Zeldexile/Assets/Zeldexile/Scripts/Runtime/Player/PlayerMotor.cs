@@ -57,6 +57,12 @@ namespace Zeldexile.Player
         [SerializeField] private float turnRateSprinting = 375f;
         /// <summary>Crouched walk, about the pace of the hero's crouched-walk clip.</summary>
         [SerializeField] private float crouchSpeed = 0.9f;
+        private const float CrouchHeight = 1.35f;
+        private const float CrouchDuration = 0.25f;
+        private float _standingHeight, _normalStep;
+        private Vector3 _standingCenter;
+        private bool _wantsCrouch;
+        private readonly Collider[] _overhead = new Collider[8];
         [SerializeField] private float jumpHeight = 1.3f;
         [SerializeField] private float gravity = -22f;
 
@@ -134,8 +140,10 @@ namespace Zeldexile.Player
 
         public State Current { get; private set; } = State.Grounded;
 
-        /// <summary>Crouching (toggled on the ground): slower and lower. Sprinting, jumping or leaving the ground stands up.</summary>
+        /// <summary>Effective stance. A low ceiling can hold it down after a request to stand.</summary>
         public bool Crouching { get; private set; }
+        /// <summary>Linear progress from standing (0) to crouched (1), shared with the pose.</summary>
+        public float CrouchWeight { get; private set; }
         public Vector3 Velocity => _velocity;
         public float MaxGroundSpeed => sprintSpeed;
         public bool IsGrounded => Current == State.Grounded;
@@ -169,6 +177,9 @@ namespace Zeldexile.Player
         private void Awake()
         {
             _controller = GetComponent<CharacterController>();
+            _standingHeight = _controller.height;
+            _standingCenter = _controller.center;
+            _normalStep = _controller.stepOffset;
             _spawnPoint = transform.position;
         }
 
@@ -180,6 +191,8 @@ namespace Zeldexile.Player
         {
             _controller.enabled = false;
             transform.position = _spawnPoint;
+            _wantsCrouch = Crouching = false;
+            if (CrouchWeight > 0f && CanStand()) SetCrouchWeight(0f);
             _controller.enabled = true;
             _velocity = Vector3.zero;
             _external = Vector3.zero;
@@ -211,6 +224,8 @@ namespace Zeldexile.Player
                 }
             }
 
+            // Walking off an edge must not expand the capsule into a low lintel.
+            if (!IsGrounded && CrouchWeight > 0f && CanStand()) BlendStance(false, dt);
             switch (Current)
             {
                 case State.Grounded: TickGrounded(moveDir, dt); break;
@@ -220,7 +235,7 @@ namespace Zeldexile.Player
                 case State.Swimming: TickSwimming(moveDir, dt); break;
             }
 
-            if (!IsGrounded) Sprinting = Crouching = false;
+            if (!IsGrounded) Sprinting = Crouching = _wantsCrouch = false;
             if (Current != State.Swimming) SwimWater = null;
             if (Current != State.Airborne) _dodgeTime = -1f;
             if (Current != State.Airborne) _ledgeGrace = 0f;
@@ -270,6 +285,54 @@ namespace Zeldexile.Player
             return factor;
         }
 
+        // Only the upper hemisphere travels when standing. Include the controller
+        // skin, skip triggers and the hero's own colliders, and leave the floor out.
+        private bool CanStand(Vector3 ahead = default)
+        {
+            if (CrouchWeight <= 0f) return true;
+            var radius = _controller.radius;
+            var top = ahead + transform.TransformPoint(_standingCenter + Vector3.up * (_standingHeight * 0.5f - radius));
+            var from = top - Vector3.up * (_standingHeight - _controller.height);
+            var count = Physics.OverlapCapsuleNonAlloc(from, top, radius + Mathf.Max(0f, _controller.skinWidth - 0.003f),
+                _overhead, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (var i = 0; i < count; i++)
+            {
+                var hit = _overhead[i];
+                if (hit == _controller || hit.transform.IsChildOf(transform)) continue;
+                if (!Physics.GetIgnoreLayerCollision(gameObject.layer, hit.gameObject.layer)) return false;
+            }
+            return count < _overhead.Length;
+        }
+
+        private void BlendStance(bool low, float dt)
+        {
+            var weight = Mathf.MoveTowards(CrouchWeight, low ? 1f : 0f, dt / CrouchDuration);
+            if (weight != CrouchWeight) SetCrouchWeight(weight);
+        }
+
+        private void SetCrouchWeight(float weight)
+        {
+            CrouchWeight = weight;
+            var low = Mathf.Min(_standingHeight, Mathf.Max(CrouchHeight, 2f * _controller.radius));
+            var height = Mathf.SmoothStep(_standingHeight, low, weight);
+            // Keep center.y - height / 2 unchanged. Resize before Move refreshes
+            // isGrounded, without disabling the controller or offsetting the body.
+            _controller.height = height;
+            _controller.center = _standingCenter + Vector3.up * ((height - _standingHeight) * 0.5f);
+            if (weight <= 0f && _controller.stepOffset != _normalStep) _controller.stepOffset = _normalStep;
+        }
+
+        private void CrouchStep(Vector3 horizontal, float dt)
+        {
+            // The controller raises its side sweep by stepOffset. With the usual
+            // 40 cm step it can snag the near edge of an otherwise passable beam.
+            // Limit this only near low cover, keeping stairs usable elsewhere.
+            if (CrouchWeight <= 0f || horizontal.sqrMagnitude < 0.001f) return;
+            var lead = horizontal.normalized * (0.09f + horizontal.magnitude * dt);
+            var step = CanStand(lead) ? _normalStep : Mathf.Min(_normalStep, 0.025f);
+            if (_controller.stepOffset != step) _controller.stepOffset = step;
+        }
+
         private void TickGrounded(Vector3 moveDir, float dt)
         {
             if (!_controller.isGrounded && _wasGrounded && !Input.JumpPressed && !Input.DodgePressed)
@@ -285,14 +348,23 @@ namespace Zeldexile.Player
 
             var locked = Targeting != null && Targeting.Target != null;
             var evade = Input.DodgePressed || (locked && Input.JumpPressed && !Input.GuardHeld);
+            var jump = !evade && Input.JumpPressed && !Input.GuardHeld;
+            var dodge = evade && _dodgeCooldown <= 0f;
+            if (Input.CrouchPressed) _wantsCrouch = !_wantsCrouch;
+            // A stand toggle stays pending under a beam. Never queue a jump,
+            // dodge or sprint that could fire unexpectedly on the other side.
+            var rising = !_wantsCrouch || jump || dodge || Input.Sprint;
+            var room = !rising || CanStand();
+            if (room && (jump || dodge)) _wantsCrouch = false;
+            Crouching = _wantsCrouch || !room;
             // Read the intended direction before a sword clip freezes the feet.
-            if (evade && _dodgeCooldown <= 0f)
+            if (dodge && room)
             {
+                BlendStance(false, dt);
                 Dodge(moveDir, dt);
                 return;
             }
 
-            if (Input.CrouchPressed) Crouching = !Crouching;
             // Stick tilt sets the pace: a light tilt walks, a full tilt jogs; the run button sprints.
             var tilt = Mathf.Clamp01(moveDir.magnitude);
             var target = Crouching ? crouchSpeed * tilt
@@ -306,13 +378,14 @@ namespace Zeldexile.Player
                 tilt = 0f;
                 target = 0f;
             }
-            else if (Input.Sprint && tilt > 0.1f && Stamina.Drain(sprintCost * dt))
+            else if (Input.Sprint && tilt > 0.1f && room && Stamina.Drain(sprintCost * dt))
             {
                 target = sprintSpeed;
-                Crouching = false;
+                Crouching = _wantsCrouch = false;
                 Sprinting = true;
             }
 
+            BlendStance(Crouching, dt);
             target *= SpeedFactor();
 
             var horizontal = new Vector3(_velocity.x, 0f, _velocity.z);
@@ -346,7 +419,7 @@ namespace Zeldexile.Player
 
             _velocity = new Vector3(horizontal.x, -2f, horizontal.z);
 
-            if (!evade && Input.JumpPressed && !Input.GuardHeld)
+            if (jump && room)
             {
                 _velocity.y = Mathf.Sqrt(2f * jumpHeight * -gravity) + gravity * dt * 0.5f;
                 BeginFall();
@@ -374,6 +447,7 @@ namespace Zeldexile.Player
                 return;
             }
 
+            CrouchStep(horizontal, dt);
             var previous = transform.position;
             var contacts = _controller.Move((_velocity + _external) * dt);
             if (!_controller.isGrounded) SnapToGround();
@@ -520,12 +594,12 @@ namespace Zeldexile.Player
             horizontal = Vector3.MoveTowards(horizontal, target, (moveDir.sqrMagnitude < 0.01f ? 4.5f : 10f) * dt);
             _velocity = new Vector3(horizontal.x, _velocity.y, horizontal.z);
 
-            if (Input.JumpPressed && _ledgeGrace > 0f && !Input.GuardHeld)
+            if (Input.JumpPressed && _ledgeGrace > 0f && !Input.GuardHeld && CanStand())
             {
                 _velocity.y = Mathf.Sqrt(2f * jumpHeight * -gravity) + gravity * dt * 0.5f;
                 _ledgeGrace = _airTime = 0f;
             }
-            else if (Input.JumpPressed && _airTime > 0.1f && Stamina.CanSpend)
+            else if (Input.JumpPressed && _airTime > 0.1f && Stamina.CanSpend && CanStand())
             {
                 Current = State.Gliding;
                 _fallTracked = false;
@@ -634,6 +708,12 @@ namespace Zeldexile.Player
             var chest = transform.position + Vector3.up * 1.1f;
             if (!FindWall(chest, moveDir.normalized, _controller.radius + 0.25f, out var hit)) return false;
             if (Vector3.Dot(moveDir.normalized, -hit.normal) < 0.5f) return false;
+            if (CrouchWeight > 0f)
+            {
+                // Climbing uses the full-height capsule for chest probes and vaults.
+                if (CanStand()) Crouching = _wantsCrouch = false;
+                return false;
+            }
 
             _wallNormal = hit.normal;
             _pullingUp = false;

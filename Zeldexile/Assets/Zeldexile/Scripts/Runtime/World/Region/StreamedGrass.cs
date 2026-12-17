@@ -31,6 +31,7 @@ namespace Zeldexile.World.Region
         }
 
         private HeightField _field;
+        private TrailWear _wear;
         private Vector3 _origin;
         private int _seed;
         private Mesh _clump;
@@ -90,6 +91,7 @@ namespace Zeldexile.World.Region
         public void Setup(HeightField field, int seed)
         {
             _field = field;
+            _wear = transform.parent != null ? transform.parent.GetComponentInChildren<TrailWear>() : null;
             _seed = seed;
             _origin = new Vector3(field.Data.originX, field.Data.lakeLevel, field.Data.originZ);
             _clump = GrassField.BuildClump(bladesPerClump, seed, 0.0105f, 3);
@@ -335,6 +337,7 @@ namespace Zeldexile.World.Region
                     _decks.Add(((a + b) * 0.5f, (b - a).Normalized, P2.Distance(a, b) * 0.5f + BridgeBuilder.Overlap, span.width * 0.5f));
             }
             var candidates = Mathf.RoundToInt(cellSize * cellSize * clumpsPerSquareMeter);
+            var hasWear = _wear != null;
             for (var i = 0; i < candidates; i++)
             {
                 var wx = (cx + RegionMath.Hash01(_seed, cx, cz, i * 4)) * cellSize;
@@ -343,7 +346,9 @@ namespace Zeldexile.World.Region
                 var v = wz - _origin.z;
                 if (!_field.Contains(u, v)) continue;
                 ref var s = ref _field.Nearest(u, v);
-                var density = Density(s);
+                var wear = hasWear ? _wear.Coverage(_field, u, v) : s.Path;
+                var density = Density(s, wear);
+                if (density <= 0f) continue;
                 var contact = ContactAt(u, v);
                 for (int j = 0; j < _decks.Count; j++)
                 {
@@ -356,19 +361,19 @@ namespace Zeldexile.World.Region
                     contact = Mathf.Max(contact, 1f - clear);
                 }
                 if (density <= 0f) continue;
-                var stand = Stand(s, u, v, out var growth);
+                var stand = Stand(s, u, v, wear, out var growth);
                 density *= (1f - contact * 0.75f) * stand;
                 if (density <= 0f || RegionMath.Hash01(_seed, cx, cz, i * 4 + 2) > density) continue;
                 if (_field.NormalY(u, v) < 0.82f) continue;
                 var y = _origin.y + _field.Height(u, v) - 0.04f;
                 var r = RegionMath.Hash01(_seed, cx, cz, i * 4 + 3);
                 // Taller in open meadows, shorter by paths and under trees.
-                var tall = Mathf.Lerp(0.85f, 1.5f, (1f - s.Path) * (1f - s.Forest * 0.5f) * Mathf.Clamp01(s.Variation * 1.3f));
+                var tall = Mathf.Lerp(0.85f, 1.5f, (1f - wear) * (1f - s.Forest * 0.5f) * Mathf.Clamp01(s.Variation * 1.3f));
                 var scale = tall * growth * (0.75f + r * 0.4f) * (1f - contact * 0.5f);
                 var rotation = Quaternion.Euler(0f, r * 360f * 7.3f, 0f);
                 cell.Instances.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(scale, scale * (0.85f + r * 0.45f), scale)));
                 // Prefer sheltered banks and trail shoulders. Noise breaks the bands into colonies.
-                if (contact < 0.25f && s.Path < 0.22f && s.Rock < 0.45f)
+                if (contact < 0.25f && wear < 0.22f && s.Rock < 0.45f)
                 {
                     var verge = 1f - Mathf.InverseLerp(2f, 7f, s.PathDistance);
                     var bank = 1f - Mathf.InverseLerp(2f, 8f, Mathf.Min(s.StreamDistance, s.LakeDistance));
@@ -382,7 +387,7 @@ namespace Zeldexile.World.Region
                         cell.Blooms.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(spread, size, spread)));
                     }
                     // Low pockets of the same noise field leave space between flowers and ripe grass.
-                    else if (colony < -0.18f && s.PathDistance > 2.5f && s.Path < 0.08f && bank < 0.8f)
+                    else if (colony < -0.18f && s.PathDistance > 2.5f && wear < 0.08f && bank < 0.8f)
                     {
                         var sun = 1f - s.Forest * (1f - s.Clearing);
                         var ripe = RegionMath.SmoothStep(0.18f, 0.69f, -colony) * sun * (1f - bank);
@@ -408,7 +413,7 @@ namespace Zeldexile.World.Region
         /// tussocks and thin short turf from low-frequency noise, fuller and taller by water, short and open in the
         /// flower meadows, sparse and low in the woods' shade, thinning and shortening toward the paths.
         /// </summary>
-        private float Stand(in TerrainSample s, float u, float v, out float growth)
+        private float Stand(in TerrainSample s, float u, float v, float wear, out float growth)
         {
             var patches = RegionMath.Fbm(u / 38f, v / 38f, _seed + 700, 2) * 0.5f + 0.5f;
             var tufts = RegionMath.Noise(u / 7f, v / 7f, _seed + 711) * 0.5f + 0.5f;
@@ -421,18 +426,20 @@ namespace Zeldexile.World.Region
             growth *= 1f - s.Flowers * 0.3f;
             var shade = Mathf.Max(s.Forest, s.SparseForest * 0.6f) * (1f - s.Clearing);
             growth *= 1f - shade * 0.3f;
-            var trail = RegionMath.SmoothStep(0f, 0.35f, s.Path);
+            var trail = RegionMath.SmoothStep(0f, 0.55f, wear);
             growth *= 1f - trail * 0.45f;
             return density;
         }
 
         /// <summary>Where grass grows and how thick: open dry ground, thinner under trees, none on paths or rock.</summary>
-        public static float Density(in TerrainSample s)
+        public static float Density(in TerrainSample s) => Density(s, s.Path);
+
+        private static float Density(in TerrainSample s, float wear)
         {
             if (s.Water != WaterKind.None || s.Cliff > 0.3f) return 0f;
             if (s.LakeDistance < 1.5f || s.StreamDistance < 0.4f) return 0f;
             if (s.Beach > 0.5f && s.LakeDistance < 14f) return 0f;
-            var d = 1f - RegionMath.SmoothStep(0.05f, 0.6f, s.Path);
+            var d = 1f - RegionMath.SmoothStep(0.05f, 0.82f, wear);
             d *= 1f - s.Rock * 0.6f;
             d *= 1f - s.Forest * (1f - s.Clearing) * 0.55f;
             return d;

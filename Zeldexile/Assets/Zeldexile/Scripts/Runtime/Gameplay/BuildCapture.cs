@@ -43,7 +43,9 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxbridge") >= 0 ? BridgeSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxcamp") >= 0 ? CampSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxcrouch") >= 0 ? JumpSequence(args[index + 1], true)
+                : Array.IndexOf(args, "-zxbridge") >= 0 ? BridgeSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxglide") >= 0 ? GlideSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxclimb") >= 0 ? ClimbSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
@@ -443,6 +445,21 @@ namespace Zeldexile.Gameplay
                 Bridge("baixa", 475f, 547f, 1.58f, 144f, -4f, 58f);
                 Bridge("alta", 911f, 274f, 3.7f, 138f, -9f, 62f);
                 Bridge("foz", 600.35f, 504.91f, 1.6f, 192f, 13f, 58f);
+                void Camp(string id, float u, float v, float above, float yaw, float pitch, float fov)
+                {
+                    cam.fieldOfView = fov;
+                    cam.transform.SetPositionAndRotation(world.WorldAt(u, v, above), Quaternion.Euler(pitch, yaw, 0f));
+                    SaveView("pouso_" + id);
+                }
+                Camp("chegada", 505f, 119f, 1.65f, 56f, 11f, 56f);
+                Camp("caldeirao", 507.9f, 120.6f, 1.26f, 56f, 18f, 54f);
+                Camp("abrigo", 513.9f, 120.2f, 1.72f, 308f, 12f, 57f);
+                Camp("bagagem", 510.85f, 124.04f, 1.18f, 45f, 11f, 59f);
+                Camp("trilha", 496.3f, 120.2f, 1.33f, -32f, 13f, 52f);
+                Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(21.75f, WeatherKind.Clear);
+                yield return new WaitForSecondsRealtime(0.62f);
+                Camp("noite", 505f, 119f, 1.65f, 56f, 11f, 56f);
+                Camp("fogo", 507.9f, 120.6f, 1.26f, 56f, 18f, 54f);
                 Destroy(cam.gameObject);
                 Destroy(tex);
                 rt.Release();
@@ -661,7 +678,7 @@ namespace Zeldexile.Gameplay
         // "-zxshot jump.png -zxjump": three profile jumps followed by a reversal and
         // slow walk. Approach the first straight of Circuito do Vale using the stick,
         // preserving the controller contacts, stamina and animation history.
-        private static IEnumerator JumpSequence(string path)
+        private static IEnumerator JumpSequence(string path, bool sneak = false)
         {
             Time.captureFramerate = 24;
             Pilot.ScriptedMove = Vector2.zero;
@@ -697,6 +714,11 @@ namespace Zeldexile.Gameplay
             for (var i = 0; i < 36; i++) yield return null;
 
             var stem = System.IO.Path.ChangeExtension(path, null);
+            if (sneak)
+            {
+                yield return CrouchSequence(stem, motor, rig);
+                yield break;
+            }
             var csv = new System.Text.StringBuilder(32768);
             csv.AppendLine("frame,state,vy,speed,hipsY,leftAnkleY,rightAnkleY,sprintPhase,sprintWeight,groundY,rootY,x,z,yaw");
             var end = new WaitForEndOfFrame();
@@ -1036,6 +1058,106 @@ namespace Zeldexile.Gameplay
             Debug.Log($"Bridge {bridge.Name} crossed={crossed} grounded={grounded}/{frames} wooden steps={maker?.WoodenSteps}");
             yield return new WaitForSecondsRealtime(0.6f);
             Application.Quit(crossed ? 0 : 1);
+        }
+
+        // Arrival at the camp. Approach the pot on foot and rest by the fire at dusk.
+        private static IEnumerator CampSequence(string path)
+        {
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 44; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world?.Motor;
+            var camera = Camera.main;
+            var pot = FindAnyObjectByType<Zeldexile.World.CookingPot>();
+            if (motor == null || camera == null || pot == null)
+            {
+                Debug.LogError("The valley camp is missing.");
+                Application.Quit(1);
+                yield break;
+            }
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            var input = motor.GetComponent<Zeldexile.World.PlayerInteractor>();
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var focus = pot.transform.position;
+            motor.CameraRig.enabled = false;
+            var yaw = motor.CameraRig.Yaw;
+            var sky = Zeldexile.World.Atmosphere.AtmosphereController.Current;
+            sky.Set(17.42f, WeatherKind.Clear);
+            int prompt = 0, warming = 0;
+            var animator = motor.GetComponent<CharacterAnimator>();
+            for (int i = -16; i < 240; i++)
+            {
+                var d = focus - motor.transform.position;
+                d.y = 0f;
+                var walk = Quaternion.Euler(0f, -yaw, 0f) * d.normalized;
+                var speed = i < 0 ? 0f : Mathf.Clamp((d.magnitude - 1.48f) * 1.12f, 0f, 0.5f);
+                Pilot.ScriptedMove = new Vector2(walk.x, walk.z) * speed;
+                InputSystem.QueueStateEvent(keyboard, i == 123 ? new KeyboardState(Key.LeftCtrl) : new KeyboardState());
+                yield return null;
+                if (i < 0) continue;
+                var progress = Mathf.SmoothStep(0f, 1f, i / 226f);
+                var approach = Mathf.SmoothStep(0f, 1f, i / 120f);
+                var arc = Mathf.SmoothStep(0f, 1f, (i - 95f) / 144f);
+                var pivot = Vector3.Lerp(motor.transform.position, focus, 0.18f + 0.31f * approach);
+                pivot.y += 1.16f - 0.47f * Mathf.SmoothStep(0f, 1f, (i - 94f) / 55f);
+                var q = Quaternion.Euler(12f + 4f * Mathf.Sin(approach * Mathf.PI) - 8f * arc, 27f - 21f * approach - 39f * arc, 0f);
+                camera.fieldOfView = 51f - 12f * progress;
+                camera.transform.SetPositionAndRotation(pivot - q * Vector3.forward * (5.1f - 1.5f * approach - arc), q);
+                sky.Set(17.42f + progress * 2.61f, WeatherKind.Clear);
+                if (input != null && input.Current == pot) prompt++;
+                if (animator.WarmingHands) warming++;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+            }
+            Debug.Log($"Camp distance={Vector3.Distance(focus, motor.transform.position):F2} m, cooking available in {prompt} frames, warming hands in {warming}.");
+            InputSystem.RemoveDevice(keyboard);
+            Pilot.ScriptedMove = null;
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.65f);
+            Application.Quit(prompt > 0 && warming > 0 ? 0 : 1);
+        }
+
+        // A matched side view on the same stretch of road as the jump test.
+        private static IEnumerator CrouchSequence(string stem, Player.PlayerMotor motor, CharacterRig rig)
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            var cam = Camera.main;
+            var heading = motor.CameraRig.Yaw;
+            motor.CameraRig.enabled = false;
+            var capsule = motor.GetComponent<CharacterController>();
+            var csv = new System.Text.StringBuilder(40960);
+            csv.AppendLine("i,crouch,height,speed,x,y,z,yaw,hips,head,tilt,lx,ly,lz,rx,ry,rz,ltx,lty,ltz,rtx,rty,rtz,handL,handR");
+            var end = new WaitForEndOfFrame();
+            for (int i = 0; i < 248; i++)
+            {
+                InputSystem.QueueStateEvent(keyboard, i == 12 || i == 160 || i == 187 || i == 225
+                    ? new KeyboardState(Key.LeftCtrl) : new KeyboardState());
+                Pilot.ScriptedMove = i < 35 || i >= 106 && i < 132 || i >= 210 ? Vector2.zero :
+                    i >= 132 && i < 160 ? Vector2.right * 0.53f : Vector2.right;
+                yield return null;
+                var p = motor.transform.position;
+                var orbit = Mathf.SmoothStep(0f, 1f, (i - 82f) / 59f) - Mathf.SmoothStep(0f, 1f, (i - 162f) / 62f);
+                var q = Quaternion.Euler(6f, heading - 61f * orbit, 0f);
+                cam.fieldOfView = 43f;
+                cam.transform.SetPositionAndRotation(p + Vector3.up * 0.845f - q * Vector3.forward * 3.23f, q);
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                var v = motor.Velocity;
+                var h = rig.Hips.position;
+                var tilt = Vector3.Angle(Vector3.up, rig.Head.position - h);
+                string Joint(Transform j) => FormattableString.Invariant($"{j.position.x:F5},{j.position.y:F5},{j.position.z:F5}");
+                csv.AppendLine(FormattableString.Invariant($"{i},{(motor.Crouching ? 1 : 0)},{capsule.height:F4},{new Vector2(v.x,v.z).magnitude:F4},{Joint(motor.transform)},{motor.transform.eulerAngles.y:F2},{h.y-p.y:F5},{rig.Head.position.y-p.y:F5},{tilt:F2},{Joint(rig.AnkleL)},{Joint(rig.AnkleR)},{Joint(rig.ToesL)},{Joint(rig.ToesR)},{rig.WristL.position.y-p.y:F4},{rig.WristR.position.y-p.y:F4}"));
+            }
+            InputSystem.RemoveDevice(keyboard);
+            Pilot.ScriptedMove = null;
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            Time.captureFramerate = 0;
+            yield return new WaitForSecondsRealtime(0.7f);
+            Application.Quit();
         }
 
         private static IEnumerator Capture(string path)

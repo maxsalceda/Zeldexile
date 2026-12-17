@@ -126,8 +126,8 @@ namespace Zeldexile.Player
             // Look across turns, but keep a close portrait and lock-on centred.
             var ahead = free ? Vector3.ClampMagnitude(velocity * 0.085f, 0.56f) * wide : Vector3.zero;
             _lead = Vector3.Lerp(_lead, ahead, 1f - Mathf.Exp(-6f * dt));
-            _heightOffset = Mathf.Lerp(_heightOffset, _motor != null && _motor.Crouching ? -0.42f : 0f,
-                1f - Mathf.Exp(-9f * dt));
+            var low = _motor != null ? Mathf.SmoothStep(0f, -0.45f, _motor.CrouchWeight) : 0f;
+            _heightOffset = Mathf.Lerp(_heightOffset, low, 1f - Mathf.Exp(-16f * dt));
             _impactTime += Time.deltaTime;
             var pulse = _impactTime * 14f;
             var dip = _impact * pulse * Mathf.Exp(1f - pulse);

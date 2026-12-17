@@ -44,12 +44,14 @@ namespace Zeldexile.Characters
         private static readonly int Revealed = Shader.PropertyToID("_Revealed");
         private float _visibleLength = 2f;
         private HeroBow _bow;
+        private PlayerClimate _climate;
         private float _reach;
         private int _clipSerial = -1;
 
         private void Start()
         {
             if (Rig == null) return;
+            _climate = GetComponent<PlayerClimate>();
             foreach (var r in Rig.GetComponentsInChildren<Renderer>(true))
             {
                 var part = CharacterRig.Classify(r.name);
@@ -349,6 +351,8 @@ namespace Zeldexile.Characters
                 Animator.Tracking = Combat != null && Combat.Targeting != null && Combat.Targeting.Target != null;
                 Animator.Kneeling = kneeling;
                 Animator.Crouching = Crouching != null && Crouching();
+                Animator.Hearth = _climate != null && Animator.Crouching && !drawn && !fighting && !guarding &&
+                    !aiming && !kneeling && !Animator.Tracking ? _climate.Hearth : null;
                 Animator.Armed = hasWeapon && drawn;
                 Animator.ShieldInHand = hasShield && (guarding || drawn);
             }

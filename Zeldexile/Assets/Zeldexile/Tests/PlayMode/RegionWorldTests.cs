@@ -47,6 +47,56 @@ namespace Zeldexile.Tests
         }
 
         [Test]
+        public void TravellerReachesPotAndCanCrossShelter()
+        {
+            var pot = Object.FindAnyObjectByType<Zeldexile.World.CookingPot>();
+            Assert.That(pot, Is.Not.Null);
+            var fire = pot.transform.position;
+            var walker = new GameObject("Camp visitor") { layer = 2 };
+            var cc = walker.AddComponent<CharacterController>();
+            cc.radius = 0.35f;
+            cc.stepOffset = 0.4f;
+            var heading = new Vector3(1f, 0f, 1f).normalized;
+            void Place(Vector3 position, float height)
+            {
+                cc.enabled = false;
+                cc.height = height;
+                cc.center = 0.5f * height * Vector3.up;
+                var p = position - _world.Origin;
+                walker.transform.position = _world.WorldAt(p.x, p.z, 0.15f);
+                cc.enabled = true;
+                Physics.SyncTransforms();
+                cc.Move(Vector3.down * 0.32f);
+            }
+            try
+            {
+                foreach (var height in new[] { 1.8f, 1.35f })
+                {
+                    var from = fire - heading * 3.5f;
+                    Place(from, height);
+                    for (int i = 0; i < 160; i++)
+                        cc.Move(heading * 0.028f + Vector3.down * 0.035f);
+                    var distance = Vector3.Dot(fire - walker.transform.position, heading);
+                    Assert.That(distance, Is.InRange(0.89f, 1.15f), "Crossed the hearth or failed to reach it.");
+                    Assert.That(Zeldexile.World.Interactable.Nearest(walker.transform.position), Is.SameAs(pot));
+                    var middle = fire + new Vector3(2.65f, 0f, 3.84f);
+                    Place(middle + heading * 2.2f, height);
+                    for (int i = 0; i < 164; i++)
+                        cc.Move(-heading * 0.027f + Vector3.down * 0.035f);
+                    var end = Vector3.Dot(middle - walker.transform.position, heading);
+                    Debug.Log($"Camp visitor {height:F2} m, fire stopped approach at {distance:F3} m. Crossed {2.2f + end:F3} m through tent.");
+                    Assert.That(end, Is.GreaterThan(1.93f), "Doorway obstructed.");
+                    Assert.That(cc.isGrounded, Is.True);
+                }
+            }
+            finally
+            {
+                walker.SetActive(false);
+                Object.Destroy(walker);
+            }
+        }
+
+        [Test]
         public void UnderstoryUsesInstancedMeshesWithCheaperDistantFronds()
         {
             foreach (var model in new[] { "raiz", "folhas_cobre", "cogumelos_mel", "samambaia_0", "samambaia_1" })

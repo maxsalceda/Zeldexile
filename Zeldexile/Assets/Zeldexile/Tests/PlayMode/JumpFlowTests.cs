@@ -30,7 +30,9 @@ namespace Zeldexile.Tests
                 PlayerInputReader.ScriptedSprint = sprint;
                 PlayerInputReader.ScriptedJump = false;
 
-                floor.transform.position = Vector3.up * 500f;
+                // The four valley boundary colliders meet at (0,0) and top out at
+                // y = 500. A descending test track must also clear their upper face.
+                floor.transform.position = Vector3.up * 560f;
                 var box = floor.AddComponent<BoxCollider>();
                 box.center = new Vector3(0f, -0.5f, 10f);
                 box.size = new Vector3(8f, 1f, 30f);
