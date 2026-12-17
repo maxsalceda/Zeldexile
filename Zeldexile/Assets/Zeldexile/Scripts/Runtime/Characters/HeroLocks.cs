@@ -116,6 +116,14 @@ namespace Zeldexile.Characters
             for (var i = 0; i < vertices.Length; i++)
             {
                 var p = portrait[i];
+                // A thin strip of the import hangs from one earlobe. Fold it
+                // up inside the lobe so it doesn't cut a line across the neck.
+                if (p.x*partSign > 52f && p.x*partSign < 63f && p.y > 1433f && p.y < 1453f
+                    && p.z > -22f && p.z < -10f)
+                {
+                    var lobe = new Vector3(partSign*55f,1456f,-18f);
+                    vertices[i] += (lobe-p)*(0.97f*Ramp(p.y,1453f,1448f)/mm);
+                }
                 if (p.y < 1477f) continue;
                 if ((p - looseNape).sqrMagnitude < 6f * 6f)
                     vertices[i] += Vector3.forward * (22f / mm);
@@ -134,6 +142,12 @@ namespace Zeldexile.Characters
             // Bindposes and textures are shared. Only this actor owns the copy.
             var copy = Instantiate(source);
             copy.name = source.name;
+            var normals = source.normals;
+            if (normals.Length == vertices.Length)
+            {
+                HeroFaceMesh.ShapeProfile(vertices, normals, portrait, mm);
+                copy.normals = normals;
+            }
             copy.vertices = vertices;
             copy.SetUVs(2, portrait);
             var first = source.blendShapeCount;

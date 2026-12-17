@@ -62,6 +62,7 @@ namespace Zeldexile.Gameplay
                 : Array.IndexOf(args, "-zxglide") >= 0 ? GlideSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxclimb") >= 0 ? ClimbSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxprofile") >= 0 ? ProfileSequence(args[index + 1], Array.IndexOf(args, "-zxstill") >= 0)
                 : Array.IndexOf(args, "-zxface") >= 0 || Array.IndexOf(args, "-zxfigure") >= 0 ? FaceSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
@@ -195,6 +196,65 @@ namespace Zeldexile.Gameplay
             Zeldexile.Player.PlayerInputReader.ScriptedMove = null;
             Zeldexile.Player.PlayerInputReader.ScriptedSprint = false;
             yield return new WaitForSecondsRealtime(1f);
+            Application.Quit();
+        }
+
+        // "-zxprofile": two true profiles, both three-quarter views and the front.
+        // "-zxstill" keeps only the middle frame of each hold, with identical timing.
+        private static IEnumerator ProfileSequence(string path, bool still)
+        {
+            Time.captureFramerate = 30;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (int i = 0; i < 36; i++) yield return null;
+            var motor = RegionWorld.Current?.Motor;
+            var head = motor?.GetComponent<CharacterAnimator>()?.Rig?.Head;
+            var cam = Camera.main;
+            if (head == null || cam == null)
+            {
+                Debug.LogError("Profile capture requires the valley hero and camera.");
+                Application.Quit(1);
+                yield break;
+            }
+            if (motor.CameraRig != null) motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            World.Atmosphere.AtmosphereController.Current?.Set(15.5f, WeatherKind.Clear);
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            cam.nearClipPlane = 0.035f;
+            cam.fieldOfView = 15.5f;
+            float angle = -90f;
+
+            // Sample the joint after the animation and skin drivers. In the reference
+            // pose the chin and crown are 31 mm below and 216 mm above this pivot.
+            void FrameHead(Camera camera)
+            {
+                if (camera != cam) return;
+                var centre = head.position + head.up * 0.092f;
+                var view = head.rotation * (Quaternion.Euler(0f, angle, 0f) * Vector3.forward);
+                cam.transform.SetPositionAndRotation(centre + view * 1.12f, Quaternion.LookRotation(-view, Vector3.up));
+            }
+
+            Camera.onPreCull += FrameHead;
+            try
+            {
+                for (int i = 0; i < 180; i++)
+                {
+                    // Twelve frames at each landmark, 30 frames between them.
+                    int step = i / 42;
+                    int local = i % 42;
+                    angle = -90f + 45f * (step + Mathf.SmoothStep(0f, 1f, (local - 11f) / 31f));
+                    if (!still || local == 6)
+                        ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                    yield return null;
+                }
+            }
+            finally
+            {
+                Camera.onPreCull -= FrameHead;
+                Pilot.ScriptedMove = null;
+                Time.captureFramerate = 0;
+            }
+            yield return new WaitForSecondsRealtime(0.6f);
             Application.Quit();
         }
 

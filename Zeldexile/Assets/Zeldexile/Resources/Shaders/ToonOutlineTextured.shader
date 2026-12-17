@@ -59,15 +59,16 @@ Shader "Zeldexile/ToonOutlineTextured"
 
                 float3 view = UnityObjectToViewPos(v.vertex);
                 float3 n = normalize(mul((float3x3)UNITY_MATRIX_IT_MV, v.normal));
-                view.z -= _OutlineDepth;
+                float head = smoothstep(1388.0,1420.0,v.texcoord2.y);
+                view.z -= _OutlineDepth * (1.0 - 0.89*head);
                 float4 pos = mul(UNITY_MATRIX_P, float4(view, 1));
 
                 float pxPerMeter = _ScreenParams.y * UNITY_MATRIX_P[1][1] * 0.5 / pos.w;
                 float px = clamp(_OutlineWidth * pxPerMeter, _OutlineMinPx, _OutlineMaxPx);
                 float len = length(n.xy);
                 float2 dir = len > 1e-4 ? n.xy / len : float2(0, 0);
-                float innerFace = smoothstep(1390,1430,v.texcoord2.y) * smoothstep(21,37,v.texcoord2.z);
-                pos.xy += dir * px * (1.0 - innerFace * 0.92) * 2.0 / _ScreenParams.xy * pos.w;
+                float innerFace = head * smoothstep(21,37,v.texcoord2.z);
+                pos.xy += dir * px * (1.0 - head*0.26 - innerFace*0.22) * 2.0 / _ScreenParams.xy * pos.w;
                 o.pos = pos;
                 return o;
             }
@@ -135,6 +136,49 @@ Shader "Zeldexile/ToonOutlineTextured"
             dye += float3(0.037,0.020,0.014) * sin(fiber * 0.74 + ribbon * 0.57);
             return lerp(color, dye, strand * window * (0.24 + 0.76*gap));
         }
+
+        // One palette for the old undercoat and the tapered outer locks. The
+        // broken band follows the curve of the fringe, even in diffuse light.
+        float3 HairColor(float3 p, float facing, float up, float stroke, float seed, float aa)
+        {
+            float lift = smoothstep(1448.0,1600.0,p.y);
+            float3 dye = lerp(float3(0.375,0.138,0.133),float3(0.572,0.241,0.175),lift);
+            float stripe = 0.5 + 0.5*sin(stroke*9.0+seed*3.0);
+            float sat = smoothstep(0.0,0.75,up);
+            float bandY = 1554.0 - 0.0028*p.x*p.x - 0.18*(p.z-45.0);
+            float notch = (sin(12.0*stroke+seed*5.2)+sin(stroke*7.0))*1.48;
+            float edge = p.y-bandY + notch + seed*5.0;
+            float gloss = ZxInk(abs(edge),5.4,1.48+7.0*aa);
+            float delta = ZxInk(abs(edge-9.4),1.45,1.22+5.0*aa);
+            float cut = smoothstep(0.0,0.22,0.69-abs(stroke));
+            float strength = (0.37+0.63*sat)*(0.44+0.42*cut+0.22*stripe);
+            dye += float3(0.227,0.154,0.086)*strength*(gloss+delta*0.45*stripe);
+            dye *= (0.955+0.074*seed+0.048*sat);
+            return lerp(dye,float3(0.189,0.053,0.070),0.61*(1.0-smoothstep(0.03,0.21,facing)));
+        }
+
+        // Each sweep has its own curvilinear coordinates. Stroke widths vary
+        // from root to tip, and thin lines fade when the strand gets too small.
+        float3 DrawLock(float2 uv, float3 p, float facing, float up)
+        {
+            float id = floor(uv.y*0.5);
+            float t = uv.y-2.0*id;
+            float u = uv.x+6.0;
+            float seed = frac(0.618034*id);
+            float aa = clamp(fwidth(u)*0.59,0.013,0.61);
+            float clear = 1.0-smoothstep(0.078,0.32,aa);
+            float stroke = u+0.18*sin(3.2*t+seed*5.5);
+            float inner = ZxInk(abs(stroke+0.53),0.020,aa)*ZxInk(abs(t-0.71),0.21,0.22);
+            float fine = ZxInk(abs(u-0.43+0.29*t),0.015,aa)*ZxInk(abs(t-0.43),0.28,0.19);
+            float3 dye = HairColor(p,facing,up,stroke,seed,aa);
+            float facet = smoothstep(-0.48,-0.36,stroke) - 0.69*smoothstep(0.35,0.46,stroke);
+            dye *= 0.894+0.15*facet;
+            float streak = ZxInk(abs(u+0.24+t*0.33),0.042,aa)*ZxInk(abs(t-0.51),0.24,0.14);
+            dye += float3(0.142,0.090,0.059)*streak*clear;
+            float scoreInk = 0.68*smoothstep(0.84,0.993,abs(u))*smoothstep(0.20,0.62,t);
+            scoreInk = max(scoreInk,clear*(0.51*inner+0.33*fine));
+            return lerp(dye,float3(0.181,0.047,0.062),scoreInk);
+        }
         #endif
 
         // Eight rays set in a double ring, with enamel between the raised brass lines.
@@ -196,7 +240,9 @@ Shader "Zeldexile/ToonOutlineTextured"
             // Warm reflected light in the face shadows. A broken amber band grazes
             // only the darker, red-painted locks, never the white wraps or teeth.
             albedo = Forelock(IN.rest, albedo);
-            albedo = HeroExpression(IN.rest, albedo);
+            float portrait, shine;
+            albedo = HeroExpression(IN.rest, albedo, portrait, shine);
+            o.Emission += shine * (0.11 + 0.20*saturate(ZxAmbient().g));
             float head = smoothstep(1360.0,1410.0,IN.rest.y);
             float fleck = smoothstep(1508.0,1532.0,IN.rest.y) * smoothstep(0.09,0.23,albedo.g-albedo.b);
             // Small pieces of jacket teal in the baked tuft above the ear.
@@ -204,22 +250,41 @@ Shader "Zeldexile/ToonOutlineTextured"
             fleck = max(fleck, smoothstep(1490.0,1508.0,IN.rest.y) * smoothstep(-0.012,0.034,cool));
             float temple = smoothstep(54.0,66.0,abs(IN.rest.x)) * smoothstep(1495.0,1509.0,IN.rest.y);
             float ash = temple * smoothstep(-0.18,-0.045,cool);
-            albedo = lerp(albedo,float3(0.59,0.275,0.209),fleck);
-            albedo = lerp(albedo,float3(0.378,0.147,0.126),ash);
+            albedo = lerp(albedo,float3(0.59,0.275,0.209),fleck*(1.0-portrait));
+            albedo = lerp(albedo,float3(0.378,0.147,0.126),ash*(1.0-portrait));
             float warmth = smoothstep(0.06,0.17,albedo.r - albedo.g);
             float skin = head * warmth * smoothstep(0.60,0.90,albedo.r);
-            float hair = head * warmth * (1.0 - smoothstep(0.33,0.48,albedo.g));
-            float sheen = smoothstep(0.22,0.51,up) * (1.0 - smoothstep(0.53,0.87,up));
-            albedo += hair * sheen * float3(0.115,0.065,0.029);
+            float hair = (1.0-portrait) * head * warmth * (1.0 - smoothstep(0.33,0.48,albedo.g));
             albedo *= 1.0 + skin * float3(0.055,0.092,0.047);
+            float facing = saturate(dot(normalize(IN.worldNormal),normalize(UnityWorldSpaceViewDir(IN.worldPos))));
+            if (IN.uv_MainTex.x < -4.0)
+            {
+                albedo = DrawLock(IN.uv_MainTex,IN.rest,facing,up);
+                hair = 1.0;
+                o.Emission = 0;
+            }
+            else if (IN.rest.y > 1425.0)
+            {
+                float solid = max(smoothstep(1519.0,1534.0,IN.rest.y),smoothstep(68.0,81.0,abs(IN.rest.x)));
+                solid = max(solid,smoothstep(57.0,77.0,-IN.rest.z));
+                solid *= smoothstep(1425.0,1448.0,IN.rest.y);
+                hair = max(hair,solid*(1.0-portrait));
+                float drift = sin(IN.rest.y*0.035)*6.9;
+                float fiber = lerp(IN.rest.x,IN.rest.z,smoothstep(48.0,94.0,abs(IN.rest.x))) + drift;
+                float across = sin(fiber*0.093);
+                float3 baseDye = HairColor(IN.rest,facing,up,across,0.42,0.21);
+                baseDye *= 0.89 + 0.17*smoothstep(0.29,0.6,albedo.r);
+                albedo = lerp(albedo,baseDye,0.95*hair);
+            }
             #endif
             // Pigment masks from the painted jacket, excluding the neutral wraps and skin.
             float teal = smoothstep(0.035,0.18,min(albedo.b,albedo.g) - albedo.r);
             float trim = smoothstep(0.16,0.31,albedo.g - albedo.b) * smoothstep(0.54,0.78,albedo.g);
-            albedo *= lerp(1.0, float3(0.86,1.21,1.12), teal);
             #if defined(ZX_HERO)
             trim *= 1.0 - head;
+            teal *= 1.0 - portrait;
             #endif
+            albedo *= lerp(1.0, float3(0.86,1.21,1.12), teal);
             albedo = lerp(albedo, float3(1.0,0.75,0.32), trim * 0.43);
             o.Specular = trim * 0.52;
             #if defined(ZX_HERO)
@@ -253,6 +318,20 @@ Shader "Zeldexile/ToonOutlineTextured"
         #ifdef UNITY_PASS_FORWARDADD
             color.rgb *= 1.0 - ZxFogAmount(IN.worldPos);
         #else
+            #if defined(ZX_HERO)
+            // Place the warm contour over the rim light, where the bridge,
+            // lips and jaw turn away from the camera. Fade at play distance.
+            float closeUp = 1.0 - smoothstep(1.8,4.1,distance(_WorldSpaceCameraPos,IN.worldPos));
+            if (IN.rest.y>1396.0 && closeUp>0.0)
+            {
+                float facing = dot(normalize(IN.worldNormal),normalize(UnityWorldSpaceViewDir(IN.worldPos)));
+                float face = smoothstep(-18.0,18.0,IN.rest.z)*(1.0-smoothstep(1494.0,1512.0,IN.rest.y));
+                float edgeAA = min(0.16,0.36*fwidth(facing));
+                float ink = 1.0 - smoothstep(0.046-edgeAA,lerp(0.174,0.235,face)+edgeAA,facing);
+                float3 tint = lerp(float3(0.28,0.117,0.151),float3(0.58,0.302,0.255),face);
+                color.rgb *= lerp(1.0,tint,ink*closeUp*0.84);
+            }
+            #endif
             color.rgb = ZxApplyAtmosphere(color.rgb, IN.worldPos);
         #endif
         }

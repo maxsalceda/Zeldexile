@@ -29,26 +29,32 @@ float ZxWash(float2 feature, float2 radii)
     return 1.0 - smoothstep(0.0, 1.0, dot(q,q));
 }
 
-// The upper iris stays dark under the lid. A honey-coloured lower rim,
-// a skylight and a faint reflected spot move with the pupil under both lids.
-float3 ZxIris(float2 feature, float side, float aa, float3 sclera)
+// The lower crescent stays bright against the pupil. Both reflections move
+// with the eye and are clipped by the same aperture as the sclera.
+float3 ZxIris(float2 f, float side, float aa, float3 white, out float glint)
 {
-    feature.y *= 0.91;
-    float r = length(feature);
-    float lower = 1.0 - smoothstep(-7.0, 3.2, feature.y);
-    float3 pigment = lerp(float3(0.205,0.096,0.074), float3(0.895,0.531,0.231), lower);
-    float ring = ZxInk(abs(r - 5.78), 0.62, aa);
-    pigment += float3(0.135,0.132,0.073) * lower * ring * saturate(0.84 + feature.x * side * 0.097);
-    pigment = lerp(float3(0.171,0.068,0.069), pigment, ZxInk(r, 7.25, aa));
-    pigment = lerp(pigment, float3(0.113,0.048,0.052), ZxInk(r, 3.95, aa));
-    float shine = ZxInk(length(feature - float2(side * 2.74, 2.01)), 1.37, aa);
-    float glow = ZxInk(length(feature - float2(-side * 3.48, -3.29)), 0.73, aa);
-    pigment = lerp(pigment, float3(1.0,0.867,0.587), glow * 0.83);
-    pigment = lerp(pigment, float3(1.0,1.0,1.0), shine);
-    return lerp(sclera, pigment, ZxInk(r,8.56,aa));
+    f *= float2(side,0.91);
+    float r = length(f);
+    float light = 1.0 - smoothstep(-6.3,2.6,f.y);
+    float3 pigment = lerp(float3(0.206,0.082,0.107), float3(0.965,0.53,0.138), light);
+    float angle = atan2(f.y, f.x + 0.0001);
+    float fiber = sin(17.0*angle) * sin(6.0*angle+0.66);
+    float arc = ZxInk(abs(r - 5.95 + 0.32*fiber),0.67,aa);
+    pigment += float3(0.12,0.20,0.112) * light * (arc + 0.47*fiber * (1.0-smoothstep(0.34,0.88,aa)));
+    pigment = lerp(float3(0.149,0.054,0.069),pigment,ZxInk(r,7.18,aa));
+    pigment = lerp(pigment,float3(0.095,0.037,0.065),ZxInk(r,3.64,aa));
+    float sky = ZxWash(f-float2(-0.35,3.66),float2(7.8,2.58));
+    pigment += float3(0.086,0.091,0.142)*sky;
+    float spot = ZxInk(length(f-float2(2.89,2.05)),1.58,aa);
+    float echo = ZxInk(length(f-float2(-3.86,-3.55)),0.78,aa);
+    float spark = ZxInk(length(f-float2(4.75,0)),0.51,aa);
+    glint = saturate(spot + echo*0.77 + spark*0.76);
+    pigment = lerp(pigment,float3(1.0,0.92,0.69),echo);
+    pigment = lerp(pigment,float3(1.0,1.0,1.0),saturate(spot+spark*0.85));
+    return lerp(white,pigment,ZxInk(r,8.57,aa));
 }
 
-float3 ZxEye(float2 p, float side, float aa, float3 skin)
+float3 ZxEye(float2 p, float side, float aa, float3 skin, out float glint)
 {
     // The atlas placed the two iris centres at 27.5 and 34.5 mm from the
     // bridge. Build a single outward frame on either side of the nose.
@@ -71,21 +77,30 @@ float3 ZxEye(float2 p, float side, float aa, float3 skin)
     float aperture = smoothstep(-aa, aa, q.y - lower) * (1.0 - smoothstep(-aa,aa,edge))
                    * (1.0 - smoothstep(0.86,1.0,close)) * ZxInk(abs(s),0.992,aa / 18.0);
     float reach = smoothstep(-19.6,-13.7,q.x) * (1.0 - smoothstep(14.2,21.7,q.x));
-    float3 ink = float3(0.205,0.080,0.073);
-    float3 lid = skin * (1.0 - float3(0.026,0.126,0.141) *
-                ZxInk(abs(edge), 2.7, 3.3) * reach);
-    float crease = ZxInk(abs(edge - 4.42 + 1.0*close), 0.32, aa);
-    lid = lerp(lid, float3(0.641,0.305,0.224), crease * reach * 0.56);
-    float3 sclera = lerp(float3(0.875,0.783,0.805), float3(1.0,0.973,0.928),
-                         smoothstep(0.0,4.6,-edge));
-    float3 iris = ZxIris(q - float2(-0.86,0.65) - gaze, side, aa, sclera);
-    float3 result = lerp(lid,iris,aperture);
-    float lowerInk = ZxInk(abs(q.y - lower), 0.34 + 0.16*s, aa) * reach;
-    result = lerp(result, ink, lowerInk * 0.46 * (1.0 - close));
-
-    float lashHeight = upper + 0.60 + max(0.0, q.x - 18.0) * 0.12;
-    float width = lerp(1.69,0.94,close) * reach * (1.0 + 0.20*s);
-    float lashes = ZxInk(abs(q.y - lashHeight), width, aa) * saturate(reach * 4.8);
+    float3 ink = float3(0.159,0.058,0.065);
+    float socket = ZxWash(q - float2(-2.0,5.9),float2(24.7,16.8));
+    float lidFold = ZxInk(abs(edge - 4.71 + 1.25*close),0.41,aa);
+    float lidEdge = ZxInk(abs(edge - 3.46 + 1.15*close),0.54,aa);
+    skin *= 1.0 - float3(0.082,0.214,0.198) * socket;
+    skin *= 1.0 - float3(0.028,0.120,0.141) * ZxInk(abs(edge),2.0,3.5) * reach;
+    skin = lerp(skin,float3(0.568,0.234,0.182),lidFold*reach*0.66);
+    skin += float3(0.04,0.066,0.055)*lidEdge*reach;
+    float water = ZxInk(abs(q.y-lower+0.91),0.67,aa) * (1.0-close) * reach;
+    skin = lerp(skin,float3(1.0,0.828,0.711),water*0.85);
+    float3 sclera = lerp(float3(0.737,0.649,0.732), float3(1.0,0.976,0.958),
+                        smoothstep(0.81,4.45,-edge));
+    sclera *= 1.0 - float3(0.066,0.124,0.129) * smoothstep(0.59,1.0,abs(s));
+    float3 iris = ZxIris(q-float2(-0.86,0.65)-gaze,side,aa,sclera,glint);
+    float3 result = lerp(skin,iris,aperture);
+    float lowerInk = ZxInk(abs(q.y-lower),0.29+0.24*s,aa)*reach;
+    result = lerp(result,ink,lowerInk*(0.67-0.25*middle)*(1.0-close));
+    float lashHeight = upper + 0.66 + max(0.0,q.x-18.0)*0.16;
+    float width = lerp(1.64,1.02,close)*reach*(1.0+0.25*s);
+    float lashes = ZxInk(abs(q.y-lashHeight),width,aa)*saturate(reach*4.8);
+    float flick = ZxInk(abs(q.y-3.98-0.52*(q.x-17.0)),0.6,aa)
+                * ZxInk(abs(q.x-18.15),2.24,1.46);
+    lashes = max(lashes,flick*0.85);
+    glint *= aperture*(1.0-lashes);
     result = lerp(result,ink,lashes);
 
     // Taper each end independently. A relaxed brow has a gentler inner
@@ -97,7 +112,9 @@ float3 ZxEye(float2 p, float side, float aa, float3 skin)
     float hairline = ZxInk(abs(q.y - bend), taper * (1.87 - 0.32*s), aa) * saturate(taper*4.0);
     float3 auburn = lerp(float3(0.290,0.113,0.093), float3(0.449,0.195,0.135),
                         smoothstep(-1.4,2.1,q.y-bend));
-    return lerp(result, auburn, hairline);
+    float tail = ZxInk(abs(q.y-bend+1.85-0.035*q.x),0.29,aa)*ZxInk(abs(q.x-10.3),7.9,3.5);
+    auburn += 0.024*sin(2.6*(q.y-bend)-0.38*q.x);
+    return lerp(result,auburn,max(hairline,tail*0.75));
 }
 
 float3 ZxMouth(float2 p, float side, float aa, float3 skin)
@@ -113,70 +130,76 @@ float3 ZxMouth(float2 p, float side, float aa, float3 skin)
     top += 0.24 * ZxInk(abs(p.x - 4.31),1.71,2.62);
     float bottom = top - jaw * 4.78 * saturate(1.0 - curve);
     float taper = ZxInk(x, 0.99, max(aa / width,0.085));
-    float thickness = (0.51 + 0.10*effort) * (1.0 - 0.52*smoothstep(0.86,1.0,x));
+    float thickness = (0.53 + 0.13*effort) * (1.0 - 0.53*smoothstep(0.86,1.0,x));
     float seam = ZxInk(abs(p.y - (top + bottom)*0.5), 0.5*(top-bottom) + thickness, aa);
-    float tint = ZxInk(abs(p.y - bottom + 0.71), 1.46, 1.59);
-    skin = lerp(skin, float3(0.908,0.393,0.327), tint*taper*0.27);
-    float corner = ZxWash(float2(p.x-width, p.y-top),float2(1.98,1.51));
-    skin = lerp(skin, float3(0.528,0.198,0.113), corner*0.57);
+    float bow = ZxWash(float2(p.x-4.1,0),float2(4.2,1.0));
+    float fullness = saturate(1.0-curve);
+    float upperHeight = (2.20 + 0.78*bow) * fullness;
+    float upperLip = ZxInk(abs(p.y-top-upperHeight*0.5),upperHeight*0.5,aa+0.61);
+    float lowerLip = ZxInk(abs(p.y-bottom+1.89*fullness),2.14*fullness,aa+0.87);
+    skin = lerp(skin,float3(0.937,0.433,0.353),lowerLip*taper*0.42);
+    skin = lerp(skin,float3(0.700,0.274,0.204),upperLip*taper*0.53);
+    float corner = ZxWash(float2(p.x-width, p.y-top),float2(2.49,1.96));
+    skin = lerp(skin, float3(0.474,0.162,0.116), corner*0.62);
     float3 inside = lerp(float3(0.364,0.126,0.104),float3(0.554,0.185,0.159),
                          jaw * ZxInk(abs(p.y-bottom),0.52,1.81));
     float teeth = ZxInk(abs(p.y - top + 0.92),0.61,aa) * smoothstep(0.53,0.84,jaw);
     inside = lerp(inside,float3(1.0,0.929,0.862),teeth * ZxInk(x,0.53,0.19));
     skin = lerp(skin, inside, taper * seam);
-    float lip = ZxWash(float2(p.x,p.y - bottom + 2.41),float2(7.3,1.15));
-    skin += float3(0.010,0.067,0.071)*lip;
-    float shadow = ZxWash(float2(p.x,p.y - bottom + 6.25),float2(10.7,2.43));
-    return skin * (1.0 - shadow*float3(0.061,0.107,0.095));
+    float lip = ZxWash(float2(p.x-2.1*side,p.y-bottom+2.36-1.2*curve),float2(5.48,0.86));
+    skin += float3(0.090,0.154,0.114)*lip;
+    float shadow = ZxWash(float2(p.x,p.y-bottom+7.48),float2(10.4,2.87));
+    return skin * (1.0-shadow*float3(0.108,0.204,0.187));
 }
 
-float3 HeroExpression(float3 p, float3 original)
+float3 ZxNose(float2 q, float side, float aa, float3 skin)
 {
+    float y = q.y-1453.0;
+    float bridge = ZxWash(float2(q.x-5.9+0.14*y,y-4.2),float2(4.2,16.3));
+    float wing = ZxWash(float2(q.x-7.28,y+4.0),float2(2.76,4.05));
+    float under = ZxWash(float2(q.x,y+6.56-0.31*q.x),float2(8.93,4.34));
+    float nostril = ZxInk(abs(y+6.16-0.27*q.x+0.13*(q.x-4.7)*(q.x-4.7)),0.46,aa+0.18)
+                  * ZxInk(abs(q.x-4.26),1.83,0.76);
+    float ridge = ZxWash(float2(q.x+0.98*side,y-1.1),float2(2.56,3.03));
+    float groove = ZxWash(float2(q.x,y+12.28),float2(2.99,5.38));
+    skin *= 1.0 - float3(0.061,0.102,0.108)*(bridge*(1.0+0.59*side)+wing+groove*0.54);
+    skin = lerp(skin,float3(0.628,0.261,0.198),under*0.48);
+    skin = lerp(skin,float3(0.447,0.163,0.131),nostril*0.74);
+    return skin + float3(0.065,0.141,0.146)*ridge;
+}
+
+float3 HeroExpression(float3 p, float3 original, out float portrait, out float shine)
+{
+    portrait = shine = 0.0;
     float2 dx = ddx(p.xy), dy = ddy(p.xy);
     float footprint = sqrt(max(dot(dx,dx),dot(dy,dy)));
     float2 q = float2(abs(p.x),p.y);
-    if (q.y < 1416.0 || q.y > 1509.0 || p.z < 18.0 || q.x > 60.0 || footprint > 9.6)
+    if (q.y < 1410.0 || q.y > 1509.0 || p.z < 18.0 || q.x > 60.0 || footprint > 9.6)
         return original;
     float side = p.x > 0.0 ? 1.0 : -1.0;
-    float aa = clamp(footprint*0.62,0.25,2.1);
+    float aa = clamp(footprint*0.59,0.23,2.1);
     float detail = 1.0 - smoothstep(3.9,9.6,footprint);
     float3 skin = float3(0.992,0.753,0.596);
     float mask = smoothstep(18.0,21.0,p.z);
     float cheek = ZxWash(q - float2(32.0,1465.9),float2(23.8,11.2));
-    skin *= 1.0 - float3(0.009,0.102,0.077) * cheek * (0.55 + 0.64*_ZxActing.w);
+    skin *= 1.0 - float3(0.009,0.119,0.095)*cheek*(0.65+0.64*_ZxActing.w);
+    float plane = ZxWash(q - float2(42.0,1450.9),float2(19.0,19.0));
+    skin *= 1.0 - float3(0.043,0.076,0.056)*plane;
 
-    float cheekMask = ZxInk(q.x,38.5,9.8);
-    if (q.y > 1464.0)
-    {
-        // The sculpted fringe overlaps both the brow and outer lash in XY.
-        // Clip to the face surface before placing any ink, even on the temple.
-        float depth = ZxFaceDepth(q.x,q.y);
-        float face = 1.0 - smoothstep(depth-1.0, depth+1.6, p.z);
-        face *= ZxInk(q.x,56.2,2.4) * ZxInk(q.y,1507.0,2.0);
-        mask *= lerp(cheekMask,face,smoothstep(1464.0,1477.0,q.y));
-        skin = ZxEye(q,side,aa,skin);
-    }
-    else if (q.y < 1440.0)
-    {
-        mask *= lerp(ZxInk(q.x,24.7,3.2),cheekMask,smoothstep(1434.0,1440.0,q.y));
-        mask *= smoothstep(1416.0,1422.0,q.y);
-        skin = ZxMouth(q,side,aa,skin);
-    }
-    else
-    {
-        mask *= cheekMask;
-        float sideShade = ZxWash(q - float2(4.25,1455.0),float2(4.19,9.0));
-        float under = ZxWash(q - float2(0.0,1446.82 + 0.22*q.x),float2(7.13,3.35));
-        float nostril = ZxWash(q - float2(3.21,1446.0 + 0.34*q.x),float2(1.76,0.76));
-        skin *= 1.0 - float3(0.044,0.062,0.059)*sideShade*(1.0+0.55*side);
-        skin = lerp(skin, float3(0.654,0.316,0.242), under*0.29 + nostril*0.31);
-        float glow = ZxWash(q - float2(0.0,1452.76), float2(1.91,2.44));
-        skin += float3(0.007,0.101,0.095)*glow;
-    }
+    // Avoid discontinuities at the bridge and philtrum as the face turns.
+    float cheekMask = lerp(ZxInk(q.x,25.9,3.8),ZxInk(q.x,38.5,9.8),smoothstep(1434.0,1445.0,q.y));
+    float depth = ZxFaceDepth(q.x,q.y);
+    float face = (1.0-smoothstep(depth-1.0,depth+1.6,p.z))*ZxInk(q.x,56.2,2.4);
+    mask *= lerp(cheekMask,face,smoothstep(1464.0,1477.0,q.y));
+    portrait = mask*detail*ZxInk(q.y,1507.0,2.0)*smoothstep(1410.0,1418.0,q.y);
+    if (q.y > 1464.0) skin = ZxEye(q,side,aa,skin,shine);
+    if (q.y < 1442.0) skin = ZxMouth(q,side,aa,skin);
+    if (q.y > 1435.0 && q.y < 1475.0) skin = ZxNose(q,side,aa,skin);
+    shine *= portrait;
 #if !defined(UNITY_COLORSPACE_GAMMA)
     skin = GammaToLinearSpace(skin);
 #endif
-    return lerp(original,skin,mask*detail);
+    return lerp(original,skin,portrait);
 }
 
 #endif

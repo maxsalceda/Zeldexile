@@ -150,6 +150,7 @@ namespace Zeldexile.Characters
                     mesh = Object.Instantiate(source);
                     mesh.name = source.name;
                     mesh.bindposes = binds;
+                    HeroFaceMesh.Refine(mesh);
                     HeroHingeContours.Bake(root, bones, mesh, joints, binds);
                     Fitted[source] = mesh;
                 }
