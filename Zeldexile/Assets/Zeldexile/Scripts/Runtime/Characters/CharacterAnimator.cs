@@ -120,6 +120,7 @@ namespace Zeldexile.Characters
         public float ActionProgress => _actionDuration <= 0f ? 1f : Mathf.Clamp01((Time.time - _actionStart) / _actionDuration);
         public bool ActionPlaying => CurrentAction != ActionKind.None && ActionProgress < 1f;
 
+        private readonly SwimMotion _swim = new();
         private float _phase;
         private float _clipProgress;
         // The sprint brings the left foot forward just before 1/3 of the cycle.
@@ -263,6 +264,13 @@ namespace Zeldexile.Characters
             var dt = Time.deltaTime;
             if (Rig.Direct != null && Rig.Direct.Driver != null) Rig.Direct.Driver.RestoreJointOffsets();
             RestoreFeet();
+            var swimming = Source.Locomotion == Locomotion.Swimming;
+            _swim.Restore(Rig, swimming);
+            var swimWater = swimming ? (Source as Player.PlayerMotor)?.SwimWater : null;
+            // The swimmer can feel the bottom before the controller leaves the
+            // volume. Bring the feet under the hips and catch the first step.
+            var shelf = swimWater == null ? 0f : Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(1.19f, 1.00f, swimWater.SurfaceY - transform.position.y));
             var yaw = transform.eulerAngles.y;
             var yawRate = float.IsNaN(_lastYaw) || dt <= 0f ? 0f : Mathf.DeltaAngle(_lastYaw, yaw) / dt;
             _lastYaw = yaw;
@@ -285,7 +293,16 @@ namespace Zeldexile.Characters
                 case Locomotion.Airborne: pose = _airClip != null ? CapturedAir(velocity.y) : Airborne(velocity.y); break;
                 case Locomotion.Climbing: pose = Rig.Climb != null ? CapturedClimb(velocity, dt) : Climbing(velocity, dt); break;
                 case Locomotion.Gliding: pose = Gliding(); break;
-                case Locomotion.Swimming: pose = Swimming(speed, dt); break;
+                case Locomotion.Swimming:
+                    var dash = ActionPlaying && CurrentAction == ActionKind.SwimDash
+                        ? Mathf.SmoothStep(0f, 1f, ActionProgress * 5f) * Mathf.SmoothStep(0f, 1f, (1f - ActionProgress) * 3f) : 0f;
+                    pose = _swim.Pose(speed, dt, dash);
+                    if (shelf > 0f)
+                    {
+                        var wade = Rig.Walk != null || Rig.Run != null ? CapturedGround(speed, horizontal, dt) : Ground(speed, run, dt);
+                        pose = Mix(pose, wade, shelf);
+                    }
+                    break;
                 default: pose = Rig.Walk != null || Rig.Run != null ? CapturedGround(speed, horizontal, dt) : Ground(speed, run, dt); break;
             }
 
@@ -326,6 +343,8 @@ namespace Zeldexile.Characters
             if (Aiming && !Kneeling && PreviewClip == null)
                 BowPose.Draw(Rig, AimPitch, Mathf.SmoothStep(0f, 1f, _draw), _release);
             Lean(speed, grounded, dt);
+            if (swimming && PreviewClip == null)
+                _swim.Float(Rig, swimWater, 1f - shelf);
             if (AdaptFeet) AdaptFeetToGround(grounded && !Kneeling, dt);
             Secondary(velocity, dt);
 
@@ -1267,31 +1286,6 @@ namespace Zeldexile.Characters
                 AnkleL = E(35f),
                 AnkleR = E(40f),
                 ShowGlider = true
-            };
-        }
-
-        private Pose Swimming(float speed, float dt)
-        {
-            _phase += (1.5f + speed * 2f) * dt;
-            var s = Mathf.Sin(_phase);
-            return new Pose
-            {
-                Hips = E(70f),
-                Head = E(-60f),
-                ArmL = E(-90f + s * 70f, 0f, -20f),
-                ArmR = E(-90f - s * 70f, 0f, 20f),
-                ElbowL = E(-15f - 35f * Mathf.Max(0f, s)),
-                ElbowR = E(-15f - 35f * Mathf.Max(0f, -s)),
-                WristL = E(-15f * s),
-                WristR = E(15f * s),
-                LegL = E(s * 22f),
-                LegR = E(-s * 22f),
-                KneeL = E(15f + 20f * Mathf.Max(0f, s)),
-                KneeR = E(15f + 20f * Mathf.Max(0f, -s)),
-                // Kicking: pointed toes.
-                AnkleL = E(45f),
-                AnkleR = E(45f),
-                HipsOffsetY = -0.4f
             };
         }
 

@@ -25,6 +25,42 @@ namespace Zeldexile.World
 
         public float SurfaceY => _box.bounds.max.y;
 
+        private Vector3 _grid;
+        private float _waveHeight, _waveScale, _waveSpeed, _cell;
+
+        // The controller sees a level plane. The visible swimmer, hands and
+        // splashes follow the two triangles actually drawn by Water.shader.
+        public void FollowWaves(GameObject surface, float cell)
+        {
+            if (surface == null || cell <= 0f) return;
+            var material = surface.GetComponent<MeshRenderer>().sharedMaterial;
+            _waveHeight = material.GetFloat("_WaveHeight");
+            _waveScale = material.GetFloat("_WaveScale");
+            _waveSpeed = material.GetFloat("_WaveSpeed");
+            _grid = surface.transform.TransformPoint(surface.GetComponent<MeshFilter>().sharedMesh.bounds.min);
+            _cell = cell;
+        }
+
+        public float HeightAt(Vector3 point)
+        {
+            var plane = SurfaceY;
+            if (_cell <= 0f) return plane;
+            var dx = (point.x - _grid.x) / _cell;
+            var dz = (point.z - _grid.z) / _cell;
+            var i = Mathf.Floor(dx);
+            var j = Mathf.Floor(dz);
+            var x = _grid.x + i * _cell;
+            var z = _grid.z + j * _cell;
+            var u = dx - i;
+            var v = dz - j;
+            var t = Time.timeSinceLevelLoad * _waveSpeed;
+            float Wave(float a, float b) => Mathf.Sin(a * _waveScale + t) * Mathf.Cos(b * _waveScale * 0.8f + t * 1.3f)
+                + 0.5f * Mathf.Sin((a + b) * _waveScale * 1.7f - t * 0.9f);
+            var h = Wave(x, z) * (1f - Mathf.Max(u, v)) + Wave(x + _cell, z + _cell) * Mathf.Min(u, v);
+            h += v > u ? Wave(x, z + _cell) * (v - u) : Wave(x + _cell, z) * (u - v);
+            return plane + h * _waveHeight;
+        }
+
         public bool Contains(Vector3 point)
         {
             var b = _box.bounds;

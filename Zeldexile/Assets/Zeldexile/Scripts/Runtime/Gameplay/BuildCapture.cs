@@ -43,7 +43,8 @@ namespace Zeldexile.Gameplay
             Application.runInBackground = true;
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxface") >= 0 ? FaceSequence(args[index + 1])
+            var routine = Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxface") >= 0 ? FaceSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxbow") >= 0 ? ArcherySequence(args[index + 1])
                 : Array.IndexOf(args, "-zxhero") >= 0 ? HeroSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxjump") >= 0 ? JumpSequence(args[index + 1])
@@ -400,21 +401,31 @@ namespace Zeldexile.Gameplay
                 yield return null;
                 var rt = new RenderTexture(1600, 900, 24);
                 var tex = new Texture2D(1600, 900, TextureFormat.RGB24, false);
+                void SaveView(string id)
+                {
+                    var active = RenderTexture.active;
+                    cam.targetTexture = rt;
+                    RenderView(world, cam, id);
+                    cam.targetTexture = null;
+                    RenderTexture.active = rt;
+                    tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                    RenderTexture.active = active;
+                    System.IO.File.WriteAllBytes(stem + "-" + id + ".png", tex.EncodeToPNG());
+                }
+
                 foreach (var s in world.Data.shots)
                 {
                     cam.fieldOfView = s.fov;
                     cam.transform.SetPositionAndRotation(world.WorldAt(s.u, s.v, s.above), Quaternion.Euler(s.pitch, s.yaw, 0f));
-                    cam.targetTexture = rt;
-                    RenderView(world, cam, s.id);
-                    cam.targetTexture = null;
-                    RenderTexture.active = rt;
-                    tex.ReadPixels(new Rect(0, 0, 1600, 900), 0, 0);
-                    tex.Apply();
-                    RenderTexture.active = null;
-                    System.IO.File.WriteAllBytes(stem + "-" + s.id + ".png", tex.EncodeToPNG());
+                    SaveView(s.id);
                     yield return null;
                 }
 
+                cam.fieldOfView = 55f;
+                cam.transform.SetPositionAndRotation(world.Origin + new Vector3(749f, 1.15f, 300f), Quaternion.Euler(21f, 28f, 0f));
+                SaveView("nenufares");
+                Destroy(cam.gameObject);
+                Destroy(tex);
                 rt.Release();
             }
 
@@ -656,6 +667,71 @@ namespace Zeldexile.Gameplay
             if (failed) Debug.LogError($"Jump: {jumps} takeoffs and {landings} landings, expected three each.");
             yield return new WaitForSecondsRealtime(1f);
             Application.Quit(failed ? 1 : 0);
+        }
+
+        // "-zxswim": walk in from the beach, swim, tread water, dash and return.
+        // Measure the actual skinned pose relative to the same plane used by the motor.
+        private static IEnumerator SwimSequence(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 0; i < 36; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world?.Motor;
+            var rig = motor?.GetComponent<CharacterAnimator>()?.Rig;
+            var cam = Camera.main;
+            if (rig == null || cam == null || world.Water.LakeVolume == null)
+            {
+                Debug.LogError("Swim capture requires the lake, player and camera.");
+                Application.Quit(1);
+                yield break;
+            }
+            var control = motor.GetComponent<CharacterController>();
+            control.enabled = false;
+            motor.transform.SetPositionAndRotation(world.WorldAt(765f, 311f, 0.17f), Quaternion.identity);
+            control.enabled = true;
+            var lake = world.Water.LakeVolume.SurfaceY;
+            var input = Quaternion.Euler(0, -motor.CameraRig.Yaw, 0) * Vector3.forward;
+            var stick = new Vector2(input.x, input.z);
+            motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(10f, WeatherKind.Clear);
+            cam.fieldOfView = 39f;
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var csv = new System.Text.StringBuilder(32768);
+            csv.AppendLine("frame,state,x,z,feet,head,hips,wristL,wristR,ankleL,ankleR,speed,crest");
+            var end = new WaitForEndOfFrame();
+            var count = 0;
+            for (var i = -18; i < 504; i++)
+            {
+                // Tread twice to recover stamina just as in ordinary gameplay.
+                Pilot.ScriptedMove = i < 0 ? Vector2.zero : i < 108 ? stick :
+                    i < 168 || (i >= 274 && i < 342) ? Vector2.zero : -stick;
+                Pilot.ScriptedSprint = i == 190;
+                yield return null;
+                var root = motor.transform.position;
+                var focus = new Vector3(root.x, Mathf.Max(root.y + 0.75f, lake + 0.04f), root.z);
+                var orbit = Mathf.SmoothStep(0f, 1f, (i - 60f) / 144f);
+                var above = Mathf.SmoothStep(0f, 1f, (i - 205f) / 86f);
+                var q = Quaternion.Euler(10f + 19f * above, -39f - orbit * 88f + above * 45f, 0);
+                cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * (4.15f - orbit + above * 1.7f), q);
+                if (i < 0) continue;
+                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                if (motor.Locomotion == Locomotion.Swimming) count++;
+                float Y(Transform t) => t.position.y - lake;
+                var v = motor.Velocity;
+                var speed = new Vector2(v.x, v.z).magnitude;
+                csv.AppendLine(FormattableString.Invariant($"{i},{motor.Current},{root.x:F4},{root.z:F4},{root.y-lake:F4},{Y(rig.Head):F4},{Y(rig.Hips):F4},{Y(rig.WristL):F4},{Y(rig.WristR):F4},{Y(rig.AnkleL):F4},{Y(rig.AnkleR):F4},{speed:F4},{world.Water.LakeVolume.HeightAt(rig.Head.position)-lake:F4}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            Pilot.ScriptedMove = null;
+            Pilot.ScriptedSprint = false;
+            Time.captureFramerate = 0;
+            Debug.Log($"Swimming {count} frames, final state {motor.Current}.");
+            yield return new WaitForSecondsRealtime(0.7f);
+            Application.Quit(count > 0 ? 0 : 1);
         }
 
         private static IEnumerator Capture(string path)

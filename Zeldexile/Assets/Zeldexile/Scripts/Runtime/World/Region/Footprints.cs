@@ -153,6 +153,14 @@ namespace Zeldexile.World.Region
         private readonly AudioClip[] _clips = new AudioClip[6];
         private bool _swimming;
         private static readonly int Contact = Shader.PropertyToID("_ZxWaterContact");
+        private static readonly int Trail = Shader.PropertyToID("_ZxWakeTrail");
+        private static readonly int Swimmer = Shader.PropertyToID("_ZxSwimmer");
+        private static readonly int Heading = Shader.PropertyToID("_ZxSwimDir");
+        private readonly Vector4[] _wake = new Vector4[6];
+        private int _ring;
+        private float _lastScull;
+        private float _leftClearance, _rightClearance;
+        private float _leftDip, _rightDip;
 
         private void Start()
         {
@@ -192,7 +200,13 @@ namespace Zeldexile.World.Region
         {
             if (_motor != null) _motor.Landed -= Land;
             foreach (var clip in _clips) if (clip != null) Destroy(clip);
-            if (_steps != null) Shader.SetGlobalVector(Contact, new Vector4(0, 0, 0, -100f));
+            if (_steps != null)
+            {
+                Shader.SetGlobalVector(Contact, new Vector4(0, 0, 0, -100f));
+                Shader.SetGlobalVector(Swimmer, Vector4.zero);
+                Array.Clear(_wake, 0, _wake.Length);
+                Shader.SetGlobalVectorArray(Trail, _wake);
+            }
         }
 
         // Two variants per surface. A padded heel impact followed by a shorter grainy toe scuff.
@@ -214,7 +228,15 @@ namespace Zeldexile.World.Region
                 var heel = low * Mathf.Exp(-36f * t) * (water ? 0.65f : 1.75f);
                 var scuff = (mid - low) * (grass ? 0.25f : water ? 0.6f : 0.18f);
                 var envelope = Mathf.Exp(-28f * t) + 0.4f * Mathf.Exp(-43f * Mathf.Abs(t - 0.061f));
-                if (water) envelope += 0.22f * Mathf.Exp(-32f * Mathf.Abs(t - 0.108f));
+                if (water)
+                {
+                    envelope += 0.22f * Mathf.Exp(-32f * Mathf.Abs(t - 0.108f));
+                    // Two short, rising bubble tones under the broad splash.
+                    var ripple = Mathf.Max(0f, t - (index == 4 ? 0.034f : 0.047f));
+                    var bubble = Mathf.Max(0f, t - 0.087f);
+                    heel += 0.11f * Mathf.Sin(ripple * (2180f + ripple * 12100f)) * Mathf.Exp(-37f * ripple)
+                        + 0.063f * Mathf.Sin(bubble * (2920f + bubble * 18500f)) * Mathf.Exp(-32f * bubble);
+                }
                 samples[i] = (heel + scuff * envelope) * Mathf.Clamp01(t * 400f) * Mathf.Clamp01((0.25f - t) * 50f);
             }
             var clip = AudioClip.Create("Passo " + index, samples.Length, 1, rate, false);
@@ -230,6 +252,15 @@ namespace Zeldexile.World.Region
             Step(transform.position, Mathf.Lerp(0.55f, 1.4f, Mathf.InverseLerp(0.28f, 4f, meters)), true);
         }
 
+        private void Ripple(Vector3 p)
+        {
+            var ring = new Vector4(p.x, p.y, p.z, Time.timeSinceLevelLoad);
+            _wake[_ring] = ring;
+            _ring = (_ring + 1) % _wake.Length;
+            Shader.SetGlobalVector(Contact, ring);
+            Shader.SetGlobalVectorArray(Trail, _wake);
+        }
+
         private void Step(Vector3 p, float strength, bool landing)
         {
             var world = RegionWorld.Current;
@@ -242,7 +273,9 @@ namespace Zeldexile.World.Region
             if (wet)
             {
                 p.y = world.Origin.y + ground.WaterSurface;
-                Shader.SetGlobalVector(Contact, new Vector4(p.x, p.y, p.z, Time.time));
+                var volume = world.Water.LakeVolume;
+                if (volume != null && Mathf.Abs(p.y - volume.SurfaceY) < 0.1f) p.y = volume.HeightAt(p);
+                Ripple(p);
             }
             else if (Mathf.Abs(local.y - world.Field.Height(local.x, local.z)) > 0.4f) return;
             var kind = wet ? 4 : earth ? 2 : 0;
@@ -271,6 +304,48 @@ namespace Zeldexile.World.Region
             }
         }
 
+        private void HandContact(Transform wrist, WaterVolume water, ref float before, ref float last, bool left)
+        {
+            var hand = wrist.position;
+            var surface = water.HeightAt(hand);
+            var clearance = hand.y - surface;
+            if (before > 0f && clearance <= 0f && Time.time - last > 0.27f)
+            {
+                _left = left;
+                last = Time.time;
+                var impulse = (before - clearance) / Mathf.Max(Time.deltaTime, 0.001f);
+                hand.y = water.SurfaceY;
+                Step(hand, Mathf.Lerp(0.29f, 0.86f, Mathf.InverseLerp(0.1f, 2.1f, impulse)), false);
+            }
+            before = clearance;
+        }
+
+        private void SwimWake(Vector3 p)
+        {
+            var water = _motor.SwimWater;
+            var rig = _animator != null ? _animator.Rig : null;
+            if (water == null || rig == null || rig.Head == null) return;
+            var heading = transform.forward;
+            var speed = new Vector2(_motor.Velocity.x, _motor.Velocity.z).magnitude;
+            var center = Vector3.Lerp(rig.Hips.position, rig.Head.position, 0.66f);
+            center.y = water.HeightAt(center);
+            Shader.SetGlobalVector(Swimmer, new Vector4(center.x, center.y, center.z, 0.2f + Mathf.Min(1.2f, speed / 2.6f)));
+            Shader.SetGlobalVector(Heading, new Vector4(heading.x, heading.z, speed, 0f));
+            if (!_swimming)
+            {
+                _leftClearance = _rightClearance = 0f;
+                _lastScull = Time.time;
+                Step(p, 1.14f, true);
+            }
+            if (rig.WristL != null) HandContact(rig.WristL, water, ref _leftClearance, ref _leftDip, true);
+            if (rig.WristR != null) HandContact(rig.WristR, water, ref _rightClearance, ref _rightDip, false);
+            if (Time.time - _lastScull > (speed > 0.5f ? 0.43f : 1.12f))
+            {
+                Ripple(center - heading * Mathf.Min(0.65f, speed * 0.16f));
+                _lastScull = Time.time;
+            }
+        }
+
         private void LateUpdate()
         {
             var trail = FootprintTrail.Current;
@@ -279,10 +354,11 @@ namespace Zeldexile.World.Region
             _last = p;
             var grounded = Grounded != null ? Grounded() : _controller == null || _controller.isGrounded;
             var swimming = _motor != null && _motor.Current == PlayerMotor.State.Swimming;
-            if (swimming && !_swimming) Step(p, 1.2f, true);
+            if (swimming) SwimWake(p);
+            else if (_swimming) Shader.SetGlobalVector(Swimmer, Vector4.zero);
             _swimming = swimming;
             var dt = Mathf.Max(Time.deltaTime, 1e-4f);
-            if (trail == null || (!grounded && !swimming) || move.magnitude > 3f || move.sqrMagnitude < 1e-8f)
+            if (trail == null || !grounded || move.magnitude > 3f || move.sqrMagnitude < 1e-8f)
             {
                 _walked = 0f;
                 _support = 0;
@@ -291,7 +367,7 @@ namespace Zeldexile.World.Region
 
             var speed = move.magnitude / dt;
             var rig = _animator != null ? _animator.Rig : null;
-            if (!swimming && rig != null && rig.AnkleL != null && rig.AnkleR != null)
+            if (rig != null && rig.AnkleL != null && rig.AnkleR != null)
             {
                 // Test the two travelling feet after the final animation layer. Hysteresis
                 // avoids two taps while the heels pass at almost the same height.
@@ -312,7 +388,7 @@ namespace Zeldexile.World.Region
                 Step(sole, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false);
                 return;
             }
-            var stride = swimming ? 1.25f : Mathf.Clamp(0.38f + speed * 0.2f, 0.55f, 1.85f);
+            var stride = Mathf.Clamp(0.38f + speed * 0.2f, 0.55f, 1.85f);
             _walked += move.magnitude / stride;
             if (_walked < 1f) return;
             _walked %= 1f;
@@ -320,7 +396,7 @@ namespace Zeldexile.World.Region
             var right = new Vector3(forward.z, 0f, -forward.x);
             _left = !_left;
             var foot = p + right * (_left ? -Stance : Stance);
-            if (!swimming) trail.Press(foot, forward);
+            trail.Press(foot, forward);
             if (_motor != null) Step(foot, Mathf.Lerp(0.18f, 0.95f, speed / 7f), false);
         }
     }

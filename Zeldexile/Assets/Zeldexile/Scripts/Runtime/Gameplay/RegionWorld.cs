@@ -75,6 +75,11 @@ namespace Zeldexile.Gameplay
             PathRibbonBuilder.Build(_root, Terrain, Field, ground);
             Mark("terreno e trilhas");
             Water = RegionWaterBuilder.Build(_root, Terrain, Field);
+            if (Water.LakeVolume != null)
+            {
+                Water.LakeVolume.FollowWaves(Water.LakeSurface, 3f);
+                LakeReflection.Attach(Water.LakeSurface);
+            }
             Mark("água");
 
             Nature = new GameObject("Natureza instanciada").AddComponent<InstancedNature>();
@@ -83,6 +88,7 @@ namespace Zeldexile.Gameplay
             Mark("pontes");
 
             BuildScatter();
+            LakeGarden.Build(this);
             Mark("vegetação e rochas");
             BuildLandmarks();
             BuildCamp();

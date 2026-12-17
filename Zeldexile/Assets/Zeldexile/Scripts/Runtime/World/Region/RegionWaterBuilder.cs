@@ -115,14 +115,20 @@ namespace Zeldexile.World.Region
             var data = terrain.StreamDataOf(index);
             var vertices = new List<Vector3>();
             var uvs = new List<Vector2>();
+            var flow = new List<Vector4>();
             var colors = new List<Color>();
             var triangles = new List<int>();
             var lastFall = -100f;
-            const float step = 1f;
+            var piles = StreamDetails.Piles(terrain, field, data.id, origin);
+            var travel = 0f;
+            var previousY = 0f;
+            var lastSpeed = 1f;
+            const float step = 0.5f;
+            const int lanes = 8;
             var started = false;
             for (var s = 0f; s <= line.Length + 0.01f; s += step)
             {
-                var p = line.At(Mathf.Min(s, line.Length), out var dir);
+                var p = line.At(s, out _);
                 // Inside the lake the lake surface takes over.
                 if (field.Contains(p.u, p.v) && field.Nearest(p.u, p.v).LakeDistance < -3f)
                 {
@@ -131,19 +137,50 @@ namespace Zeldexile.World.Region
                 }
 
                 var y = terrain.StreamSurface(index, s, out var width, out var slope);
-                var side = dir.Left * (width * 0.5f * 0.97f);
+                // A continuous tangent keeps the inside edge from folding over at bends.
+                var dir = (line.At(s + 2.5f, out _) - line.At(s - 2.5f, out _)).Normalized;
+                var side = dir.Left * (width * 0.485f);
                 var steep = Mathf.InverseLerp(0.08f, 0.6f, slope);
-                var k = vertices.Count;
-                vertices.Add(new Vector3(p.u + side.u, y, p.v + side.v));
-                vertices.Add(new Vector3(p.u - side.u, y, p.v - side.v));
-                uvs.Add(new Vector2(0f, s));
-                uvs.Add(new Vector2(1f, s));
-                colors.Add(new Color(steep, 0f, 0f, 1f));
-                colors.Add(new Color(steep, 0f, 0f, 1f));
-                if (started) triangles.AddRange(new[] { k - 2, k, k - 1, k - 1, k, k + 1 });
+                float Level(float d) => terrain.StreamSurface(index, s + d, out _, out _);
+                var drop = Level(-0.5f) - Level(0.5f);
+                var fall = Mathf.InverseLerp(0.22f, 1.1f, drop);
+                var crest = Mathf.InverseLerp(0.4f, 2f, y - Level(1.5f)) * (1f - fall);
+                var pool = Mathf.InverseLerp(0.4f, 2.1f, Level(-3.5f) - y) * (1f - fall);
+                // Integrate travel time down the actual slope. Scaling time by the
+                // local speed in the shader would continuously stretch every streak.
+                var speed = 1f + 1.2f * steep + 2.2f * fall;
+                if (started)
+                    travel += Mathf.Sqrt(step * step + (y - previousY) * (y - previousY)) * 2f / (lastSpeed + speed);
+                previousY = y;
+                lastSpeed = speed;
+                var nearPile = 0f;
+                foreach (var pile in piles)
+                {
+                    var dx = p.u + origin.x - pile.x;
+                    var dz = p.v + origin.z - pile.y;
+                    if (dx * dx + dz * dz < 49f) nearPile = 1f;
+                }
+                for (var j = 0; j <= lanes; j++)
+                {
+                    var across = (float)j / lanes;
+                    var radial = 1f - 2f * across;
+                    var q = p + side * radial;
+                    // A rolling lip just above the steep bed keeps the sheet in
+                    // front of the coarse terrain triangles without moving the bed.
+                    var lift = (1f - radial * radial) * (0.105f * fall + 0.044f * crest);
+                    var k = vertices.Count;
+                    vertices.Add(new Vector3(q.u, y + lift, q.v));
+                    uvs.Add(new Vector2(across, s));
+                    flow.Add(new Vector4(travel, width, dir.u, dir.v));
+                    colors.Add(new Color(fall, pool, crest, nearPile));
+                    if (!started || j == 0) continue;
+                    var prev = k - lanes - 1;
+                    triangles.Add(prev - 1); triangles.Add(k - 1); triangles.Add(prev);
+                    triangles.Add(prev); triangles.Add(k - 1); triangles.Add(k);
+                }
                 started = true;
 
-                if (slope > 0.6f && s - lastFall > 6f)
+                if (s % 1f == 0f && slope > 0.6f && s - lastFall > 6f)
                 {
                     lastFall = s;
                     // The base of the fall: a little downstream, at the pool surface.
@@ -157,6 +194,7 @@ namespace Zeldexile.World.Region
             var mesh = new Mesh { name = data.name };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, flow);
             mesh.SetColors(colors);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
@@ -167,8 +205,16 @@ namespace Zeldexile.World.Region
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = StreamMaterial();
+            if (piles.Count > 0)
+            {
+                var properties = new MaterialPropertyBlock();
+                properties.SetFloat("_PierCount", piles.Count);
+                properties.SetVectorArray("_Piers", piles);
+                renderer.SetPropertyBlock(properties);
+            }
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             result.Streams.Add(go);
+            StreamDetails.Dress(go.transform, terrain, field, index);
         }
 
         private static Material _lake;
@@ -192,8 +238,10 @@ namespace Zeldexile.World.Region
             if (_stream != null) return _stream;
             var saved = Resources.Load<Material>("Materials/Riacho");
             _stream = saved != null ? new Material(saved) : new Material(Shader.Find("Zeldexile/Stream"));
-            // Foam only along the very edge of the banks; the saved material keeps older values otherwise.
-            _stream.SetFloat("_FoamWidth", 0.06f);
+            _stream.SetColor("_Shallow", new Color(0.33f, 0.79f, 0.73f, 0.59f));
+            _stream.SetColor("_Deep", new Color(0.075f, 0.42f, 0.56f, 0.9f));
+            _stream.SetFloat("_FoamWidth", 0.085f);
+            _stream.SetFloat("_WaveHeight", 0.028f);
             return _stream;
         }
     }

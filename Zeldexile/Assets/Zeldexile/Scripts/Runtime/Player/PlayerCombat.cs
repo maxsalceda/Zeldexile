@@ -117,7 +117,11 @@ namespace Zeldexile.Player
             }
 
             UpdateSword();
-            if (Motor.Current == PlayerMotor.State.Climbing || Motor.Current == PlayerMotor.State.Swimming) return;
+            if (Motor.Current == PlayerMotor.State.Climbing || Motor.Current == PlayerMotor.State.Swimming)
+            {
+                _aimHeldSince = -1f;
+                return;
+            }
 
             // Right button: without a bow it is the heavy attack at once; with one, a tap is the heavy attack and
             // holding it draws the bow.

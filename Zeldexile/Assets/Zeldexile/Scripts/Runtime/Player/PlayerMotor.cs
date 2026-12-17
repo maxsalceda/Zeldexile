@@ -133,6 +133,7 @@ namespace Zeldexile.Player
         public Vector3 Velocity => _velocity;
         public float MaxGroundSpeed => sprintSpeed;
         public bool IsGrounded => Current == State.Grounded;
+        public WaterVolume SwimWater { get; private set; }
         /// <summary>On the ground with the run button held and stamina to spend (the sprint clip plays).</summary>
         public bool Sprinting { get; private set; }
         /// <summary>
@@ -213,6 +214,7 @@ namespace Zeldexile.Player
             }
 
             if (!IsGrounded) Sprinting = Crouching = false;
+            if (Current != State.Swimming) SwimWater = null;
             if (Current != State.Airborne) _ledgeGrace = 0f;
             _external = Vector3.Lerp(_external, Vector3.zero, 1f - Mathf.Exp(-3f * dt));
             if (transform.position.y < -30f) Respawn();
@@ -608,7 +610,10 @@ namespace Zeldexile.Player
             var water = WaterVolume.At(transform.position + Vector3.up * 1f);
             if (water == null)
             {
-                Current = State.Airborne;
+                // A rising bank has already caught the controller. Go straight to
+                // wading instead of playing one airborne frame between the steps.
+                Current = _controller.isGrounded ? State.Grounded : State.Airborne;
+                if (IsGrounded) TickGrounded(moveDir, dt);
                 return;
             }
 
@@ -634,10 +639,15 @@ namespace Zeldexile.Player
 
             if (TryStartClimb(moveDir)) return;
 
+            SwimWater = water;
             var floatY = water.SurfaceY - 1.4f;
             var vertical = Mathf.Clamp((floatY - transform.position.y) * 4f, -3f, 3f);
-            _velocity = moveDir * speed + Vector3.up * vertical;
-            Face(moveDir, dt);
+            // Preserve the short burst, but let drag decelerate the swimmer and
+            // keep the upper body turning through a reversal of the stick.
+            var planar = new Vector3(_velocity.x, 0f, _velocity.z);
+            var push = Time.time < _swimDashUntil ? 52f : moving ? 13f : 9.5f;
+            _velocity = Vector3.MoveTowards(planar, moveDir * speed, dt * push) + Vector3.up * vertical;
+            Face(moveDir, dt, 368f);
             _controller.Move((_velocity + _external) * dt);
         }
 
