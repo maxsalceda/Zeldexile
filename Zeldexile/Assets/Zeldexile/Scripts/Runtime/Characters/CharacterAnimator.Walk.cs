@@ -10,25 +10,26 @@ namespace Zeldexile.Characters
         private float _strideMetres;
         private Quaternion _toeL, _toeR;
         private const float ToeOff = 0.54f;
+        private const float PushAngle = 57f, PushRate = 340f, ToeFlex = 0.4f;
 
         private static Keyframe WalkKey(float t, float v, float rate = 0f) => new Keyframe(t, v, rate, rate);
 
         // Degrees, slopes in degrees per cycle. Keeping a shared tangent across
         // lift-off and the loop seam is important for the speed of the knee.
         private static readonly AnimationCurve BootAngle = new AnimationCurve(
-            WalkKey(0f, -12f, 52f), WalkKey(0.105f, 0f), WalkKey(0.259f, 0f),
-            WalkKey(0.385f, 9.4f, 144f), WalkKey(0.455f, 23f, 288f),
-            WalkKey(0.505f, 42f, 390f), WalkKey(ToeOff, 54f, 265f),
-            WalkKey(0.577f, 58.5f), WalkKey(0.68f, 38f, -256f),
-            WalkKey(0.785f, 14f, -264f), WalkKey(0.875f, -5f, -121f),
+            WalkKey(0f, -12f, 52f), WalkKey(0.105f, 0f), WalkKey(0.246f, 0f),
+            WalkKey(0.385f, 12.4f, 158f), WalkKey(0.455f, 26f, 258f),
+            WalkKey(0.505f, 43f, 402f), WalkKey(ToeOff, PushAngle, PushRate),
+            WalkKey(0.582f, 64f), WalkKey(0.68f, 42f, -262f),
+            WalkKey(0.785f, 14f, -238f), WalkKey(0.88f, -5f, -122f),
             WalkKey(0.96f, -13f), WalkKey(1f, -12f, 52f));
 
         // Clearance in metres. The trailing toe clears the surface, comes close
         // again as it passes the stance foot, then the heel leads into contact.
         private static readonly AnimationCurve FreeSole = new AnimationCurve(
             WalkKey(ToeOff, 0f), WalkKey(0.625f, 0.053f), WalkKey(0.751f, 0.042f, -0.105f),
-            WalkKey(0.805f, 0.04f), WalkKey(0.879f, 0.050f),
-            WalkKey(0.96f, 0.016f, -0.60f), WalkKey(1f, 0f));
+            WalkKey(0.805f, 0.037f), WalkKey(0.873f, 0.043f),
+            WalkKey(0.96f, 0.013f, -0.53f), WalkKey(1f, 0f));
 
         private float WalkSize => Mathf.InverseLerp(0.865f, 1.55f, _strideMetres);
         private float HeelPhase => Mathf.Repeat(_clipProgress - 0.146f, 1f);
@@ -39,9 +40,46 @@ namespace Zeldexile.Characters
             // arc to our femur and tibia and keep the unequal peaks of the take.
             float t = HeelPhase * (Mathf.PI * 2f);
             float step = Mathf.Sin(t + 0.136f);
-            return Rig.HipsHeight - Mathf.Lerp(0.024f, 0.053f, WalkSize)
-                + Mathf.Lerp(0.013f, 0.036f, WalkSize) * step * step
+            return Rig.HipsHeight - Mathf.Lerp(0.019f, 0.041f, WalkSize)
+                + Mathf.Lerp(0.013f, 0.030f, WalkSize) * step * step
                 + 0.0013f * Mathf.Sin(t - 0.2f);
+        }
+
+        // Flexion in degrees, relative to heel strike. Finish swinging the shin
+        // forward, yield under weight, then extend a second time over the foot.
+        private static readonly AnimationCurve SupportKnee = new AnimationCurve(
+            WalkKey(-0.10f, 23f, -260f), WalkKey(-0.026f, 6.5f),
+            WalkKey(0f, 8.5f, 112f), WalkKey(0.095f, 17f),
+            WalkKey(0.19f, 12.4f, -76f), WalkKey(0.284f, 6.8f),
+            WalkKey(0.35f, 12.5f, 139f), WalkKey(0.4f, 21f, 161f));
+
+        private float WalkSupport(float height, float weight, float incline, float dyL, Vector3 dxL, float dyR, Vector3 dxR)
+        {
+            // Between supports let the pelvis follow its free arc. Use the
+            // grounded ankle target, including heel/toe roll, to calculate how
+            // high the hip should be. The leg lengths and foot pin stay intact.
+            float t = Mathf.Repeat(HeelPhase + 0.10f, 1f);
+            bool left = t < 0.5f;
+            float phase = (left ? t : t - 0.5f) - 0.10f;
+            weight *= Mathf.SmoothStep(0f, 1f, (phase + 0.10f) / 0.055f)
+                    * Mathf.SmoothStep(0f, 1f, (0.40f - phase) / 0.073f);
+            var hip = left ? Rig.LegL.position : Rig.LegR.position;
+            var knee = left ? Rig.KneeL.position : Rig.KneeR.position;
+            var ankle = left ? Rig.AnkleL.position : Rig.AnkleR.position;
+            var span = ankle - hip + (left ? dxL : dxR);
+            float a = (hip - knee).magnitude, b = (knee - ankle).magnitude;
+            // With a short step the heel is closer to the body. Finish
+            // extending later instead of lifting the pelvis to chase it.
+            float bend = SupportKnee.Evaluate(phase) + 8f * incline
+                + Mathf.Clamp(_grade * 60f, 0f, 6f) * Mathf.SmoothStep(0f, 1f, (0.20f - phase) / 0.15f)
+                + (1f - WalkSize) * 18f * Mathf.SmoothStep(0f, 1f, (0.006f - phase) / 0.064f);
+            float lengthSq = a * a + b * b + 2f * a * b * Mathf.Cos(bend * Mathf.Deg2Rad);
+            float rise = Mathf.Sqrt(Mathf.Max(0f, lengthSq - span.x * span.x - span.z * span.z));
+            float desired = span.y + (left ? dyL : dyR) + rise;
+            // Allow for the difference between the uphill heel and the lower
+            // support plane, but don't pull the body up a ledge with the boot.
+            float uphill = Mathf.Clamp(_grade * 0.25f, 0f, 0.016f);
+            return height + weight * Mathf.Clamp(desired - height, -0.018f, 0.018f + uphill);
         }
 
         // Upper-arm arcs fitted to the two sides of heroi_andar in Blender.
@@ -109,8 +147,14 @@ namespace Zeldexile.Characters
             float swing = Mathf.InverseLerp(support, 1f, phase);
             float p = phase <= support ? phase * ToeOff / support : Mathf.Lerp(ToeOff, 1f, swing);
             float scale = Mathf.Lerp(0.55f, 1f, size);
-            float pitch = BootAngle.Evaluate(p) * scale;
-            float toe = -Mathf.Max(0f, pitch) * Mathf.Lerp(0.4f, 0f, Mathf.SmoothStep(0f, 1f, swing * 3.5f));
+            // When stepping uphill the next heel is higher. Roll the trailing
+            // boot sooner to keep that knee yielding during the weight transfer.
+            // Match the same launch angle and velocity at toe-off.
+            float climb = Mathf.Clamp(_grade * 135f, 0f, 10f)
+                        * Mathf.SmoothStep(0f, 1f, (p - 0.32f) / 0.135f)
+                        * Mathf.SmoothStep(0f, 1f, (ToeOff - p) / 0.08f);
+            float pitch = (BootAngle.Evaluate(p) + climb) * scale;
+            float toe = -Mathf.Max(0f, pitch) * Mathf.Lerp(ToeFlex, 0f, Mathf.SmoothStep(0f, 1f, swing * 3.5f));
             var outward = E(0f, side * 5f);
             var facing = transform.rotation * outward;
             ankle.rotation = S(ankle.rotation, facing * E(pitch), weight);
@@ -146,9 +190,9 @@ namespace Zeldexile.Characters
             {
                 // Quintic travel in ground coordinates. Account for the boot
                 // turning about the toe at departure and the heel at arrival.
-                var launch = Roll(54f * scale, -21.6f * scale);
-                var launchRate = (Roll(54.1f * scale, -21.64f * scale) - launch)
-                               * (2650f * scale * ToeOff / support);
+                Vector3 Push(float angle) => Roll(angle * scale, -ToeFlex * angle * scale);
+                var launch = Push(PushAngle);
+                var launchRate = (Push(PushAngle + 0.1f) - launch) * (10f * PushRate * ToeOff / support);
                 var catchRate = (Roll(-12f * scale, 0f) - Roll(-12.1f * scale, 0f)) * (520f * scale);
                 float u = swing, v = 1f - u;
                 float easing = u * u * u * (10f + u * (-15f + 6f * u));

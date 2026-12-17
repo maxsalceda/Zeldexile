@@ -9,7 +9,7 @@ namespace Zeldexile.Characters
 
         // At steady speed use a high point at walking midstance. In a run the
         // leg acts as a spring: lowest under load, highest during suspension.
-        private float PelvicHeight()
+        private float PelvicHeight(float jogPath)
         {
             float cycle = (StepPhase(0f) + 0.042f) * 4f * Mathf.PI;
             // The ankle rolls ahead of the forefoot as the heel unloads.
@@ -18,13 +18,40 @@ namespace Zeldexile.Characters
             float loaded = Mathf.Cos((StepPhase(0f) - 0.119f) * 4f * Mathf.PI);
             float run = Mathf.Lerp(0.034f, 0.069f, RunBlend) + Mathf.Lerp(0.019f, 0.028f, RunBlend) * loaded;
             run += (1f - RunBlend) * 0.011f * (1f - loaded);
-            return Rig.HipsHeight - Mathf.Lerp(walk, run, Pace);
+            // Keep more height on landing and through compression. Leave the
+            // trailing leg room to push back during the flight phase.
+            float rise = 0.024f + 0.016f * Mathf.Cos((StepPhase(0f) - 0.107f) * 4f * Mathf.PI);
+            // On an incline the lower contact can be well ahead of the body.
+            // During flight follow the slope under the runner, easing back
+            // towards the lower support as the next leg accepts the load.
+            rise += (1f - loaded) * Mathf.Min(0.005f, Mathf.Abs(_footLiftL - _footLiftR) * 0.25f);
+            return Rig.HipsHeight - Mathf.Lerp(walk, run, Pace) + rise * jogPath;
+        }
+
+        // Pitch relative to the ground. Catch on the heel, roll across the
+        // sole, then let the foot trail the shin until recovery.
+        private static readonly AnimationCurve JogPitch = new AnimationCurve(
+            WalkKey(0f, -6f, 158f), WalkKey(0.056f, 0f),
+            WalkKey(0.10f, 2.7f, 112f), WalkKey(0.15f, 10f, 154f),
+            WalkKey(0.21f, 19.5f, 226f), WalkKey(0.29f, 46f, 340f),
+            WalkKey(0.41f, 79f, 164f), WalkKey(0.521f, 89f),
+            WalkKey(0.65f, 74f, -249f), WalkKey(0.81f, 14f, -335f),
+            WalkKey(0.93f, -13f), WalkKey(1f, -6f, 158f));
+
+        private void JogBoot(Transform ankle, Transform toes, float side, float weight)
+        {
+            float phase = StepPhase(side > 0f ? 0.5f : 0f);
+            float pitch = JogPitch.Evaluate(phase);
+            var facing = transform.rotation * E(0f, side * 5f);
+            ankle.rotation = S(ankle.rotation, facing * E(pitch), weight);
+            float curl = -Mathf.Max(0f, pitch) * ToeFlex * Mathf.SmoothStep(0f, 1f, (0.41f - phase) / 0.14f);
+            toes.localRotation = S(toes.localRotation, E(curl), weight);
         }
 
         // Bring the recovering ankle slightly farther forward in the mixed gait.
         // This gives the trailing leg room to unroll rather than pulling down
         // the pelvis as the next heel is about to arrive.
-        private Vector3 Approach(float offset, float guide)
+        private Vector3 Approach(float offset, float guide, Vector3 contact, float jogPath)
         {
             float t = StepPhase(offset);
             float arrive = Mathf.SmoothStep(0f, 1f, (t - 0.67f) / 0.24f);
@@ -35,8 +62,23 @@ namespace Zeldexile.Characters
             // Retract the heel before impact so the ankle is already travelling
             // back relative to the pelvis when the sole takes weight.
             float retract = Mathf.InverseLerp(0.835f, 1f, t);
-            return transform.forward * ((arrive * foot + 0.052f * Pace * release
-                - retract * retract * Mathf.Lerp(0.146f, 0.091f, RunBlend) * Pace) * guide);
+            float advance = arrive * foot + 0.052f * Pace * release
+                - retract * retract * Mathf.Lerp(0.146f, 0.091f, RunBlend) * Pace;
+            // Align the heel's backward speed with the ground before the pin.
+            // Otherwise the frame that acquires contact determines how far the
+            // knee can extend as the toe pushes off.
+            float remaining = Mathf.Repeat(0.5f - t, 1f) - 0.5f;
+            if (jogPath > 0f && remaining < 0.115f && remaining > -0.05f)
+            {
+                // Integrate a linear change of heel speed over the last part of swing.
+                const float ramp = 0.045f;
+                float slow = Mathf.Max(0f, remaining - 0.03f);
+                float landing = _strideMetres * (0.051f + remaining - slow * slow / (2f * ramp));
+                float lead = Vector3.Dot(contact - transform.position, transform.forward);
+                float weight = Mathf.SmoothStep(0f, 1f, (0.115f - remaining) / 0.04f);
+                advance = Mathf.Lerp(advance, landing - lead, jogPath * weight);
+            }
+            return transform.forward * (advance * guide);
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -138,7 +180,7 @@ namespace Zeldexile.Characters
 
         // An envelope in normalised swing time defines clearance throughout
         // double support, toe-off, knee recovery and terminal extension.
-        private float SwingHeight(float offset, float gap)
+        private float SwingHeight(float offset, float gap, float jogPath)
         {
             float p = StepPhase(offset), duty = SupportFraction;
             // In a jog unload the trailing toe before the knee reaches its
@@ -147,8 +189,12 @@ namespace Zeldexile.Characters
             float jog = Mathf.SmoothStep(0f, 1f, (_groundSpeed - 2.2f) / 0.55f);
             duty -= 0.038f * jog;
             float t = Mathf.InverseLerp(duty, 1f, p);
+            // Spread the heel descent over more of the swing and ease off as
+            // the leg extends. The midpoint of the descent stays in phase.
+            float descent = (1f - t) / (0.295f - 0.11f * jog);
+            descent = Mathf.Lerp(descent, descent * 1.25f / (1f + 0.5f * descent), jogPath);
             float amount = Mathf.SmoothStep(0f, 1f, t / (0.285f - 0.085f * jog))
-                         * Mathf.SmoothStep(0f, 1f, (1f - t) / (0.295f - 0.11f * jog));
+                         * Mathf.SmoothStep(0f, 1f, descent);
             float walk = Mathf.Lerp(0.05f, 0.061f, Mathf.InverseLerp(0.35f, 1.6f, _groundSpeed));
             float recover = Mathf.SmoothStep(0f, 1f, t / 0.45f) * Mathf.SmoothStep(0f, 1f, (1f - t) / 0.31f);
             var height = Mathf.Lerp(walk, Mathf.Max(0.069f + 0.070f * recover, gap), RunBlend);

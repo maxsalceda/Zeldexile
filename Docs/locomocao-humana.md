@@ -16,6 +16,19 @@ Use V + WASD para caminhar, WASD para correr e Shift + WASD para o sprint. Com o
 
 O comparador usa a amostra do clipe na mesma fase. Para comparar versões completas, use o vídeo gravado nos dois executáveis. O ponto de massa no painel é uma estimativa baseada nos segmentos do esqueleto. A direção do joelho mostra o plano de flexão. As faixas de ângulo são avisos de inspeção, sem diagnóstico clínico.
 
+## Extensão dos joelhos e apoio dos pés
+
+Na vista lateral, observe dois momentos da caminhada em que o joelho quase se estende. O primeiro ocorre pouco antes do contato do calcanhar. O joelho então flexiona para receber o peso e volta a se estender quando o corpo passa sobre o pé. Depois o calcanhar sobe, a bota gira sobre a ponta e a perna se dobra para avançar. No trote, a flexão durante o apoio é maior e há um intervalo sem contato com o chão.
+
+O teste `KneeCycleTests` acompanha as duas pernas em piso plano a 60 quadros por segundo. Considera a chegada da bota quando a distância da sola ao piso cai para 10 mm ou menos depois de superar 30 mm. A tabela mostra a média aproximada da flexão nesse instante, com 0° para a perna reta.
+
+| Movimento | Antes | Com o ajuste |
+| --- | ---: | ---: |
+| Caminhada a 1,6 m/s | 18–19° | 7° |
+| Trote a 4 m/s | 34–35° | 24° |
+
+O CSV de `-zxstride` registra a pose final no terreno do Vale. As colunas `kneeL` e `kneeR` medem a flexão dos joelhos em graus. Em `ankleL` e `ankleR`, valores positivos indicam a ponta do pé inclinada para baixo em relação à canela. As medidas variam com o relevo e a fase do passo.
+
 ## Segunda revisão da caminhada
 
 Revi o clipe `heroi_andar` no Blender a partir de 120 amostras do ciclo. O joelho travava depois que o jogo ajustava o alcance da perna para apoiar a bota. Mantive as dimensões do herói e o FBX de origem. As curvas em `CharacterAnimator.Walk.cs` controlam o rolamento do calcanhar até os dedos, a passagem do pé livre e a flexão dos cotovelos. O deslocamento da cápsula determina o comprimento da passada. O quadril sobe sobre a perna de apoio, desce na troca de peso e conserva a altura alcançável pela perna na freada.

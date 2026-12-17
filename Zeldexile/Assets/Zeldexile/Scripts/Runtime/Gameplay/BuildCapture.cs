@@ -1671,7 +1671,16 @@ namespace Zeldexile.Gameplay
             for (int k = 0; k < rig.Contacts.Count; k++)
                 csv.Append($",x{k},y{k},z{k},gap{k}");
             var maker = motor.GetComponent<World.Region.FootprintMaker>();
-            csv.AppendLine(",step");
+            csv.AppendLine(",step,kneeL,ankleL,kneeR,ankleR");
+            // Measure the rendered chains after planting and terrain adaptation.
+            // Both angles are in degrees, with zero at a straight knee / neutral ankle.
+            void AppendLeg(Transform thigh, Transform knee, Transform ankle)
+            {
+                var shin = ankle.position - knee.position;
+                float bend = Vector3.Angle(knee.position - thigh.position, shin);
+                float pitch = 90f - Vector3.Angle(shin, ankle.forward);
+                csv.Append(FormattableString.Invariant($",{bend:F2},{pitch:F2}"));
+            }
             Time.captureFramerate = 30;
             var end = new WaitForEndOfFrame();
             cam.fieldOfView = 42f;
@@ -1706,7 +1715,10 @@ namespace Zeldexile.Gameplay
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? pt.y - hit.point.y : float.NaN;
                     csv.Append(FormattableString.Invariant($",{pt.x:F5},{pt.y:F5},{pt.z:F5},{gap:F5}"));
                 }
-                csv.AppendLine($",{(maker != null && maker.StrikeFrame == Time.frameCount ? maker.StrikeSide : 0)}");
+                csv.Append($",{(maker != null && maker.StrikeFrame == Time.frameCount ? maker.StrikeSide : 0)}");
+                AppendLeg(rig.LegL, rig.KneeL, rig.AnkleL);
+                AppendLeg(rig.LegR, rig.KneeR, rig.AnkleR);
+                csv.AppendLine();
             }
             System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
             mix.Dispose();

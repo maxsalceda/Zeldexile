@@ -735,13 +735,21 @@ namespace Zeldexile.Characters
             var plane = Rig.transform.TransformPoint(new Vector3(0f, Rig.GroundY, 0f)).y;
             // Speed crosses the walk band during a fast stop. Wait until the
             // stride itself has shortened before assuming walking support.
-            float walkPath = on && Rig.Walk != null && Rig.ToesL != null && Rig.ToesR != null
+            bool freeStride = on && Rig.Walk != null && Rig.ToesL != null && Rig.ToesR != null
                 && !FacingTarget && !Crouching && _crouchWeight < 0.01f && !Kneeling && PreviewClip == null && !ActionPlaying
-                && _settleTime >= 0.33f && Gathering.Drop <= 0f && (Rig.Direct == null || Rig.Direct.Weight < 0.1f)
-                ? Mathf.SmoothStep(0f, 1f, _cruise) * Mathf.InverseLerp(2.30f, 1.71f, _groundSpeed)
-                    * Mathf.InverseLerp(1.97f, 1.74f, _strideMetres)
-                    * Mathf.InverseLerp(0.20f, 0.58f, _groundSpeed) * Mathf.InverseLerp(0.44f, 0.02f, Mathf.Abs(_pivot))
-                    * Mathf.SmoothStep(0f, 1f, (_recovery - 0.56f) / 0.21f) : 0f;
+                && _settleTime >= 0.33f && Gathering.Drop <= 0f && (Rig.Direct == null || Rig.Direct.Weight < 0.1f);
+            float strideWeight = freeStride ? Mathf.SmoothStep(0f, 1f, _cruise)
+                * Mathf.InverseLerp(0.44f, 0.02f, Mathf.Abs(_pivot))
+                * Mathf.SmoothStep(0f, 1f, (_recovery - 0.56f) / 0.21f) : 0f;
+            float walkPath = strideWeight * Mathf.InverseLerp(2.30f, 1.71f, _groundSpeed)
+                * Mathf.InverseLerp(1.97f, 1.74f, _strideMetres)
+                * Mathf.InverseLerp(0.20f, 0.58f, _groundSpeed);
+            float jogPath = strideWeight * Mathf.SmoothStep(0f, 1f, (_groundSpeed - 2.85f) / 1.05f);
+            if (jogPath > 0f)
+            {
+                JogBoot(Rig.AnkleL, Rig.ToesL, -1f, jogPath);
+                JogBoot(Rig.AnkleR, Rig.ToesR, 1f, jogPath);
+            }
             _walkPlanted = walkPath > 0.90f && _walkTime > 0.15f;
             var leftPath = PlaceBoot(Rig.AnkleL, Rig.ToesL, -1f, walkPath);
             var rightPath = PlaceBoot(Rig.AnkleR, Rig.ToesR, 1f, walkPath);
@@ -828,8 +836,8 @@ namespace Zeldexile.Characters
                     * Mathf.InverseLerp(0.12f, 0.54f, _groundSpeed) * Mathf.InverseLerp(5f, 4.1f, _groundSpeed) : 0f;
             _cruise = Mathf.MoveTowards(_cruise, steady, dt * 9f);
             float guide = rolling && _settleTime >= 0.33f ? _cruise : 0f;
-            var targetL = SwingHeight(0f, pointL.y - plane);
-            var targetR = SwingHeight(0.5f, pointR.y - plane);
+            var targetL = SwingHeight(0f, pointL.y - plane, jogPath);
+            var targetR = SwingHeight(0.5f, pointR.y - plane, jogPath);
             targetL = Mathf.Lerp(targetL, leftPath.Clearance, walkPath);
             targetR = Mathf.Lerp(targetR, rightPath.Clearance, walkPath);
             if (guide > 0f)
@@ -845,8 +853,8 @@ namespace Zeldexile.Characters
                 reach = Mathf.Lerp(reach, decelerating ? 0.36f : 0.285f, guide);
             }
             bool easeOff = rolling && _groundSpeed < 4.5f && (_settleTime >= 0.33f || _walkBrake) && Mathf.Abs(_pivot) < 0.1f;
-            var shiftL = _plantL.Follow(Rig, Rig.AnkleL, pointL, sensorL, planting ? loadL : 0f, dt, reach, rolling, easeOff, Approach(0f, guide), guide * Pace);
-            var shiftR = _plantR.Follow(Rig, Rig.AnkleR, pointR, sensorR, planting ? loadR : 0f, dt, reach, rolling, easeOff, Approach(0.5f, guide), guide * Pace);
+            var shiftL = _plantL.Follow(Rig, Rig.AnkleL, pointL, sensorL, planting ? loadL : 0f, dt, reach, rolling, easeOff, Approach(0f, guide, pointL, jogPath), guide * Pace);
+            var shiftR = _plantR.Follow(Rig, Rig.AnkleR, pointR, sensorR, planting ? loadR : 0f, dt, reach, rolling, easeOff, Approach(0.5f, guide, pointR, jogPath), guide * Pace);
 
             if (rolling && Mathf.Abs(_pivot) > 0.045f)
             {
@@ -942,19 +950,28 @@ namespace Zeldexile.Characters
                 _hipsDrop -= Mathf.Max(0f, Rig.Hips.localPosition.y - ceiling) * stride;
             }
             bool braking = rolling && _walkBrake && (_settleTime < 0.33f || settling);
+            // Allow near-extension during ordinary support, including small
+            // variations in ground level. Keep a bend in reserve on steep slopes.
+            float slope = Mathf.Sqrt(_grade * _grade + _camber * _camber);
+            float incline = Mathf.SmoothStep(0f, 1f, (slope - 0.075f) / 0.14f);
+            float marginWalk = Mathf.Lerp(0.002f, Mathf.Lerp(0.0008f, 0.005f, incline), walkPath);
+            float reserve = Mathf.Lerp(0.005f, marginWalk, guide * (1f - Pace));
             if (guide > 0f || braking)
             {
                 float support = Mathf.Min(0f, Mathf.Min(_footLiftL, _footLiftR));
                 float height = braking ? _hipsDrop
-                    : Mathf.Lerp(PelvicHeight(), WalkHeight(), walkPath) - Rig.Hips.localPosition.y + support;
+                    : Mathf.Lerp(PelvicHeight(jogPath), WalkHeight(), walkPath) - Rig.Hips.localPosition.y + support;
+                if (walkPath > 0f && !braking)
+                    height = WalkSupport(height, walkPath, incline, heightL, shiftL, heightR, shiftR);
                 if (_terrainHold > 0f || braking)
                 {
                     // Lower the pelvis enough to reach a descending tread, or a
                     // planted heel in front of the body while braking.
+                    float margin = braking ? 0.009f : Mathf.Lerp(0.005f, reserve, walkPath);
                     float Possible(Transform hip, Transform knee, Transform ankle, float dy, Vector3 dx, float gap)
                     {
                         var span = ankle.position + dx - hip.position;
-                        var length = Vector3.Distance(hip.position, knee.position) + Vector3.Distance(knee.position, ankle.position) - (braking ? 0.009f : 0.005f);
+                        var length = Vector3.Distance(hip.position, knee.position) + Vector3.Distance(knee.position, ankle.position) - margin;
                         var vertical = Mathf.Sqrt(Mathf.Max(0f, length * length - span.x * span.x - span.z * span.z));
                         return Mathf.Lerp(height, Mathf.Max(-0.25f, dy + span.y + vertical), Mathf.InverseLerp(0.06f, 0.01f, gap));
                     }
@@ -975,7 +992,6 @@ namespace Zeldexile.Characters
             Rig.Hips.position += Vector3.up * _hipsDrop + Impacts.Push;
             TargetL = Rig.AnkleL.position + Vector3.up * (heightL - _hipsDrop) + shiftL - Impacts.Push;
             TargetR = Rig.AnkleR.position + Vector3.up * (heightR - _hipsDrop) + shiftR - Impacts.Push;
-            float reserve = Mathf.Lerp(0.005f, 0.002f, guide * (1f - Pace));
             Reach(Rig.LegL, Rig.KneeL, Rig.AnkleL, heightL - _hipsDrop, tiltL, shiftL - Impacts.Push, reserve);
             Reach(Rig.LegR, Rig.KneeR, Rig.AnkleR, heightR - _hipsDrop, tiltR, shiftR - Impacts.Push, reserve);
             bool edgeL = false, edgeR = false;
