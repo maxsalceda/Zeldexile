@@ -1845,8 +1845,9 @@ namespace Zeldexile.Gameplay
             Application.Quit();
         }
 
-        // "-zxcompass": compare frames 000 and 059 for camera independence.
-        // With the camera held still, 060/090/120/150/180 face N/L/S/O/N.
+        // "-zxcompass": orbit the stationary hero through 360 degrees, then
+        // hold the view still while the hero turns (150–210). Only the orbit
+        // should scroll the compass.
         private static IEnumerator CompassSequence(string path)
         {
             var stem = System.IO.Path.ChangeExtension(path, null);
@@ -1862,11 +1863,11 @@ namespace Zeldexile.Gameplay
             }
             World.Atmosphere.AtmosphereController.Current?.Set(10f, WeatherKind.Clear);
             motor.transform.rotation = Quaternion.identity;
-            for (int frame = 0; frame <= 180; ++frame)
+            for (int frame = 0; frame <= 210; ++frame)
             {
-                Pilot.ScriptedLook = frame >= 15 && frame < 45 ? new Vector2(1.875f, 0f) : Vector2.zero;
-                if (frame >= 60) motor.transform.rotation = Quaternion.Euler(0f, 3f * (frame - 60), 0f);
-                if (frame == 0 || frame == 59 || frame >= 60 && frame % 15 == 0)
+                Pilot.ScriptedLook = frame >= 15 && frame < 135 ? new Vector2(1.875f, 0f) : Vector2.zero;
+                if (frame >= 150) motor.transform.rotation = Quaternion.Euler(0f, 6f * (frame - 150), 0f);
+                if (frame % 15 == 0)
                     Debug.Log($"Compass {frame:D3} hero={motor.transform.eulerAngles.y:F1} camera={motor.CameraRig.Yaw:F1}");
                 ScreenCapture.CaptureScreenshot(stem + "-" + frame.ToString("D3") + ".png");
                 yield return null;

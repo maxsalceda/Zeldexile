@@ -54,7 +54,7 @@ namespace Zeldexile.UI
         internal void Panel(Rect r, bool tall = false) =>
             Draw(r, tall ? 0 : 450, 128, tall ? 448 : 572, tall ? 324 : 130, Color.white);
 
-        internal const int CompassHeight = 26;
+        internal const int CompassHeight = 24;
 
         internal void Compass(float center, float top, float halfWidth)
         {
@@ -106,7 +106,7 @@ namespace Zeldexile.UI
                     var c = Color.Lerp(new Color32(17, 46, 55, 255), Ink, y / 42f);
                     if (edge == 0) c = Ink;
                     if (edge == 1) c = Color.Lerp(c, Brass, 0.28f + 0.54f * Mathf.Clamp01(1f - d / 36f));
-                    c.a = fade * (edge <= 1 ? 0.72f : 0.58f);
+                    c.a = fade * (edge <= 1 ? 0.62f : 0.48f);
                     Put(4 + x, 464 + y, c);
                 }
             }

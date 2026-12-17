@@ -290,19 +290,23 @@ namespace Zeldexile.UI
 
         private void DrawCompass(float heartsRight)
         {
-            if (Motor == null) return;
-            // Sector coordinates grow north along +Z and east along +X.
-            // Use body facing even when strafing or orbiting the camera.
-            var forward = Motor.transform.forward;
+            if (ViewCamera == null) return;
+            // Read the final view after the camera orbit and framing adjustments.
+            // The horizontal projection ignores pitch and roll. If looking straight
+            // down, the right axis still gives us east relative to the view.
+            var view = ViewCamera.transform;
+            var forward = view.forward;
+            if (forward.x * forward.x + forward.z * forward.z < 1e-6f)
+                forward = Vector3.Cross(view.right, Vector3.up);
             float heading = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
             float center = _width * 0.5f;
             const float top = 17f, middle = top + HudInk.CompassHeight * 0.5f;
             // Reserve space for the longest visible row of hearts on narrow screens.
-            float halfWidth = Mathf.Min(Mathf.Min(_width * 0.25f, 384f), center - heartsRight - 12f);
+            float halfWidth = Mathf.Min(Mathf.Min(_width * 0.225f, 346f), center - heartsRight - 12f);
             float pixelsPerDegree = halfWidth * 0.70f / 90f;
             _ink.Compass(center, top, halfWidth);
 
-            // Six intervals per quadrant. Wrap each mark behind the hero,
+            // Six intervals per quadrant. Wrap each mark behind the camera,
             // outside the visible strip, so north and south scroll seamlessly.
             for (int i = 0; i < 24; ++i)
             {
