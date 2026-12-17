@@ -255,9 +255,9 @@ namespace Zeldexile.UI
                     DrawEnemies();
                     DrawPopups();
                     DrawStaminaWheel();
-                    DrawEquipment(DrawHearts());
+                    DrawEquipment(DrawHearts(out float heartsRight));
                     DrawWorldPanel();
-                    if (_screen == Screen.None) DrawCompass();
+                    if (_screen == Screen.None) DrawCompass(heartsRight);
                     DrawBanner();
                     DrawLog();
                     if (_screen == Screen.None) DrawPromptsAndCrosshair();
@@ -288,7 +288,7 @@ namespace Zeldexile.UI
             Text(new Rect(right - w, y, w, h), value, style, color);
         }
 
-        private void DrawCompass()
+        private void DrawCompass(float heartsRight)
         {
             if (Motor == null) return;
             // Sector coordinates grow north along +Z and east along +X.
@@ -296,23 +296,30 @@ namespace Zeldexile.UI
             var forward = Motor.transform.forward;
             float heading = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
             float center = _width * 0.5f;
-            const float top = 12f, middle = top + 21f;
-            _ink.Compass(center, top);
+            const float top = 17f, middle = top + HudInk.CompassHeight * 0.5f;
+            // Reserve space for the longest visible row of hearts on narrow screens.
+            float halfWidth = Mathf.Min(Mathf.Min(_width * 0.25f, 384f), center - heartsRight - 12f);
+            float pixelsPerDegree = halfWidth * 0.70f / 90f;
+            _ink.Compass(center, top, halfWidth);
 
             // Six intervals per quadrant. Wrap each mark behind the hero,
             // outside the visible strip, so north and south scroll seamlessly.
             for (int i = 0; i < 24; ++i)
             {
-                float offset = Mathf.DeltaAngle(heading, i * 15f) * (120f / 90f);
-                float distance = Mathf.Abs(offset);
-                if (distance >= 166f) continue;
-                float opacity = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(121f, 166f, distance));
+                float offset = Mathf.DeltaAngle(heading, i * 15f) * pixelsPerDegree;
+                float distance = Mathf.Abs(offset) / halfWidth;
+                if (distance >= 0.95f) continue;
+                float opacity = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.71f, 0.95f, distance));
                 float x = center + offset;
                 if (i % 6 == 0)
                 {
-                    var color = Color.Lerp(Gold, Paper, Mathf.InverseLerp(5f, 32f, distance));
+                    var color = Color.Lerp(Gold, Paper, Mathf.InverseLerp(0.03f, 0.18f, distance));
                     color.a = opacity;
-                    Text(new Rect(x - 12f, middle - 11f, 24f, 22f), Cardinals[i / 6], _bearing, color);
+                    var label = new Rect(x - 12f, middle - 11f, 24f, 22f);
+                    var letter = Cardinals[i / 6];
+                    Text(new Rect(label.x, label.y + 1f, label.width, label.height), letter, _bearing,
+                        new Color(0f, 0f, 0f, 0.62f * opacity));
+                    Text(label, letter, _bearing, color);
                 }
                 else if (i % 3 == 0)
                 {
@@ -331,13 +338,14 @@ namespace Zeldexile.UI
         }
 
         // Gem hearts preserve the original quarter-heart values including temporary life.
-        private float DrawHearts()
+        private float DrawHearts(out float right)
         {
             var h = Character.Health;
             const int per = LifeModel.PointsPerHeart;
             var real = Mathf.CeilToInt(h.Max / per);
             int count = real + Mathf.CeilToInt(h.Temporary / per);
             float pitch = count > 10 ? 22f : 26f;
+            right = Margin + Mathf.Min(count, 10) * pitch;
             for (int i = 0; i < count; i++)
             {
                 bool extra = i >= real;
@@ -912,7 +920,7 @@ namespace Zeldexile.UI
             float y = Mathf.Round((height / scale - h) * 0.5f);
             var previous = GUI.matrix;
             GUI.matrix = previous * Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            if (!_hidden && Event.current.type == EventType.Repaint) DrawHearts();
+            if (!_hidden && Event.current.type == EventType.Repaint) DrawHearts(out _);
             GUI.BeginGroup(new Rect(x, y, w, h));
             try
             {

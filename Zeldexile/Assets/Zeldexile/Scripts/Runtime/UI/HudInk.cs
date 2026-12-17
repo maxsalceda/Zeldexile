@@ -54,8 +54,14 @@ namespace Zeldexile.UI
         internal void Panel(Rect r, bool tall = false) =>
             Draw(r, tall ? 0 : 450, 128, tall ? 448 : 572, tall ? 324 : 130, Color.white);
 
-        internal void Compass(float center, float top) =>
-            Draw(new Rect(center - 180f, top, 360f, 40f), 4, 464, 360, 40, Color.white);
+        internal const int CompassHeight = 26;
+
+        internal void Compass(float center, float top, float halfWidth)
+        {
+            // Stretch only the background. The needle keeps its size at every aspect ratio.
+            Draw(new Rect(center - halfWidth, top, halfWidth * 2f, CompassHeight), 4, 464, 360, CompassHeight, Color.white);
+            Draw(new Rect(center - 12f, top - 5f, 24f, 12f), 372, 464, 24, 12, Color.white);
+        }
 
         internal void Ring(Rect r, int count, Color tint)
         {
@@ -93,23 +99,26 @@ namespace Zeldexile.UI
             for (int x = 0; x < 360; ++x)
             {
                 float d = Mathf.Abs(x - 179.5f);
-                float fade = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(126f, 180f, d));
-                for (int y = 0; y < 40; ++y)
+                float fade = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(130f, 180f, d));
+                for (int y = 0; y < CompassHeight; ++y)
                 {
-                    float edge = Mathf.Min(y - 5, 36 - y);
-                    Color c = Color.clear;
-                    if (edge >= 0)
-                    {
-                        c = Color.Lerp(new Color32(17, 46, 55, 200), Ink, y / 62f);
-                        if (edge == 0) c = Ink;
-                        if (edge == 1) c = Color.Lerp(c, Brass, 0.27f + 0.56f * Mathf.Clamp01(1f - d / 58f));
-                        c.a *= fade;
-                    }
-                    if (y >= 1 && d + y <= 13f) c = Ink;
-                    if (y >= 3 && d + y <= 11.5f)
-                        c = x < 180 ? new Color32(255, 234, 174, 255) : Brass;
+                    float edge = Mathf.Min(y, CompassHeight - 1 - y);
+                    var c = Color.Lerp(new Color32(17, 46, 55, 255), Ink, y / 42f);
+                    if (edge == 0) c = Ink;
+                    if (edge == 1) c = Color.Lerp(c, Brass, 0.28f + 0.54f * Mathf.Clamp01(1f - d / 36f));
+                    c.a = fade * (edge <= 1 ? 0.72f : 0.58f);
                     Put(4 + x, 464 + y, c);
                 }
+            }
+
+            for (int x = 0; x < 24; ++x)
+            for (int y = 0; y < 12; ++y)
+            {
+                float d = Mathf.Abs(x - 11.5f) + y;
+                if (y < 1 || d > 11f) continue;
+                Color c = Ink;
+                if (y >= 3 && d <= 9.5f) c = x < 12 ? new Color32(255, 234, 174, 255) : Brass;
+                Put(372 + x, 464 + y, c);
             }
         }
 
