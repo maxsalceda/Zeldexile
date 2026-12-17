@@ -515,7 +515,8 @@ namespace Zeldexile.World.Region
                 return;
             }
 
-            var speed = move.magnitude / dt;
+            var speed = _motor != null
+                ? Vector3.ProjectOnPlane(_motor.LocomotionVelocity, Vector3.up).magnitude : move.magnitude / dt;
             var rig = _animator != null ? _animator.Rig : null;
             if (rig != null && rig.AnkleL != null && rig.AnkleR != null)
             {
@@ -534,23 +535,28 @@ namespace Zeldexile.World.Region
                 }
                 float Landing(Transform ankle, Transform toes, ref bool raised, out Vector3 point)
                 {
-                    point = Vector3.up * float.MaxValue;
+                    point = default;
+                    float gap = float.PositiveInfinity;
+                    float surface = 0f;
                     foreach (var (joint, offset) in rig.Contacts)
                     {
                         if (joint != ankle && joint != toes) continue;
                         var sample = joint.TransformPoint(offset);
-                        if (sample.y < point.y) point = sample;
+                        if (!Physics.Raycast(new Vector3(sample.x, p.y + 0.51f, sample.z), Vector3.down, out var hit,
+                            1.08f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.55f) continue;
+                        var distance = sample.y - hit.point.y;
+                        if (distance >= gap) continue;
+                        gap = distance;
+                        surface = hit.point.y;
                     }
-                    if (!Physics.Raycast(new Vector3(point.x,p.y + 0.51f,point.z), Vector3.down, out var hit,
-                        1.08f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return 0f;
-                    float gap = point.y - hit.point.y;
+                    if (float.IsInfinity(gap)) return 0f;
                     if (gap > 0.042f) raised = true;
-                    if (!raised || gap > 0.019f || gap < -0.12f) return 0f;
+                    if (!raised || gap > 0.012f || gap < -0.12f) return 0f;
                     raised = false;
                     // Place the print at midsole even if it was the heel or
                     // the tip that touched first.
                     point = toes != null ? Vector3.Lerp(ankle.position, toes.position, 0.48f) : ankle.position;
-                    point.y = hit.point.y;
+                    point.y = surface;
                     return 1f - gap;
                 }
                 float left = Landing(rig.AnkleL, rig.ToesL, ref _leftRaised, out var l);

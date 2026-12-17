@@ -212,10 +212,12 @@ namespace Zeldexile.Player
         private void Update()
         {
             var dt = Time.deltaTime;
+            if (dt <= 0f) return;
             if (Current == State.Grounded || Current == State.Swimming) Stamina.Tick(dt);
             _regrabCooldown -= dt;
             _dodgeCooldown -= dt;
             _ledgeGrace = Mathf.Max(0f, _ledgeGrace - dt);
+            CarryWithFloor(dt);
             UpdateFocus();
 
             RequestedGroundSpeed = TurnRequest = 0f;
@@ -248,6 +250,7 @@ namespace Zeldexile.Player
             _external = Vector3.Lerp(_external, Vector3.zero, 1f - Mathf.Exp(-3f * dt));
             if (transform.position.y < -30f) Respawn();
             SmoothSteps(dt);
+            RememberFloor();
         }
 
         /// <summary>
@@ -465,11 +468,19 @@ namespace Zeldexile.Player
             var previous = transform.position;
             var contacts = _controller.Move((_velocity + _external) * dt);
             if (!_controller.isGrounded) SnapToGround();
+            if (dt > 0.0001f && _external.sqrMagnitude < 0.01f)
+            {
+                var displacement = transform.position - previous;
+                displacement.y = 0f;
+                _relativeVelocity = Vector3.ClampMagnitude(displacement / dt, horizontal.magnitude);
+                _relativeVelocity.y = _velocity.y;
+                _measured = true;
+            }
             // Cancel the blocked component of a stride against a wall, preserving
             // the tangent when sliding along it. Knockback is handled independently.
             if ((contacts & CollisionFlags.Sides) != 0 && dt > 0.0001f && _external.sqrMagnitude < 0.01f)
             {
-                var actual = Vector3.ClampMagnitude((transform.position - previous) / dt, horizontal.magnitude);
+                var actual = _relativeVelocity;
                 _velocity.x = actual.x;
                 _velocity.z = actual.z;
             }

@@ -140,28 +140,65 @@ namespace Zeldexile.Characters
             return Mathf.Clamp(pitch, -10.5f, 12f);
         }
 
-        // A swinging boot can be nearer to a rising surface than the lowest boot
-        // in world space. Compare both clearances before translating the pelvis.
-        private static float SprintSupportHeight(CharacterRig rig, Vector3 strideOffset, float plane, float lift)
+        private Vector3 _drift, _driftVelocity;
+        private Transform _support, _deck;
+        private Matrix4x4 _lastAnkle, _lastToes, _lastDeck;
+
+        // A full-weight sprint drives the mesh after procedural IK. Translate
+        // both roots together, preserving the authored knee and arm rotations.
+        // Compare the same material patch across a heel-to-toe transfer.
+        private Vector3 AnchorSprint(CharacterRig rig, Vector3 delta, float plane, float lift, float w, float dt)
         {
-            var left = Vector3.up * float.MaxValue;
-            var right = left;
+            float gap = float.PositiveInfinity;
+            Vector3 patch = default;
+            Transform foot = null, toe = null, deck = null;
+            var previous = Vector3.zero;
             foreach (var (bone, local) in rig.Contacts)
             {
                 if (bone == rig.KneeL || bone == rig.KneeR) continue;
-                var point = bone.TransformPoint(local);
-                if (bone == rig.AnkleL || bone == rig.ToesL)
-                {
-                    if (point.y < left.y) left = point;
-                }
-                else if (point.y < right.y) right = point;
+                var p = bone.TransformPoint(local) + delta;
+                if (!Physics.Raycast(new Vector3(p.x, plane + 0.6f, p.z), Vector3.down, out var hit,
+                    1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.65f) continue;
+                float h = p.y - hit.point.y;
+                if (h >= gap) continue;
+                gap = h;
+                patch = p;
+                bool left = bone == rig.AnkleL || bone == rig.ToesL;
+                foot = left ? rig.AnkleL : rig.AnkleR;
+                toe = left ? rig.ToesL : rig.ToesR;
+                previous = (bone == foot ? _lastAnkle : _lastToes).MultiplyPoint3x4(local);
+                deck = hit.transform;
             }
-            if (left.y == float.MaxValue || right.y == float.MaxValue) return 0f;
-            left += strideOffset;
-            right += strideOffset;
-            GroundLevel(left, plane, out var l);
-            GroundLevel(right, plane, out var r);
-            return Mathf.Clamp(lift - Mathf.Min(left.y - l, right.y - r), -0.24f, 0.26f);
+
+            // Use the closest patch to the actual surface, even when a toe
+            // is higher in world space than the other foot on a lower tread.
+            var surface = foot == null ? 0f : Mathf.Clamp(lift - gap, -0.24f, 0.26f);
+            _slopeLift = Mathf.Lerp(_slopeLift, surface, 1f - Mathf.Exp(-42f * dt));
+            _slopeLift = Mathf.Clamp(_slopeLift, surface - 0.006f, surface + 0.025f);
+            delta.y += w * _slopeLift;
+            gap += w * _slopeLift;
+            if (gap < 0.014f && foot != null && w > 0.22f)
+            {
+                if (foot == _support)
+                {
+                    if (_deck == deck) previous = deck.TransformPoint(_lastDeck.MultiplyPoint3x4(previous));
+                    var correction = Vector3.ProjectOnPlane(previous - patch, Vector3.up);
+                    _drift = Vector3.ClampMagnitude(correction, 0.088f);
+                }
+                _driftVelocity = Vector3.zero;
+                _support = foot;
+                _deck = deck;
+                _lastDeck = deck.worldToLocalMatrix;
+                var move = Matrix4x4.Translate(delta + _drift);
+                _lastAnkle = move * foot.localToWorldMatrix;
+                _lastToes = toe != null ? move * toe.localToWorldMatrix : _lastAnkle;
+            }
+            else
+            {
+                _support = null;
+                _drift = Vector3.SmoothDamp(_drift, Vector3.zero, ref _driftVelocity, 0.043f, 3f, dt);
+            }
+            return delta + _drift * Mathf.SmoothStep(0f, 1f, w / 0.22f);
         }
 
         private void OnDestroy()
@@ -173,6 +210,11 @@ namespace Zeldexile.Characters
         {
             if (Skeleton == null) return;
             var dt = UnityEngine.Time.deltaTime;
+            if (GroundRig == null || _clip != GroundRig.Sprint)
+            {
+                _support = null;
+                _drift = _driftVelocity = Vector3.zero;
+            }
             if (_clip != null)
             {
                 if (_loop && GroundRig != null && _clip == GroundRig.Sprint)
@@ -263,10 +305,7 @@ namespace Zeldexile.Characters
                     visual.rotation = Quaternion.AngleAxis(_slopePitch * w, side) * visual.rotation;
                     delta += pivot - hipsBone.position;
                 }
-                var surface = SprintSupportHeight(GroundRig, delta, plane, lift);
-                _slopeLift = Mathf.Lerp(_slopeLift, surface, 1f - Mathf.Exp(-42f * dt));
-                _slopeLift = Mathf.Clamp(_slopeLift, surface - 0.012f, surface + 0.025f);
-                delta.y += w * _slopeLift;
+                delta = AnchorSprint(GroundRig, delta, plane, lift, w, dt);
                 hipsBone.position += delta;
                 GroundRig.Hips.position += delta;
             }

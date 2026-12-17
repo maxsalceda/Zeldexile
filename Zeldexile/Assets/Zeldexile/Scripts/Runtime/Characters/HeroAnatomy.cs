@@ -150,11 +150,96 @@ namespace Zeldexile.Characters
                     mesh = Object.Instantiate(source);
                     mesh.name = source.name;
                     mesh.bindposes = binds;
+                    HeroHingeContours.Bake(root, bones, mesh, joints, binds);
                     Fitted[source] = mesh;
                 }
                 skin.sharedMesh = mesh;
+                skin.gameObject.AddComponent<HeroHingeContours>().Bind(skin, bones);
             }
             return (Thigh + Shin) / oldReach;
+        }
+    }
+
+    // The outer fold contracts as the adjacent bone transforms are averaged.
+    // Keep the normal skinning on the inside of the joint, where cloth folds.
+    // Run after DirectLayer so the correction follows the final retargeted pose.
+    [DefaultExecutionOrder(1190)]
+    internal sealed class HeroHingeContours : MonoBehaviour
+    {
+        private static readonly (string hinge, string tip, bool knee)[] Hinges =
+        {
+            ("LeftLeg", "LeftFoot", true), ("RightLeg", "RightFoot", true),
+            ("LeftForeArm", "LeftHand", false), ("RightForeArm", "RightHand", false)
+        };
+
+        private SkinnedMeshRenderer _skin;
+        private readonly List<(Transform start, Transform joint, Transform end, int index)> _bends = new();
+
+        internal static void Bake(Transform root, Dictionary<string, Transform> bones,
+            Mesh mesh, Transform[] joints, Matrix4x4[] binds)
+        {
+            var toBody = new Matrix4x4[joints.Length];
+            for (int i = 0; i < joints.Length; ++i)
+                if (joints[i] != null) toBody[i] = root.worldToLocalMatrix * joints[i].localToWorldMatrix * binds[i];
+            var vertices = mesh.vertices;
+            var weights = mesh.boneWeights;
+            var delta = new Vector3[vertices.Length];
+            foreach (var (hinge, _, knee) in Hinges)
+            {
+                var joint = bones[hinge];
+                var centre = root.InverseTransformPoint(joint.position);
+                var outward = knee ? Vector3.forward : Vector3.back;
+                int a = System.Array.IndexOf(joints, joint.parent), b = System.Array.IndexOf(joints, joint);
+                if (a < 0 || b < 0) continue;
+                var dirA = toBody[a].inverse.MultiplyVector(outward);
+                var dirB = toBody[b].inverse.MultiplyVector(outward);
+                System.Array.Clear(delta, 0, delta.Length);
+                for (int v = 0; v < vertices.Length; ++v)
+                {
+                    var w = weights[v];
+                    if (w.boneIndex0 != a && w.boneIndex0 != b) continue;
+                    var point = vertices[v];
+                    var p = toBody[w.boneIndex0].MultiplyPoint3x4(point) * w.weight0
+                          + toBody[w.boneIndex1].MultiplyPoint3x4(point) * w.weight1
+                          + toBody[w.boneIndex2].MultiplyPoint3x4(point) * w.weight2
+                          + toBody[w.boneIndex3].MultiplyPoint3x4(point) * w.weight3 - centre;
+                    float radius = Vector3.Dot(p, outward);
+                    if (radius <= 0f) continue;
+                    float falloff = Mathf.SmoothStep(1f, 0f, Mathf.Abs(p.y) / (knee ? 0.093f : 0.075f));
+                    float face = Mathf.SmoothStep(0f, 1f, radius / 0.026f);
+                    // Use the actual share of the distal link, even near
+                    // regions where the third or fourth weight is present.
+                    float distal = (w.boneIndex0 == b ? w.weight0 : 0f) + (w.boneIndex1 == b ? w.weight1 : 0f)
+                                 + (w.boneIndex2 == b ? w.weight2 : 0f) + (w.boneIndex3 == b ? w.weight3 : 0f);
+                    var axis = Vector3.Lerp(dirA, dirB, distal);
+                    delta[v] = axis * (radius * face * falloff);
+                }
+                mesh.AddBlendShapeFrame(hinge + "Bend", 100f, delta, null, null);
+            }
+        }
+
+        internal void Bind(SkinnedMeshRenderer skin, Dictionary<string, Transform> bones)
+        {
+            _skin = skin;
+            foreach (var (hinge, tip, _) in Hinges)
+            {
+                int index = skin.sharedMesh.GetBlendShapeIndex(hinge + "Bend");
+                if (index >= 0) _bends.Add((bones[hinge].parent, bones[hinge], bones[tip], index));
+            }
+        }
+
+        private void LateUpdate()
+        {
+            foreach (var (start, joint, end, index) in _bends)
+            {
+                Vector3 pivot = joint.position;
+                float cosine = Vector3.Dot((pivot - start.position).normalized, (end.position - pivot).normalized);
+                // Linear blending projects the outside radius onto the bisector
+                // by cos(angle/2). Recover part of that loss, capping deep bends.
+                float half = Mathf.Sqrt(Mathf.Max(0.2f, (1f + cosine) * 0.5f));
+                float amount = Mathf.Clamp(0.65f * (1f / half - 1.006f), 0f, 0.70f);
+                _skin.SetBlendShapeWeight(index, 100f * amount);
+            }
         }
     }
 }

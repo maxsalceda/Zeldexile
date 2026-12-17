@@ -398,7 +398,8 @@ namespace Zeldexile.Characters
 
             _clipSerial = -1;
             var source = Animator != null ? Animator.Source : null;
-            var speed = source != null ? new Vector3(source.Velocity.x, 0f, source.Velocity.z).magnitude : 0f;
+            var measured = source is Player.PlayerMotor motor ? motor.LocomotionVelocity : source?.Velocity ?? Vector3.zero;
+            var speed = new Vector3(measured.x, 0f, measured.z).magnitude;
             var pivoting = source is PlayerMotor mover && Mathf.Abs(mover.TurnRequest) > 38f;
             var sprint = !pivoting && Rig.Sprint != null && Sprinting != null && Sprinting() && source != null
                          && source.Locomotion == Locomotion.Grounded && speed > 3f
