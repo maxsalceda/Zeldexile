@@ -29,6 +29,7 @@ namespace Zeldexile.World.Region
             data.bridges ??= new BridgeData[0];
             data.areas ??= new AreaData[0];
             data.pois ??= new PoiData[0];
+            data.landmarks ??= new PoiData[0];
             data.connections ??= new ConnectionData[0];
             data.shots ??= new ShotData[0];
             return data;

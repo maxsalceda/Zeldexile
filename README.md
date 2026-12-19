@@ -1,4 +1,4 @@
-# Zeldexile
+# Exzel
 
 Jogo de aventura em mundo aberto 2.5D, com câmera em terceira pessoa, no **padrão de design de Breath of the Wild**:
 exploração livre (escalar, planar, nadar), um mundo com física e química próprias, armas que quebram, corações,
@@ -9,10 +9,10 @@ Design completo: [Docs/GDD.md](Docs/GDD.md) e a Bíblia de Design (link no GDD).
 ## Abrir
 1. Unity Hub → **Add project from disk** → `D:9 - Zeldexile\Zeldexile` (Unity 6000.6.4f1).
 2. Abra `Assets/Zeldexile/Scenes/Prototype.unity` e aperte Play.
-   Se a cena sumir, recrie pelo menu **Zeldexile → Recriar cena de protótipo**.
+   Se a cena sumir, recrie pelo menu **Exzel → Recriar cena de protótipo**.
 3. **Mundo aberto**: `Assets/Zeldexile/Scenes/ValeInicial.unity` é a primeira região (1 km², o Vale dos Pomares).
-   Recrie pelo menu **Zeldexile → Recriar cena do Vale Inicial**. O jogo (build) abre nele;
-   `Zeldexile.exe -ilha` abre a ilha de protótipo e `-vitrine` a vitrine do herói.
+   Recrie pelo menu **Exzel → Recriar cena do Vale Inicial**. O jogo (build) abre nele;
+   `Exzel.exe -ilha` abre a ilha de protótipo e `-vitrine` a vitrine do herói.
    Detalhes, medições e como expandir: [Docs/Regiao-Vale-Inicial.md](Docs/Regiao-Vale-Inicial.md).
 
 ## Controles
@@ -24,20 +24,23 @@ Design completo: [Docs/GDD.md](Docs/GDD.md) e a Bíblia de Design (link no GDD).
 | Agachar / levantar (anda devagar) | Ctrl | Analógico esquerdo pressionado |
 | Pular / planar (no ar) / salto de escalada | Espaço | X / Triângulo |
 | Escalar | andar contra a parede | — |
-| Atacar com a arma (espada na bainha: saca primeiro; clicar durante o golpe encadeia o 2º golpe do combo) | Clique esquerdo | Y / Quadrado |
+| Atacar com a arma (espada na bainha: saca primeiro; clicar durante o golpe encadeia o 2º golpe do combo) | Botão direito (toque) — tecla de habilidade 2 | Y / Quadrado |
 | Guardar a espada na bainha (também sozinha após 6 s parado sem combate) | X | Back / View |
-| Ataque pesado (combo de espada e escudo) | Botão direito (toque) | RT (toque) |
-| Arremessar a arma | F | RB |
+| Ataque pesado (combo de espada e escudo) | Clique esquerdo — tecla de habilidade 1 | RT (toque) |
+| Arremessar a arma | G | RB |
 | Arco (segurar para mirar; no ar = câmera lenta) + atirar | Botão direito segurado + clique | RT segurado + Y |
-| Lançar runa / escolher runa | R / 1–4 | LT / Direcional |
-| Travar alvo (toque) / escudo erguido (segurar) | Q | LB |
+| Runas (gastam mana; cada uma na sua tecla de habilidade) | 1–4 | LT lança / Direcional ←→ escolhe |
+| Frasco de vida / frasco de mana (3 cargas; voltam ao derrotar inimigos, na estátua e na panela) | Q / E | Direcional ↑ / ↓ |
+| Habilidades: trocar a habilidade e a tecla de cada uma das 6 teclas e dos 2 frascos | K | — |
+| Travar alvo (toque) / escudo erguido (segurar) | R ou botão do meio | LB |
 | Defesa perfeita | Espaço com o escudo erguido | X com LB |
 | Esquivar (perfeita = Rajada) | Alt ou C (ou Espaço com alvo travado) | X com alvo travado |
-| Usar (pegar arma, abrir baú, cozinhar, rezar) | E | A / Cruz |
+| Usar (pegar arma, abrir baú, cozinhar, rezar) | F | A / Cruz |
 | Bolsa (armas, arcos, escudos, armaduras, materiais, comida, runas) | Tab | Start |
+| Mapa do mundo (roda aproxima, arrastar move, Espaço acha o herói, M ou Esc fecha) | M | — |
 
 ## O que testar na ilha
-- **Acampamento** (início): fogueira com panela (E para cozinhar), Estátua da Deusa (4 orbes = coração ou stamina),
+- **Acampamento** (início): fogueira com panela (F para cozinhar), Estátua da Deusa (4 orbes = vida máxima ou stamina),
   armas no chão (espada, lança, escudo, arco) e comida para colher. Armas pegas voltam na Lua de Sangue.
 - **Prova da Mesa Alta** (sul): alta demais para uma roda. Queime a grama com **Brasa** e plane na corrente de ar.
 - **Prova do Lago** (leste): longe demais para nadar. Erga pilares de gelo com **Geada** (só 3 de cada vez).
@@ -89,7 +92,7 @@ Para regenerar os modelos:
 ```
 A natureza do mundo aberto (árvores, rochas, plantas, peças de ponte) vem de `Tools/Blender/build_nature.py`,
 com o mesmo comando trocando o script e a pasta dos `.blend` para `Art/Blender/Natureza`.
-Depois, no Unity: **Zeldexile → Reimportar modelos do Blender**. `Tools/Blender/check_normals.py` acusa faces invertidas num `.blend`.
+Depois, no Unity: **Exzel → Reimportar modelos do Blender**. `Tools/Blender/check_normals.py` acusa faces invertidas num `.blend`.
 
 O teste de Play Mode `VisualPreviewTests` salva prévias em `Zeldexile/Logs/preview-*.png` (ilha, vista geral, lago, portão e folha de poses).
 

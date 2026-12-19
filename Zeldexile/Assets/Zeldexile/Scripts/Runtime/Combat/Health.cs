@@ -16,6 +16,8 @@ namespace Zeldexile.Combat
         public float Max => max;
         public float Current { get; private set; }
         public float Temporary { get; private set; }
+        /// <summary>Energy shield: takes the hit after the temporary points and before life. Creatures have none.</summary>
+        public EnergyShieldModel Ward { get; } = new EnergyShieldModel();
         public bool IsDead { get; private set; }
         public bool IsFrozen => Time.time < _frozenUntil;
         public bool IsBurning => Time.time < _burningUntil;
@@ -71,6 +73,7 @@ namespace Zeldexile.Combat
             IsDead = false;
             Current = max;
             Temporary = 0f;
+            Ward.Refill();
             _frozenUntil = _burningUntil = _shockedUntil = 0f;
         }
 
@@ -86,7 +89,7 @@ namespace Zeldexile.Combat
 
             var fromTemporary = Mathf.Min(Temporary, amount);
             Temporary -= fromTemporary;
-            Current = Mathf.Max(0f, Current - (amount - fromTemporary));
+            Current = Mathf.Max(0f, Current - Ward.Absorb(amount - fromTemporary));
             LastHitDirection = direction.normalized;
             Damaged?.Invoke(this, amount, element);
 
@@ -104,14 +107,16 @@ namespace Zeldexile.Combat
 
         private void Update()
         {
-            if (IsDead || !IsBurning) return;
+            if (IsDead) return;
+            Ward.Tick(Time.deltaTime);
+            if (!IsBurning) return;
             // Burning: one quarter heart every half second, ignoring armor.
             _burnTick += Time.deltaTime;
             if (_burnTick < 0.5f) return;
             _burnTick = 0f;
             var fromTemporary = Mathf.Min(Temporary, 1f);
             Temporary -= fromTemporary;
-            Current = Mathf.Max(0f, Current - (1f - fromTemporary));
+            Current = Mathf.Max(0f, Current - Ward.Absorb(1f - fromTemporary));
             if (Current <= 0f && Temporary <= 0f)
             {
                 IsDead = true;

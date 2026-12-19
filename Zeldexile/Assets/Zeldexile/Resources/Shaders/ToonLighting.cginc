@@ -16,6 +16,7 @@ struct Input
     float3 worldNormal;
 #ifdef ZX_FOLIAGE_SURFACE
     float4 foliage;
+    float4 paint;
 #endif
 };
 

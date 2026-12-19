@@ -33,7 +33,7 @@ namespace Zeldexile.Player
         public event Action<ActionKind> Acted;
 
         public bool Guarding => Input.GuardHeld && Character.Shield != null && Character.Shield.IsUsable && Motor.IsGrounded;
-        /// <summary>A tap of the right button is the heavy attack; held this long with a bow, it draws the bow instead.</summary>
+        /// <summary>A tap of the aim button is a sword attack; held this long with a bow, it draws the bow instead.</summary>
         private const float AimHoldSeconds = 0.22f;
 
         public bool Aiming => BowUsable && Input.BowAimHeld && _aimHeldSince >= 0f && Time.time - _aimHeldSince >= AimHoldSeconds;
@@ -43,6 +43,8 @@ namespace Zeldexile.Player
         public System.Func<float[]> HeavyHitTimes;
         /// <summary>How long the heavy attack animation runs, in seconds (set with <see cref="HeavyHitTimes"/>).</summary>
         public System.Func<float> HeavyDuration;
+        /// <summary>Length of the animation just started by <see cref="Acted"/>: the next swing waits for it.</summary>
+        public System.Func<float> ActionSeconds;
         /// <summary>Weapon drawn: a few seconds after an attack, while guarding, or with a target locked.</summary>
         public bool InCombatStance => Time.time < _stanceUntil || Guarding || (Targeting != null && Targeting.Target != null);
         public int Combo { get; private set; }
@@ -149,28 +151,34 @@ namespace Zeldexile.Player
                 return;
             }
 
-            // Right button: without a bow it is the heavy attack at once; with one, a tap is the heavy attack and
-            // holding it draws the bow.
-            if (Input.HeavyPressed)
+            // Aim button: without a bow it attacks at once; with one, a tap attacks and holding it draws the bow.
+            if (Input.AimPressed)
             {
                 if (BowUsable) _aimHeldSince = Time.time;
-                else if (!Guarding) HeavySwing();
+                else if (!Guarding) TapSwing();
             }
 
-            if (Input.HeavyReleased && _aimHeldSince >= 0f)
+            if (Input.AimReleased && _aimHeldSince >= 0f)
             {
-                if (Time.time - _aimHeldSince < AimHoldSeconds && !Guarding) HeavySwing();
+                if (Time.time - _aimHeldSince < AimHoldSeconds && !Guarding) TapSwing();
                 _aimHeldSince = -1f;
             }
 
             if (Aiming)
             {
-                if (Input.AttackPressed) Shoot();
+                if (Input.ShootPressed) Shoot();
                 return;
             }
 
             if (Input.ThrowPressed) Throw();
+            else if (Input.HeavyPressed && !Guarding) HeavySwing();
             else if (Input.AttackPressed && !Guarding) Swing();
+        }
+
+        private void TapSwing()
+        {
+            if (Input.AimTapIsHeavy) HeavySwing();
+            else Swing();
         }
 
         // ---------- Melee ----------
@@ -210,11 +218,18 @@ namespace Zeldexile.Player
             _nextAttack = Time.time + cooldown;
             _lastSwing = Time.time;
             Combo++;
-            _pendingHits.Add((Time.time + swingDelay, 1f, Combo % (weapon?.Definition.ComboHits ?? 3) == 0));
+            // With both hands the whole captured combo plays, so every cut of it lands.
+            var cuts = cls == WeaponClass.TwoHanded ? HeavyHitTimes?.Invoke() : null;
+            if (cuts != null && cuts.Length > 0)
+                for (var i = 0; i < cuts.Length; i++) _pendingHits.Add((Time.time + cuts[i], 1f, i == cuts.Length - 1));
+            else _pendingHits.Add((Time.time + swingDelay, 1f, Combo % (weapon?.Definition.ComboHits ?? 3) == 0));
             // The last swing of a one-handed combo (double damage) is the captured sword kick.
             var finisher = cls == WeaponClass.OneHanded && Combo % (weapon?.Definition.ComboHits ?? 3) == 0;
             Act(cls == WeaponClass.TwoHanded ? ActionKind.SlashHeavy : cls == WeaponClass.Spear ? ActionKind.Thrust
                 : finisher ? ActionKind.Kick : ActionKind.SlashLight);
+            // Let the animation end before the next one starts (a Flurry Rush may still cut the quick ones short).
+            if (ActionSeconds != null && (!Character.CounterActive || cls == WeaponClass.TwoHanded))
+                _nextAttack = Mathf.Max(_nextAttack, Time.time + ActionSeconds());
             FaceTarget();
         }
 
@@ -270,7 +285,7 @@ namespace Zeldexile.Player
         }
 
         /// <summary>
-        /// Left button with a one-handed sword: the first swing of the basic combo; pressing again while a swing plays
+        /// Right mouse button (tap) with a one-handed sword: the first swing of the basic combo; pressing again while a swing plays
         /// chains the next one when it ends (first, second, first...). Each strike of a clip lands at the moment its
         /// right hand moves fastest; the last strike of the second swing is the combo's finisher.
         /// </summary>
@@ -383,7 +398,8 @@ namespace Zeldexile.Player
 
             // Leaving the ground (a jump, a fall) cuts a clip short.
             if (CurrentClip != ClipAction.None && !Motor.IsGrounded) EndClip(true);
-            if (CurrentClip == ClipAction.Heavy && Input.Move.sqrMagnitude > 0.1f
+            // With another blow waiting, this one plays to its end.
+            if (CurrentClip == ClipAction.Heavy && !_heavyQueued && !_comboQueued && Input.Move.sqrMagnitude > 0.1f
                 && Time.time - ClipStart > _clipLength * HeavyRecovery)
             {
                 _nextAttack = Time.time;

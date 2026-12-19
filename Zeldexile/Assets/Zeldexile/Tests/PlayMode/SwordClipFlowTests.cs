@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using Zeldexile.Characters;
 using Zeldexile.Gameplay;
@@ -36,7 +38,8 @@ namespace Zeldexile.Tests
         public IEnumerator TearDown()
         {
             PlayerInputReader.ScriptedMove = null;
-            PlayerInputReader.ScriptedSprint = false;
+            PlayerInputReader.ScriptedSprint = PlayerInputReader.ScriptedHeavyPress = false;
+            Time.captureFramerate = 0;
             var ours = new[]
             {
                 "Zeldexile", "Mundo", "Jogador", "Câmera", "HUD", "Efeitos", "Loot", "Sol", "Corrente de ar",
@@ -76,7 +79,7 @@ namespace Zeldexile.Tests
             var rig = combat.Rig;
             Assert.That(rig.HeavyAttack, Is.Not.Null);
             Assert.That(rig.HeavyAttack.Strikes.Count, Is.EqualTo(2), "a falling cut and a backhand");
-            PlayerInputReader.ScriptedHeavyPress = PlayerInputReader.ScriptedHeavyRelease = true;
+            PlayerInputReader.ScriptedHeavyPress = true;
             var limit = Time.time + 6f;
             while (combat.CurrentClip != PlayerCombat.ClipAction.Heavy && Time.time < limit) yield return null;
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Heavy), "the heavy follows the draw");
@@ -111,13 +114,129 @@ namespace Zeldexile.Tests
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Attack1), "the queued swing follows the heavy");
         }
 
+        /// <summary>
+        /// The button hammered with the stick held: each heavy runs to its end and the next one eases out of its last
+        /// pose, with no jump back to the first frame.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator HammeredHeavyEndsBeforeTheNextAndNeverSnaps()
+        {
+            Time.captureFramerate = 60;
+            var combat = _world.Player.GetComponent<PlayerCombat>();
+            var rig = combat.Rig;
+            PlayerInputReader.ScriptedHeavyPress = true;
+            for (var i = 0; i < 360 && combat.CurrentClip != PlayerCombat.ClipAction.Heavy; i++) yield return null;
+            Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Heavy));
+            PlayerInputReader.ScriptedMove = Vector2.up;
+            var serial = combat.ClipSerial;
+            var started = combat.ClipStart;
+            var bones = rig.Direct.Skeleton.Bones;
+            var last = bones.Select(b => b.localRotation).ToArray();
+            var since = 0;
+            float shortest = float.MaxValue, snap = 0f;
+            var repeats = 0;
+            for (var i = 0; i < 900 && repeats < 2; i++)
+            {
+                if (i % 5 == 0) PlayerInputReader.ScriptedHeavyPress = true;
+                yield return null;
+                if (combat.ClipSerial != serial)
+                {
+                    Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Heavy));
+                    shortest = Mathf.Min(shortest, combat.ClipStart - started);
+                    started = combat.ClipStart;
+                    serial = combat.ClipSerial;
+                    repeats++;
+                    since = 0;
+                }
+                // Bones hold what the previous frame drew; the restart shows on the next two.
+                if (repeats > 0 && since++ < 4)
+                    for (var b = 0; b < last.Length; b++)
+                        snap = Mathf.Max(snap, Quaternion.Angle(last[b], bones[b].localRotation));
+                for (var b = 0; b < last.Length; b++) last[b] = bones[b].localRotation;
+            }
+            Debug.Log($"Hammered heavy: shortest {F(shortest)} of {F(rig.HeavyAttack.Duration)} s, restart step {F(snap)} deg");
+            Assert.That(repeats, Is.EqualTo(2), "the blow repeats while hammered");
+            Assert.That(shortest, Is.GreaterThan(rig.HeavyAttack.Duration - 0.02f), "each blow ends first");
+            Assert.That(snap, Is.LessThan(30f), "the next blow eases in");
+        }
+
+        /// <summary>Left mouse button: the heavy attack. Right button, tapped: the basic swing.</summary>
+        [UnityTest]
+        public IEnumerator MouseButtonsPickTheirBlow()
+        {
+#if UNITY_EDITOR
+            var settings = InputSystem.settings;
+            var routing = settings.editorInputBehaviorInPlayMode;
+            var background = settings.backgroundBehavior;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            var previous = Mouse.current;
+            var mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                var combat = _world.Player.GetComponent<PlayerCombat>();
+                foreach (var (button, blow) in new[] { (MouseButton.Left, PlayerCombat.ClipAction.Heavy), (MouseButton.Right, PlayerCombat.ClipAction.Attack1) })
+                {
+                    InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(button));
+                    yield return null;
+                    yield return null;
+                    InputSystem.QueueStateEvent(mouse, new MouseState());
+                    var limit = Time.time + 4f;
+                    while (combat.CurrentClip is PlayerCombat.ClipAction.None or PlayerCombat.ClipAction.Draw && Time.time < limit) yield return null;
+                    Assert.That(combat.CurrentClip, Is.EqualTo(blow), button.ToString());
+                    while (combat.CurrentClip != PlayerCombat.ClipAction.None && Time.time < limit + 4f) yield return null;
+                }
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+                if (previous != null && previous.added) previous.MakeCurrent();
+#if UNITY_EDITOR
+                settings.editorInputBehaviorInPlayMode = routing;
+                settings.backgroundBehavior = background;
+#endif
+            }
+        }
+
+        /// <summary>An empty wheel leaves only the walk, at the pace of V held, until it is full again.</summary>
+        [UnityTest]
+        public IEnumerator EmptyWheelOnlyWalksUntilFull()
+        {
+            var motor = _world.Player.GetComponent<PlayerMotor>();
+            var stamina = motor.Character.Stamina;
+            PlayerInputReader.ScriptedMove = Vector2.up * 0.5f;
+            yield return new WaitForSeconds(0.6f);
+            var walk = motor.RequestedGroundSpeed;
+            PlayerInputReader.ScriptedMove = Vector2.up;
+            PlayerInputReader.ScriptedSprint = true;
+            stamina.Drain(5000f);
+            yield return new WaitForSeconds(0.6f);
+            var paces = 0;
+            var deadline = Time.time + 30f;
+            while (stamina.Exhausted && Time.time < deadline)
+            {
+                Assert.That(motor.Sprinting, Is.False);
+                if (motor.IsGrounded) Assert.That(motor.RequestedGroundSpeed, Is.EqualTo(walk).Within(0.01f));
+                // Back and forth, to stay on open ground.
+                paces++;
+                PlayerInputReader.ScriptedMove = (int)Time.time % 2 == 0 ? Vector2.up : Vector2.down;
+                yield return null;
+            }
+            Assert.That(stamina.Current, Is.GreaterThan(stamina.Max - 30f), "full again; the sprint may already be spending");
+            yield return null;
+            yield return null;
+            Debug.Log($"Exhausted walk {F(walk)} m/s for {paces} frames, then {F(motor.RequestedGroundSpeed)} m/s");
+            Assert.That(motor.Sprinting, Is.True);
+        }
+
         /// <summary>A jump out of the heavy attack takes the boots along and cancels the cuts still to come.</summary>
         [UnityTest]
         public IEnumerator JumpLeavesTheHeavyWithBothFeet()
         {
             var combat = _world.Player.GetComponent<PlayerCombat>();
             var rig = combat.Rig;
-            PlayerInputReader.ScriptedHeavyPress = PlayerInputReader.ScriptedHeavyRelease = true;
+            PlayerInputReader.ScriptedHeavyPress = true;
             var limit = Time.time + 6f;
             while (combat.CurrentClip != PlayerCombat.ClipAction.Heavy && Time.time < limit) yield return null;
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Heavy));

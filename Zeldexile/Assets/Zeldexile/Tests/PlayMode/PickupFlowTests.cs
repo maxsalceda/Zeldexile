@@ -269,7 +269,7 @@ namespace Zeldexile.Tests
             var fruit = MaterialCatalog.Find("maca");
             var before = hero.Count(fruit);
             var walk = new KeyboardState(Key.W, Key.V);
-            var collect = new KeyboardState(Key.W, Key.V, Key.E);
+            var collect = new KeyboardState(Key.W, Key.V, PlayerInputReader.InteractKey);
             InputSystem.QueueStateEvent(_keyboard, walk);
             for (int i = 0; i < 36; i++) yield return null;
             var start = motor.transform.position;
@@ -380,7 +380,7 @@ namespace Zeldexile.Tests
             var pickup = OnRunway(motor, WeaponPickup.Spawn(old, at, respawns: true));
             for (int i = 0; i < 12; i++) yield return null;
             Assert.That(interactor.Current, Is.SameAs(pickup));
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.E));
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(PlayerInputReader.InteractKey));
             yield return null;
             InputSystem.QueueStateEvent(_keyboard, default(KeyboardState));
             var finish = Time.time + 1.05f;

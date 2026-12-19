@@ -27,6 +27,8 @@ namespace Zeldexile.Domain
         public float Range;
         public float Force;
         public float Cooldown;
+        /// <summary>Mana paid on every cast.</summary>
+        public float ManaCost;
         /// <summary>Damage multiplier against creatures that have not noticed the caster.</summary>
         public float SneakMultiplier;
     }
@@ -73,7 +75,7 @@ namespace Zeldexile.Domain
             new SkillStats
             {
                 Element = Element.Fire, Shape = SkillShape.Projectile, Damage = 8f, Radius = 1.5f, Projectiles = 1,
-                SpreadDegrees = 12f, Speed = 22f, Range = 30f, Force = 1f, Cooldown = 1.2f, ChainRange = 6f
+                SpreadDegrees = 12f, Speed = 22f, Range = 30f, Force = 1f, Cooldown = 1.2f, ManaCost = 8f, ChainRange = 6f
             });
 
         public static readonly RuneDefinition Geada = new RuneDefinition("geada", "Geada",
@@ -81,7 +83,7 @@ namespace Zeldexile.Domain
             new SkillStats
             {
                 Element = Element.Ice, Shape = SkillShape.Projectile, Damage = 4f, Radius = 1.6f, Projectiles = 1,
-                SpreadDegrees = 14f, Speed = 18f, Range = 30f, Force = 0.5f, Cooldown = 1.5f, ChainRange = 6f
+                SpreadDegrees = 14f, Speed = 18f, Range = 30f, Force = 0.5f, Cooldown = 1.5f, ManaCost = 10f, ChainRange = 6f
             });
 
         public static readonly RuneDefinition Faisca = new RuneDefinition("faisca", "Faísca",
@@ -89,7 +91,7 @@ namespace Zeldexile.Domain
             new SkillStats
             {
                 Element = Element.Lightning, Shape = SkillShape.Projectile, Damage = 6f, Radius = 0.8f,
-                Projectiles = 1, SpreadDegrees = 10f, Speed = 40f, Range = 35f, Force = 0.2f, Cooldown = 2f,
+                Projectiles = 1, SpreadDegrees = 10f, Speed = 40f, Range = 35f, Force = 0.2f, Cooldown = 2f, ManaCost = 14f,
                 Chains = 3, ChainRange = 9f
             });
 
@@ -98,7 +100,7 @@ namespace Zeldexile.Domain
             new SkillStats
             {
                 Element = Element.Wind, Shape = SkillShape.Cone, Damage = 1f, Radius = 4f, Projectiles = 1,
-                SpreadDegrees = 0f, Speed = 0f, Range = 7f, Force = 14f, Cooldown = 1f, ChainRange = 0f
+                SpreadDegrees = 0f, Speed = 0f, Range = 7f, Force = 14f, Cooldown = 1f, ManaCost = 6f, ChainRange = 0f
             });
 
         public static readonly IReadOnlyList<RuneDefinition> Actives = new[] { Brasa, Geada, Faisca, Lufada };

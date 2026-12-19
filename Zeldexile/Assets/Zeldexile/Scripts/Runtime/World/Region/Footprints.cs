@@ -178,6 +178,7 @@ namespace Zeldexile.World.Region
             _last = transform.position;
             if (!TryGetComponent(out _motor)) return;
             _motor.Landed += Land;
+            gameObject.AddComponent<FoliageRustle>();
             _animator = GetComponent<Zeldexile.Characters.CharacterAnimator>();
             _steps = gameObject.AddComponent<AudioSource>();
             _steps.playOnAwake = false;

@@ -18,7 +18,7 @@ namespace Zeldexile.EditorTools
         private const string Hero = ModelImportSettings.SkinnedFolder + "/heroi_meshy.fbx";
         private const string Clips = ModelImportSettings.SkinnedFolder + "/Animacoes";
 
-        [MenuItem("Zeldexile/Auditar esqueletos das animações")]
+        [MenuItem("Exzel/Auditar esqueletos das animações")]
         public static void Run()
         {
             AssetDatabase.Refresh();
@@ -37,7 +37,7 @@ namespace Zeldexile.EditorTools
             }
 
             File.WriteAllText(Path.Combine(dir, "_comparacao.txt"), summary.ToString());
-            Debug.Log("Zeldexile: auditoria em " + dir);
+            Debug.Log("Exzel: auditoria em " + dir);
         }
 
         private struct Bone

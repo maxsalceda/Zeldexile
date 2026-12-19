@@ -62,11 +62,11 @@ namespace Zeldexile.EditorTools
         }
 
         /// <summary>Also called from the command line after the Blender script runs.</summary>
-        [MenuItem("Zeldexile/Reimportar modelos do Blender")]
+        [MenuItem("Exzel/Reimportar modelos do Blender")]
         public static void Reimport()
         {
             AssetDatabase.ImportAsset(ModelsFolder, ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate);
-            Debug.Log("Zeldexile: modelos reimportados.");
+            Debug.Log("Exzel: modelos reimportados.");
         }
     }
 }

@@ -99,7 +99,7 @@ namespace Zeldexile.Tests
         }
 
         [Test]
-        public void RegenWaitsForDelayAndRefillsAWheelInAboutThreeSeconds()
+        public void RegenWaitsForDelayAndRefillsAWheelInAboutTwentySeconds()
         {
             var s = new StaminaModel { RegenDelay = 0.5f };
             s.Drain(900f);
@@ -107,6 +107,8 @@ namespace Zeldexile.Tests
             Assert.That(s.Current, Is.EqualTo(100f));
             s.Tick(0.25f);
             s.Tick(3f);
+            Assert.That(s.Current, Is.LessThan(1000f));
+            s.Tick(15.5f);
             Assert.That(s.Current, Is.EqualTo(1000f));
         }
 
@@ -344,6 +346,80 @@ namespace Zeldexile.Tests
             Assert.That(stats.Level(StatId.ColdResistance), Is.EqualTo(2), "Three cold pieces cap at level 2.");
             Assert.That(stats.Get(StatId.Unfreezable), Is.EqualTo(1f));
             Assert.That(Armor.TotalDefense(head, body, legs), Is.EqualTo(24));
+        }
+    }
+
+    public sealed class VitalsAndSkillBarTests
+    {
+        [Test]
+        public void ManaPaysWholeCostsAndComesBack()
+        {
+            var mana = new ManaModel();
+            Assert.That(mana.Spend(30f), Is.True);
+            Assert.That(mana.Spend(30f), Is.False, "A rune is never cast on credit.");
+            Assert.That(mana.Current, Is.EqualTo(10f));
+            mana.Tick(5f);
+            Assert.That(mana.Current, Is.EqualTo(20f));
+            mana.Tick(1000f);
+            Assert.That(mana.IsFull, Is.True);
+        }
+
+        [Test]
+        public void EnergyShieldTakesTheHitFirstAndWaitsToRecharge()
+        {
+            var ward = new EnergyShieldModel();
+            ward.SetMax(6f, true);
+            Assert.That(ward.Absorb(4f), Is.EqualTo(0f));
+            Assert.That(ward.Absorb(5f), Is.EqualTo(3f), "What the shield cannot take reaches life.");
+            ward.Tick(EnergyShieldModel.RechargeDelay - 0.5f);
+            Assert.That(ward.Current, Is.EqualTo(0f));
+            ward.Absorb(1f);
+            ward.Tick(EnergyShieldModel.RechargeDelay - 0.5f);
+            Assert.That(ward.Current, Is.EqualTo(0f), "A hit on an empty shield still restarts the wait.");
+            ward.Tick(0.5f);
+            ward.Tick(EnergyShieldModel.RechargeSeconds);
+            Assert.That(ward.Current, Is.EqualTo(6f));
+        }
+
+        [Test]
+        public void FlaskSpendsChargesAndEarnsThemBack()
+        {
+            var flask = new FlaskModel(0.6f, 1.5f);
+            Assert.That(flask.Use(), Is.True);
+            Assert.That(flask.Use(), Is.False, "One sip at a time.");
+            var given = 0f;
+            for (var i = 0; i < 20; i++) given += flask.Tick(0.1f);
+            Assert.That(given, Is.EqualTo(0.6f).Within(0.001f));
+            Assert.That(flask.Use() && flask.Tick(2f) > 0f && flask.Use(), Is.True);
+            Assert.That(flask.Charges, Is.EqualTo(0));
+            flask.Tick(2f);
+            Assert.That(flask.Use(), Is.False);
+            flask.Gain(FlaskModel.KillCharge);
+            Assert.That(flask.Charges, Is.EqualTo(0));
+            flask.Gain(FlaskModel.KillCharge);
+            Assert.That(flask.Charges, Is.EqualTo(1));
+            flask.Gain(10f);
+            Assert.That(flask.Charges, Is.EqualTo(FlaskModel.MaxCharges));
+        }
+
+        [Test]
+        public void SkillBarSwapsAndSurvivesSaving()
+        {
+            var bar = new SkillBar();
+            Assert.That(bar[0], Is.EqualTo(SkillCatalog.Heavy));
+            Assert.That(bar[1], Is.EqualTo(SkillCatalog.Strike));
+            Assert.That(bar[2].Rune, Is.EqualTo(0));
+            Assert.That(SkillCatalog.All.All(s => s.Kind != SkillKind.Rune || s.ManaCost > 0f), Is.True);
+
+            bar.Assign(0, bar[5]);
+            Assert.That(bar[0].Id, Is.EqualTo("lufada"));
+            Assert.That(bar[5], Is.EqualTo(SkillCatalog.Heavy), "A skill sits in one key only.");
+            bar.Assign(3, null);
+            var copy = new SkillBar();
+            copy.Load(bar.Save());
+            for (var i = 0; i < SkillBar.Slots; i++) Assert.That(copy[i], Is.EqualTo(bar[i]));
+            copy.Load("lixo");
+            Assert.That(copy[0].Id, Is.EqualTo("lufada"), "A damaged save changes nothing.");
         }
     }
 }

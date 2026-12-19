@@ -7,11 +7,11 @@ namespace Zeldexile.EditorTools
     /// <summary>Prints the hierarchy of the hero model (names, positions, rotations) to the log.</summary>
     public static class ModelInspector
     {
-        [MenuItem("Zeldexile/Listar hierarquia do herói")]
+        [MenuItem("Exzel/Listar hierarquia do herói")]
         public static void DumpHero()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ModelImportSettings.ModelsFolder + "/Characters/heroi.fbx");
-            var sb = new StringBuilder("Zeldexile hierarchy:\n");
+            var sb = new StringBuilder("Exzel hierarchy:\n");
             Dump(prefab.transform, 0, sb);
             Debug.Log(sb.ToString());
         }

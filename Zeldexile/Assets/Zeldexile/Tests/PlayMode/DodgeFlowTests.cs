@@ -177,13 +177,13 @@ namespace Zeldexile.Tests
                 // Guard measures a real hold. Time.captureFramerate advances
                 // game time at 60 Hz while the batch player can run at 2000+ fps.
                 var start = Time.unscaledTime;
-                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Q));
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(PlayerInputReader.GuardKey));
                 while (!combat.Guarding && Time.unscaledTime - start < 0.6f) yield return null;
                 Assert.That(combat.Guarding, Is.True,
-                    $"Q={_keyboard.qKey.isPressed} current={Keyboard.current == _keyboard} guard={motor.Input.GuardHeld} grounded={motor.IsGrounded}");
-                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Q, Key.Space));
+                    $"R={_keyboard[PlayerInputReader.GuardKey].isPressed} current={Keyboard.current == _keyboard} guard={motor.Input.GuardHeld} grounded={motor.IsGrounded}");
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(PlayerInputReader.GuardKey, Key.Space));
                 yield return null;
-                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Q));
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(PlayerInputReader.GuardKey));
                 yield return null;
                 Assert.That(motor.IsGrounded && !motor.Dodging, Is.True);
                 Assert.That(combat.TryIntercept(4, enemy.transform.position, out var through, out var perfect), Is.True);

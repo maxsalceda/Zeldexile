@@ -9,6 +9,8 @@ Shader "Zeldexile/Grass"
         _ShadowTint ("Shadow Tint", Color) = (0.55,0.6,0.82,1)
         _DrawDistance ("Draw Distance", Float) = 70
         _BendRadius ("Bend Radius", Float) = 1.4
+        _DetailDistance ("Where the near clump ends", Float) = 0
+        _Widen ("Extra blade width there", Float) = 0
     }
 
     SubShader
@@ -30,13 +32,14 @@ Shader "Zeldexile/Grass"
             #include "Atmosphere.cginc"
 
             fixed4 _BaseColor, _TipColor, _ShadowTint;
-            float _DrawDistance, _BendRadius;
+            float _DrawDistance, _BendRadius, _DetailDistance, _Widen;
             float4 _GrassWake;
 
             struct appdata
             {
                 float4 vertex : POSITION;
                 float2 uv : TEXCOORD0;
+                float3 thin : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -59,6 +62,15 @@ Shader "Zeldexile/Grass"
                 UNITY_SETUP_INSTANCE_ID(v);
                 v2f o;
                 float3 root = mul(unity_ObjectToWorld, float4(0, 0, 0, 1)).xyz;
+                #if !defined(ZX_BLOOM)
+                if (_DetailDistance > 0.0)
+                {
+                    // Toward the distant clump: half of the blades sink one by one and the others widen to cover for them.
+                    float far = saturate((distance(root, _WorldSpaceCameraPos) / _DetailDistance - 0.55) / 0.42);
+                    v.vertex.xz += v.thin.xy * _Widen * far;
+                    v.vertex.y *= 1.0 - v.thin.z * smoothstep(v.uv.x * 0.6, v.uv.x * 0.6 + 0.4, far);
+                }
+                #endif
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float h = v.uv.y;
 
@@ -121,6 +133,12 @@ Shader "Zeldexile/Grass"
 
             fixed4 frag (v2f i) : SV_Target
             {
+                // Blades thinner than a pixel would sparkle: what tells them apart fades before that.
+                float calm = smoothstep(7.0, 40.0, distance(i.world, _WorldSpaceCameraPos));
+                #if !defined(ZX_BLOOM)
+                i.height = lerp(i.height, 0.5, calm * 0.45);
+                i.blade = lerp(i.blade, 0.5, calm * 0.8);
+                #endif
                 float3 col = lerp(_BaseColor.rgb, _TipColor.rgb, i.height);
                 col *= lerp(0.9, 1.08, i.tint) * i.patch * lerp(ZxContactShade(i.world, float3(0, 1, 0)), 1.0, i.height * 0.6);
                 // Blade by blade: some darker and deeper, some lighter, a few dry yellow tips, so a clump has depth.

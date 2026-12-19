@@ -33,6 +33,7 @@ Shader "Zeldexile/FoliageOutline"
 
             fixed4 _OutlineColor;
             float _OutlineWidth;
+            float _OutlineReach;
 
             struct appdata
             {
@@ -47,6 +48,7 @@ Shader "Zeldexile/FoliageOutline"
             {
                 float4 pos : SV_POSITION;
                 float3 world : TEXCOORD0;
+                float3 root : TEXCOORD1;
             };
 
             v2f vert (appdata v)
@@ -57,7 +59,7 @@ Shader "Zeldexile/FoliageOutline"
                 if (abs(v.mark.y) == 2.0)
                 {
                     o.pos = float4(2,2,2,1);
-                    o.world = 0;
+                    o.world = o.root = 0;
                     return o;
                 }
                 float3 root = ZxFoliageRoot();
@@ -69,15 +71,19 @@ Shader "Zeldexile/FoliageOutline"
                 float len = length(dir);
                 dir = len > 1e-5 ? dir / len : float3(0, 1, 0);
                 // Thinner contour on small parts (fruit, twigs) so it never swallows them.
-                float width = _OutlineWidth * saturate(v.center.w);
+                // It thins away before the distance at which a whole cell drops its contour.
+                float reach = _OutlineReach > 0.0 ? saturate((_OutlineReach - distance(root, _ZxLodEye.xyz)) / (_OutlineReach * 0.3)) : 1.0;
+                float width = _OutlineWidth * saturate(v.center.w) * reach;
                 world += wind + dir * width;
                 o.world = world;
+                o.root = root;
                 o.pos = UnityWorldToClipPos(world);
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
+                ZxLodGrain(i.root, i.world);
                 return fixed4(ZxApplyAtmosphere(_OutlineColor.rgb, i.world), 1);
             }
             ENDCG

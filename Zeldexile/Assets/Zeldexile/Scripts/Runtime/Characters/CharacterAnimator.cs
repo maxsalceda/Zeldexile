@@ -355,6 +355,8 @@ namespace Zeldexile.Characters
         private bool _trailLeft;
         private float _actionStart = -10f;
         private float _actionDuration;
+        /// <summary>Length in seconds of the action last played.</summary>
+        public float ActionSeconds => _actionDuration;
         private int _actionIndex;
         private float _heldProgress = -1f;
         private float _freeHipsY = float.NaN;

@@ -37,6 +37,7 @@ namespace Zeldexile.World.Region
         private TrailWear _wear;
         private Vector3 _origin;
         private int _seed;
+        private const float NearWidth = 0.0105f, FarWidth = 0.022f;
         private Mesh _clump;
         private Mesh _farClump;
         private Mesh _flowers;
@@ -97,8 +98,8 @@ namespace Zeldexile.World.Region
             _wear = transform.parent != null ? transform.parent.GetComponentInChildren<TrailWear>() : null;
             _seed = seed;
             _origin = new Vector3(field.Data.originX, field.Data.lakeLevel, field.Data.originZ);
-            _clump = GrassField.BuildClump(bladesPerClump, seed, 0.0105f, 3);
-            _farClump = GrassField.BuildClump(bladesPerClump / 2, seed, 0.022f, 1);
+            _clump = GrassField.BuildClump(bladesPerClump, seed, NearWidth, 3);
+            _farClump = GrassField.BuildClump(bladesPerClump / 2, seed, FarWidth, 1);
             if (!SystemInfo.supportsInstancing) return;
             var saved = Resources.Load<Material>("Materials/Grama");
             var shader = Shader.Find("Zeldexile/Grass");
@@ -106,6 +107,8 @@ namespace Zeldexile.World.Region
             _material = saved != null ? new Material(saved) : new Material(shader);
             _material.enableInstancing = true;
             _material.SetFloat(DrawDistanceId, drawDistance);
+            _material.SetFloat(DetailId, detailDistance);
+            _material.SetFloat(WidenId, FarWidth / NearWidth - 1f);
             _material.SetColor("_BaseColor", new Color(0.12f, 0.39f, 0.24f));
             _material.SetColor("_TipColor", new Color(0.51f, 0.80f, 0.38f));
             _flowers = BuildCluster(grain: false);
@@ -455,6 +458,22 @@ namespace Zeldexile.World.Region
             return d;
         }
 
+        private static MaterialPropertyBlock _settled;
+
+        private static RenderParams Far(RenderParams rp)
+        {
+            if (_settled == null)
+            {
+                _settled = new MaterialPropertyBlock();
+                _settled.SetFloat(DetailId, 0f);
+            }
+            rp.matProps = _settled;
+            return rp;
+        }
+
+        private static readonly int DetailId = Shader.PropertyToID("_DetailDistance");
+        private static readonly int WidenId = Shader.PropertyToID("_Widen");
+
         public void Draw(Camera cam, bool exclusive)
         {
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
@@ -475,7 +494,8 @@ namespace Zeldexile.World.Region
                     camera = exclusive ? cam : null
                 };
                 var near = distanceSq < detailDistance * detailDistance;
-                Graphics.RenderMeshInstanced(rp, near ? _clump : _farClump, 0, cell.Instances);
+                // The near clump has grown into the far one by the time its cell changes mesh.
+                Graphics.RenderMeshInstanced(near ? rp : Far(rp), near ? _clump : _farClump, 0, cell.Instances);
                 if (distanceSq < (detailDistance + 8f) * (detailDistance + 8f))
                 {
                     rp.material = _bloomMaterial;

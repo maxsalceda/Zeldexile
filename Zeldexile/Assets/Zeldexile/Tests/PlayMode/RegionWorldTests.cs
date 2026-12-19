@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using Zeldexile.Domain.Regions;
 using Zeldexile.Gameplay;
+using Zeldexile.World.Region;
 
 namespace Zeldexile.Tests
 {
@@ -44,6 +45,28 @@ namespace Zeldexile.Tests
             Assert.That(_world.PickupCount, Is.GreaterThan(50));
             Assert.That(_world.Player, Is.Not.Null);
             foreach (var (stage, ms) in _world.Timings) TestContext.WriteLine($"{stage}: {ms} ms");
+        }
+
+        [UnityTest]
+        public IEnumerator MapShowsEveryRegionAndPutsWorldPointsWhereTheyArePainted()
+        {
+            var map = new UI.WorldMap(_world.Atlas);
+            for (var i = 0; i < 600 && !map.Ready; i++) yield return null;
+            Assert.That(map.SheetCount, Is.EqualTo(_world.Atlas.Regions.Count), "A region has no painted map: run Tools/Mapa/pintar_mapa.py <id>.");
+            Assert.That(map.PlaceCount, Is.GreaterThan(12));
+            var spot = new Vector2(_world.SpawnPoint.x, _world.SpawnPoint.z);
+            map.Open(_world.SpawnPoint);
+            var south = map.ToScreen(spot);
+            var north = map.ToScreen(spot + Vector2.up * 100f);
+            Assert.That(north.x, Is.EqualTo(south.x).Within(0.01f));
+            Assert.That(south.y - north.y, Is.EqualTo(100f * map.Scale).Within(0.1f), "North is up, at the scale of the ground.");
+
+            // The place under the cursor stays under it while zooming.
+            var anchor = new Vector2(10f, -8f);
+            var before = map.Center + anchor / map.Scale;
+            map.Zoom(5f, anchor);
+            for (var i = 0; i < 200; i++) map.Tick(_world.SpawnPoint, 0.02f);
+            Assert.That(Vector2.Distance(before, map.Center + anchor / map.Scale), Is.LessThan(0.5f));
         }
 
         [UnityTest]
@@ -142,6 +165,138 @@ namespace Zeldexile.Tests
                 Assert.That(kind.Far, Is.Not.Null, model);
                 Assert.That(kind.Far.GetIndexCount(0), Is.LessThan(kind.Near.GetIndexCount(0) / 4), model);
                 Assert.That(kind.LodDistance, Is.LessThan(kind.DrawDistance), model);
+            }
+        }
+
+        /// <summary>Every tree steps down in triangles with distance, keeps its size and never loses a vertex stream.</summary>
+        [UnityTest]
+        public IEnumerator WadingThroughABushRustlesAndStandingStillIsSilent()
+        {
+            var rustle = _world.Player.GetComponent<FoliageRustle>();
+            Assert.That(rustle, Is.Not.Null);
+            Assert.That(_world.Nature.FindThicket(_world.Player.transform.position, 0.9f, out var bush), Is.True);
+            var body = _world.Player.GetComponent<CharacterController>();
+            var home = _world.Player.transform.position;
+            body.enabled = false;
+            _world.Motor.enabled = false;
+            try
+            {
+                _world.Player.transform.position = bush.Foot + Vector3.right * (bush.Radius + 1f);
+                yield return null;
+                yield return null;
+                Assert.That(rustle.Inside, Is.False);
+                var before = rustle.Sounds;
+                for (var t = 0f; t < 1.5f; t += Time.deltaTime)
+                {
+                    _world.Player.transform.position = Vector3.MoveTowards(_world.Player.transform.position, bush.Foot, 3f * Time.deltaTime);
+                    yield return null;
+                }
+                Assert.That(rustle.Inside, Is.True);
+                Assert.That(rustle.Sounds, Is.GreaterThan(before));
+                before = rustle.Sounds;
+                for (var i = 0; i < 20; i++) yield return null;
+                Assert.That(rustle.Sounds, Is.EqualTo(before), "Leaves must be quiet while the hero stands still.");
+
+                // Out the other side: the bush was carried along, swings back past its rest and settles.
+                float carried = 0f, back = 0f;
+                for (var t = 0f; t < 6f; t += Time.deltaTime)
+                {
+                    _world.Player.transform.position += Vector3.left * (Mathf.Min(3f * Time.deltaTime, 0.2f) * (t < 1.2f ? 1f : 0f));
+                    yield return null;
+                    carried = Mathf.Max(carried, -rustle.Lean.x);
+                    back = Mathf.Max(back, rustle.Lean.x);
+                }
+                TestContext.WriteLine($"bush carried {carried:F2} m, swung back {back:F2} m");
+                Assert.That(carried, Is.InRange(0.15f, 0.8f));
+                Assert.That(back, Is.InRange(0.03f, 0.6f));
+                Assert.That(rustle.Lean.magnitude, Is.LessThan(0.03f));
+            }
+            finally
+            {
+                _world.Player.transform.position = home;
+                body.enabled = true;
+                _world.Motor.enabled = true;
+            }
+        }
+
+        [Test]
+        public void TreesStepDownWithDistanceAndKeepTheirSize()
+        {
+            foreach (var model in new[] { "arvore_copa_0", "arvore_copa_1", "arvore_copa_2", "laranjeira_1", "pereira_1", "cipreste_0", "cipreste_1" })
+            {
+                var kind = _world.Kind(model);
+                var levels = new[] { kind.Close, kind.Near, kind.Mid, kind.Far, kind.Horizon };
+                for (var i = 0; i < levels.Length; i++)
+                {
+                    Assert.That(levels[i], Is.Not.Null, model + " " + i);
+                    Assert.That(levels[i].normals.Length, Is.EqualTo(levels[i].vertexCount), model + " " + i);
+                    foreach (var p in levels[i].vertices) Assert.That(float.IsNaN(p.x + p.y + p.z), Is.False, model + " " + i);
+                    var ratio = levels[i].bounds.size.y / kind.Near.bounds.size.y;
+                    Assert.That(ratio, Is.InRange(0.8f, 1.2f), model + " height " + i);
+                    if (i > 0) Assert.That(levels[i].GetIndexCount(0), Is.LessThan(levels[i - 1].GetIndexCount(0) * 0.85f), model + " " + i);
+                }
+                Assert.That(kind.Far.GetIndexCount(0) / 3, Is.LessThan(500), model);
+                Assert.That(kind.Horizon.GetIndexCount(0) / 3, Is.LessThan(60), model);
+                Assert.That(kind.CloseDistance, Is.LessThan(kind.MidDistance), model);
+                Assert.That(kind.MidDistance, Is.LessThan(kind.LodDistance), model);
+                Assert.That(kind.LodDistance, Is.LessThan(kind.HorizonDistance), model);
+                Assert.That(kind.Painted && kind.Near.uv3.Length == kind.Near.vertexCount, Is.True, model);
+            }
+        }
+
+        /// <summary>The ancient tree towers over the valley, is solid like its trunk, and leaves the end of its path free.</summary>
+        [Test]
+        public void TheAncientTreeTowersOverTheValley()
+        {
+            var poi = System.Array.Find(_world.Data.pois, p => p.kind == "arvore_ancia");
+            var foot = _world.WorldAt(poi.u, poi.v);
+            var top = 0f;
+            var wide = 0f;
+            foreach (var head in StylizedTree.ElderHeads())
+            {
+                top = Mathf.Max(top, head.Foot.y + 5f * head.Scale);
+                wide = Mathf.Max(wide, new Vector2(head.Foot.x, head.Foot.z).magnitude + 5f * head.Scale);
+            }
+            Assert.That(top, Is.InRange(56f, 72f));
+            Assert.That(wide * 2f, Is.InRange(68f, 88f));
+
+            Assert.That(Physics.Raycast(foot + new Vector3(30f, 12f, 0f), Vector3.left, out var hit, 40f), Is.True);
+            Assert.That(hit.collider.name, Is.EqualTo("arvore_ancia"));
+            Assert.That(30f - hit.distance, Is.InRange(2.5f, 7f));
+
+            var path = System.Array.Find(_world.Data.paths, p => p.id == "acesso_arvore_ancia");
+            var end = path.points[path.points.Length - 1];
+            Assert.That(Physics.CheckSphere(_world.WorldAt(end.u, end.v, 1.2f), 0.5f), Is.False, "the path ends inside the tree");
+        }
+
+        /// <summary>Joining the distant cells draws the same props, seen from the entrance, in far fewer calls.</summary>
+        [Test]
+        public void DistantCellsShareDrawCallsWithoutLosingProps()
+        {
+            var host = new GameObject("Câmera de contagem");
+            var joined = InstancedNature.JoinFar;
+            try
+            {
+                var camera = host.AddComponent<Camera>();
+                camera.enabled = false;
+                camera.farClipPlane = 3000f;
+                var shot = _world.Data.shots[0];
+                camera.fieldOfView = shot.fov;
+                host.transform.SetPositionAndRotation(_world.WorldAt(shot.u, shot.v, shot.above), Quaternion.Euler(shot.pitch, shot.yaw, 0f));
+
+                InstancedNature.JoinFar = false;
+                _world.Nature.Draw(camera, true);
+                var loose = (_world.Nature.DrawnInstances, _world.Nature.DrawnBatches);
+                InstancedNature.JoinFar = true;
+                _world.Nature.Draw(camera, true);
+                TestContext.WriteLine($"soltos {loose}, juntos ({_world.Nature.DrawnInstances}, {_world.Nature.DrawnBatches})");
+                Assert.That(_world.Nature.DrawnInstances, Is.EqualTo(loose.DrawnInstances));
+                Assert.That(_world.Nature.DrawnBatches, Is.LessThan(loose.DrawnBatches * 2 / 3));
+            }
+            finally
+            {
+                InstancedNature.JoinFar = joined;
+                Object.DestroyImmediate(host);
             }
         }
 

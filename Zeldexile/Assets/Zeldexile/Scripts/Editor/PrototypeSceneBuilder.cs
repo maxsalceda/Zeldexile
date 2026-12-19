@@ -10,7 +10,7 @@ namespace Zeldexile.EditorTools
         public const string ScenePath = "Assets/Zeldexile/Scenes/Prototype.unity";
 
         /// <summary>Also called from the command line: -executeMethod Zeldexile.EditorTools.PrototypeSceneBuilder.Build</summary>
-        [MenuItem("Zeldexile/Recriar cena de protótipo")]
+        [MenuItem("Exzel/Recriar cena de protótipo")]
         public static void Build()
         {
             EnsureGrassMaterial();
@@ -29,20 +29,20 @@ namespace Zeldexile.EditorTools
             };
             RegionSceneBuilder.AddToBuild();
             AssetDatabase.SaveAssets();
-            Debug.Log($"Zeldexile: cenas salvas em {ScenePath} e {ShowcasePath}");
+            Debug.Log($"Exzel: cenas salvas em {ScenePath} e {ShowcasePath}");
         }
 
         public const string ShowcasePath = "Assets/Zeldexile/Scenes/Showcase.unity";
 
         /// <summary>Hero showcase: the character going through every action on a stage, with an orbiting camera.</summary>
-        [MenuItem("Zeldexile/Criar cena de vitrine do herói")]
+        [MenuItem("Exzel/Criar cena de vitrine do herói")]
         public static void BuildShowcase()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
             new GameObject("Vitrine do herói").AddComponent<CharacterShowcase>();
             System.IO.Directory.CreateDirectory("Assets/Zeldexile/Scenes");
             EditorSceneManager.SaveScene(scene, ShowcasePath);
-            Debug.Log($"Zeldexile: vitrine salva em {ShowcasePath}");
+            Debug.Log($"Exzel: vitrine salva em {ShowcasePath}");
         }
 
         /// <summary>Saved material with GPU instancing on, so builds keep the grass shader's instanced variant.</summary>

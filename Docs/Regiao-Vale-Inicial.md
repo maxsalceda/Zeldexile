@@ -1,6 +1,6 @@
 # Vale dos Pomares — primeira região do mundo aberto
 
-Primeiro quilômetro quadrado do mundo aberto de Zeldexile: um vale verde com campos, colinas, pomares de
+Primeiro quilômetro quadrado do mundo aberto de Exzel: um vale verde com campos, colinas, pomares de
 laranjas e peras, bosques, um lago com praia, península e enseada, riachos com pequenas quedas, quatro pontes
 de madeira, mirantes e torres de calcário. Tudo é montado em tempo de execução a partir de um arquivo de dados,
 com sementes fixas: toda execução produz o mesmo vale.
@@ -11,15 +11,15 @@ com sementes fixas: toda execução produz o mesmo vale.
 
 - **No editor**: abra `Assets/Zeldexile/Scenes/ValeInicial.unity` e aperte Play. O jogador começa na entrada
   (U 503, V 116), ao lado de uma fogueira com panela, olhando para o norte.
-- **Recriar a cena**: menu **Zeldexile → Recriar cena do Vale Inicial**
+- **Recriar a cena**: menu **Exzel → Recriar cena do Vale Inicial**
   (ou `-executeMethod Zeldexile.EditorTools.RegionSceneBuilder.Build`).
-- **No build Windows**: `Builds/Windows/Zeldexile.exe` abre direto no vale (é a primeira cena do build).
+- **No build Windows**: `Builds/Windows/Exzel.exe` abre direto no vale (é a primeira cena do build).
   `-ilha` abre a ilha de protótipo e `-vitrine` a vitrine do herói. Para gerar o build sem recriar as cenas do
-  protótipo: menu **Zeldexile → Gerar build Windows (cenas salvas)**.
+  protótipo: menu **Exzel → Gerar build Windows (cenas salvas)**.
 - **Clima**: a altitude conta a partir dos prados (8 m acima do lago), com resfriamento suave (12% do da ilha):
   ~19 °C na entrada às 9h, nunca abaixo de 0 °C nem acima de 40 °C no vale (teste `ValleyIsNeverFreezingOrScorching`).
-- **Build só do vale, para medir**: menu **Zeldexile → Gerar build de medição do Vale**
-  (`Builds/ValeBench/Zeldexile.exe`). Para medir: `Zeldexile.exe -zxbench <pasta>`.
+- **Build só do vale, para medir**: menu **Exzel → Gerar build de medição do Vale**
+  (`Builds/ValeBench/Exzel.exe`). Para medir: `Exzel.exe -zxbench <pasta>`.
 - **Controles**: os mesmos da ilha (README). Tudo o que o herói já faz funciona aqui: andar, correr, escalar
   árvores, rochas e penhascos, planar das colinas, nadar no lago, cozinhar na fogueira, pegar frutas e lenha.
 
@@ -49,7 +49,7 @@ O carregamento por setor não existe no projeto ainda; com 25 setores tudo fica 
 | Entrada | 500, 110 | Clareira com fogueira e panela, trilha principal saindo para o norte, vista do vale |
 | Pomar meridional | 285–420, 240–300 | Laranjeiras a oeste, pereiras a leste, de idades e copas diferentes |
 | Prado central | 455, 430 | Prado aberto com flores brancas e amarelas, cruzamento de trilhas |
-| Árvore Anciã | 365, 470 | Laranjeira gigante no outeiro do prado (marco visual) |
+| Árvore Anciã | 365, 470 | Araucária milenar de 66 m no outeiro do prado, com ar de rosto no tronco (marco visual) |
 | Bosque ocidental | 160, 615 | Bosque denso sobre o planalto, clareira interna, riacho do bosque com raízes expostas |
 | Riacho das Pedras | 262,872 → 640,474 | Nasce nas colinas, cai 4 m na Cachoeira, desce em cascatas e chega ao lago |
 | Ponte Central | 480, 540 | Travessia do circuito principal |
@@ -162,7 +162,7 @@ Raízes do Riacho do Bosque, Ponta da Península, Prado das Flores, Praia do Sul
 (`vale_inicial/laranjeira/45_27/fruta0`). Frutas nas copas são só visuais por enquanto.
 
 Vento: uma direção para tudo (copas, grama, flores, juncos), com rajadas que atravessam o vale.
-Contorno escuro só de perto (como os personagens); de longe, árvores trocam para a versão simples (`_lod`).
+Contorno escuro só de perto (como os personagens); de longe, árvores trocam para versões mais simples (`_perto` até 20 m, `_meio` a 45 m, `_lod` a 150 m, `_longe` a 380 m).
 
 ## Bordas e expansão
 
@@ -193,6 +193,21 @@ Conexões preparadas para o futuro (alturas medidas no terreno construído):
    — é o que o teste `ANorthNeighborJoinsWithoutSeamOrMovingAnything` faz com uma região de teste.
 3. Continue a trilha `passo_norte` a partir de (408, 1000) e retire o muro norte e o cenário distante daquele lado.
 4. O vale não muda: alturas, objetos e ids continuam os mesmos (o mesmo teste confere).
+
+## Mapa do mundo (tecla M)
+
+O mapa do jogo é uma folha de papel em coordenadas do mundo: cada região do atlas que tiver uma pintura em
+`Resources/World/Maps/<id>.png` aparece no seu lugar, e onde ainda não há nada construído ficam só o papel, as
+nuvens e "Terras por descobrir". Regiões vizinhas se encaixam sozinhas (a borda rasgada de uma some sob a outra).
+
+- **Pintar ou repintar uma região** (depois de mudar relevo, água, trilhas ou plantas):
+  `python Tools/Mapa/pintar_mapa.py vale_inicial`. O relevo, a água e cada árvore vêm do mesmo código do jogo
+  (`Tools/Mapa/Exportar.cs`), então a pintura mostra o que existe. Precisa do .NET 8, numpy e Pillow; leva cerca de 1 min.
+- **Papel, nuvens, rosa dos ventos, ícones e moldura**: `python Tools/Mapa/pintar_moldura.py`.
+- **Nomes no mapa**: os `pois`, o lago e os riachos do JSON da região, mais a lista `landmarks` (acampamento, ruínas),
+  que só aparece no mapa e não mexe no relevo. `biome` é o nome do bioma mostrado na placa.
+- **Código**: `Scripts/Runtime/UI/WorldMap.cs` (desenho e navegação) e `GameHud` (tecla e bloqueio do jogo).
+- **Captura**: `Exzel.exe -zxshot <arquivo.png> -zxmapa` abre, aproxima e fecha o mapa pelas teclas.
 
 ## Desempenho (medido no build Windows)
 
@@ -271,10 +286,23 @@ cobertura, pontos de interesse, conexões, entrada e pontos de captura.
 **Shaders** — `Resources/Shaders/`: `Foliage`, `FoliageOutline`, `Foliage.cginc`, `Stream`, `SoftParticle`.
 Materiais salvos (variantes de instancing no build): `Resources/Materials/Folhagem`, `FolhagemContorno`, `Riacho`.
 
-**Árvores** — geradas em código por `Scripts/Runtime/World/Region/StylizedTree.cs`, sem modelo nem textura:
+**Árvores** — geradas em código por `Scripts/Runtime/World/Region/StylizedTree*.cs` (copa, madeira, conífera), com
+ramos de folhas miúdas, miolo e casca pintados por `Tools/Arvores/pintar_texturas.py` (`Resources/Textures`):
 árvores de copa (`arvore_copa_0..2`), laranjeiras e pereiras (`laranjeira_0..3`, `pereira_0..3`, com as frutas na
-copa), pinheiros (`cipreste_0..1`) e a Árvore Anciã (`arvore_ancia`), cada uma com sua versão `_lod`. Copas são
-lóbulos irregulares com sombreamento de copa inteira, sem contorno. Os `.fbx` dessas árvores continuam na pasta,
+copa) e pinheiros (`cipreste_0..1`), cada uma em cinco níveis com a mesma
+forma: `_perto` (segunda camada de ramos pequenos), normal, `_meio` (menos ramos, maiores; também faz a sombra), `_lod` (casco único, sem textura) e `_longe`.
+Árvore Anciã (`StylizedTreeElder.cs`, plantada por `AncientTree.cs`): araucária de 66 m de altura e 77 m de copa. A
+madeira é uma malha única que segue o relevo (tronco com o rosto esculpido em `ElderFace`, nove raízes, galhos em
+candelabro), em três níveis; o nível médio é também o colisor. A folhagem são 63 ramadas (`ramada_0..2`), cada uma com o
+nível da sua própria distância e a textura `araucaria.png` (`pintar_texturas.py araucaria`). Não some com a distância:
+depois de 360 m fica no nível mais simples. O rosto olha para o começo da trilha `acesso_arvore_ancia`.
+Frutos (`StylizedTreeFruit.cs`): entre folhas próprias, com cabo e cálice; a pele (poros, sardas, maturação) é pintada em
+`ZxFruitSkin`. De longe viram oito faces, um terço deles.
+Até 150 m o nível é escolhido árvore por árvore, não por célula. Ramos vistos de perfil somem no shader.
+Não há recorte do cenário em volta do herói: copas, troncos e toldo o encobrem. Os arbustos não se abrem: os galhos
+vergam na direção do corpo e voltam balançando, como molas amortecidas (`FoliageRustle` calcula, `ZxFoliageYield` dobra),
+tremem, soltam folhas e fazem som; captura com `-zxshot arquivo.png -zxarbusto`.
+Conferência: `-zxshot pasta/a.png -zxarvores` fotografa todas as espécies, os níveis e o vale de dia, à tarde e à noite. Os `.fbx` dessas árvores continuam na pasta,
 mas o jogo não os usa mais.
 
 **Modelos** — `Tools/Blender/build_nature.py` gera `Resources/Models/Nature/*.fbx` (67 modelos, incluindo versões

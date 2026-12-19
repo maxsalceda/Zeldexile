@@ -44,7 +44,7 @@ namespace Zeldexile.Gameplay
             var csv = new StringBuilder("seg,frame,clip,x,y,z,hipx,hipy,hipz,handx,handy,handz,lx,ly,lz,rx,ry,rz\n");
 
             // The first press draws the sword and the blow follows; let that one pass.
-            Pilot.ScriptedHeavyPress = Pilot.ScriptedHeavyRelease = true;
+            Pilot.ScriptedHeavyPress = true;
             for (int i = 0; i < 420; i++) yield return null;
             foreach (var moving in new[] { false, true })
             {
@@ -59,7 +59,7 @@ namespace Zeldexile.Gameplay
                 var heading = body.eulerAngles.y;
                 var origin = body.position;
                 var turn = Quaternion.Inverse(Quaternion.Euler(0f, heading, 0f));
-                Pilot.ScriptedHeavyPress = Pilot.ScriptedHeavyRelease = true;
+                Pilot.ScriptedHeavyPress = true;
                 for (int i = 0; i < Length; i++)
                 {
                     if (moving && i == 2) Pilot.ScriptedMove = Vector2.zero;

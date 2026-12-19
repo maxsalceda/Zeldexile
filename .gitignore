@@ -45,6 +45,8 @@ Backups/
 # dotnet domain check output
 Tools/DomainCheck/bin/
 Tools/DomainCheck/obj/
+Tools/Mapa/bin/
+Tools/Mapa/obj/
 
 # OS
 .DS_Store
@@ -66,3 +68,6 @@ Tools/rea/
 
 # Configuração local de MCP (pode conter chaves de API)
 .mcp.json
+
+# RenderDoc MCP (ferramenta de análise de GPU, baixada do GitHub)
+Tools/renderdoc-mcp/

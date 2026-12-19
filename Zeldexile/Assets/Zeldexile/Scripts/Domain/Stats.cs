@@ -27,7 +27,11 @@ namespace Zeldexile.Domain
         NightSpeedPercent,
         Unfreezable,
         Fireproof,
-        AncientProficiency
+        AncientProficiency,
+        /// <summary>Points of energy shield over life.</summary>
+        EnergyShield,
+        /// <summary>Points of mana over the base pool.</summary>
+        ManaBonus
     }
 
     public sealed class StatBlock
@@ -74,6 +78,8 @@ namespace Zeldexile.Domain
                 case StatId.Unfreezable: return "Não congela";
                 case StatId.Fireproof: return "Imune a pegar fogo";
                 case StatId.AncientProficiency: return "Armas ancestrais +50% de dano e durabilidade";
+                case StatId.EnergyShield: return $"+{value:0} de escudo de energia";
+                case StatId.ManaBonus: return $"+{value:0} de mana";
                 default: return id + " " + value;
             }
         }

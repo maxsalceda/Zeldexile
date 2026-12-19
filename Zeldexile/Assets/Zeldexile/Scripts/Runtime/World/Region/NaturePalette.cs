@@ -21,6 +21,7 @@ namespace Zeldexile.World.Region
             { "cypress", new Color(0.16f, 0.40f, 0.22f) },
             { "orange", new Color(1.00f, 0.56f, 0.12f) },
             { "pear", new Color(0.96f, 0.80f, 0.24f) },
+            { "cone", new Color(0.46f, 0.42f, 0.16f) },
             { "fruitleaf", new Color(0.30f, 0.58f, 0.20f) },
             { "stone", new Color(0.45f, 0.44f, 0.41f) },
             { "stonelight", new Color(0.53f, 0.51f, 0.47f) },

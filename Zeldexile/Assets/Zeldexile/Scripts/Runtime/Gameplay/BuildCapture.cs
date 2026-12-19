@@ -11,7 +11,7 @@ using Zeldexile.Domain;
 namespace Zeldexile.Gameplay
 {
     /// <summary>
-    /// Build check: "Zeldexile.exe -zxshot C:\path\shot.png" saves one screenshot after a few seconds
+    /// Build check: "Exzel.exe -zxshot C:\path\shot.png" saves one screenshot after a few seconds
     /// and quits. Lets a test pipeline see what the real build renders. Does nothing otherwise.
     /// With "-zxdev" the shot shows the developer menu open, playing a clip.
     /// </summary>
@@ -122,7 +122,7 @@ namespace Zeldexile.Gameplay
             var stem = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path) ?? "", System.IO.Path.GetFileNameWithoutExtension(path));
             yield return new WaitForSecondsRealtime(4f);
 
-            // Heavy attack first, standing in the open at the spawn, seen from the side: a tap of the right button,
+            // Heavy attack first, standing in the open at the spawn, seen from the side: one press,
             // then six frames over its duration.
             Zeldexile.Player.PlayerInputReader.ScriptedLook = new Vector2(1.6f, 0f);
             yield return new WaitForSecondsRealtime(0.5f);
@@ -130,7 +130,6 @@ namespace Zeldexile.Gameplay
             yield return new WaitForSecondsRealtime(0.5f);
             Zeldexile.Player.PlayerInputReader.ScriptedHeavyPress = true;
             yield return null;
-            Zeldexile.Player.PlayerInputReader.ScriptedHeavyRelease = true;
             for (var i = 1; i <= 6; i++)
             {
                 yield return new WaitForSecondsRealtime(0.3f);
@@ -1441,7 +1440,7 @@ namespace Zeldexile.Gameplay
                 Pilot.ScriptedMove = new Vector2(direction.x, direction.z);
                 Pilot.ScriptedJump = i == 23 || i == 31 ||
                     (motor.Locomotion == Locomotion.Gliding && i > 157 && at.y < 29.1f);
-                InputSystem.QueueStateEvent(keyboard, i == 290 ? new KeyboardState(Key.E) : default(KeyboardState));
+                InputSystem.QueueStateEvent(keyboard, i == 290 ? new KeyboardState(Pilot.InteractKey) : default(KeyboardState));
                 yield return null;
                 var p = motor.transform.position;
                 if (i < 0)
@@ -1510,12 +1509,11 @@ namespace Zeldexile.Gameplay
             for (int i = 0; i < 390; i++)
             {
                 Pilot.ScriptedMove = i >= 9 && i < 117 ? Vector2.right * 0.5f : Vector2.zero;
-                var keys = i == 179 ? new KeyboardState(Key.Q, Key.Space)
-                    : i >= 121 && i < 197 ? new KeyboardState(Key.Q) : new KeyboardState();
+                var keys = i == 179 ? new KeyboardState(Pilot.GuardKey, Key.Space)
+                    : i >= 121 && i < 197 ? new KeyboardState(Pilot.GuardKey) : new KeyboardState();
                 InputSystem.QueueStateEvent(keyboard, keys);
                 Pilot.ScriptedAttackPress = i == 206;
                 Pilot.ScriptedHeavyPress = i == 282;
-                Pilot.ScriptedHeavyRelease = i == 284;
                 yield return null;
                 if (i == 22 || i == 47 || i == 72 || i == 97)
                 {
@@ -1675,7 +1673,7 @@ namespace Zeldexile.Gameplay
                 var axis = basis * d.normalized;
                 float speed = Mathf.Clamp((d.magnitude - (first ? 1.32f : 1.45f)) * 1.25f, 0f, first ? 0.5f : 0.74f);
                 Pilot.ScriptedMove = i < 0 ? Vector2.zero : new Vector2(axis.x, axis.z) * speed;
-                InputSystem.QueueStateEvent(keys, i == 94 || i == 237 ? new KeyboardState(Key.E)
+                InputSystem.QueueStateEvent(keys, i == 94 || i == 237 ? new KeyboardState(Pilot.InteractKey)
                     : i == 152 || i == 321 ? new KeyboardState(Key.Escape) : new KeyboardState());
                 yield return null;
                 if (i == 95 || i == 238) Debug.Log($"Pilgrim E {input.Current?.name}, menu={hud.Kneeling}");
@@ -1784,7 +1782,7 @@ namespace Zeldexile.Gameplay
                 var pace = island ? (i >= 10 && i < 71 || i >= 114 && i < 138 ? 0.5f : 0f)
                     : i < 8 || i >= 203 ? 0f : i < 75 ? 0.5f : i < 101 ? 0.34f : i < 158 ? 0.5f : 1f;
                 Pilot.ScriptedMove = new Vector2(axis.x, axis.z) * pace;
-                InputSystem.QueueStateEvent(keyboard, i == 81 ? new KeyboardState(Key.E) : new KeyboardState());
+                InputSystem.QueueStateEvent(keyboard, i == 81 ? new KeyboardState(Pilot.InteractKey) : new KeyboardState());
                 yield return null;
                 var p = body.position;
                 if (island && i == 81)

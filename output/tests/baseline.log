@@ -1,0 +1,735 @@
+VBCSCompilerPreWarmer: watching VBCSCompiler (PID 39056)
+VBCSCompilerPreWarmer: pre-warm launched (dotnet PID 3176)
+VBCSCompiler prewarm took 12.45 ms
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.6/staging' branch; Version is '6000.6.4f1 (12bfff696524) revision 1228799'; Using compiler version '194234433'; Build Type 'Release'
+[Licensing::IpcConnector] Channel LicenseClient-BillyFall doesn't exist
+OS: 'Windows 11  (10.0.26200) Core' Language: 'pt' Physical Memory: 65219 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-10-21T17:08:00Z
+[Licensing::Module] Successfully launched the LicensingClient (PId: 77964)
+Starting IPC server.
+Waiting for clients to connect on \\.\pipe\Unity-LicenseClient-BillyFall, press Ctrl-C to exit.
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-BillyFall" at "2026-10-21T17:08:01.0787909Z"
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 77964, path: "C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.18.3+d7ffd15
+  Session Id:              2fb12cb6867a47179a6916ef41444ce8
+  Correlation Id:          aa9850d199a3b9c7bc5d767ae6469727
+  External correlation Id: 1406810705476909682
+  Machine Id:              kpEQ7mwwijY3OqQc6knM5LYECTg=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-BillyFall" (connect: 0.25s, validation: 0.04s, handshake: 0.04s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-BillyFall-notifications" at "2026-10-21T17:08:01.1531195Z"
+[Licensing::Module] Connected to LicensingClient (PId: 77964, launch time: 0.00, total connection time: 0.32s)
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 4674262823310-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.01
+[Licensing::Module] Licensing Background thread has ended after 0.35s
+
+COMMAND LINE ARGUMENTS:
+C:\Program Files\Unity\Hub\Editor\6000.6.4f1\Editor\Unity.exe
+-batchmode
+-projectPath
+D:\19 - Zeldexile\Zeldexile
+-runTests
+-testPlatform
+PlayMode
+-testFilter
+Zeldexile.Tests.HookTests|Zeldexile.Tests.SwordClipFlowTests
+-testResults
+D:\19 - Zeldexile\output\tests\baseline.xml
+-logFile
+D:\19 - Zeldexile\output\tests\baseline.log
+Successfully changed project path to: D:\19 - Zeldexile\Zeldexile
+D:/19 - Zeldexile/Zeldexile
+[UnityMemory] Configuration Parameters - Can be set up in boot.config
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-gi-baking-worker=262144"
+    "memorysetup-temp-allocator-size-nav-mesh-worker=65536"
+    "memorysetup-temp-allocator-size-audio-worker=65536"
+    "memorysetup-temp-allocator-size-cloud-worker=32768"
+    "memorysetup-temp-allocator-size-gfx=262144"
+    "memorysetup-remapper-allocator-initial-capacity=32768"
+    "memorysetup-temp-allocator-size-preload-manager=33554432"
+    "memorysetup-allocator-temp-initial-block-size-main=262144"
+    "memorysetup-allocator-temp-initial-block-size-worker=262144"
+    "memorysetup-temp-allocator-size-job-worker=262144"
+    "memorysetup-temp-allocator-size-background-worker=32768"
+    "memorysetup-bucket-allocator-granularity=16"
+    "memorysetup-bucket-allocator-bucket-count=8"
+    "memorysetup-bucket-allocator-block-size=33554432"
+    "memorysetup-bucket-allocator-block-count=8"
+    "memorysetup-main-allocator-block-size=16777216"
+    "memorysetup-thread-allocator-block-size=16777216"
+    "memorysetup-main-allocator-mimalloc-enabled=1"
+    "memorysetup-gfx-main-allocator-block-size=16777216"
+    "memorysetup-gfx-thread-allocator-block-size=16777216"
+    "memorysetup-cache-allocator-block-size=4194304"
+    "memorysetup-typetree-allocator-block-size=2097152"
+    "memorysetup-profiler-bucket-allocator-granularity=16"
+    "memorysetup-profiler-bucket-allocator-bucket-count=8"
+    "memorysetup-profiler-bucket-allocator-block-size=33554432"
+    "memorysetup-profiler-bucket-allocator-block-count=8"
+    "memorysetup-profiler-allocator-block-size=16777216"
+    "memorysetup-profiler-editor-allocator-block-size=1048576"
+    "memorysetup-temp-allocator-size-main=16777216"
+    "memorysetup-job-temp-allocator-block-size=2097152"
+    "memorysetup-job-temp-allocator-block-size-background=1048576"
+    "memorysetup-job-temp-allocator-reduction-small-platforms=262144"
+Logging is directed to a specific file, skipping project log.
+Player connection [80404]  Target information:
+
+Player connection [80404]  * "[IP] 54.232.189.113 [Port] 55504 [Flags] 2 [Guid] 1924388964 [EditorId] 1924388964 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-RK6AQAI) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [80404]  * "[IP] 192.168.15.6 [Port] 55504 [Flags] 2 [Guid] 1924388964 [EditorId] 1924388964 [Version] 1048832 [Id] WindowsEditor(7,DESKTOP-RK6AQAI) [Debug] 1 [PackageName] WindowsEditor [ProjectName] Editor" 
+
+Player connection [80404] Host joined multi-casting on [225.0.0.222:54997]...
+Player connection [80404] Host joined alternative multi-casting on [225.0.0.222:34997]...
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialising UDS system complete:
+  - System type: Client
+  - Resource namespace: dc837b33d2790cae765c355ce8db5f1f
+  - Shared memory size: 1073741824
+  - Command buffer id: 1052576
+  - Command buffer size: 8192
+  - Hashmap size: 4194304
+  - Service connected: false
+[Package Manager] Connected to IPC stream "Upm-77348" after 0.3 seconds.
+[Licensing::Client] Successfully resolved entitlement details
+Library Redirect Path: Library/
+Launching Unity Data Store - C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/Tools/Unity.DataStore.exe 
+Unity Data Store artifact dir = Library/DataStore, working dir = D:/19 - Zeldexile/ZeldexileUnity Data Store running and initialised
+[Physics::Module] Selected backend (deferred post-plugins).
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Initialize engine version: 6000.6.4f1 (12bfff696524)
+[EntityIdStore] init: VM path (explicit commit), pageSize=4096, blockCount=1048576, entitiesPerBlock=256, slots reserved=4294967296 bytes
+[Subsystems] Discovering subsystems at path C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/Resources/UnitySubsystems
+[Subsystems] Discovering subsystems at path D:/19 - Zeldexile/Zeldexile/Assets
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+d3d12: failed to query info queue interface (0x80004002).
+Direct3D:
+    Version:         Direct3D 12 [level 12.2]
+    Renderer:        NVIDIA GeForce RTX 4070 Ti (ID=0x2782)
+    Vendor:          NVIDIA
+    VRAM:            11994 MB
+    App VRAM Budget: 11226 MB
+    Driver:          32.0.16.1088
+Initialize mono
+Mono path[0] = 'C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/Managed'
+Mono path[1] = 'C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/BCLExtensions/runtime/netstandard2.1'
+Mono path[2] = 'C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/MonoBleedingEdge/lib/mono/unityjit-win32'
+Mono config path = 'C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/MonoBleedingEdge/etc'
+Using monoOptions --debugger-agent=transport=dt_socket,embedding=1,server=y,suspend=n,address=127.0.0.1:56348
+CodeReloadManager initialized
+ImportWorker Server TCP listen port: 0
+AcceleratorClientConnectionCallback - disconnected - :0
+Begin MonoManager ReloadAssembly
+Registering precompiled unity dll's ...
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/PlaybackEngines/WebGLSupport/UnityEditor.WebGL.Extensions.dll
+Register platform support module: C:/Program Files/Unity/Hub/Editor/6000.6.4f1/Editor/Data/PlaybackEngines/WindowsStandaloneSupport/UnityEditor.WindowsStandalone.Extensions.dll
+Registered in 0.001908 seconds.
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+Package Manager log level set to [2]
+ScheduleIndexationOnStartup MainProcess:False IndexOnStartup:True
+Scripting: successfully reloaded assembly
+- Finished resetting the current domain, in  0.553 seconds
+Domain Reload Profiling: 986ms
+	BeginReloadAssembly (103ms)
+	RebuildCommonClasses (4ms)
+	RebuildNativeTypeToScriptingClass (12ms)
+	initialDomainReloadingComplete (56ms)
+	LoadAllAssembliesAndSetupDomain (257ms)
+		LoadAssemblies (98ms)
+		TypeCache.Refresh (171ms)
+			TypeCache.ScanAssembly (159ms)
+		AnalyzeDomain (1ms)
+	FinalizeReload (554ms)
+		SetupLoadedEditorAssemblies (0ms)
+			InitializePlatformSupportModulesInManaged (3ms)
+			BeforeProcessingInitializeOnLoad (79ms)
+			ProcessInitializeOnLoadAttributes (111ms)
+			ProcessInitializeOnLoadMethodAttributes (170ms)
+[Licensing::Client] Successfully resolved entitlement details
+Application.AssetDatabase Initial Refresh Start
+[Package Manager] Restoring resolved packages state from cache
+[Licensing::Client] Successfully resolved entitlement details
+[Package Manager] Registered 45 packages:
+  Packages from [https://packages.unity.com]:
+    com.unity.inputsystem@1.20.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.inputsystem@7a4e1a2a8194)
+    com.unity.postprocessing@3.5.4 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.postprocessing@141166b789e3)
+    com.unity.ide.rider@3.0.38 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.ide.rider@1f60b3138684)
+    com.unity.ide.visualstudio@2.0.26 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.ide.visualstudio@a99d56dec63f)
+  Built-in packages:
+    com.unity.test-framework@1.8.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.test-framework@80f691d4262b)
+    com.unity.ugui@2.6.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.ugui@0727b404f3a0)
+    com.unity.modules.accessibility@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.accessibility)
+    com.unity.modules.adaptiveperformance@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.adaptiveperformance)
+    com.unity.modules.ai@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.ai)
+    com.unity.modules.androidjni@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.androidjni)
+    com.unity.modules.animation@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.animation)
+    com.unity.modules.assetbundle@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.assetbundle)
+    com.unity.modules.audio@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.audio)
+    com.unity.modules.cloth@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.cloth)
+    com.unity.modules.director@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.director)
+    com.unity.modules.imageconversion@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.imageconversion)
+    com.unity.modules.imgui@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.imgui)
+    com.unity.modules.jsonserialize@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.jsonserialize)
+    com.unity.modules.particlesystem@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.particlesystem)
+    com.unity.modules.physics@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.physics)
+    com.unity.modules.physics2d@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.physics2d)
+    com.unity.modules.physicscore2d@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.physicscore2d)
+    com.unity.modules.screencapture@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.screencapture)
+    com.unity.modules.terrain@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.terrain)
+    com.unity.modules.terrainphysics@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.terrainphysics)
+    com.unity.modules.tetgen@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.tetgen)
+    com.unity.modules.tilemap@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.tilemap)
+    com.unity.modules.timelinefoundation@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.timelinefoundation)
+    com.unity.modules.ui@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.ui)
+    com.unity.modules.uielements@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.uielements)
+    com.unity.modules.umbra@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.umbra)
+    com.unity.modules.unityanalytics@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.unityanalytics)
+    com.unity.modules.unitywebrequest@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.unitywebrequest)
+    com.unity.modules.unitywebrequestassetbundle@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.unitywebrequestassetbundle)
+    com.unity.modules.unitywebrequestaudio@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.unitywebrequestaudio)
+    com.unity.modules.unitywebrequesttexture@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.unitywebrequesttexture)
+    com.unity.modules.unitywebrequestwww@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.unitywebrequestwww)
+    com.unity.modules.vectorgraphics@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.vectorgraphics)
+    com.unity.modules.vehicles@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.vehicles)
+    com.unity.modules.video@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.video)
+    com.unity.modules.wind@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.wind)
+    com.unity.modules.xr@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.xr)
+    com.unity.modules.subsystems@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.subsystems)
+    com.unity.modules.hierarchycore@1.0.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.modules.hierarchycore)
+    com.unity.ext.nunit@2.1.0 (location: D:\19 - Zeldexile\Zeldexile\Library\PackageCache\com.unity.ext.nunit@0198eae3b53e)
+[Subsystems] No new subsystems found in resolved package list.
+[Package Manager] Done registering packages in 0.02 seconds
+[ScriptCompilation] Requested script compilation because: AssetDatabase observed changes in script compilation related files
+Starting: C:\Program Files\Unity\Hub\Editor\6000.6.4f1\Editor\Data\Tools\BuildPipeline\bee_backend.exe --ipc --defer-dag-verification --dagfile="Library/Bee/1900b0aE.dag" --continue-on-failure --profile="Library/Bee/backend1.traceevents" ScriptAssemblies
+WorkingDir: D:/19 - Zeldexile/Zeldexile
+DisplayProgressbar: Compiling Scripts
+ExitCode: 0 Duration: 1s372ms
+[321/387    0s] ILPP-Configuration Library/ilpp-configuration.nevergeneratedoutput
+[367/387    0s] Csc Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Domain.dll (+2 others)
+[368/387    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Zeldexile.Domain.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Domain.dll, with 149 defines and 133 references
+
+processors: zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+[369/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Domain.pdb
+[370/387    0s] Csc Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Tests.EditMode.dll (+2 others)
+[371/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Domain.dll
+[372/387    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Zeldexile.Tests.EditMode.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Tests.EditMode.dll, with 147 defines and 301 references
+
+processors: zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+[373/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Tests.EditMode.pdb
+[374/387    0s] Csc Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Runtime.dll (+2 others)
+Assets\Zeldexile\Scripts\Runtime\UI\DevMenu.cs(111,17): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+
+Assets\Zeldexile\Scripts\Runtime\UI\DevMenu.cs(189,23): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+
+Assets\Zeldexile\Scripts\Runtime\Gameplay\BuildCapture.cs(127,26): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+
+Assets\Zeldexile\Scripts\Runtime\Gameplay\BuildCapture.cs(171,24): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+
+Assets\Zeldexile\Scripts\Runtime\Characters\DirectLayer.cs(15,29): warning UAC1001: Field 'Skeleton' type 'Zeldexile.Characters.HeroSkeleton' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(212,27): warning UAC1001: Field 'Idle' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\World\Interactables.cs(42,31): warning UAC1001: Field 'Weapon' type 'Zeldexile.Domain.WeaponInstance' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(214,27): warning UAC1001: Field 'Walk' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\World\Interactables.cs(119,35): warning UAC1001: Field 'Material' type 'Zeldexile.Domain.MaterialDefinition' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(215,27): warning UAC1001: Field 'Run' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(216,27): warning UAC1001: Field 'Slash' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(217,27): warning UAC1001: Field 'StartWalk' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(218,27): warning UAC1001: Field 'StopWalk' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(219,27): warning UAC1001: Field 'TurnLeft' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(220,27): warning UAC1001: Field 'TurnAround' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(221,27): warning UAC1001: Field 'CrouchWalk' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(222,27): warning UAC1001: Field 'Jump' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(223,27): warning UAC1001: Field 'RunningJump' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(224,27): warning UAC1001: Field 'Vault' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(225,27): warning UAC1001: Field 'Kick' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(226,27): warning UAC1001: Field 'Climb' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(229,27): warning UAC1001: Field 'Sprint' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(230,27): warning UAC1001: Field 'BasicAttack1' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(231,27): warning UAC1001: Field 'BasicAttack2' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(232,27): warning UAC1001: Field 'DrawSword' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(233,27): warning UAC1001: Field 'SheatheSword' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+
+Assets\Zeldexile\Scripts\Runtime\Combat\EnemyBrain.cs(24,31): warning UAC1001: Field 'Weapon' type 'Zeldexile.Domain.WeaponInstance' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+[375/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Tests.EditMode.dll
+[376/387    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Zeldexile.Runtime.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Runtime.dll, with 149 defines and 294 references
+
+processors: zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+[377/387    0s] Csc Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Editor.dll (+2 others)
+[378/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Runtime.pdb
+[379/387    0s] Csc Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Tests.PlayMode.dll (+2 others)
+Assets\Zeldexile\Tests\PlayMode\DevMenuTests.cs(21,24): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+
+Assets\Zeldexile\Tests\PlayMode\DevMenuTests.cs(23,26): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+
+Assets\Zeldexile\Tests\PlayMode\DevMenuTests.cs(66,24): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+
+Assets\Zeldexile\Tests\PlayMode\DevMenuTests.cs(67,28): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+
+Assets\Zeldexile\Tests\PlayMode\VisualPreviewTests.cs(192,61): warning CS0618: 'FindObjectsSortMode' is obsolete: 'FindObjectsSortMode has been deprecated. Use the FindObjectsByType overloads that do not take a FindObjectsSortMode parameter.'
+
+Assets\Zeldexile\Tests\PlayMode\VisualPreviewTests.cs(192,29): warning CS0618: 'Object.FindObjectsByType<T>(FindObjectsSortMode)' is obsolete: 'FindObjectsByType with FindObjectsSortMode parameter has been deprecated. Use FindObjectsByType<T>() or FindObjectsByType<T>(FindObjectsInactive) instead. InstanceID will be replaced in the future with EntityId and previous sort order cannot be maintained.'
+
+Assets\Zeldexile\Tests\PlayMode\VisualPreviewTests.cs(363,61): warning CS0618: 'FindObjectsSortMode' is obsolete: 'FindObjectsSortMode has been deprecated. Use the FindObjectsByType overloads that do not take a FindObjectsSortMode parameter.'
+
+Assets\Zeldexile\Tests\PlayMode\VisualPreviewTests.cs(363,29): warning CS0618: 'Object.FindObjectsByType<T>(FindObjectsSortMode)' is obsolete: 'FindObjectsByType with FindObjectsSortMode parameter has been deprecated. Use FindObjectsByType<T>() or FindObjectsByType<T>(FindObjectsInactive) instead. InstanceID will be replaced in the future with EntityId and previous sort order cannot be maintained.'
+[380/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Runtime.dll
+[381/387    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Zeldexile.Editor.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Editor.dll, with 147 defines and 304 references
+
+processors: zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+[382/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Editor.pdb
+[383/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Editor.dll
+[384/387    0s] ILPostProcess Library/Bee/artifacts/1900b0aE.dag/post-processed/Zeldexile.Tests.PlayMode.dll (+pdb)
+Processing assembly Library/Bee/artifacts/1900b0aE.dag/Zeldexile.Tests.PlayMode.dll, with 149 defines and 293 references
+
+processors: zzzUnity.Burst.CodeGen.BurstILPostProcessor
+
+1 processor(s) skipped this assembly
+[385/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Tests.PlayMode.pdb
+[386/387    0s] CopyFiles Library/ScriptAssemblies/Zeldexile.Tests.PlayMode.dll
+*** Tundra build success (1.34 seconds), 21 items updated, 387 evaluated
+Assets\Zeldexile\Scripts\Runtime\UI\DevMenu.cs(111,17): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+Assets\Zeldexile\Scripts\Runtime\UI\DevMenu.cs(189,23): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+Assets\Zeldexile\Scripts\Runtime\Gameplay\BuildCapture.cs(127,26): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+Assets\Zeldexile\Scripts\Runtime\Gameplay\BuildCapture.cs(171,24): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+Assets\Zeldexile\Scripts\Runtime\Characters\DirectLayer.cs(15,29): warning UAC1001: Field 'Skeleton' type 'Zeldexile.Characters.HeroSkeleton' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(212,27): warning UAC1001: Field 'Idle' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\World\Interactables.cs(42,31): warning UAC1001: Field 'Weapon' type 'Zeldexile.Domain.WeaponInstance' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(214,27): warning UAC1001: Field 'Walk' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\World\Interactables.cs(119,35): warning UAC1001: Field 'Material' type 'Zeldexile.Domain.MaterialDefinition' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(215,27): warning UAC1001: Field 'Run' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(216,27): warning UAC1001: Field 'Slash' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(217,27): warning UAC1001: Field 'StartWalk' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(218,27): warning UAC1001: Field 'StopWalk' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(219,27): warning UAC1001: Field 'TurnLeft' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(220,27): warning UAC1001: Field 'TurnAround' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(221,27): warning UAC1001: Field 'CrouchWalk' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(222,27): warning UAC1001: Field 'Jump' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(223,27): warning UAC1001: Field 'RunningJump' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(224,27): warning UAC1001: Field 'Vault' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(225,27): warning UAC1001: Field 'Kick' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(226,27): warning UAC1001: Field 'Climb' type 'Zeldexile.Characters.MotionClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(229,27): warning UAC1001: Field 'Sprint' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(230,27): warning UAC1001: Field 'BasicAttack1' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(231,27): warning UAC1001: Field 'BasicAttack2' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(232,27): warning UAC1001: Field 'DrawSword' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Characters\CharacterRig.cs(233,27): warning UAC1001: Field 'SheatheSword' type 'Zeldexile.Characters.DirectClip' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Scripts\Runtime\Combat\EnemyBrain.cs(24,31): warning UAC1001: Field 'Weapon' type 'Zeldexile.Domain.WeaponInstance' is skipped by serialization (missing the [Serializable] attribute). Refer to the Serialization rules analyzer reference. (https://docs.unity3d.com/6000.6/Documentation/Manual/script-serialization-analyzer.html#uac1001)
+Assets\Zeldexile\Tests\PlayMode\DevMenuTests.cs(21,24): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+Assets\Zeldexile\Tests\PlayMode\DevMenuTests.cs(23,26): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+Assets\Zeldexile\Tests\PlayMode\DevMenuTests.cs(66,24): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+Assets\Zeldexile\Tests\PlayMode\DevMenuTests.cs(67,28): warning CS0618: 'Object.FindFirstObjectByType<T>()' is obsolete: 'FindFirstObjectByType has been deprecated because it relies on instance ID ordering. Use FindAnyObjectByType instead, which does not depend on ordering.'
+Assets\Zeldexile\Tests\PlayMode\VisualPreviewTests.cs(192,61): warning CS0618: 'FindObjectsSortMode' is obsolete: 'FindObjectsSortMode has been deprecated. Use the FindObjectsByType overloads that do not take a FindObjectsSortMode parameter.'
+Assets\Zeldexile\Tests\PlayMode\VisualPreviewTests.cs(192,29): warning CS0618: 'Object.FindObjectsByType<T>(FindObjectsSortMode)' is obsolete: 'FindObjectsByType with FindObjectsSortMode parameter has been deprecated. Use FindObjectsByType<T>() or FindObjectsByType<T>(FindObjectsInactive) instead. InstanceID will be replaced in the future with EntityId and previous sort order cannot be maintained.'
+Assets\Zeldexile\Tests\PlayMode\VisualPreviewTests.cs(363,61): warning CS0618: 'FindObjectsSortMode' is obsolete: 'FindObjectsSortMode has been deprecated. Use the FindObjectsByType overloads that do not take a FindObjectsSortMode parameter.'
+Assets\Zeldexile\Tests\PlayMode\VisualPreviewTests.cs(363,29): warning CS0618: 'Object.FindObjectsByType<T>(FindObjectsSortMode)' is obsolete: 'FindObjectsByType with FindObjectsSortMode parameter has been deprecated. Use FindObjectsByType<T>() or FindObjectsByType<T>(FindObjectsInactive) instead. InstanceID will be replaced in the future with EntityId and previous sort order cannot be maintained.'
+Total cache size 151009444
+Total cache size after purge 151009444, took 00:00:00.2106337
+AssetDatabase: script compilation time: 2.003985s
+Begin MonoManager ReloadAssembly
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Scripting: successfully reloaded assembly
+- Finished resetting the current domain, in  0.438 seconds
+Domain Reload Profiling: 906ms
+	BeginReloadAssembly (183ms)
+		DisableScriptedObjects (21ms)
+		CreateAndSetChildDomain (34ms)
+	RebuildCommonClasses (7ms)
+	RebuildNativeTypeToScriptingClass (11ms)
+	initialDomainReloadingComplete (38ms)
+	LoadAllAssembliesAndSetupDomain (229ms)
+		LoadAssemblies (189ms)
+		TypeCache.Refresh (26ms)
+			TypeCache.ScanAssembly (21ms)
+		AnalyzeDomain (12ms)
+			BuildScriptInfoCaches (10ms)
+	FinalizeReload (438ms)
+		SetupLoadedEditorAssemblies (0ms)
+			BeforeProcessingInitializeOnLoad (83ms)
+			ProcessInitializeOnLoadAttributes (106ms)
+			ProcessInitializeOnLoadMethodAttributes (44ms)
+			AfterProcessingInitializeOnLoad (7ms)
+		AwakeInstancesAfterBackupRestoration (27ms)
+Starting new worker id: 0 with log in D:/19 - Zeldexile/Zeldexile/Logs/AssetImportWorkerHW0.log
+Importing 'GUID: 92ce5b9ad6195794198387504744ed98 - Path: Assets/Zeldexile/Resources/Shaders/Atmosphere.cginc' with importer (ShaderIncludeImporter)
+Imported 'GUID: 92ce5b9ad6195794198387504744ed98' -> (Import Result ID: '1cef5768d39d6ac94457361aaadc9b8d') in 0.009 seconds [static dependencies only]. Details - ImportResultOutputID=085281fb58e13e85bed0539307c33ffa DependenciesID=2d350dc41c80684f517e0c645764e459 StaticDependenciesID=1fa84d5a926f8e7fdb1cd20980eff8de 
+Importing 'GUID: 42f2f202c54c12a429f8b87c17ae1ca3 - Path: Assets/Zeldexile/Resources/Shaders/Toon.shader' with importer (ShaderImporter)
+Launched and connected shader compiler UnityShaderCompiler.exe after 0.02 seconds
+Imported 'GUID: 42f2f202c54c12a429f8b87c17ae1ca3' -> (Import Result ID: 'f62e09faff5152801f2ccd137659aa93') in 0.206 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=a5b43f1499e1d76052f2e21b784a6a0b DependenciesID=9c0433ab5db1171f1cf6eac4f1b2675d StaticDependenciesID=b7ebbf457b2a19a213ba8e3414da871f 
+Importing 'GUID: 33eb20ed374b2dc479f32ffd642d9aae - Path: Assets/Zeldexile/Resources/Shaders/ToonOutline.shader' with importer (ShaderImporter)
+Imported 'GUID: 33eb20ed374b2dc479f32ffd642d9aae' -> (Import Result ID: 'b54d3d3a86ab9c07c43f56cf9d9af78b') in 0.165 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=26789cdf4c5c66ec9ca6a1a111666266 DependenciesID=2393b73e20c8ed408f055b5a4833a235 StaticDependenciesID=e5af0b14a3260df454c83bdfd58b1a68 
+Importing 'GUID: d3c1451234109d74db5814f76d59a0ef - Path: Assets/Zeldexile/Resources/Shaders/Stream.shader' with importer (ShaderImporter)
+Imported 'GUID: d3c1451234109d74db5814f76d59a0ef' -> (Import Result ID: 'a727deda6d4e173697483ddf74acee88') in 0.003 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=2cfa4ded8965cb3baaef143c41163cdf DependenciesID=76fcbb92e50be3897bc413d9ed8b420b StaticDependenciesID=b1f7e368404053cbc22042564705e3c5 
+Importing 'GUID: f3747dcda9e2f3a469c879f7e99e5786 - Path: Assets/Zeldexile/Resources/Shaders/Sky.shader' with importer (ShaderImporter)
+Imported 'GUID: f3747dcda9e2f3a469c879f7e99e5786' -> (Import Result ID: '0653f18c1a9ea6e7538f24efc04af1e2') in 0.002 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=53c1d13bae6c459d37f45af07ac426dd DependenciesID=98f7990223633579c3e8fc55a5251540 StaticDependenciesID=6ef2e21bcd1e77654b7124ecdedf9f8e 
+Importing 'GUID: 86b9a0dddf9576646aabe1fe63a0e91a - Path: Assets/Zeldexile/Resources/Shaders/Grass.shader' with importer (ShaderImporter)
+Imported 'GUID: 86b9a0dddf9576646aabe1fe63a0e91a' -> (Import Result ID: '58e689145615c065674fec29ba16e239') in 0.002 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=868844eaf491ba5c860bcee18b48b4c5 DependenciesID=519f7a3b7e592eab528cd7cf4d7dd5f3 StaticDependenciesID=3c3cb5631029d363ee50b72daed8a6ef 
+Importing 'GUID: 07a6145d88095ba4a868787d53a92a45 - Path: Assets/Zeldexile/Resources/Shaders/ToonOutlineSmooth.shader' with importer (ShaderImporter)
+Imported 'GUID: 07a6145d88095ba4a868787d53a92a45' -> (Import Result ID: 'ca11e0e4c7e6367669c99ce8a9e84d4d') in 0.151 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=92a6c064a932c4b70aeda3063f06bf9b DependenciesID=2276be1bb0217efbc0781340e2d0a599 StaticDependenciesID=9c5154a332b56e8a0b8238033a2d8d35 
+Importing 'GUID: a82745d26dee34844b946fb5f2f7341c - Path: Assets/Zeldexile/Resources/Shaders/SoftParticle.shader' with importer (ShaderImporter)
+Imported 'GUID: a82745d26dee34844b946fb5f2f7341c' -> (Import Result ID: 'ccaf470c1542a9165cffee5fad7bee83') in 0.002 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=afcb23c11db33184eb0429202adfb8ea DependenciesID=fe2d2416bd144beebd5637fbee3e906d StaticDependenciesID=e1f39edb0a311107facdbfa6c3c70f15 
+Importing 'GUID: e94268835bf3a7b4e9903778100004cd - Path: Assets/Zeldexile/Resources/Shaders/ToonOutlineTextured.shader' with importer (ShaderImporter)
+Imported 'GUID: e94268835bf3a7b4e9903778100004cd' -> (Import Result ID: '0928891f4347c6a49c8ccbd5ed0059b1') in 0.105 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=e39ab8636bd18f593b546625c009392a DependenciesID=197ad3996063badb0b22b44ad2171a7a StaticDependenciesID=afe0172fa559c77ade1e85b0acaa47e3 
+Importing 'GUID: 2a7c0a98a2376db40b4e99ef0dd761f8 - Path: Assets/Zeldexile/Resources/Shaders/Water.shader' with importer (ShaderImporter)
+Imported 'GUID: 2a7c0a98a2376db40b4e99ef0dd761f8' -> (Import Result ID: '1c7974ad01bcd8e16caf492c91c341aa') in 0.002 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=631c2031addc1e8bf7eaf35513aa69ff DependenciesID=d82cfaf804d4f89d487a260ad2518a50 StaticDependenciesID=79022062ac1c42892e6ef894460e9aa4 
+Importing 'GUID: 8e86f2c89f5061b43b715de5a2b73c36 - Path: Assets/Zeldexile/Resources/Shaders/Foliage.shader' with importer (ShaderImporter)
+Imported 'GUID: 8e86f2c89f5061b43b715de5a2b73c36' -> (Import Result ID: '3e1efeb1bba8c29aaca76b8f68c64cb3') in 0.166 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=2c1cff9f51f0c382627ca061947453b6 DependenciesID=1787d55dbb3fd449bc10ed921673265a StaticDependenciesID=04b483b817904c9ec296ef371c16d14a 
+Importing 'GUID: 8e6f10e4e075cf94f805d541ba6e47dd - Path: Assets/Zeldexile/Resources/Shaders/Terrain.shader' with importer (ShaderImporter)
+Imported 'GUID: 8e6f10e4e075cf94f805d541ba6e47dd' -> (Import Result ID: '0f85443867c5a06a1a10c58e1f9d7a58') in 0.010 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=97636ce1f46c25ab652b05dde73b969e DependenciesID=361320bf0275afe0d2f2ded0c63d1bc9 StaticDependenciesID=aeab3090b1e9203d1175ff6989bb4512 
+Importing 'GUID: af86596f80d1d2d43ae8895a89ddb577 - Path: Assets/Zeldexile/Resources/Shaders/FoliageOutline.shader' with importer (ShaderImporter)
+Imported 'GUID: af86596f80d1d2d43ae8895a89ddb577' -> (Import Result ID: 'a0b64ffddc452d1ead2253616fb26f94') in 0.168 seconds [static and dynamic dependencies]. Details - ImportResultOutputID=4fcb7c61588fb88451bc2c30b0c31dd3 DependenciesID=383da277fd48592df2cb3972e8d5bc03 StaticDependenciesID=a2a715978e1adcc7098e068d711421f2 
+Importing 'GUID: 7169d486cc08ee0439d72844ac9ee48d - Path: Assets/Zeldexile/Resources/World/Regions/vale_inicial.json' with importer (TextScriptImporter)
+Imported 'GUID: 7169d486cc08ee0439d72844ac9ee48d' -> (Import Result ID: '1df9f4ad42ff0525a91c2df444d66ea6') in 0.001 seconds [static dependencies only]. Details - ImportResultOutputID=d1180a5ff931c54d381259b2ab232af0 DependenciesID=7e099d1b36841c8c667c5cbfd8061a92 StaticDependenciesID=11ad4a832a95c7833da9c57eb4bd0de9 
+Shader error in 'Zeldexile/Terrain': undeclared identifier 'ZxGroundPatch' at line 33 (on dx11)
+
+Asset Pipeline Refresh (id=159856544f8d5294eaa168a8d2ea827d): Total: 4.266 seconds - Initiated by InitialRefreshV2(ForceSynchronousImport)
+	(Values over 0.05ms)
+	Summary:
+		Imports: total=14 (actual=14, local cache=0, cache server=0)
+		Asset DB Process Time: managed=1 ms, native=1613 ms
+		Asset DB Callback time: managed=73 ms, native=54 ms
+		Scripting: domain reloads=1, domain reload time=501 ms, compile time=2006 ms, other=15 ms
+		Project Asset Count: scripts=416, non-scripts=570
+		Asset File Changes: new=0, changed=14, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokePackagesCallback: 19.003ms
+	ApplyChangesToAssetFolders: 0.414ms
+	Scan: 43.182ms
+	Collect global state as custom dependencies: 6.026ms
+	OnSourceAssetsModified: 1.274ms
+	CategorizeScriptCompilationAssets: 6.062ms
+	ProcessAssetsWithTransientArtifactChanges: 13.021ms
+	CategorizeAssets: 6.502ms
+	CompileScripts: 2005.906ms
+	ImportOutOfDateAssets: 1453.933ms (439.328ms without children)
+		ImportManagerImport: 1004.331ms (1.508ms without children)
+			UpdateCategorizedAssets: 0.107ms
+		UnloadImportedAssets: 1.703ms
+		ReloadImportedAssets: 5.955ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.113ms
+		ImportSchedulerStart: 8.450ms
+	PostProcessAllAssets: 108.219ms
+		ShaderAssetModifiedCallback 33.650ms
+		VCAutoAddAssetPostprocess 0.864ms
+		RaytracingShaderImportPostprocess 0.128ms
+		ComputeShaderImportPostprocess 0.108ms
+		PostProcessCallbackCreateDeferredMaterials 0.075ms
+		MonoPostProcessAllAssets: 72.551ms
+			AssetPostprocessor.OnPostprocessAllAssets 28.073ms
+			WindowAssetPostprocessingWatcher.OnPostprocessAllAssets 7.338ms
+			StyleCatalogPostProcessor.OnPostprocessAllAssets 6.510ms
+			BuilderAssetPostprocessor.OnPostprocessAllAssets 5.145ms
+			SyncVS.PostprocessSyncProject 2.689ms
+			AssetChangedListener.OnPostprocessAllAssets 1.875ms
+			EditModeScopePostprocessor.OnPostprocessAllAssets 1.099ms
+			RetainedModeAssetPostprocessor.OnPostprocessAllAssets 1.065ms
+			SpeedTree9Postprocessor.OnPostprocessAllAssets 0.582ms
+			ArtifactBrowserPostProcessor.OnPostprocessAllAssets 0.569ms
+			TextAssetPostProcessor.OnPostprocessAllAssets 0.526ms
+			CubeLutAssetImporter.OnPostprocessAllAssets 0.356ms
+			InputActionAssetPostprocessor.OnPostprocessAllAssets 0.346ms
+			TMPro_TexturePostProcessor.OnPostprocessAllAssets 0.336ms
+			InputActionJsonNameModifierAssetProcessor.OnPostprocessAllAssets 0.256ms
+			ReferencedClipsPostProcessor.OnPostprocessAllAssets 0.234ms
+			AudioMixerPostprocessor.OnPostprocessAllAssets 0.221ms
+			AssetEvents.OnPostprocessAllAssets 0.192ms
+			TerrainToolbarOverlayPostProcessor.OnPostprocessAllAssets 0.191ms
+			ProjectSettingsPostprocessor.OnPostprocessAllAssets 0.154ms
+			AssetDatabaseCallbacks.OnPostprocessAllAssets 0.133ms
+			SpeedTreePostProcessor.OnPostprocessAllAssets 0.110ms
+			ThemePostprocessor.OnPostprocessAllAssets 0.107ms
+			ConfigAssetsTracker.OnPostprocessAllAssets 0.106ms
+			ScenarioDriftAssetsTracker.OnPostprocessAllAssets 0.094ms
+			RenderPipelineGlobalSettingsPostprocessor.OnPostprocessAllAssets 0.067ms
+			AudioContainerPostProcessor.OnPostprocessAllAssets 0.056ms
+	PostAssetChangesProfiler: 0.876ms
+	UnloadStreamsBegin: 1.063ms
+	PersistCurrentRevisions: 0.080ms
+	GenerateScriptTypeHashes: 0.803ms
+	GenerateScriptTypeSerializationHashes: 1.767ms
+	Untracked: 578.734ms
+
+Application.AssetDatabase Initial Refresh End
+Scanning for USB devices : 7.910ms
+Initializing Unity extensions:
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[MODES] Loading mode Default (0) for mode-current-id-Zeldexile
+Unloading 38 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 1536 unused Assets / (5.3 MB). Loaded Objects now: 2255.
+Memory consumption went from 259.2 MB to 254.0 MB.
+Total: 5.254500 ms (FindLiveObjects: 0.175800 ms CreateObjectMapping: 0.048500 ms MarkObjects: 3.886400 ms  DeleteObjects: 1.023900 ms)
+
+[Project] Loading completed in 6.863 seconds
+	Project init time: 				6.272 seconds
+		Template init time: 		0.000 seconds
+		Package Manager init time: 		0.253 seconds
+		Asset Database init time: 		0.177 seconds
+		Global illumination init time: 	0.003 seconds
+		Assemblies load time: 			1.026 seconds
+		Unity extensions init time: 	0.003 seconds
+		Asset Database refresh time: 	4.266 seconds
+	Scene opening time: 			0.068 seconds
+##utp:{"type":"ProjectInfo","version":2,"phase":"Immediate","time":1792602487673,"processId":77348,"projectLoad":6.8633858,"projectInit":6.2721155,"templateInit":0.0,"packageManagerInit":0.2525514,"assetDatabaseInit":0.1771604,"globalIlluminationInit":0.002542,"assembliesLoad":1.0256091,"unityExtensionsInit":0.0029733,"assetDatabaseRefresh":4.2658479,"sceneOpening":0.0681178}
+##utp:{"type":"EditorInfo","version":2,"phase":"Immediate","time":1792602487673,"processId":77348,"editorVersion":"6000.6.4f1 (12bfff696524)","branch":"6000.6/staging","buildType":"Release","platform":"Windows"}
+[Licensing::Client] Successfully resolved entitlement details
+Running tests for ExecutionSettings with details:
+targetPlatform = 
+playerHeartbeatTimeout = 600
+filters[0] = 
+   Filter with settings:
+   testMode = PlayMode
+   targetPlatform = 
+   testNames = null
+   groupNames = Zeldexile.Tests.HookTests|Zeldexile.Tests.SwordClipFlowTests
+   categoryNames = null
+   assemblyNames = null
+ignoreTests = {}
+featureFlags = null
+
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+UnityEditor.TestTools.TestRunner.CommandLineTest.Executer:InitializeAndExecuteRun (string[]) (at ./Library/PackageCache/com.unity.test-framework@80f691d4262b/UnityEditor.TestRunner/CommandLineTest/Executer.cs:53)
+UnityEditor.TestTools.TestRunner.CommandLineTest.TestStarter:InitializeAndExecuteRun () (at ./Library/PackageCache/com.unity.test-framework@80f691d4262b/UnityEditor.TestRunner/CommandLineTest/TestStarter.cs:64)
+UnityEditor.EditorApplication:Internal_CallUpdateFunctions ()
+
+(Filename: ./Library/PackageCache/com.unity.test-framework@80f691d4262b/UnityEditor.TestRunner/CommandLineTest/Executer.cs Line: 53)
+
+Start Indexing on Editor startup
+[Indexing] Starting Initial Indexing for Assets
+[UnityConnectServicesConfig] config is NOT valid, switching to default
+Created GICache directory at C:/Users/BillyFall/AppData/LocalLow/Unity/Caches/GiCache. Took: 0.025s, timestamps: [6.865 - 6.890]
+Unloading 2 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 0 unused Assets / (0 B). Loaded Objects now: 2405.
+Memory consumption went from 262.1 MB to 262.1 MB.
+Total: 4.955900 ms (FindLiveObjects: 0.164100 ms CreateObjectMapping: 0.023200 ms MarkObjects: 4.603400 ms  DeleteObjects: 0.007700 ms)
+
+Importing 'GUID: d6ebd5805717a7142adecf220120749e - Path: Assets/InitTestScenec3aed54e-61e0-4efe-aedd-903b9c38f80d.unity' with importer (DefaultImporter)
+Imported 'GUID: d6ebd5805717a7142adecf220120749e' -> (Import Result ID: '616d1b2669ca7b05d02d88f4b58ddbf9') in 0.001 seconds [static dependencies only]. Details - ImportResultOutputID=bed69ec81396e5f23dd723b6b8e70196 DependenciesID=6200dfa7e3e7a75667651c7fadfe714c StaticDependenciesID=b391524965b612884d431d16d50e8c95 
+Asset Pipeline Refresh (id=96ee3563cfb763b4aa997eb53a58c05e): Total: 0.022 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+Reloading assemblies for play mode.
+Reloading assemblies after forced synchronous recompile.
+Begin MonoManager ReloadAssembly
+Worker ready: AssetImportWorkerHW0 0
+Native extension for WindowsStandalone target not found
+Native extension for WebGL target not found
+ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True
+Scripting: successfully reloaded assembly
+- Finished resetting the current domain, in  0.540 seconds
+Domain Reload Profiling: 1000ms
+	BeginReloadAssembly (284ms)
+		DisableScriptedObjects (25ms)
+		CreateAndSetChildDomain (138ms)
+	RebuildCommonClasses (8ms)
+	RebuildNativeTypeToScriptingClass (12ms)
+	initialDomainReloadingComplete (40ms)
+	LoadAllAssembliesAndSetupDomain (116ms)
+		LoadAssemblies (94ms)
+		TypeCache.Refresh (4ms)
+		AnalyzeDomain (3ms)
+	FinalizeReload (540ms)
+		SetupLoadedEditorAssemblies (0ms)
+			BeforeProcessingInitializeOnLoad (73ms)
+			ProcessInitializeOnLoadAttributes (94ms)
+			ProcessInitializeOnLoadMethodAttributes (91ms)
+			AfterProcessingInitializeOnLoad (7ms)
+		AwakeInstancesAfterBackupRestoration (33ms)
+No restricted APIs configured; Validation skipped.
+Checking 2 assemblies for restricted APIs found 0 usage(s) in 3 ms
+
+Asset Pipeline Refresh (id=c74f0701a2abe734d920ea14d4432013): Total: 1.250 seconds - Initiated by StopAssetImportingV2(ForceSynchronousImport | ForceDomainReload)
+	(Values over 0.05ms)
+	Summary:
+		Imports: total=0 (actual=0, local cache=0, cache server=0)
+		Asset DB Process Time: managed=0 ms, native=609 ms
+		Asset DB Callback time: managed=126 ms, native=22 ms
+		Scripting: domain reloads=1, domain reload time=489 ms, compile time=2 ms, other=0 ms
+		Project Asset Count: scripts=416, non-scripts=571
+		Asset File Changes: new=0, changed=0, moved=0, deleted=0
+		Scan Filter Count: 0
+	InvokePackagesCallback: 1.225ms
+	ApplyChangesToAssetFolders: 0.150ms
+	Collect global state as custom dependencies: 0.557ms
+	ProcessAssetsWithTransientArtifactChanges: 28.519ms
+	CategorizeAssets: 5.164ms
+	CompileScripts: 1.731ms
+	ImportOutOfDateAssets: 541.645ms (541.238ms without children)
+		UnloadImportedAssets: 0.142ms
+		EnsureUptoDateAssetsAreRegisteredWithGuidPM: 0.094ms
+		ImportSchedulerStart: 0.165ms
+	PostProcessAllAssets: 148.261ms
+		PostProcessCallbackCreateDeferredMaterials 4.063ms
+		ShaderAssetModifiedCallback 2.095ms
+		AssemblyValidation.PostprocessAllAssets 1.396ms
+		RaytracingShaderImportPostprocess 0.846ms
+		ComputeShaderImportPostprocess 0.829ms
+		SpeedTreeImporter.PostprocessAllAssets 0.707ms
+		LocalizationDatabase.AssetDatabasePostprocessCallback 0.391ms
+		BlockShaderImporter.PostprocessAllAssets 0.348ms
+		XRBuildSystem.XRAssetImported 0.059ms
+		MonoPostProcessAllAssets: 126.215ms
+			SyncVS.PostprocessSyncProject 77.526ms
+			StyleCatalogPostProcessor.OnPostprocessAllAssets 7.275ms
+			AssetPostprocessor.OnPostprocessAllAssets 6.921ms
+			InputActionAssetPostprocessor.OnPostprocessAllAssets 4.576ms
+			InputActionJsonNameModifierAssetProcessor.OnPostprocessAllAssets 4.562ms
+			WindowAssetPostprocessingWatcher.OnPostprocessAllAssets 3.735ms
+			BuilderAssetPostprocessor.OnPostprocessAllAssets 3.730ms
+			TextAssetPostProcessor.OnPostprocessAllAssets 2.982ms
+			AssetChangedListener.OnPostprocessAllAssets 2.493ms
+			CubeLutAssetImporter.OnPostprocessAllAssets 1.459ms
+			SpeedTree9Postprocessor.OnPostprocessAllAssets 1.016ms
+			RetainedModeAssetPostprocessor.OnPostprocessAllAssets 0.931ms
+			ProjectSettingsPostprocessor.OnPostprocessAllAssets 0.672ms
+			ArtifactBrowserPostProcessor.OnPostprocessAllAssets 0.341ms
+			ReferencedClipsPostProcessor.OnPostprocessAllAssets 0.212ms
+			EditModeScopePostprocessor.OnPostprocessAllAssets 0.212ms
+			TMPro_TexturePostProcessor.OnPostprocessAllAssets 0.205ms
+			AudioMixerPostprocessor.OnPostprocessAllAssets 0.185ms
+			AssetEvents.OnPostprocessAllAssets 0.175ms
+			ThemePostprocessor.OnPostprocessAllAssets 0.142ms
+			TerrainToolbarOverlayPostProcessor.OnPostprocessAllAssets 0.141ms
+			SpeedTreePostProcessor.OnPostprocessAllAssets 0.135ms
+			AssetDatabaseCallbacks.OnPostprocessAllAssets 0.110ms
+			ConfigAssetsTracker.OnPostprocessAllAssets 0.090ms
+			RenderPipelineGlobalSettingsPostprocessor.OnPostprocessAllAssets 0.080ms
+			ScenarioDriftAssetsTracker.OnPostprocessAllAssets 0.079ms
+	PostAssetChangesProfiler: 1.020ms
+	GenerateScriptTypeHashes: 0.662ms
+	GenerateScriptTypeSerializationHashes: 1.420ms
+	Untracked: 505.563ms
+
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Deserialize:            0.650 ms
+	Integration:            19.862 ms
+	Integration of assets:  0.001 ms
+	Thread Wait Time:       0.007 ms
+	Total Operation Time:   20.519 ms
+[MODES] ModeService[none].Initialize
+[MODES] ModeService[none].LoadModes
+[Licensing::Client] Successfully resolved entitlement details
+Saving results to: D:\19 - Zeldexile\output\tests\baseline.xml
+Unloading 43 Unused Serialized files (Serialized files now loaded: 0)
+Loaded scene 'Temp/__Backupscenes/0.backup'
+	Deserialize:            0.337 ms
+	Integration:            4.063 ms
+	Integration of assets:  0.001 ms
+	Thread Wait Time:       0.007 ms
+	Total Operation Time:   4.408 ms
+Unloading 3717 unused Assets / (23.1 MB). Loaded Objects now: 4621.
+Memory consumption went from 335.5 MB to 312.4 MB.
+Total: 6.190900 ms (FindLiveObjects: 0.515800 ms CreateObjectMapping: 0.137700 ms MarkObjects: 4.451100 ms  DeleteObjects: 0.912200 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 0 unused Assets / (Unknown). Loaded Objects now: 4626.
+Memory consumption went from 289.4 MB to 289.4 MB.
+Total: 4.930500 ms (FindLiveObjects: 0.257700 ms CreateObjectMapping: 0.050700 ms MarkObjects: 4.448300 ms  DeleteObjects: 0.009300 ms)
+
+Asset Pipeline Refresh (id=220c803573bfd994bb1e372e1f54bf2c): Total: 0.015 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+DisplayProgressbar: Undo
+Test run completed. Exiting with code 0 (Ok). Run completed.
+UnityEngine.Debug:ExtractStackTraceNoAlloc (byte*,int,string)
+UnityEngine.StackTraceUtility:ExtractStackTrace ()
+UnityEngine.DebugLogHandler:Internal_Log (UnityEngine.LogType,UnityEngine.LogOption,string,UnityEngine.Object)
+UnityEngine.DebugLogHandler:LogFormat (UnityEngine.LogType,UnityEngine.Object,string,object[])
+UnityEngine.Logger:Log (UnityEngine.LogType,object)
+UnityEngine.Debug:Log (object)
+UnityEditor.TestTools.TestRunner.CommandLineTest.Executer:ExitApplication (UnityEditor.TestTools.TestRunner.CommandLineTest.Executer/ReturnCodes,string) (at ./Library/PackageCache/com.unity.test-framework@80f691d4262b/UnityEditor.TestRunner/CommandLineTest/Executer.cs:81)
+UnityEditor.TestTools.TestRunner.CommandLineTest.Executer:ExitIfRunIsCompleted () (at ./Library/PackageCache/com.unity.test-framework@80f691d4262b/UnityEditor.TestRunner/CommandLineTest/Executer.cs:74)
+UnityEditor.EditorApplication:Internal_CallUpdateFunctions ()
+
+(Filename: ./Library/PackageCache/com.unity.test-framework@80f691d4262b/UnityEditor.TestRunner/CommandLineTest/Executer.cs Line: 81)
+
+MonoPathRemapper: Attempts to remap: 14016; Successful remaps: 3902
+Serialized file version minimum: 23, current 23
+Importing 'GUID: 00000000000000004000000000000000 - Path: ProjectSettings/ProjectSettings.asset' with importer (LibraryAssetImporter)
+Imported 'GUID: 00000000000000004000000000000000' -> (Import Result ID: '24fb92afcff1e37cf6afe75ff10002a4') in 0.003 seconds [static dependencies only]. Details - ImportResultOutputID=054c890a8f4b6dddbea933bc5e4b7df4 DependenciesID=8f070a9da16437e04915e3b51d3fb405 StaticDependenciesID=efc12af48931284c8af08a1d979335db 
+Asset Pipeline Refresh (id=b7a496eeedd594341bfde56c87f0f273): Total: 0.009 seconds - Initiated by StopAssetImportingV2(NoUpdateAssetOptions)
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input Polling Thread exited.
+Input System module state changed to: Shutdown.
+[Licensing::IpcConnector] LicenseClient-BillyFall-notifications channel disconnected successfully.
+[Licensing::IpcConnector] LicenseClient-BillyFall channel disconnected successfully.
+Shut down.
+Lingering sessions upon destruction of worker manager
+Unity Data Store service was successfully shut down
+UDS shutting down local client system
+Shut down UDS service system complete
+AcceleratorClientConnectionCallback - disconnected - :0
+Cleanup mono
+CodeReloadManager destroyed
+abort_threads: Failed aborting id: 0000000000013BA0, mono_thread_manage will ignore it
+
+abort_threads: Failed aborting id: 0000000000013114, mono_thread_manage will ignore it
+
+abort_threads: Failed aborting id: 0000000000013BA0, mono_thread_manage will ignore it
+
+abort_threads: Failed aborting id: 0000000000013114, mono_thread_manage will ignore it
+
+debugger-agent: Unable to listen on 5036
+VBCSCompilerPreWarmer: requested VBCSCompiler shutdown
+Checking for leaked weakptr:
+  Found no leaked weakptrs.
+[Package Manager] Server process was shutdown
+##utp:{"type":"MemoryLeaks","version":2,"phase":"Immediate","time":1792602506198,"processId":77348,"allocatedMemory":11973065,"memoryLabels":[{"Default":221274},{"Permanent":15516},{"NewDelete":74359},{"Thread":4205560},{"Manager":51069},{"VertexData":8},{"Geometry":816},{"Texture":24},{"Shader":850359},{"Material":132},{"GfxDevice":58008},{"Animation":952},{"FreeType":8},{"FontEngine":736},{"Physics":1970},{"Physics2D":16},{"Serialization":33528},{"Input":42840},{"JobScheduler":256},{"TextLib":280},{"Mono":48},{"ScriptingNativeRuntime":1243480},{"BaseObject":47536},{"Resource":1444},{"Renderer":2504},{"Transform":4685},{"File":4416},{"WebCam":616},{"Culling":32},{"Terrain":11442},{"Wind":24},{"STL":40},{"String":500968},{"StaticString":3808},{"Utility":2676982},{"Curl":2579},{"PoolAlloc":2168},{"AI":80},{"TypeTree":17165},{"ScriptManager":18984},{"CodeReload":448},{"RuntimeInitializeOnLoadManager":64},{"Sprites":102},{"SpriteAtlas":120},{"GI":7816},{"Director":8296},{"CloudService":432},{"WebRequest":552},{"VR":49650},{"SceneManager":608},{"Video":208},{"LazyScriptCache":32},{"Camera":729},{"Secure":2377},{"SerializationCache":9256},{"APIUpdating":10320},{"Subsystems":336},{"VirtualTexturing":57888},{"StaticSafetyDebugInfo":278528},{"Analytics":464},{"Hierarchy":1188},{"UIElements":40},{"CoreStats":14456},{"Identifiers":7152},{"Gui":128},{"EditorUtility":115452},{"VersionControl":8},{"Undo":931},{"AssetDatabase":1241227},{"AssetImporter":40},{"EditorGi":328},{"UnityConnect":40465},{"Upm":1912},{"UpmDiagnostics":8},{"AssetCompliance":96},{"DrivenProperties":72},{"LocalIPC":268},{"ProfilerEditor":9746},{"CoreBusinessMetrics":3210},{"Windowing":456},{"Licensing":12576},{"AssetReference":32},{"IPCStream":32}]}

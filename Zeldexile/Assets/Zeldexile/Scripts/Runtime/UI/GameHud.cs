@@ -12,7 +12,7 @@ using Zeldexile.World.Atmosphere;
 namespace Zeldexile.UI
 {
     /// <summary>Live combat and exploration HUD, plus pouch, cooking and prayer screens.</summary>
-    public sealed class GameHud : MonoBehaviour
+    public sealed partial class GameHud : MonoBehaviour
     {
         public PlayerCharacter Character;
         public PlayerMotor Motor;
@@ -29,7 +29,9 @@ namespace Zeldexile.UI
             None,
             Pouch,
             Cooking,
-            Statue
+            Statue,
+            Map,
+            Skills
         }
 
         private struct Popup
@@ -78,6 +80,7 @@ namespace Zeldexile.UI
             if (_subscribed || Character == null) return;
             _subscribed = true;
             if (Motor != null) Motor.PerfectDodged += OnPerfectDodge;
+            if (Caster != null) Caster.LackedMana += OnLackedMana;
             Character.Announced += Announce;
             CookingPot.Opened += OnPotOpened;
             GoddessStatue.Opened += OnStatueOpened;
@@ -89,6 +92,7 @@ namespace Zeldexile.UI
             if (!_subscribed) return;
             _subscribed = false;
             if (Motor != null) Motor.PerfectDodged -= OnPerfectDodge;
+            if (Caster != null) Caster.LackedMana -= OnLackedMana;
             if (Character != null) Character.Announced -= Announce;
             CookingPot.Opened -= OnPotOpened;
             GoddessStatue.Opened -= OnStatueOpened;
@@ -115,6 +119,9 @@ namespace Zeldexile.UI
 
         /// <summary>The hero kneels at the pot and at the statue while their screens are open.</summary>
         public bool Kneeling => _screen == Screen.Cooking || _screen == Screen.Statue;
+        /// <summary>Null where there is no open world around (the trial island).</summary>
+        internal WorldMap Map { get; private set; }
+        internal bool MapOpen => _screen == Screen.Map;
         internal bool Praying => _screen == Screen.Statue;
 
         private void Open(Screen screen)
@@ -125,6 +132,11 @@ namespace Zeldexile.UI
             _lastDish = null;
             _ingredients = Vector2.zero;
             _recipe = _blessing = null;
+            _listen = -1;
+            _bindNote = null;
+            _skillLines = null;
+            // Kneeling at a statue or at a cooking fire fills the flasks.
+            if (Kneeling) Character.RefillFlasks();
             Input.GameplayBlocked = screen != Screen.None;
         }
 
@@ -136,6 +148,22 @@ namespace Zeldexile.UI
         private void Update()
         {
             if (Input == null) return;
+            // Ask for the painted sheets as soon as the region stands, so the first opening is immediate.
+            if (SkillsOpen && TickBinding()) return;
+            if (Input.SkillsPressed && (SkillsOpen || _screen == Screen.None && !Input.GameplayBlocked))
+            {
+                Open(SkillsOpen ? Screen.None : Screen.Skills);
+                return;
+            }
+            var world = Gameplay.RegionWorld.Current;
+            if (Map == null && world != null && world.Atlas != null && world.Atlas.Regions.Count > 0) Map = new WorldMap(world.Atlas);
+            if (Input.MapPressed && Map != null && (MapOpen || _screen == Screen.None && !Input.GameplayBlocked))
+            {
+                Open(MapOpen ? Screen.None : Screen.Map);
+                if (MapOpen) Map.Open(Character.transform.position);
+                return;
+            }
+            if (MapOpen && !Input.MenuPressed) Map.Tick(Character.transform.position, PlayerInputReader.PresentationDelta);
             if (Input.MenuPressed)
             {
                 Open(_screen == Screen.None ? Screen.Pouch : Screen.None);
@@ -189,17 +217,20 @@ namespace Zeldexile.UI
         private static readonly Color Blue = new Color32(148, 218, 255, 255);
         private static readonly Color Dark = new Color32(12, 28, 34, 235);
         private readonly GUIContent _content = new GUIContent();
-        private static readonly string[] RuneKeys = { "RUNA  1", "RUNA  2", "RUNA  3", "RUNA  4" };
         private readonly string[] _gearStats = new string[3];
         private readonly int[] _gearValues = { -1, -1, -1 };
-        private int _cooldown = -1, _minute = -1, _degrees = int.MinValue, _day = -1;
-        private string _waiting, _time, _reading, _date;
+        private int _minute = -1, _degrees = int.MinValue, _day = -1;
+        private string _time, _reading, _date;
         private int _effectSeconds = -1;
         private FoodEffect _effect;
         private int _effectLevel;
         private string _effectText;
 
-        private void OnDestroy() => _ink?.Dispose();
+        private void OnDestroy()
+        {
+            _ink?.Dispose();
+            _vitals?.Dispose();
+        }
 
         private static GUIStyle Letter(int size, bool bold = false, TextAnchor align = TextAnchor.MiddleLeft)
         {
@@ -219,8 +250,10 @@ namespace Zeldexile.UI
         {
             if (CaptureWithoutUI || Character == null || (_hidden && _screen == Screen.None)) return;
             EnsureStyles();
-            if (Kneeling || (!_hidden && Event.current.type == EventType.Repaint))
+            bool paint = Event.current.type == EventType.Repaint;
+            if (Kneeling || SkillsOpen || ((!_hidden || MapOpen) && paint))
             {
+                EnsureVitals();
                 if (_ink == null)
                 {
                     _ink = new HudInk();
@@ -239,6 +272,11 @@ namespace Zeldexile.UI
                 }
                 var w = UnityEngine.Screen.width;
                 var h = UnityEngine.Screen.height;
+                if (MapOpen)
+                {
+                    Map.Draw(_ink, Character.transform, ViewCamera);
+                    return;
+                }
                 if (Kneeling)
                 {
                     DrawRest(w, h);
@@ -251,16 +289,27 @@ namespace Zeldexile.UI
                 try
                 {
                     GUI.matrix = previous * Matrix4x4.Scale(new Vector3(_scale, _scale, 1f));
-                    DrawFocusOverlay();
-                    DrawEnemies();
-                    DrawPopups();
-                    DrawStaminaWheel();
-                    DrawEquipment(DrawHearts(out float heartsRight));
-                    DrawWorldPanel();
-                    if (_screen == Screen.None) DrawCompass(heartsRight);
-                    DrawBanner();
-                    DrawLog();
-                    if (_screen == Screen.None) DrawPromptsAndCrosshair();
+                    if (paint && SkillsOpen)
+                    {
+                        // The world waits, dimmed, behind the skill screen; the bar stays to show the result.
+                        Fill(new Rect(0f, 0f, _width, _height), new Color(0.02f, 0.05f, 0.07f, 0.5f));
+                        DrawVitalsBar();
+                    }
+                    else if (paint && !_hidden)
+                    {
+                        DrawFocusOverlay();
+                        DrawEnemies();
+                        DrawPopups();
+                        DrawStaminaWheel();
+                        DrawEquipment(13f);
+                        DrawWorldPanel();
+                        if (_screen == Screen.None) DrawCompass();
+                        DrawBanner();
+                        DrawLog();
+                        DrawVitalsBar();
+                        if (_screen == Screen.None) DrawPromptsAndCrosshair();
+                    }
+                    if (SkillsOpen) DrawSkills();
                 }
                 finally { GUI.matrix = previous; }
             }
@@ -288,7 +337,7 @@ namespace Zeldexile.UI
             Text(new Rect(right - w, y, w, h), value, style, color);
         }
 
-        private void DrawCompass(float heartsRight)
+        private void DrawCompass()
         {
             if (ViewCamera == null) return;
             // Read the final view after the camera orbit and framing adjustments.
@@ -301,8 +350,8 @@ namespace Zeldexile.UI
             float heading = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
             float center = _width * 0.5f;
             const float top = 17f, middle = top + HudInk.CompassHeight * 0.5f;
-            // Reserve space for the longest visible row of hearts on narrow screens.
-            float halfWidth = Mathf.Min(Mathf.Min(_width * 0.225f, 346f), center - heartsRight - 12f);
+            // The equipment plate and the weather plate stand on either side on narrow screens.
+            float halfWidth = Mathf.Min(Mathf.Min(_width * 0.225f, 346f), center - Margin - Mathf.Max(RackWidth, WorldWidth) - 12f);
             float pixelsPerDegree = halfWidth * 0.70f / 90f;
             _ink.Compass(center, top, halfWidth);
 
@@ -341,30 +390,6 @@ namespace Zeldexile.UI
             }
         }
 
-        // Gem hearts preserve the original quarter-heart values including temporary life.
-        private float DrawHearts(out float right)
-        {
-            var h = Character.Health;
-            const int per = LifeModel.PointsPerHeart;
-            var real = Mathf.CeilToInt(h.Max / per);
-            int count = real + Mathf.CeilToInt(h.Temporary / per);
-            float pitch = count > 10 ? 22f : 26f;
-            right = Margin + Mathf.Min(count, 10) * pitch;
-            for (int i = 0; i < count; i++)
-            {
-                bool extra = i >= real;
-                float points = extra ? h.Temporary - (i - real) * per : h.Current - i * per;
-                int quarters = Mathf.Clamp(Mathf.CeilToInt(points), 0, 4);
-                var glyph = (Mark)(quarters + (extra && quarters > 0 ? 4 : 0));
-                float size = pitch;
-                if (i == 0 && h.Current <= per && h.Temporary <= 0f && !h.IsDead)
-                    size += 2.5f * Mathf.Pow(Mathf.Max(0, Mathf.Sin(Time.unscaledTime * 5f)), 4);
-                float lift = (size - pitch) * 0.5f;
-                _ink.Badge(glyph, new Rect(Margin + (i % 10) * pitch - lift, 13 + (i / 10) * (pitch - 2f) - lift, size, size), Color.white);
-            }
-            return 21f + ((count + 9) / 10) * (pitch - 2f);
-        }
-
         private const float RackWidth = 222f;
         private const float Row = 38f;
         private const float Inset = Margin + 48f;
@@ -378,33 +403,11 @@ namespace Zeldexile.UI
 
         private void DrawEquipment(float top)
         {
-            var rune = Caster != null ? Caster.SelectedRune : null;
-            var height = (rune != null ? 4f : 3f) * Row + 12f;
+            var height = 3f * Row + 12f;
             _ink.Panel(new Rect(Margin, top, RackWidth, height), true);
             _panelBottom = top + height;
             float y = top + 5f;
             Fill(new Rect(Margin + 24f, y + 20, 2f, height - 52f), new Color32(213, 186, 122, 168));
-            if (rune != null)
-            {
-                var element = rune.Base.Element;
-                var badge = element == Element.Ice ? Mark.Ice : element == Element.Lightning
-                    ? Mark.Bolt : element == Element.Wind ? Mark.Wind : Mark.Fire;
-                var color = element == Element.Ice ? Blue : element == Element.Lightning ? Gold
-                    : element == Element.Wind ? Mint : new Color32(255, 157, 94, 255);
-                Medallion(y, badge, color);
-                Text(new Rect(Inset, y, 92f, 16f), RuneKeys[Mathf.Clamp(Caster.Selected, 0, 3)], _caption, color);
-                Text(new Rect(Inset, y + 13f, 120f, 21f), rune.Name, _name, Paper);
-                int wait = Mathf.CeilToInt(Caster.CooldownRemaining(Caster.Selected) * 10f);
-                if (wait != _cooldown)
-                {
-                    _cooldown = wait;
-                    _waiting = wait > 0 ? $"{wait / 10f:0.0} s" : null;
-                }
-                if (wait > 0) Right(Edge, y + 5f, _waiting, _name, color, 23f);
-                Fill(new Rect(Inset, y + 34f, Edge - Inset, 1f), new Color32(191, 177, 141, 88));
-                y += Row;
-            }
-
             Gear(y, 0, Mark.Sword, "ARMA", Character.Weapon, Character.Weapon?.Attack ?? 0);
             Gear(y + Row, 1, Mark.Bow, "ARCO", Character.Bow, Character.Arrows);
             Gear(y + 2f * Row, 2, Mark.Shield, "ESCUDO", Character.Shield, Character.Shield?.Guard ?? 0);
@@ -479,10 +482,8 @@ namespace Zeldexile.UI
         // command has changed the current slot without advancing the game clock.
         private const float WorldWidth = 308f;
         private const float Footer = 72f;
-        private float _worldTop;
         private void DrawWorldPanel()
         {
-            _worldTop = _height - Footer - Margin;
             var sky = AtmosphereController.Current;
             if (sky == null) return;
             var clock = sky.Clock;
@@ -502,10 +503,8 @@ namespace Zeldexile.UI
             bool danger = Climate != null && Climate.InDanger;
             bool fire = Climate != null && Climate.NearFire;
             bool effect = Character.ActiveEffect != FoodEffect.None;
-            if (blood || danger || fire) _worldTop -= 18f;
-            if (effect) _worldTop -= 18f;
-            float x = _width - Margin - WorldWidth, y = _worldTop;
-            _ink.Panel(new Rect(x, y, WorldWidth, _height - y - Margin));
+            float x = _width - Margin - WorldWidth, y = 13f;
+            _ink.Panel(new Rect(x, y, WorldWidth, Footer + (blood || danger || fire ? 18f : 0f) + (effect ? 18f : 0f)));
             var weather = sky.CurrentWeather;
             Mark mark = weather == WeatherKind.Cloudy ? Mark.Cloud : weather == WeatherKind.Rain ? Mark.Rain
                 : weather == WeatherKind.Storm ? Mark.Storm : !clock.IsDay ? Mark.Moon : Mark.Sun;
@@ -604,7 +603,8 @@ namespace Zeldexile.UI
             _logRight = Margin;
             if (Character.Log.Count == 0) return;
             const float lineHeight = 19f;
-            float y = Mathf.Max(_panelBottom + 10f, _height - Margin - HelpHeight - 10f - Character.Log.Count * lineHeight);
+            float y = Mathf.Max(_panelBottom + 10f,
+                Mathf.Min(HelpTop, _height - BarHeight) - 10f - Character.Log.Count * lineHeight);
             foreach (var line in Character.Log)
             {
                 float width = Mathf.Min(430f, Measure(line, _body) + 5f);
@@ -619,16 +619,19 @@ namespace Zeldexile.UI
         private const string End = "</b></color>";
         private const string Movement = Key + "V + WASD" + End + " andar     " + Key + "Shift" + End + " correr     "
             + Key + "Ctrl" + End + " agachar     " + Key + "C" + End + " esquivar     " + Key + "Espaço" + End + " pular";
-        private const string Fight = Key + "Clique" + End + " atacar     " + Key + "Direito" + End
-            + " golpe forte / segure para mirar     " + Key + "Q" + End + " travar / segure para defender";
-        private const string Tools = Key + "1–4" + End + " escolher   " + Key + "R" + End + " runa   " + Key + "F" + End
-            + " lançar   " + Key + "X" + End + " guardar   " + Key + "E" + End + " usar   " + Key + "Tab" + End
-            + " bolsa   " + Key + "Roda" + End + " zoom   " + Key + "F10" + End + " ocultar HUD";
+        private const string Fight = Key + "Esquerdo" + End + " golpe forte     " + Key + "Direito" + End
+            + " golpe / segure para mirar     " + Key + "1–4" + End + " runas     " + Key + "R" + End + " travar / defender";
+        private const string Tools = Key + "Q" + End + " vida   " + Key + "E" + End + " mana   " + Key + "F" + End
+            + " usar   " + Key + "G" + End + " lançar   " + Key + "X" + End + " guardar   " + Key + "K" + End
+            + " habilidades   " + Key + "Tab" + End + " bolsa   " + Key + "M" + End + " mapa   " + Key + "F10" + End + " ocultar";
         private const string Fold = Key + "H" + End + " recolher";
         private const string Hint = Key + "H" + End + "   Controles";
         private float HelpProgress => Mathf.SmoothStep(0f, 1f, _unfold);
         private float HelpHeight => Mathf.Lerp(34f, Footer, HelpProgress);
         private float _helpWidth;
+        // The folded hint fits beside the life orb; the open card rises above the bar when it would cover it.
+        private float HelpLift => Margin + _helpWidth + 8f > (_width - BarWidth) * 0.5f ? HelpProgress * (BarHeight - Margin + 6f) : 0f;
+        private float HelpTop => _height - Margin - HelpLift - HelpHeight;
         private string _interaction, _motion, _promptText;
         private float _promptWidth;
 
@@ -649,7 +652,7 @@ namespace Zeldexile.UI
             }
             float t = HelpProgress;
             float w = Mathf.Lerp(122f, _helpWidth, t);
-            var card = new Rect(Margin, _height - Margin - HelpHeight, w, HelpHeight);
+            var card = new Rect(Margin, HelpTop, w, HelpHeight);
             _ink.Panel(card);
             if (t < 0.33f)
             {
@@ -678,7 +681,6 @@ namespace Zeldexile.UI
             _ink.Badge(aim ? Mark.Sight : Mark.Dot,
                 new Rect((_width - size) * 0.5f, (_height - size) * 0.5f, size, size), Color.white);
             DrawControls();
-            float top = _height - Footer - Margin;
 
             var interaction = Interactor != null && Interactor.Current != null ? Interactor.Current.Prompt : null;
             string action = null;
@@ -691,7 +693,7 @@ namespace Zeldexile.UI
                 default:
                     if (Combat != null && Combat.Guarding) action = Key + "Espaço" + End + " defesa perfeita";
                     else if (Targeting != null && Targeting.Target != null)
-                        action = Key + "Espaço" + End + " esquivar      " + Key + "Segure Q" + End + " escudo";
+                        action = Key + "Espaço" + End + " esquivar      " + Key + "Segure R" + End + " escudo";
                     break;
             }
             if (string.IsNullOrEmpty(interaction) && action == null) return;
@@ -700,17 +702,17 @@ namespace Zeldexile.UI
                 _interaction = interaction;
                 _motion = action;
                 _promptText = string.IsNullOrEmpty(interaction) ? action
-                    : Key + "E" + End + "  " + interaction + (action == null ? "" : "       " + action);
+                    : Key + "F" + End + "  " + interaction + (action == null ? "" : "       " + action);
                 _promptWidth = Measure(_promptText, _prompt) + 43f;
             }
 
+            // Above the bar; beside the log when both fit, above it when they do not.
             float x = Mathf.Max((_width - _promptWidth) * 0.5f, _logRight);
-            float y = x + _promptWidth + 12f < _width - Margin - WorldWidth
-                ? _height - Margin - HelpHeight - 47f : _worldTop - 47f;
+            float y = _height - BarHeight - 47f;
             if (x + _promptWidth > _width - Margin)
             {
                 x = (_width - _promptWidth) * 0.5f;
-                y = Mathf.Min(y, top - 55f - Character.Log.Count * 19f);
+                y = Mathf.Min(y, HelpTop - 55f - Character.Log.Count * 19f);
             }
             var box = new Rect(x, y, _promptWidth, 36f);
             _ink.Panel(box);
@@ -749,7 +751,9 @@ namespace Zeldexile.UI
 
         private void DrawPouch()
         {
-            var rect = new Rect(UnityEngine.Screen.width / 2f - 430, 60, 860, UnityEngine.Screen.height - 160);
+            // Stop above the orbs and the skill keys.
+            var rect = new Rect(UnityEngine.Screen.width / 2f - 430, 60, 860,
+                UnityEngine.Screen.height - 72 - BarHeight * Mathf.Max(1f, _scale));
             Fill(rect, new Color(0.06f, 0.07f, 0.09f, 0.95f));
             GUILayout.BeginArea(new Rect(rect.x + 16, rect.y + 12, rect.width - 32, rect.height - 24));
             GUILayout.BeginHorizontal();
@@ -898,14 +902,14 @@ namespace Zeldexile.UI
 
         private void DrawRunesTab()
         {
-            GUILayout.Label("As quatro runas estão com você desde o início. Escolha com 1-4 e lance com R.", _small);
+            GUILayout.Label("As quatro runas estão com você desde o início. Cada uma sai da sua tecla (1-4 no início) e gasta mana; troque as teclas em Habilidades (K).", _small);
             GUILayout.Space(6);
             for (var i = 0; i < Character.Runes.Count; i++)
             {
                 var rune = Character.Runes[i];
                 var st = Caster != null ? Caster.StatsFor(i) : rune.Base;
                 GUILayout.Label($"<b>{i + 1}. {rune.Name}</b> ({ElementalReactions.DisplayName(st.Element)}) — {rune.Description}", _label);
-                GUILayout.Label($"   {st.Damage:0} de dano, área {st.Radius:0.#} m, recarga {st.Cooldown:0.#} s" + (st.Chains > 0 ? $", salta {st.Chains}×" : ""), _small);
+                GUILayout.Label($"   {st.ManaCost:0} de mana, {st.Damage:0} de dano, área {st.Radius:0.#} m, recarga {st.Cooldown:0.#} s" + (st.Chains > 0 ? $", salta {st.Chains}×" : ""), _small);
             }
         }
 
@@ -924,7 +928,6 @@ namespace Zeldexile.UI
             float y = Mathf.Round((height / scale - h) * 0.5f);
             var previous = GUI.matrix;
             GUI.matrix = previous * Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            if (!_hidden && Event.current.type == EventType.Repaint) DrawHearts(out _);
             GUI.BeginGroup(new Rect(x, y, w, h));
             try
             {
@@ -1112,8 +1115,8 @@ namespace Zeldexile.UI
                     Character.CanPray && !full, true);
             }
 
-            if (Offering(147, true, lifeFull, "Mais um coração", $"{life.Containers} de {LifeModel.MaxHearts} corações") &&
-                Character.Pray(true)) _blessing = "Você ganhou um coração.";
+            if (Offering(147, true, lifeFull, "Mais vida máxima", $"{life.Max} de {LifeModel.MaxHearts * LifeModel.PointsPerHeart} pontos de vida") &&
+                Character.Pray(true)) _blessing = "Sua vida máxima cresceu.";
             if (Offering(220, false, staminaFull, "1/5 de roda de fôlego", $"{stamina.Wheels:0.##} de {StaminaModel.MaxWheels} rodas") &&
                 Character.Pray(false)) _blessing = "Seu fôlego aumentou.";
             string note = lifeFull && staminaFull ? "Você recebeu todas as bênçãos."

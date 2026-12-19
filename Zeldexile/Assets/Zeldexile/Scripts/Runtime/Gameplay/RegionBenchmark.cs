@@ -12,7 +12,7 @@ using Zeldexile.Player;
 namespace Zeldexile.Gameplay
 {
     /// <summary>
-    /// Performance measurement of a region in the real build: "Zeldexile.exe -zxbench C:\out" opens the valley,
+    /// Performance measurement of a region in the real build: "Exzel.exe -zxbench C:\out" opens the valley,
     /// holds the camera at every documented spot for a few seconds, flies along the main circuit at gameplay
     /// height, then writes frame times (average, 95th percentile, worst), memory and build times to
     /// bench.csv / bench.txt, plus a screenshot per spot, and quits. VSync is turned off while measuring.

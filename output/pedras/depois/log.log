@@ -1,0 +1,67 @@
+Mono path[0] = 'D:/19 - Zeldexile/Builds/Windows/Zeldexile_Data/Managed'
+Mono config path = 'D:/19 - Zeldexile/Builds/Windows/MonoBleedingEdge/etc'
+CodeReloadManager initialized
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.6.4f1 (12bfff696524)
+[EntityIdStore] init: VM path (explicit commit), pageSize=4096, blockCount=1048576, entitiesPerBlock=256, slots reserved=4294967296 bytes
+[Subsystems] Discovering subsystems at path D:/19 - Zeldexile/Builds/Windows/Zeldexile_Data/UnitySubsystems
+[D3D12 Device Filter] Vendor Name: NVIDIA
+[D3D12 Device Filter] Device Name: NVIDIA GeForce RTX 4070 Ti
+[D3D12 Device Filter] Driver Version: 32.0.16.2147
+[D3D12 Device Filter] Feature Level: 12.2
+[D3D12 Device Filter] Graphics Memory: 11994 MB
+[D3D12 Device Filter] Processor Count: 32
+[D3D12 Device Filter] Device Type: Discrete
+GfxDevice: creating device client; kGfxThreadingModeSplitJobs
+d3d12: failed to query info queue interface (0x80004002).
+Direct3D:
+    Version:         Direct3D 12 [level 12.2]
+    Renderer:        NVIDIA GeForce RTX 4070 Ti (ID=0x2782)
+    Vendor:          NVIDIA
+    VRAM:            11994 MB
+    App VRAM Budget: 11226 MB
+    Driver:          32.0.16.2147
+Begin MonoManager ReloadAssembly
+- Finished resetting the current domain, in  0.006 seconds
+[Physics::Module] Selected backend (deferred post-plugins).
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+<RI> Initializing input.
+Using Windows.Gaming.Input
+UnloadTime: 1.167400 ms
+Zeldexile: região 'vale_inicial' pronta em 2498 ms — 76993 objetos instanciados, 5159 colisores, 749 coletáveis.
+ZXVISTAS ponto=entrada InstancedNature[triangulos=3565728 matrizes=3829 lotes=1286] vegetacao[triangulos=3302368 matrizes=3423 lotes=1020] samambaias[triangulos=72 matrizes=1 lotes=1]
+ZXVISTAS ponto=vale_amplo InstancedNature[triangulos=3272501 matrizes=6153 lotes=1203] vegetacao[triangulos=2911621 matrizes=5528 lotes=935] samambaias[triangulos=72 matrizes=1 lotes=1]
+ZXVISTAS ponto=pomar_lago InstancedNature[triangulos=2633976 matrizes=3259 lotes=814] vegetacao[triangulos=2460056 matrizes=2875 lotes=624] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=ponte_riacho InstancedNature[triangulos=2289347 matrizes=3240 lotes=797] vegetacao[triangulos=2062307 matrizes=2892 lotes=634] samambaias[triangulos=9072 matrizes=18 lotes=2]
+ZXVISTAS ponto=bosque InstancedNature[triangulos=4329088 matrizes=7719 lotes=1266] vegetacao[triangulos=3986288 matrizes=7177 lotes=967] samambaias[triangulos=253872 matrizes=1258 lotes=18]
+ZXVISTAS ponto=margem_rasa InstancedNature[triangulos=2442202 matrizes=2600 lotes=793] vegetacao[triangulos=2192522 matrizes=2111 lotes=570] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=mirante InstancedNature[triangulos=3726541 matrizes=5952 lotes=1293] vegetacao[triangulos=2989981 matrizes=5158 lotes=1003] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=borda InstancedNature[triangulos=1270158 matrizes=2038 lotes=306] vegetacao[triangulos=826878 matrizes=1699 lotes=222] samambaias[triangulos=10008 matrizes=58 lotes=2]
+ZXVISTAS ponto=cachoeira InstancedNature[triangulos=2897918 matrizes=5240 lotes=881] vegetacao[triangulos=2534718 matrizes=4805 lotes=696] samambaias[triangulos=17208 matrizes=167 lotes=8]
+ZXVISTAS ponto=peninsula InstancedNature[triangulos=1204639 matrizes=2435 lotes=575] vegetacao[triangulos=1085919 matrizes=2044 lotes=410] samambaias[triangulos=1512 matrizes=3 lotes=2]
+ZXVISTAS ponto=nenufares InstancedNature[triangulos=2045163 matrizes=2016 lotes=642] vegetacao[triangulos=1899563 matrizes=1635 lotes=472] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=observatorio InstancedNature[triangulos=1994981 matrizes=3744 lotes=568] vegetacao[triangulos=1098981 matrizes=2949 lotes=400] samambaias[triangulos=72 matrizes=1 lotes=1]
+ZXVISTAS ponto=astrolabio InstancedNature[triangulos=2233686 matrizes=4145 lotes=883] vegetacao[triangulos=1966646 matrizes=3663 lotes=679] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=ponte_piso InstancedNature[triangulos=2083718 matrizes=2908 lotes=879] vegetacao[triangulos=1761238 matrizes=2266 lotes=602] samambaias[triangulos=8640 matrizes=12 lotes=1]
+ZXVISTAS ponto=ponte_baixa InstancedNature[triangulos=2349332 matrizes=3032 lotes=788] vegetacao[triangulos=2144052 matrizes=2707 lotes=628] samambaias[triangulos=9648 matrizes=26 lotes=6]
+ZXVISTAS ponto=ponte_alta InstancedNature[triangulos=1660257 matrizes=1501 lotes=370] vegetacao[triangulos=1205137 matrizes=1126 lotes=277] samambaias[triangulos=16272 matrizes=28 lotes=6]
+ZXVISTAS ponto=ponte_foz InstancedNature[triangulos=2367719 matrizes=2882 lotes=728] vegetacao[triangulos=2213559 matrizes=2615 lotes=577] samambaias[triangulos=16560 matrizes=23 lotes=5]
+ZXVISTAS ponto=pouso_chegada InstancedNature[triangulos=2576826 matrizes=2551 lotes=844] vegetacao[triangulos=2416826 matrizes=2248 lotes=657] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=pouso_caldeirao InstancedNature[triangulos=2532059 matrizes=2498 lotes=820] vegetacao[triangulos=2378779 matrizes=2217 lotes=643] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=pouso_abrigo InstancedNature[triangulos=3540215 matrizes=3449 lotes=1090] vegetacao[triangulos=3386135 matrizes=3152 lotes=886] samambaias[triangulos=72 matrizes=1 lotes=1]
+ZXVISTAS ponto=pouso_bagagem InstancedNature[triangulos=2729049 matrizes=2763 lotes=950] vegetacao[triangulos=2524169 matrizes=2394 lotes=724] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=pouso_trilha InstancedNature[triangulos=3572800 matrizes=3637 lotes=1108] vegetacao[triangulos=3384320 matrizes=3321 lotes=893] samambaias[triangulos=72 matrizes=1 lotes=1]
+ZXVISTAS ponto=pouso_noite InstancedNature[triangulos=2576826 matrizes=2551 lotes=844] vegetacao[triangulos=2416826 matrizes=2248 lotes=657] samambaias[triangulos=0 matrizes=0 lotes=0]
+ZXVISTAS ponto=pouso_fogo InstancedNature[triangulos=2532059 matrizes=2498 lotes=820] vegetacao[triangulos=2378779 matrizes=2217 lotes=643] samambaias[triangulos=0 matrizes=0 lotes=0]
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input Polling Thread exited.
+Input System module state changed to: Shutdown.
+CodeReloadManager destroyed

@@ -12,6 +12,8 @@ namespace Zeldexile.Domain.Regions
     {
         public string id;
         public string name;
+        /// <summary>Kind of land, as the player reads it on the map ("Campos", "Deserto").</summary>
+        public string biome;
         public int seed;
         /// <summary>World position (X, Z) of the region's U = 0, V = 0 corner. Multiple of the sector size.</summary>
         public float originX;
@@ -32,6 +34,8 @@ namespace Zeldexile.Domain.Regions
         public BridgeData[] bridges = new BridgeData[0];
         public AreaData[] areas = new AreaData[0];
         public PoiData[] pois = new PoiData[0];
+        /// <summary>Built places shown on the map (camp, ruins). Unlike the points of interest, they never shape the ground.</summary>
+        public PoiData[] landmarks = new PoiData[0];
         public ConnectionData[] connections = new ConnectionData[0];
         public SpawnData spawn = new SpawnData();
         public ShotData[] shots = new ShotData[0];

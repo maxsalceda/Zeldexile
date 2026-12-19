@@ -227,6 +227,7 @@ namespace Zeldexile.Gameplay
             motor.Vaulted += () => animator.Play(ActionKind.Vault);
             combat.HeavyHitTimes = animator.HeavyStrikeTimes;
             combat.HeavyDuration = () => animator.HeavyDuration();
+            combat.ActionSeconds = () => animator.ActionSeconds;
             motor.SwimDashed += () => animator.Play(ActionKind.SwimDash);
 
             health.Damaged += (_, amount, _) => GameFeel.AddTrauma(Mathf.Clamp(amount / 12f, 0.15f, 0.6f));
@@ -236,6 +237,8 @@ namespace Zeldexile.Gameplay
             {
                 _player.AddLog("Você caiu. Voltando ao início.");
                 health.Revive();
+                _player.Mana.Refill();
+                _player.RefillFlasks();
                 motor.Respawn();
             };
 
@@ -542,11 +545,15 @@ namespace Zeldexile.Gameplay
             {
                 bool tall = key.StartsWith(StylizedTree.Prefix) || key.StartsWith("cipreste_");
                 var detail = NatureMeshes.Get(key);
+                bool painted = tall || key.StartsWith("arbusto_");
                 bool small = key.StartsWith("samambaia_") || key.StartsWith("cogumelos") || key.StartsWith("folhas");
                 kind = _grove.AddKind(new InstancedNature.Kind
                 {
                     Name = key, Near = detail, Outline = false, WindStrength = sway ? 1f : 0f,
                     Far = small ? null : NatureMeshes.Get(key + "_lod"),
+                    Mid = painted ? NatureMeshes.Get(key + "_meio") : null, Painted = painted,
+                    Close = painted ? NatureMeshes.Get(key + "_perto") : null, CloseDistance = tall ? 20f : 11f,
+                    MidDistance = tall ? 36f : 24f,
                     CastShadows = !small, DrawDistance = small ? 48f : 265f,
                     LodDistance = tall ? 73f : 46f
                 });

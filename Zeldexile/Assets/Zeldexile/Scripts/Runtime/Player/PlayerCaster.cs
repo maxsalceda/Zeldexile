@@ -19,6 +19,8 @@ namespace Zeldexile.Player
 
         /// <summary>Raised every time a rune is cast (drives the cast animation).</summary>
         public event Action Casted;
+        /// <summary>Raised with the rune that was asked for without the mana to pay it.</summary>
+        public event Action<int> LackedMana;
 
         public int Selected { get; private set; }
 
@@ -39,16 +41,27 @@ namespace Zeldexile.Player
             var runes = Character.Runes;
             if (_readyAt.Length != runes.Count) _readyAt = new float[runes.Count];
             if (runes.Count == 0) return;
+            if (Character.Health != null && Character.Health.IsDead) return;
 
-            if (Input.SkillSlotPressed >= 0 && Input.SkillSlotPressed < runes.Count) Selected = Input.SkillSlotPressed;
-            Selected = Mathf.Clamp(Selected, 0, runes.Count - 1);
+            if (Input.LifeFlaskPressed) Character.DrinkLife();
+            if (Input.ManaFlaskPressed) Character.DrinkMana();
+            Selected = (Mathf.Clamp(Selected, 0, runes.Count - 1) + Input.RuneCycle + runes.Count) % runes.Count;
 
+            // A skill key casts its own rune; on a controller the trigger casts the selected one.
+            var slot = Input.RuneCastPressed >= 0 && Input.RuneCastPressed < runes.Count ? Input.RuneCastPressed
+                : Input.RunePressed ? Selected : -1;
             // No casting while hanging on a wall or with the shield up.
-            if (!Input.RunePressed || Motor.Current == PlayerMotor.State.Climbing || Input.GuardHeld) return;
-            if (Time.time < _readyAt[Selected]) return;
+            if (slot < 0 || Motor.Current == PlayerMotor.State.Climbing || Input.GuardHeld) return;
+            Selected = slot;
+            if (Time.time < _readyAt[slot]) return;
 
-            var stats = StatsFor(Selected);
-            _readyAt[Selected] = Time.time + stats.Cooldown;
+            var stats = StatsFor(slot);
+            if (!Character.Mana.Spend(stats.ManaCost))
+            {
+                LackedMana?.Invoke(slot);
+                return;
+            }
+            _readyAt[slot] = Time.time + stats.Cooldown;
             Cast(stats);
             Casted?.Invoke();
         }

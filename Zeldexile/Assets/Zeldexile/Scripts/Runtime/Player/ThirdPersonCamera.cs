@@ -45,8 +45,8 @@ namespace Zeldexile.Player
         public float Yaw => _yaw;
         public float Distance => distance;
 
-        // Trunks and light camp poles can stand between the eye and the hero.
-        // Their shaders clear the silhouette. Keep them solid at the lens itself.
+        // Trunks and light camp poles may pass between the eye and the hero without
+        // pulling the view in. Keep them solid at the lens itself.
         // Never filter walls, cliffs, bridge decks or low ceilings.
         private readonly RaycastHit[] _obstructions = new RaycastHit[16];
         private readonly Collider[] _nearby = new Collider[12];

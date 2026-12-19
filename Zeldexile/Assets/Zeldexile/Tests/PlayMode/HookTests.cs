@@ -193,6 +193,8 @@ namespace Zeldexile.Tests
             var player = _island.Player;
             Assert.That(player.Defense, Is.EqualTo(2), "Old shirt and trousers: 1 + 1.");
             var before = player.Health.Current;
+            // This is about armor: the energy shield has its own test in the domain.
+            player.Health.Ward.SetMax(0f, false);
             player.Health.TakeDamage(10f, Element.None);
             Assert.That(before - player.Health.Current, Is.EqualTo(8f), "10 attack minus 2 defense.");
 

@@ -19,7 +19,7 @@ namespace Zeldexile.Domain
         public float Max => WheelUnits + Vessels * VesselUnits;
         public float Current { get; private set; }
         public float Temporary { get; private set; }
-        public float RegenPerSecond { get; set; } = 300f;
+        public float RegenPerSecond { get; set; } = 50f;
         public float RegenDelay { get; set; } = 0.5f;
         public bool Exhausted { get; private set; }
 

@@ -10,17 +10,25 @@ Shader "Zeldexile/Foliage"
         _BandSoftness ("Band Softness", Range(0.001,0.3)) = 0.08
         _Specular ("Specular", Range(0,1)) = 0
         _WindStrength ("Wind Strength", Range(0,2)) = 1
+        [NoScaleOffset] _LeafTex ("Leaf tufts (trees)", 2D) = "white" {}
+        [NoScaleOffset] _HeartTex ("Leafy heart (trees)", 2D) = "gray" {}
+        [NoScaleOffset] _BarkTex ("Bark (trees)", 2D) = "gray" {}
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
 
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" }
 
+        Cull [_Cull]
+        AlphaToMask On
+        ColorMask RGB
+
         CGPROGRAM
-        #pragma surface FoliageSurf Toon fullforwardshadows addshadow noambient nofog finalcolor:ToonFinal vertex:FoliageVert
+        #pragma surface FoliageSurf Toon fullforwardshadows addshadow noambient nofog keepalpha finalcolor:FoliageFinal vertex:FoliageVert
         #pragma target 3.0
         #pragma multi_compile_instancing
-        #pragma multi_compile_local _ ZX_NEAR_FOLIAGE
+        #pragma multi_compile_local _ ZX_TREE_TEXTURES
         #include "FoliageSurface.cginc"
         ENDCG
     }

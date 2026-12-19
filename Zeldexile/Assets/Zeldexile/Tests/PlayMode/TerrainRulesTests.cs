@@ -7,12 +7,12 @@ namespace Zeldexile.Tests
 {
     /// <summary>
     /// The trials rely on the terrain being out of reach with one stamina wheel.
-    /// Numbers match PlayerMotor defaults: 1000 units, climb 2.0 m/s at 95/s, swim 2.4 m/s at 130/s.
+    /// Numbers match PlayerMotor defaults: 1000 units, climb 2.0 m/s at 114/s, swim 2.4 m/s at 156/s.
     /// </summary>
     public sealed class TerrainRulesTests
     {
-        private const float BaseClimbReach = StaminaModel.WheelUnits / 95f * 2.0f;
-        private const float BaseSwimReach = StaminaModel.WheelUnits / 130f * 2.4f;
+        private const float BaseClimbReach = StaminaModel.WheelUnits / 114f * 2.0f;
+        private const float BaseSwimReach = StaminaModel.WheelUnits / 156f * 2.4f;
 
         [Test]
         public void MesaIsTallerThanBaseClimbReach()

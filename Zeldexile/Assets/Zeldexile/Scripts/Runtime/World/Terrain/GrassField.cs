@@ -152,6 +152,8 @@ namespace Zeldexile.World.Terrain
             var random = new System.Random(seed + 77);
             var vertices = new List<Vector3>();
             var uvs = new List<Vector2>();
+            // Half width of the blade along the ground and whether the far clump lacks it (see _DetailDistance).
+            var thin = new List<Vector3>();
             var triangles = new List<int>();
             segments = Mathf.Max(1, segments);
             for (var b = 0; b < blades; b++)
@@ -182,11 +184,14 @@ namespace Zeldexile.World.Terrain
                         vertices.Add(center + side * w);
                         uvs.Add(new Vector2(shade, t));
                         uvs.Add(new Vector2(shade, t));
+                        thin.Add(new Vector3(-side.x * w, -side.z * w, b < blades / 2 ? 0f : 1f));
+                        thin.Add(new Vector3(side.x * w, side.z * w, b < blades / 2 ? 0f : 1f));
                     }
                     else
                     {
                         vertices.Add(center);
                         uvs.Add(new Vector2(shade, 1f));
+                        thin.Add(new Vector3(0f, 0f, b < blades / 2 ? 0f : 1f));
                     }
                 }
 
@@ -207,6 +212,7 @@ namespace Zeldexile.World.Terrain
             var mesh = new Mesh { name = "Tufo de grama" };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, thin);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();

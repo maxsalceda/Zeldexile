@@ -4,12 +4,21 @@ using UnityEngine;
 
 namespace Zeldexile.EditorTools
 {
-    /// <summary>Windows test build. Output: D:\19 - Zeldexile\Builds\Windows\Zeldexile.exe</summary>
+    /// <summary>Windows test build. Output: D:\19 - Zeldexile\Builds\Windows\Exzel.exe</summary>
     public static class WindowsBuild
     {
-        private const string Output = "../Builds/Windows/Zeldexile.exe";
+        /// <summary>"-zxsaida path" builds elsewhere, for checks while the game is open.</summary>
+        private static string Output
+        {
+            get
+            {
+                var args = System.Environment.GetCommandLineArgs();
+                var i = System.Array.IndexOf(args, "-zxsaida");
+                return i >= 0 && i + 1 < args.Length ? args[i + 1] : "../Builds/Windows/Exzel.exe";
+            }
+        }
 
-        [MenuItem("Zeldexile/Gerar build Windows")]
+        [MenuItem("Exzel/Gerar build Windows")]
         public static void Build()
         {
             PrototypeSceneBuilder.Build();
@@ -17,15 +26,16 @@ namespace Zeldexile.EditorTools
         }
 
         /// <summary>Same build, from the scenes as they are saved (nothing is regenerated).</summary>
-        [MenuItem("Zeldexile/Gerar build Windows (cenas salvas)")]
+        [MenuItem("Exzel/Gerar build Windows (cenas salvas)")]
         public static void BuildFromSavedScenes()
         {
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(RegionSceneBuilder.ScenePath) == null) RegionSceneBuilder.Build();
             RegionSceneBuilder.EnsureMaterials();
             RegionSceneBuilder.AddToBuild();
 
-            PlayerSettings.productName = "Zeldexile";
-            PlayerSettings.companyName = "Zeldexile";
+            PlayerSettings.productName = "Exzel";
+            PlayerSettings.companyName = "Exzel";
+            GameIcon.Apply();
             PlayerSettings.bundleVersion = "0.1.0";
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             PlayerSettings.defaultScreenWidth = 1600;
@@ -42,7 +52,7 @@ namespace Zeldexile.EditorTools
             });
 
             var summary = report.summary;
-            Debug.Log($"Zeldexile build: {summary.result}, {summary.totalErrors} erro(s), {summary.totalSize / (1024 * 1024)} MB em {summary.outputPath}");
+            Debug.Log($"Exzel build: {summary.result}, {summary.totalErrors} erro(s), {summary.totalSize / (1024 * 1024)} MB em {summary.outputPath}");
             if (Application.isBatchMode && summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
         }
     }

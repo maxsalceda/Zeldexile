@@ -17,6 +17,13 @@ namespace Zeldexile.Player
 
         public LifeModel Life { get; } = new LifeModel();
         public StaminaModel Stamina { get; } = new StaminaModel();
+        public ManaModel Mana { get; } = new ManaModel();
+        /// <summary>Q by default: gives back most of the life over a moment.</summary>
+        public FlaskModel LifeFlask { get; } = new FlaskModel(0.6f, 1.5f);
+        /// <summary>E by default: gives back most of the mana over a moment.</summary>
+        public FlaskModel ManaFlask { get; } = new FlaskModel(0.7f, 1.5f);
+        /// <summary>Energy shield every traveller carries before any gear adds to it.</summary>
+        public const float BaseEnergyShield = 6f;
         public StatBlock Stats { get; } = new StatBlock();
         public GearInventory Gear { get; } = new GearInventory();
         public WorldLevel World { get; } = new WorldLevel();
@@ -81,8 +88,42 @@ namespace Zeldexile.Player
             Recalculate(refill: true);
         }
 
+        private void OnEnable() => EnemyBrain.Killed += OnEnemyKilled;
+        private void OnDisable() => EnemyBrain.Killed -= OnEnemyKilled;
+
+        private void OnEnemyKilled(EnemyBrain _)
+        {
+            LifeFlask.Gain(FlaskModel.KillCharge);
+            ManaFlask.Gain(FlaskModel.KillCharge);
+        }
+
+        /// <summary>Drinks from the life flask. False when it is empty, still acting or there is nothing to heal.</summary>
+        public bool DrinkLife()
+        {
+            if (Health == null || Health.IsDead || Health.Current >= Health.Max) return false;
+            return LifeFlask.Use();
+        }
+
+        public bool DrinkMana() => !Mana.IsFull && (Health == null || !Health.IsDead) && ManaFlask.Use();
+
+        /// <summary>A statue or a cooking fire fills both flasks.</summary>
+        public void RefillFlasks()
+        {
+            if (LifeFlask.Charges >= FlaskModel.MaxCharges && ManaFlask.Charges >= FlaskModel.MaxCharges) return;
+            LifeFlask.Refill();
+            ManaFlask.Refill();
+            AddLog("Frascos reabastecidos.");
+        }
+
         private void Update()
         {
+            var dt = Time.deltaTime;
+            Mana.Tick(dt);
+            var sip = LifeFlask.Tick(dt);
+            if (sip > 0f && Health != null) Health.Heal(sip * Health.Max);
+            sip = ManaFlask.Tick(dt);
+            if (sip > 0f) Mana.Restore(sip * Mana.Max);
+
             if (ActiveEffect != FoodEffect.None && Time.time >= _effectUntil)
             {
                 ActiveEffect = FoodEffect.None;
@@ -109,8 +150,10 @@ namespace Zeldexile.Player
                 Health.Defense = Defense;
                 Health.Fireproof = Stats.Get(StatId.Fireproof) > 0f;
                 Health.Unfreezable = Stats.Get(StatId.Unfreezable) > 0f;
+                Health.Ward.SetMax(BaseEnergyShield + Stats.Get(StatId.EnergyShield), refill);
             }
 
+            Mana.SetMax(ManaModel.BaseMax + Stats.Get(StatId.ManaBonus), refill);
             if (refill) Stamina.Refill();
             Changed?.Invoke();
         }
@@ -336,7 +379,7 @@ namespace Zeldexile.Player
             var ok = heart ? Life.AddContainer() : Stamina.AddVessel();
             if (!ok) return false;
             SpiritOrbs -= LifeModel.OrbsPerUpgrade;
-            AddLog(heart ? "Um coração a mais." : "A roda de stamina cresceu.");
+            AddLog(heart ? "Sua vida máxima cresceu." : "A roda de stamina cresceu.");
             Recalculate(refill: true);
             return true;
         }

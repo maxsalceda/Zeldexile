@@ -16,7 +16,7 @@ namespace Zeldexile.EditorTools
         public const string ScenePath = "Assets/Zeldexile/Scenes/ValeInicial.unity";
 
         /// <summary>Also from the command line: -executeMethod Zeldexile.EditorTools.RegionSceneBuilder.Build</summary>
-        [MenuItem("Zeldexile/Recriar cena do Vale Inicial")]
+        [MenuItem("Exzel/Recriar cena do Vale Inicial")]
         public static void Build()
         {
             EnsureMaterials();
@@ -28,14 +28,14 @@ namespace Zeldexile.EditorTools
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddToBuild();
             AssetDatabase.SaveAssets();
-            Debug.Log($"Zeldexile: cena da região salva em {ScenePath}");
+            Debug.Log($"Exzel: cena da região salva em {ScenePath}");
         }
 
         /// <summary>
-        /// Player with only the region, for measuring it: Builds/ValeBench/Zeldexile.exe. Run it with
+        /// Player with only the region, for measuring it: Builds/ValeBench/Exzel.exe. Run it with
         /// "-zxbench &lt;folder&gt;" (RegionBenchmark). Leaves the other scenes and the main build untouched.
         /// </summary>
-        [MenuItem("Zeldexile/Gerar build de medição do Vale")]
+        [MenuItem("Exzel/Gerar build de medição do Vale")]
         public static void BuildBenchmarkPlayer()
         {
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null) Build();
@@ -43,12 +43,12 @@ namespace Zeldexile.EditorTools
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
-                locationPathName = "../Builds/ValeBench/Zeldexile.exe",
+                locationPathName = "../Builds/ValeBench/Exzel.exe",
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.None
             });
             var summary = report.summary;
-            Debug.Log($"Zeldexile build de medição: {summary.result}, {summary.totalErrors} erro(s), {summary.totalSize / (1024 * 1024)} MB em {summary.outputPath}");
+            Debug.Log($"Exzel build de medição: {summary.result}, {summary.totalErrors} erro(s), {summary.totalSize / (1024 * 1024)} MB em {summary.outputPath}");
             if (Application.isBatchMode && summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
         }
 
@@ -75,7 +75,7 @@ namespace Zeldexile.EditorTools
             var shader = Shader.Find(shaderName);
             if (shader == null)
             {
-                Debug.LogError($"Zeldexile: shader {shaderName} não encontrado.");
+                Debug.LogError($"Exzel: shader {shaderName} não encontrado.");
                 return;
             }
 

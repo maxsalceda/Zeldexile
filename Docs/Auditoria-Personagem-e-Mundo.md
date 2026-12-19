@@ -1,4 +1,4 @@
-# Auditoria — personagem e mundo aberto do Zeldexile
+# Auditoria — personagem e mundo aberto do Exzel
 
 ## Escopo e regras de atuação
 

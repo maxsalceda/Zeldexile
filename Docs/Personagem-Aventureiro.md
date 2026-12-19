@@ -115,7 +115,7 @@ pescoço, clavículas, pés no chão, altura do quadril e bolsa são derivados a
 | `Scripts/Runtime/Characters/HeroPresenter.cs` | Equipamento por estado, pivô da lâmina no punho |
 | `Scripts/Runtime/Characters/CharacterAnimator.cs` | Poses com todos os ossos, movimento derivado, pés plantados, mola da bolsa |
 | `Scripts/Runtime/Gameplay/CharacterShowcase.cs` | Vitrine com todas as ações |
-| `Scripts/Runtime/Gameplay/BuildCapture.cs` | `Zeldexile.exe -vitrine` abre a vitrine |
+| `Scripts/Runtime/Gameplay/BuildCapture.cs` | `Exzel.exe -vitrine` abre a vitrine |
 | `Scripts/Editor/PrototypeSceneBuilder.cs`, `WindowsBuild.cs` | Cena `Showcase.unity` e inclusão na build |
 | `Tests/PlayMode/VisualPreviewTests.cs` | Prancha das seis poses, volta completa, rosto, ações |
 | `Tests/PlayMode/ShowcaseCaptureTests.cs` | Grava a vitrine quadro a quadro (explícito) |
@@ -124,15 +124,15 @@ pescoço, clavículas, pés no chão, altura do quadril e bolsa são derivados a
 
 ## Como abrir e testar
 
-- **Jogo:** `Builds\Windows\Zeldexile.exe`. Clique ataca (a espada sai das costas), segurar Q ergue o escudo,
+- **Jogo:** `Builds\Windows\Exzel.exe`. Clique ataca (a espada sai das costas), segurar Q ergue o escudo,
   F arremessa, E pega objetos (agacha), Tab abre a bolsa.
-- **Vitrine:** `Builds\Windows\Zeldexile.exe -vitrine`, ou no editor a cena `Assets/Zeldexile/Scenes/Showcase.unity`
-  (menu **Zeldexile → Criar cena de vitrine do herói** recria).
+- **Vitrine:** `Builds\Windows\Exzel.exe -vitrine`, ou no editor a cena `Assets/Zeldexile/Scenes/Showcase.unity`
+  (menu **Exzel → Criar cena de vitrine do herói** recria).
 - **Prévias:** rode os testes PlayMode; as imagens saem em `Zeldexile/Logs/preview-hero-*.png`.
 - **Vídeo:** rode o teste `Zeldexile.Tests.ShowcaseCaptureTests` pelo nome e depois
   `python Tools/make_showcase_video.py` (precisa de `pillow` e `imageio[ffmpeg]`).
 - **Modelo:** edite `humanoid()` no script do Blender, regenere (comando no README) e use
-  **Zeldexile → Reimportar modelos do Blender**.
+  **Exzel → Reimportar modelos do Blender**.
 
 ## Mídia
 

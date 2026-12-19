@@ -1,6 +1,7 @@
 {
   "id": "vale_inicial",
   "name": "Vale dos Pomares",
+  "biome": "Campos",
   "seed": 7177,
   "originX": 0,
   "originZ": 0,
@@ -278,7 +279,7 @@
       "loop": false,
       "maxGrade": 0.2,
       "points": [
-        { "u": 420, "v": 394 }, { "u": 395, "v": 420 }, { "u": 376, "v": 452 }, { "u": 368, "v": 466 }
+        { "u": 420, "v": 394 }, { "u": 395, "v": 420 }, { "u": 377, "v": 449 }, { "u": 373.5, "v": 456 }
       ]
     },
     {
@@ -343,7 +344,7 @@
   "pois": [
     { "id": "mirante_do_vale", "name": "Mirante do Vale", "kind": "mirante", "u": 540, "v": 772, "note": "Patamar na encosta norte com vista para o lago e o vale" },
     { "id": "mirante_do_pico", "name": "Mirante do Pico", "kind": "mirante", "u": 512, "v": 890, "note": "Topo da colina norte, ao pé da Mesa Norte" },
-    { "id": "arvore_ancia", "name": "Árvore Anciã", "kind": "arvore_ancia", "u": 365, "v": 470, "note": "Laranjeira de copa excepcional sobre o outeiro do prado" },
+    { "id": "arvore_ancia", "name": "Árvore Anciã", "kind": "arvore_ancia", "u": 365, "v": 470, "note": "Araucária milenar; quem chega pela trilha jura ver um rosto no tronco" },
     { "id": "clareira_do_bosque", "name": "Clareira do Bosque", "kind": "clareira", "u": 172, "v": 590, "note": "Clareira cercada de árvores no meio do bosque ocidental" },
     { "id": "enseada", "name": "Enseada Rasa", "kind": "enseada", "u": 632, "v": 326, "note": "Pequena enseada de areia e pedras no sudoeste do lago" },
     { "id": "ponte_central", "name": "Ponte Central", "kind": "ponte", "u": 480, "v": 540, "note": "Travessia principal do riacho" },
@@ -353,6 +354,11 @@
     { "id": "peninsula", "name": "Ponta da Península", "kind": "peninsula", "u": 782, "v": 599, "note": "Ponta de terra arborizada dentro do lago" },
     { "id": "prado_das_flores", "name": "Prado das Flores", "kind": "prado", "u": 470, "v": 420, "note": "Prado central de flores brancas e amarelas" },
     { "id": "praia_do_sul", "name": "Praia do Sul", "kind": "praia", "u": 765, "v": 278, "note": "Margem baixa de areia e seixos" }
+  ],
+  "landmarks": [
+    { "id": "acampamento", "name": "Acampamento da Entrada", "kind": "acampamento", "u": 510, "v": 122, "note": "Fogueira com panela, na entrada do vale" },
+    { "id": "observatorio_do_sol", "name": "Observatório do Sol", "kind": "ruinas", "u": 550.6, "v": 906.7, "note": "Arco antigo sobre a Mesa Norte, o ponto mais alto do vale" },
+    { "id": "astrolabio_do_vigia", "name": "Astrolábio do Vigia", "kind": "ruinas", "u": 574.6, "v": 699.8, "note": "Instrumento partido no alto da Pedra do Vigia" }
   ],
   "connections": [
     { "id": "passo_norte", "name": "Passo do Norte", "edge": "norte", "u": 408, "v": 1000, "direction": 90, "width": 2.6, "terrain": "sela entre colinas, encosta suave", "vegetation": "bosque ralo e campo alto", "material": "trilha de terra e pedras", "water": "nenhum", "restrictions": "manter a sela abaixo de 80 m e continuar a trilha para o norte" },
@@ -371,6 +377,7 @@
     { "id": "mirante", "name": "Mirante do Pico", "u": 506, "v": 884, "above": 2.2, "yaw": 150, "pitch": 12, "fov": 60 },
     { "id": "borda", "name": "Borda leste (expansão)", "u": 960, "v": 610, "above": 2.2, "yaw": 85, "pitch": 4, "fov": 58 },
     { "id": "cachoeira", "name": "Cachoeira", "u": 312, "v": 760, "above": 1.8, "yaw": -20, "pitch": 6, "fov": 56 },
-    { "id": "peninsula", "name": "Península", "u": 700, "v": 600, "above": 2.0, "yaw": 90, "pitch": 3, "fov": 58 }
+    { "id": "peninsula", "name": "Península", "u": 700, "v": 600, "above": 2.0, "yaw": 90, "pitch": 3, "fov": 58 },
+    { "id": "arvore_ancia", "name": "Árvore Anciã", "u": 404, "v": 410, "above": 2.2, "yaw": -33, "pitch": -20, "fov": 62 }
   ]
 }

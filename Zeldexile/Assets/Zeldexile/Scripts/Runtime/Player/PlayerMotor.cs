@@ -75,16 +75,16 @@ namespace Zeldexile.Player
         [SerializeField] private float glideFallSpeed = 1.8f;
 
         [Header("Stamina per second (wheel = 1000)")]
-        [SerializeField] private float sprintCost = 110f;
-        [SerializeField] private float climbCost = 95f;
+        [SerializeField] private float sprintCost = 132f;
+        [SerializeField] private float climbCost = 114f;
         [SerializeField] private float climbIdleCost = 0f;
         [SerializeField] private float rainClimbFactor = 1.2f;
-        [SerializeField] private float rainSlipStamina = 100f;
-        [SerializeField] private float focusCost = 250f;
-        [SerializeField] private float glideCost = 25f;
-        [SerializeField] private float climbJumpCost = 150f;
-        [SerializeField] private float swimCost = 130f;
-        [SerializeField] private float swimDashCost = 200f;
+        [SerializeField] private float rainSlipStamina = 120f;
+        [SerializeField] private float focusCost = 300f;
+        [SerializeField] private float glideCost = 30f;
+        [SerializeField] private float climbJumpCost = 180f;
+        [SerializeField] private float swimCost = 156f;
+        [SerializeField] private float swimDashCost = 240f;
 
         [Header("Swim")]
         [SerializeField] private float swimSpeed = 2.4f;
@@ -224,6 +224,9 @@ namespace Zeldexile.Player
 
             RequestedGroundSpeed = TurnRequest = 0f;
             var moveDir = CameraRelative(Input.Move);
+            // Out of breath: only the walk (as with V held) until the wheel is full again.
+            if (Stamina.Exhausted && Current is State.Grounded or State.Airborne)
+                moveDir = Vector3.ClampMagnitude(moveDir, walkTilt);
             if (Current != State.Swimming && Current != State.Climbing)
             {
                 var water = WaterVolume.At(transform.position + Vector3.up * 0.5f);
@@ -292,7 +295,6 @@ namespace Zeldexile.Player
             var factor = Stats.Multiplier(StatId.MoveSpeedPercent);
             var atmosphere = AtmosphereController.Current;
             if (atmosphere != null && atmosphere.Clock.IsCreatureNight) factor *= Stats.Multiplier(StatId.NightSpeedPercent);
-            if (Stamina.Exhausted) factor *= 0.85f;
             return factor;
         }
 
@@ -753,6 +755,7 @@ namespace Zeldexile.Player
             }
 
             _wallNormal = hit.normal;
+            _wallTurn = Vector3.zero;
             _pullingUp = false;
             _climbImpulse = _nextSlip = 0f;
             _velocity = Vector3.zero;

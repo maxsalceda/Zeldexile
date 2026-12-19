@@ -92,7 +92,8 @@ namespace Zeldexile.Characters
         public void Play(DirectClip clip, bool loop, float fade = 0.15f, float start = 0f, float speed = 1f)
         {
             if (clip == null) return;
-            if (_clip != null && _weight > 0f && _clip != clip)
+            // A blow repeated right away is the same clip again: it still fades out of its own last pose.
+            if (_clip != null && _weight > 0f && (_clip != clip || !loop))
             {
                 _from = _clip;
                 _fromTime = _time;
@@ -108,6 +109,7 @@ namespace Zeldexile.Characters
             _speed = speed;
             _target = 1f;
             _fadeRate = fade > 0f ? 1f / fade : 1000f;
+            _stepping = false; // the feet step from where they were last drawn
             Serial++;
         }
 

@@ -208,7 +208,11 @@ namespace Zeldexile.World.Region
                 // captures are elsewhere in the valley and submit them exclusively.
                 if (captureWorld != null && captureWorld.Nature != null)
                     captureWorld.Nature.Draw(_camera, true);
+                // This target is not multisampled: leaves are cut, not blended by coverage.
+                var coverage = Shader.GetGlobalFloat("_ZxCoverage");
+                Shader.SetGlobalFloat("_ZxCoverage", 0f);
                 _camera.Render();
+                Shader.SetGlobalFloat("_ZxCoverage", coverage);
             }
             finally
             {

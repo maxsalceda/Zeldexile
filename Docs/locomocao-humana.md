@@ -1,4 +1,4 @@
-# Locomoção humana no Zeldexile
+# Locomoção humana no Exzel
 
 ## Como conferir no jogo
 
@@ -145,7 +145,7 @@ Na raiz do projeto, com o build Windows atualizado, rode em PowerShell uma captu
 
 ```powershell
 $shot = Join-Path (Get-Location) 'Builds/Windows/medicao.png'
-& './Builds/Windows/Zeldexile.exe' -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -zxshot $shot -zxstride | Out-Null
+& './Builds/Windows/Exzel.exe' -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -zxshot $shot -zxstride | Out-Null
 python Tools/measure_locomotion.py Builds/Windows/medicao.csv
 ```
 

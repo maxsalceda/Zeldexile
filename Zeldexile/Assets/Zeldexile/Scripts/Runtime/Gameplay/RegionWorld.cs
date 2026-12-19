@@ -111,9 +111,11 @@ namespace Zeldexile.Gameplay
             _root.gameObject.AddComponent<ValleySwifts>().Home = SpawnPoint + new Vector3(-16, 15, 74);
             BuildLimits();
             BuildFallSpray();
+            foreach (var lamp in _root.GetComponentsInChildren<Light>(true))
+                if (lamp.type == LightType.Point) Nature.KeepLit(lamp.transform.position, lamp.range);
             Mark("horizonte e limites");
 
-            Debug.Log($"Zeldexile: região '{Data.id}' pronta em {_clock.ElapsedMilliseconds} ms — {Nature.InstanceCount} objetos instanciados, {ColliderCount} colisores, {PickupCount} coletáveis.");
+            Debug.Log($"Exzel: região '{Data.id}' pronta em {_clock.ElapsedMilliseconds} ms — {Nature.InstanceCount} objetos instanciados, {ColliderCount} colisores, {PickupCount} coletáveis.");
         }
 
         private void OnDestroy()
@@ -205,8 +207,20 @@ namespace Zeldexile.Gameplay
                     kind.LodDistance = 150f;
                     kind.DrawDistance = 3000f;
                     kind.OutlineDistance = 110f;
+                    if (!lod)
+                    {
+                        kind.Mid = NatureMeshes.Get(model + "_meio");
+                        kind.Close = NatureMeshes.Get(model + "_perto");
+                    }
+                    kind.Horizon = NatureMeshes.Get((lod ? model.Substring(0, model.Length - 4) : model) + "_longe");
+                    kind.Painted = !lod;
                     break;
                 case "arbusto":
+                    kind.Mid = NatureMeshes.Get(model + "_meio");
+                    kind.Close = NatureMeshes.Get(model + "_perto");
+                    kind.CloseDistance = 11f;
+                    kind.MidDistance = 30f;
+                    kind.Painted = true;
                     kind.LodDistance = 90f;
                     kind.DrawDistance = 380f;
                     kind.OutlineDistance = 60f;
@@ -235,6 +249,7 @@ namespace Zeldexile.Gameplay
                     kind.WindStrength = 0f;
                     break;
                 case "raiz":
+                    kind.Painted = true;
                     kind.DrawDistance = 65f;
                     kind.Outline = false;
                     kind.WindStrength = 0f;
@@ -274,7 +289,9 @@ namespace Zeldexile.Gameplay
             {
                 kind.Outline = false;
                 kind.DrawDistance = 3000f;
-                kind.LodDistance = 9999f;
+                // Groves of the horizon start from the far version and have only the last step left.
+                kind.Far = kind.Near;
+                kind.LodDistance = 0f;
             }
 
             _kinds[model] = kind;
@@ -295,18 +312,8 @@ namespace Zeldexile.Gameplay
 
         private void BuildScatter()
         {
-            var reserved = new List<Scatterer.Reserve>
-            {
-                new Scatterer.Reserve { Center = new P2(Data.spawn.u, Data.spawn.v), Radius = 16f },
-            };
-            foreach (var poi in Data.pois)
-            {
-                var radius = poi.kind == "arvore_ancia" ? 16f : poi.kind == "mirante" ? 9f : poi.kind == "clareira" ? 10f : 0f;
-                if (radius > 0f) reserved.Add(new Scatterer.Reserve { Center = new P2(poi.u, poi.v), Radius = radius });
-            }
-
             var layers = ScatterCatalog.Default();
-            Scatterer = new Scatterer(Terrain, Field, layers, reserved);
+            Scatterer = new Scatterer(Terrain, Field, layers, Scatterer.ReservesOf(Data));
             Scatter = Scatterer.Run();
 
             var colliders = new GameObject("Colisões").transform;
@@ -517,24 +524,28 @@ namespace Zeldexile.Gameplay
             foreach (var poi in Data.pois)
             {
                 if (poi.kind != "arvore_ancia") continue;
-                var kind = Kind("arvore_ancia");
-                var p = WorldAt(poi.u, poi.v, -0.3f);
-                ForestFloor.Roots(this, p, 1f, 0.52f);
-                Nature.Add(kind, Matrix4x4.TRS(p, Quaternion.Euler(0f, 30f, 0f), Vector3.one), 12f);
-                _contacts.Add(new RegionTerrainBuilder.ContactSpot { U = poi.u, V = poi.v, Radius = 5f, Strength = 0.35f });
-                var trunk = new GameObject(poi.id).AddComponent<CapsuleCollider>();
-                trunk.transform.SetParent(_root, false);
-                trunk.transform.position = p;
-                trunk.radius = 1.1f;
-                trunk.height = 7f;
-                trunk.center = Vector3.up * 3.5f;
+                var p = WorldAt(poi.u, poi.v);
+                // The face looks down the path that climbs to it, toward the entrance of the valley.
+                var arrival = WorldAt(Data.spawn.u, Data.spawn.v) - p;
+                foreach (var path in Data.paths)
+                    if (path.id == "acesso_" + poi.id && path.points.Length > 1)
+                    {
+                        var a = path.points[0];
+                        var z = path.points[path.points.Length - 1];
+                        var first = (new Vector2(a.u, a.v) - new Vector2(poi.u, poi.v)).sqrMagnitude < (new Vector2(z.u, z.v) - new Vector2(poi.u, poi.v)).sqrMagnitude;
+                        arrival = first ? WorldAt(a.u, a.v) - p : WorldAt(z.u, z.v) - p;
+                    }
+                AncientTree.Plant(_root, Nature, p, arrival, (x, z) => Field.Contains(x - Origin.x, z - Origin.z) ? Field.WorldY(x - Origin.x, z - Origin.z) : p.y);
                 ColliderCount++;
-                var orange = MaterialCatalog.Find("laranja_vale");
+                // Earth worn bare at the foot, and the deep shade of the parasol over the meadow.
+                _contacts.Add(new RegionTerrainBuilder.ContactSpot { U = poi.u, V = poi.v, Radius = 11f, Strength = 0.45f });
+                _contacts.Add(new RegionTerrainBuilder.ContactSpot { U = poi.u, V = poi.v, Radius = 40f, Strength = 0.22f });
+                var wood = MaterialCatalog.Find("lenha");
                 for (var k = 0; k < 5; k++)
                 {
                     var a = k * 1.3f + 0.4f;
-                    SpawnPickup(_root, $"{Data.id}/{poi.id}/fruta{k}", orange, "fruta_laranja",
-                        WorldAt(poi.u + Mathf.Cos(a) * (2.4f + k * 0.4f), poi.v + Mathf.Sin(a) * (2.4f + k * 0.4f), -0.02f), Quaternion.identity, 1f);
+                    var r = 13f + k * 2.3f;
+                    SpawnPickup(_root, $"{Data.id}/{poi.id}/galho{k}", wood, "galho_" + k % 2, WorldAt(poi.u + Mathf.Cos(a) * r, poi.v + Mathf.Sin(a) * r, 0.05f), Quaternion.Euler(0f, k * 77f, 0f), 1f);
                 }
             }
         }

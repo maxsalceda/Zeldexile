@@ -224,6 +224,19 @@ namespace Zeldexile.Domain.Regions
         }
 
         /// <summary>Every instance of every layer, in a fixed order.</summary>
+        /// <summary>Ground the region keeps open: the entrance and around its landmarks.</summary>
+        public static List<Reserve> ReservesOf(RegionData data)
+        {
+            var reserved = new List<Reserve> { new Reserve { Center = new P2(data.spawn.u, data.spawn.v), Radius = 16f } };
+            foreach (var poi in data.pois)
+            {
+                var radius = poi.kind == "arvore_ancia" ? 36f : poi.kind == "mirante" ? 9f : poi.kind == "clareira" ? 10f : 0f;
+                if (radius > 0f) reserved.Add(new Reserve { Center = new P2(poi.u, poi.v), Radius = radius });
+            }
+
+            return reserved;
+        }
+
         public List<ScatterInstance> Run()
         {
             var result = new List<ScatterInstance>();

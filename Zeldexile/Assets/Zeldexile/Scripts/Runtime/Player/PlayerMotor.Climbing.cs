@@ -12,6 +12,7 @@ namespace Zeldexile.Player
         private float _vaultTime, _climbImpulse, _impulseTime;
         private Vector3 _vaultStart, _vaultEnd;
         private bool _pullingUp;
+        private Vector3 _wallTurn;
         internal Vector3 Lip { get; private set; }
         internal float PullUp => Current == State.Climbing && _pullingUp ? _vaultTime / VaultDuration : -1f;
         internal Vector3 WallNormal => _wallNormal;
@@ -46,8 +47,9 @@ namespace Zeldexile.Player
                 move.y = Mathf.Min(move.y, 0f);
             }
 
-            _wallNormal = hit.normal;
-            var outward = new Vector3(hit.normal.x, 0f, hit.normal.z).normalized;
+            _wallNormal = Follow(hit, dt);
+            var normal = _wallNormal;
+            var outward = new Vector3(normal.x, 0f, normal.z).normalized;
             var right = Vector3.Cross(Vector3.up, -outward);
             Face(-outward, dt, 560f);
             var speed = climbSpeed * Stats.Multiplier(StatId.ClimbSpeedPercent);
@@ -113,16 +115,33 @@ namespace Zeldexile.Player
 
             // Keep an upright capsule and follow the tangent on an inclined face.
             // Correct distance gently instead of driving into the rock every frame.
-            var slope = Mathf.Max(0.1f, new Vector2(hit.normal.x, hit.normal.z).magnitude);
-            var ascent = Vector3.up - outward * (hit.normal.y / slope);
+            var slope = Mathf.Max(0.1f, new Vector2(normal.x, normal.z).magnitude);
+            var ascent = Vector3.up - outward * (normal.y / slope);
             // On a sloping face the bottom (or top) of the capsule contacts
             // first. Allow for its height to avoid sliding up faster on impact.
-            var cap = hit.normal.y >= 0f ? _controller.radius : _controller.height - _controller.radius;
-            var space = _controller.radius + _controller.skinWidth + hit.normal.y * (hit.point.y - p.y - cap);
+            var cap = normal.y >= 0f ? _controller.radius : _controller.height - _controller.radius;
+            var space = _controller.radius + _controller.skinWidth + normal.y * (hit.point.y - p.y - cap);
             var gap = space / slope - hit.distance;
             var correction = Mathf.Clamp(gap * (1f - Mathf.Exp(-22f * dt)), -2f * dt, 2f * dt);
             _controller.Move(ascent * rise + right * (move.x * speed * dt) + outward * correction);
             _velocity = (transform.position - p) / dt;
+        }
+
+        // The body hangs from a patch of rock, not from the one facet a ray happens to meet. On an edge that ray met
+        // one side, turned the body, met the other side and turned it back, every frame: a double image.
+        private Vector3 Follow(RaycastHit centre, float dt)
+        {
+            var into = -new Vector3(_wallNormal.x, 0f, _wallNormal.z).normalized;
+            var side = Vector3.Cross(Vector3.up, into) * 0.24f;
+            var sum = centre.normal * 2f;
+            for (var i = 0; i < 4; i++)
+            {
+                var from = centre.point - into * (_controller.radius + 0.1f) + (i < 2 ? side * (i * 2 - 1) : Vector3.up * ((i - 2) * 0.6f - 0.3f));
+                if (Physics.Raycast(from, into, out var hit, _controller.radius + 0.5f, Physics.DefaultRaycastLayers,
+                        QueryTriggerInteraction.Ignore) && Mathf.Abs(hit.normal.y) < maxClimbNormalY) sum += hit.normal;
+            }
+            var next = Vector3.SmoothDamp(_wallNormal, sum.normalized, ref _wallTurn, 0.1f, float.PositiveInfinity, dt);
+            return new Vector2(next.x, next.z).sqrMagnitude > 0.01f ? next.normalized : centre.normal;
         }
 
         private void StartImpulse(float height)

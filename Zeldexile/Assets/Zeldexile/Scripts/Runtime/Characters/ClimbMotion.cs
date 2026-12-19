@@ -31,6 +31,7 @@ namespace Zeldexile.Characters
         private Quaternion _hips, _torso, _chest, _neck, _clavicleL, _clavicleR;
         private Limb _leftArm, _rightArm, _leftLeg, _rightLeg;
         private Step _handL, _handR, _bootL, _bootR;
+        private Hold _holdHandL, _holdHandR, _holdBootL, _holdBootR;
         private CharacterController _capsule;
 
         // Save the authored rotations before the solve. Otherwise next frame's
@@ -83,6 +84,30 @@ namespace Zeldexile.Characters
             }
         }
 
+        // Where the rock was felt, relative to the reach. A ray that crosses an edge finds the next surface all at once:
+        // the jump is carried as a lag that dies out, so the limb travels there instead of appearing.
+        private struct Hold
+        {
+            private Vector3 _last, _lag;
+            private bool _known;
+            public float Palm, Open, Rise;
+            public bool Known => _known;
+
+            public Vector3 Settle(Vector3 felt, float dt)
+            {
+                if (_known)
+                {
+                    var step = felt - _last;
+                    var allowed = 1.2f * dt;
+                    if (step.magnitude > allowed) _lag -= step - Vector3.ClampMagnitude(step, allowed);
+                }
+                _known = true;
+                _last = felt;
+                _lag = Vector3.ClampMagnitude(_lag * Mathf.Exp(-11f * dt), 0.6f);
+                return felt + _lag;
+            }
+        }
+
         // Where one limb is in its cycle: offset from the middle of its sweep, how far it is off the
         // rock (0 planted, 1 mid-reach), how high in its range (0..1) and how much weight it bears.
         private struct Step
@@ -100,6 +125,7 @@ namespace Zeldexile.Characters
                 _settleHandR.Clear();
                 _settleBootL.Clear();
                 _settleBootR.Clear();
+                _holdHandL = _holdHandR = _holdBootL = _holdBootR = default;
                 _phase = 0.05f;
                 _heading = Vector2.up;
                 _applied = false;
@@ -327,6 +353,7 @@ namespace Zeldexile.Characters
             if (r.ClavicleR != null) _clavicleR = r.ClavicleR.localRotation;
             if (_capsule == null) _capsule = motor.GetComponent<CharacterController>();
             const int mask = Physics.DefaultRaycastLayers;
+            var dt = Time.deltaTime;
             var root = motor.transform;
             var wall = motor.WallNormal;
             var front = new Vector3(-wall.x, 0, -wall.z).normalized;
@@ -383,7 +410,7 @@ namespace Zeldexile.Characters
             if (Physics.Raycast(rock + Vector3.up * 0.3f, Vector3.down, out var ground, 0.5f, mask, QueryTriggerInteraction.Ignore) &&
                 ground.normal.y > 0.6f) floor = ground.point.y + 0.04f;
 
-            void ReachHand(float side, Step step, Transform clavicle, Transform a, Transform b, Transform c, ref Limb limb)
+            void ReachHand(float side, Step step, Transform clavicle, Transform a, Transform b, Transform c, ref Limb limb, ref Hold hold)
             {
                 var air = step.Air;
                 // Sideways the arms hang long from high holds instead of folding beside the head.
@@ -425,6 +452,10 @@ namespace Zeldexile.Characters
                     palm = 1f;
                     target = top.point - front * 0.119f + Vector3.up * 0.046f;
                 }
+                // The lift between holds (gap) is the limb's own and stays out of the lag.
+                var lifted = into * gap;
+                target = reach + facing * hold.Settle(Quaternion.Inverse(facing) * (target + lifted - reach), dt) - lifted;
+                hold.Palm = palm = Mathf.MoveTowards(hold.Palm, palm, 5f * dt);
                 var grip = t >= 0f ? Ease(0f, 0.14f, t) : 0f;
                 if (grip > 0f)
                 {
@@ -447,7 +478,7 @@ namespace Zeldexile.Characters
                 c.rotation = Quaternion.Slerp(c.rotation, hand, w);
             }
 
-            void BraceBoot(float side, Step step, Transform a, Transform b, Transform c, Transform toes, ref Limb limb)
+            void BraceBoot(float side, Step step, Transform a, Transform b, Transform c, Transform toes, ref Limb limb, ref Hold hold)
             {
                 var air = step.Air;
                 // Sideways the boots stay low and apart: legs nearly straight, and no crossing under the body.
@@ -460,23 +491,21 @@ namespace Zeldexile.Characters
                     target = hit.point;
                     normal = hit.normal;
                 }
+                var fresh = !hold.Known;
+                target = reach + facing * hold.Settle(Quaternion.Inverse(facing) * (target - reach), dt);
                 var rockface = target;
                 target -= into * (0.05f + 0.10f * air + lift * 0.12f);
                 if (target.y < floor) target += up * ((floor - target.y) / Mathf.Max(0.5f, up.y));
                 var toe = toes != null ? toes.localPosition : new Vector3(0, -0.07f, 0.14f);
                 var hip = a.position;
                 float thigh = Vector3.Distance(hip, b.position), shin = Vector3.Distance(b.position, c.position);
-                var pitch = BootPitch(step);
+                var pitch = BootPitch(step) + hold.Rise;
                 var yaw = side * Mathf.Lerp(14f, 34f, step.High);
                 var boot = facing * Quaternion.Euler(pitch, yaw, -4f * side);
                 var ankle = target - boot * toe;
                 // Out of leg at the end of a push: rise further onto the toes before letting go.
-                for (var i = 0; i < 2 && (ankle - hip).magnitude > thigh + shin - 0.006f; i++)
-                {
-                    pitch += 7f;
-                    boot = facing * Quaternion.Euler(pitch, yaw, -4f * side);
-                    ankle = target - boot * toe;
-                }
+                var over = (ankle - hip).magnitude - (thigh + shin - 0.006f);
+                hold.Rise = Mathf.MoveTowards(hold.Rise, Mathf.Clamp(hold.Rise + over * 420f, 0f, 14f), 90f * dt);
                 // The knee points at the rock as far as the rock allows, and opens over a high step.
                 Vector3 Out(float degrees) => Quaternion.AngleAxis(side * degrees, up) * into;
                 float Room(float degrees) =>
@@ -493,6 +522,7 @@ namespace Zeldexile.Characters
                     }
                     open = wide;
                 }
+                hold.Open = open = fresh ? open : Mathf.MoveTowardsAngle(Mathf.Lerp(hold.Open, open, 1f - Mathf.Exp(-16f * dt)), open, 12f * dt);
                 var pole = Out(open);
                 if (t >= 0f)
                 {
@@ -510,10 +540,10 @@ namespace Zeldexile.Characters
                 c.rotation = Quaternion.Slerp(c.rotation, boot, w);
             }
 
-            ReachHand(-1f, _handL, r.ClavicleL, r.ArmL, r.ElbowL, r.WristL, ref _leftArm);
-            ReachHand(1f, _handR, r.ClavicleR, r.ArmR, r.ElbowR, r.WristR, ref _rightArm);
-            BraceBoot(-1f, _bootL, r.LegL, r.KneeL, r.AnkleL, r.ToesL, ref _leftLeg);
-            BraceBoot(1f, _bootR, r.LegR, r.KneeR, r.AnkleR, r.ToesR, ref _rightLeg);
+            ReachHand(-1f, _handL, r.ClavicleL, r.ArmL, r.ElbowL, r.WristL, ref _leftArm, ref _holdHandL);
+            ReachHand(1f, _handR, r.ClavicleR, r.ArmR, r.ElbowR, r.WristR, ref _rightArm, ref _holdHandR);
+            BraceBoot(-1f, _bootL, r.LegL, r.KneeL, r.AnkleL, r.ToesL, ref _leftLeg, ref _holdBootL);
+            BraceBoot(1f, _bootR, r.LegR, r.KneeR, r.AnkleR, r.ToesR, ref _rightLeg, ref _holdBootR);
         }
     }
 }

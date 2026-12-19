@@ -42,7 +42,7 @@ O jogador começa com 3 corações e 1 roda e termina, no máximo, com 20 coraç
 | Corações iniciais / máximos | 3 / 20 (1 coração = 4 pontos de vida; máx. 80 pontos) |
 | Heart Container | 4 Spirit Orbs; 17 containers para o máximo |
 | Roda de stamina | 1000 unidades por roda; 1 Stamina Vessel = 200 (1/5 de roda); 10 vessels para 3 rodas |
-| Regeneração | Começa 0,5 s após parar de gastar; 300 unidades/s (roda cheia em \~3,3 s) |
+| Regeneração | Começa 0,5 s após parar de gastar; 50 unidades/s (roda cheia em \~20 s) |
 | Corações amarelos (Hearty) | Até +20 temporários; somem ao levar dano, não regeneram |
 | Stamina amarela (Enduring) | Até +2 rodas temporárias; some ao ser gasta |
 | Troca na Estátua | Vende por 100, compra por 120 |
@@ -51,7 +51,7 @@ O jogador começa com 3 corações e 1 roda e termina, no máximo, com 20 coraç
 
 | Ação | Custo | Tempo para esvaziar 1 roda |
 | --- | --- | --- |
-| Corrida | 110/s | \~9 s |
+| Corrida | 132/s | \~7,6 s |
 | Escalada | 70/s | \~14 s |
 | Salto na escalada | 150 fixo | 6 saltos |
 | Escalada na chuva | 70/s + escorrega a cada 3 passos | — |
@@ -63,9 +63,9 @@ O jogador começa com 3 corações e 1 roda e termina, no máximo, com 20 coraç
 | Câmera lenta com arco no ar | 250/s | 4 s |
 | Esporear cavalo | 1 esporada (gauge do cavalo, não do jogador) | — |
 
-Stamina zerada: escalando, cai; nadando, afoga (perde 1 coração, volta à margem); planando, fecha e cai; correndo, para ofegante por 2 s. Comparativo com BotW: valores escolhidos para reproduzir as mesmas durações percebidas (corrida \~8 a 9 s, planar \~40 s).
+Stamina zerada: escalando, cai; nadando, afoga (perde 1 coração, volta à margem); planando, fecha e cai; no chão, só caminha (como com V) até a roda encher. Comparativo com BotW: valores escolhidos para reproduzir as mesmas durações percebidas (corrida \~8 a 9 s, planar \~40 s).
 
-No protótipo atual (ilha de 180 m, Mesa Alta de 26 m), o código usa escalada 95/s a 2 m/s e nado 130/s a 2,4 m/s, para que a mesa e o lago continuem fora do alcance de uma roda; os valores de 70/s e 60/s acima são o alvo para o mapa final, quando o terreno for redimensionado.
+No protótipo atual (ilha de 180 m, Mesa Alta de 26 m), o código usa escalada 114/s a 2 m/s e nado 156/s a 2,4 m/s (custos 20 % maiores desde 19/12/2026: salto de escalada 180, dash 240, planador 30/s, mira aérea 300/s), para que a mesa e o lago continuem fora do alcance de uma roda; os valores de 70/s e 60/s acima são o alvo para o mapa final, quando o terreno for redimensionado.
 
 **Fórmula de dano recebido**
 

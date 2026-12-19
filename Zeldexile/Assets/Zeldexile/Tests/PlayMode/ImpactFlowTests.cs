@@ -82,6 +82,8 @@ namespace Zeldexile.Tests
             PlayerInputReader.ScriptedMove = null;
             var body = motor.transform;
             var hero = motor.Character;
+            // These strikes measure the guard and the armor; the energy shield would take them first.
+            hero.Health.Ward.SetMax(0f, false);
             var combat = motor.GetComponent<PlayerCombat>();
             var guarding = kind == Strike.Parry || kind == Strike.Block || kind == Strike.Partial;
             var arrow = kind == Strike.Arrow;
@@ -92,7 +94,7 @@ namespace Zeldexile.Tests
             Assert.That(motor.IsGrounded, Is.True);
             if (guarding)
             {
-                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Q));
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(PlayerInputReader.GuardKey));
                 var cutoff = Time.unscaledTime + 0.65f;
                 while (!combat.Guarding && Time.unscaledTime < cutoff) yield return null;
                 Assert.That(combat.Guarding, Is.True);
@@ -141,11 +143,11 @@ namespace Zeldexile.Tests
                 {
                     if (parry && !pressed && enemy.WindupRemaining <= 0.12f)
                     {
-                        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Q, Key.Space));
+                        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(PlayerInputReader.GuardKey, Key.Space));
                         pressed = true;
                     }
                     else if (pressed && _keyboard.spaceKey.isPressed)
-                        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.Q));
+                        InputSystem.QueueStateEvent(_keyboard, new KeyboardState(PlayerInputReader.GuardKey));
                     rest = Lateral();
                     yield return null;
                 }
@@ -219,6 +221,7 @@ namespace Zeldexile.Tests
             Assert.That(strikes, Is.Zero);
             var serial = combat.ClipSerial;
             var hp = hero.Health.Current;
+            hero.Health.Ward.SetMax(0f, false);
             hero.Health.TakeDamage(3, Element.None, true, Vector3.left);
             var end = Time.time + rig.BasicAttack1.Duration + 0.2f;
             while (Time.time < end) yield return null;
@@ -245,6 +248,7 @@ namespace Zeldexile.Tests
             Assert.That(pace, Is.InRange(1.4f, 1.8f));
             var health = motor.Character.Health;
             var hp = health.Current;
+            health.Ward.SetMax(0f, false);
             health.AddTemporary(2f);
             health.MakeInvulnerable(0.18f);
             int hits = 0;
