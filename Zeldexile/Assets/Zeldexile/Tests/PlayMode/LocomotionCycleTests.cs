@@ -128,8 +128,9 @@ namespace Zeldexile.Tests
                 Assert.That(max.x, Is.InRange(49f, 69f), "Knee flexion in swing");
             }
             else Assert.That(air, Is.GreaterThan(0));
+            // Under the runner's arms (trot and run) chest and pelvis turn on one clock: -1.00 in both.
             if (tilt <= 1f)
-                Assert.That(cross / Mathf.Sqrt(yaw2 * chest2), Is.LessThan(-0.45f), "Torso and pelvis should counter-rotate");
+                Assert.That(cross / Mathf.Sqrt(yaw2 * chest2), Is.LessThan(tilt >= 0.75f ? -0.9f : -0.45f), "Torso and pelvis should counter-rotate");
         }
     }
 }

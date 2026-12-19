@@ -30,7 +30,7 @@ namespace Zeldexile.Tests
                 foreach (var side in new[] { "Left", "Right" })
                 {
                     Assert.That(Length(side + "Arm", side + "ForeArm"), Is.EqualTo(0.255f).Within(0.002f));
-                    Assert.That(Length(side + "ForeArm", side + "Hand"), Is.EqualTo(0.217f).Within(0.002f));
+                    Assert.That(Length(side + "ForeArm", side + "Hand"), Is.EqualTo(0.238f).Within(0.002f));
                     Assert.That(Length(side + "UpLeg", side + "Leg"), Is.EqualTo(0.421f).Within(0.002f));
                     Assert.That(Length(side + "Leg", side + "Foot"), Is.EqualTo(0.391f).Within(0.002f));
                     var hand = side + "Hand";

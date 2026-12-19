@@ -32,6 +32,11 @@ namespace Zeldexile.Characters
             var root = new GameObject("Visual");
             root.transform.SetParent(parent, false);
             root.transform.localScale = Vector3.one * style.Scale;
+            // The model comes in 1.6 cm tall and is rebuilt from its bind matrices partly in world space: far from
+            // the world's origin float precision bends its smallest bones (built 600 m up, the finger joints came out
+            // up to 3 mm off), so the fitted hands depended on where the hero was built. It is fitted at the origin
+            // and then put back in place.
+            root.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             var model = Object.Instantiate(prefab, root.transform, false);
             model.name = prefab.name;
             foreach (var animator in model.GetComponentsInChildren<Animator>(true)) Object.Destroy(animator);
@@ -65,9 +70,6 @@ namespace Zeldexile.Characters
                 ? P("RightUpLeg") - P("LeftUpLeg") : P("RightArm") - P("LeftArm"), up);
             var frame = Quaternion.LookRotation(Vector3.Cross(right, up), up);
             model.transform.localRotation = Quaternion.Inverse(frame) * model.transform.localRotation;
-            // Finger bend axes are read here, in the T-pose (palms down), before the arms come down.
-            var hands = new List<(string side, List<FingerChain> fingers)>();
-            foreach (var side in new[] { "Left", "Right" }) hands.Add((side, FingerChains(bones, side, -r.up)));
             StandUp(bones, r);
 
             var (low, high) = VerticalExtent(bones, r);
@@ -77,6 +79,11 @@ namespace Zeldexile.Characters
             model.transform.localPosition -= new Vector3(hips.x, low, hips.z);
 
             var strideScale = style.SkinnedModel == "heroi_meshy" ? HeroAnatomy.Fit(r, bones, skins, skeleton) : 1f;
+            // Finger bend axes come from each hand's own shape, so they are read once the joints are in place.
+            var hands = new List<(string side, List<FingerChain> fingers)>();
+            foreach (var side in new[] { "Left", "Right" }) hands.Add((side, FingerChains(bones, side)));
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localRotation = Quaternion.identity;
             var material = TexturedMaterial(style.SkinnedModel);
             foreach (var skin in skins)
             {
@@ -147,6 +154,7 @@ namespace Zeldexile.Characters
                 {
                     HeroExpression.Fit(rig, skin);
                     HeroLocks.Fit(rig, skin);
+                    HeroInk.Bake(skin);
                 }
             }
             rig.HipsHeight = rig.Hips.localPosition.y;
@@ -207,15 +215,40 @@ namespace Zeldexile.Characters
             public Quaternion[] Rest;
             public bool Thumb;
             public float RelaxedCurl;
+            /// <summary>
+            /// The share of a full fist's fold at which this finger's pad meets the palm (see HeroHands): the driver
+            /// eases the fold to a stop there instead of scaling every fold by it. For the thumb, its fold in a full
+            /// fist over 95: it follows 0.45 of the hand's fold while the hand is open and reaches this as it closes.
+            /// </summary>
+            public float Fist = 1f;
+            /// <summary>
+            /// The hero's thumb (see HeroHands): each bone's turn in a closed fist about its own axis, and the share of
+            /// that pose it takes at each 5 degrees of the hand's fold, never less as the hand closes.
+            /// </summary>
+            public float[] Angles, Progress;
+            /// <summary>The finger's own share of its fold at each joint (see HeroHands.Shares), or null for the driver's.</summary>
+            public float[] Share;
         }
 
+        /// <summary>A relaxed hand curls more towards the little finger, in degrees added at a light fold.</summary>
+        internal static float RelaxedCurlOf(string finger) => finger == "Index" ? -5f : finger == "Ring" ? 4f : finger == "Pinky" ? 8f : 0f;
+
         /// <summary>
-        /// One hand's fingers, read in the T-pose where the palm faces <paramref name="palm"/>: each phalanx folds
-        /// about the axis across the finger, in the sense that brings it toward the palm.
+        /// One hand's fingers. The palm is read from the hand itself, so any pose of the arms will do: the Meshy bind
+        /// is an A-pose with the palms turned in, where "down" is far from the palm. Each finger folds all its
+        /// phalanges about one axis, the normal of the plane that holds the finger and the palm normal, so the
+        /// fingertip stays in that plane; the thumb folds across the palm toward the little finger's knuckle, or as
+        /// HeroHands found for the hero.
         /// </summary>
-        private static List<FingerChain> FingerChains(Dictionary<string, Transform> bones, string side, Vector3 palm)
+        private static List<FingerChain> FingerChains(Dictionary<string, Transform> bones, string side)
         {
             var chains = new List<FingerChain>();
+            if (!bones.TryGetValue(side + "Hand", out var hand) || !bones.TryGetValue(side + "HandIndex1", out var index) ||
+                !bones.TryGetValue(side + "HandPinky1", out var little))
+                return chains;
+            // Left and right hands are mirror images, so the knuckle line turns the opposite way about the palm.
+            var palm = Vector3.Cross(index.position - hand.position, little.position - hand.position).normalized;
+            if (side == "Right") palm = -palm;
             foreach (var finger in Fingers)
             {
                 var chain = new List<Transform>();
@@ -223,25 +256,46 @@ namespace Zeldexile.Characters
                     if (bones.TryGetValue(side + "Hand" + finger + i, out var b)) chain.Add(b);
                 if (chain.Count < 2) continue;
                 bones.TryGetValue(side + "Hand" + finger + "4", out var tip);
+                var end = tip != null ? tip.position : 2f * chain[^1].position - chain[^2].position;
+                Vector3 along, toward;
+                if (finger == "Thumb")
+                {
+                    along = end - chain[0].position;
+                    var width = Vector3.Distance(index.position, little.position);
+                    toward = little.position + palm * (0.4f * width) - chain[0].position;
+                }
+                else
+                {
+                    // From the middle joint, which the knuckle's placement does not tilt.
+                    along = Vector3.ProjectOnPlane(end - chain[1].position, palm);
+                    toward = palm;
+                }
+
+                var axis = Vector3.Cross(along, finger == "Thumb" ? toward : palm).normalized;
+                if (Vector3.Dot(Quaternion.AngleAxis(30f, axis) * along, toward) < Vector3.Dot(along, toward)) axis = -axis;
+                // The hero's thumb turns toward the backs of the curled index and middle fingers, as far as they
+                // leave it room (see HeroHands).
+                float[] share = null;
+                var fist = finger == "Thumb" ? 0.45f : HeroHands.TakeFist(chain[0], out share);
+                float[] angles = null, progress = null;
+                Vector3[] turns = null;
+                if (finger == "Thumb" && HeroHands.TakeThumb(chain[0], out turns, out angles, out progress) && turns.Length < chain.Count)
+                    turns = null;
                 var axes = new Vector3[chain.Count];
                 var rest = new Quaternion[chain.Count];
                 for (var i = 0; i < chain.Count; i++)
                 {
-                    var next = i + 1 < chain.Count ? chain[i + 1] : tip;
-                    var along = next != null ? next.position - chain[i].position : chain[i].position - chain[i - 1].position;
-                    var axis = Vector3.Cross(along, palm).normalized;
-                    // Fold toward the palm whatever the handedness of the rotation.
-                    if (Vector3.Dot(Quaternion.AngleAxis(30f, axis) * along, palm) < 0f) axis = -axis;
-                    axes[i] = Quaternion.Inverse(chain[i].rotation) * axis;
+                    axes[i] = Quaternion.Inverse(chain[i].rotation) * (turns != null ? turns[i] : axis);
                     rest[i] = chain[i].localRotation;
                 }
 
                 // A relaxed hand curls more towards the little finger. The
                 // progression disappears at full extension and on a tight grip.
-                float ease = finger == "Index" ? -5f : finger == "Ring" ? 4f : finger == "Pinky" ? 8f : 0f;
+                float ease = RelaxedCurlOf(finger);
                 chains.Add(new FingerChain
                 {
-                    Bones = chain.ToArray(), Axes = axes, Rest = rest, Thumb = finger == "Thumb", RelaxedCurl = ease
+                    Bones = chain.ToArray(), Axes = axes, Rest = rest, Thumb = finger == "Thumb", RelaxedCurl = ease,
+                    Fist = fist, Angles = turns != null ? angles : null, Progress = turns != null ? progress : null, Share = share
                 });
             }
 
@@ -393,11 +447,31 @@ namespace Zeldexile.Characters
             var order = new List<int>();
             for (var i = 0; i < bones.Length; i++) if (bones[i] != null) order.Add(i);
             order.Sort((x, y) => Depth(bones[x]).CompareTo(Depth(bones[y])));
+            var slot = new Dictionary<Transform, int>();
+            foreach (var i in order) slot[bones[i]] = i;
             foreach (var i in order)
             {
+                // A digit's bone straight from its parent's bind matrix: through world space the player (not the
+                // editor) moved them by up to 1e-5 model units, 1 to 2 mm on the finished hero's 20 mm phalanges, so
+                // the hands the game fitted were not the ones the tests measure.
+                if (IsDigit(bones[i]) && bones[i].parent != null && slot.TryGetValue(bones[i].parent, out var up))
+                {
+                    var local = bindposes[up] * bindposes[i].inverse;
+                    bones[i].localPosition = local.GetColumn(3);
+                    bones[i].localRotation = local.rotation;
+                    continue;
+                }
+
                 var world = skin.transform.localToWorldMatrix * bindposes[i].inverse;
                 bones[i].SetPositionAndRotation(world.GetColumn(3), world.rotation);
             }
+        }
+
+        private static bool IsDigit(Transform t)
+        {
+            foreach (var finger in Fingers)
+                if (t.name.Contains("Hand" + finger)) return true;
+            return false;
         }
 
         private static int Depth(Transform t)
@@ -589,7 +663,43 @@ namespace Zeldexile.Characters
         /// </summary>
         internal void AddHand(Transform curl, List<SkinnedHero.FingerChain> fingers) => _hands.Add((curl, fingers));
 
-        private static readonly float[] PhalanxShare = { 0.85f, 1.1f, 0.75f };
+        internal static readonly float[] PhalanxShare = { 0.85f, 1.1f, 0.75f };
+
+        /// <summary>
+        /// A finger's fold eased into its stop on the palm: unchanged up to 2 * contact - 95, then slowing to rest at
+        /// <paramref name="contact"/> when the hand is fully closed (95). A short finger thus folds like the others
+        /// until it nears the palm, instead of folding less all the way.
+        /// </summary>
+        internal static float Seat(float fold, float contact)
+        {
+            if (contact >= 95f) return fold;
+            var start = 2f * contact - 95f;
+            if (fold <= start) return fold;
+            var t = Mathf.Min(fold, 95f) - start;
+            return start + t - t * t / (4f * (95f - contact));
+        }
+
+        /// <summary>A finger's fold for the hand's: the relaxed curl at light folds, eased into its stop on the palm.</summary>
+        internal static float Bend(float fold, float relaxedCurl, float fist)
+        {
+            float ease = Mathf.Clamp01(fold / 22f) * Mathf.Clamp01((56f - fold) / 30f);
+            return Seat(fold + relaxedCurl * ease, fist * 95f);
+        }
+
+        /// <summary>
+        /// The thumb's fold for the hand's: 0.45 of it while the hand is open, reaching <paramref name="fist"/> * 95 as
+        /// the hand closes, so the thumb closes last, over the curled fingers.
+        /// </summary>
+        internal static float ThumbBend(float fold, float fist) => fold * Mathf.Lerp(0.45f, fist, Mathf.SmoothStep(0f, 1f, (fold - 30f) / 65f));
+
+        /// <summary>The share of the thumb's fist pose at this hand fold: read between the 5 degree steps, none while open.</summary>
+        internal static float ThumbShare(float fold, float[] progress)
+        {
+            if (progress == null || progress.Length < 2 || fold <= 0f) return 0f;
+            var x = fold / 5f;
+            var i = Mathf.Min((int)x, progress.Length - 2);
+            return Mathf.Lerp(progress[i], progress[i + 1], Mathf.Min(1f, x - i));
+        }
 
         private readonly List<Vector3> _jointRest = new List<Vector3>();
         private bool _followed;
@@ -637,16 +747,28 @@ namespace Zeldexile.Characters
 
             foreach (var (curl, fingers) in _hands)
             {
-                var x = curl.localEulerAngles.x;
-                if (x > 180f) x -= 360f;
-                var fold = Mathf.Clamp(-x, -10f, 95f);
-                float ease = Mathf.Clamp01(fold / 22f) * Mathf.Clamp01((56f - fold) / 30f);
+                // The turn about X read from where it takes the forward axis: Euler angles fold back past 90 degrees,
+                // which read a -95 degree fist as -85.
+                var ahead = curl.localRotation * Vector3.forward;
+                var fold = Mathf.Clamp(Mathf.Atan2(ahead.y, ahead.z) * Mathf.Rad2Deg, -10f, 95f);
                 foreach (var finger in fingers)
+                {
+                    if (finger.Angles != null)
+                    {
+                        // The hero's thumb: its own pose, as far along as the hand's fold allows (see HeroHands).
+                        var share = ThumbShare(fold, finger.Progress);
+                        for (var i = 0; i < finger.Bones.Length; i++)
+                            finger.Bones[i].localRotation = finger.Rest[i] * Quaternion.AngleAxis(share * finger.Angles[i], finger.Axes[i]);
+                        continue;
+                    }
+                    var bend = finger.Thumb ? ThumbBend(fold, finger.Fist) : Bend(fold, finger.RelaxedCurl, finger.Fist);
+                    var shares = finger.Share ?? PhalanxShare;
                     for (var i = 0; i < finger.Bones.Length; i++)
                     {
-                        var angle = (fold + finger.RelaxedCurl * ease) * PhalanxShare[Mathf.Min(i, PhalanxShare.Length - 1)] * (finger.Thumb ? 0.45f : 1f);
+                        var angle = bend * shares[Mathf.Min(i, shares.Length - 1)];
                         finger.Bones[i].localRotation = finger.Rest[i] * Quaternion.AngleAxis(angle, finger.Axes[i]);
                     }
+                }
             }
         }
     }

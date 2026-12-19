@@ -123,7 +123,7 @@ namespace Zeldexile.Characters
                 * Mathf.Lerp(0.024f, 0.012f, Mathf.InverseLerp(1.2f, 4f, speed));
         }
 
-        private void CoordinateStride(ref Pose pose, float moving, float dt)
+        private void CoordinateStride(ref Pose pose, float moving, float rate, float dt)
         {
             var amount = moving * (1f - _duel.Weight) * (1f - _crouchWeight)
                 * (1f - Mathf.Abs(_pivot)) * (1f - _turnWeight * 0.7f);
@@ -135,7 +135,16 @@ namespace Zeldexile.Characters
             var forward = Mathf.Cos(phase);
             var weight = Mathf.Sin(phase);
             var extension = Mathf.Sin(2f * phase);
-            var yaw = Mathf.Lerp(4.7f, 5.8f, RunBlend) * forward;
+            float clock = 0f, reach = 1f, turning = forward;
+            if (JogShare > 0f)
+            {
+                // Under the runner's arms the pelvis turns on their clock too, with
+                // the forward thigh and against the chest; on the stride's phase the
+                // filter left it some 100 ms behind both.
+                clock = JogClock(rate, dt, out _, out reach);
+                turning = Mathf.Lerp(forward, Mathf.Cos(clock), JogShare);
+            }
+            var yaw = Mathf.Lerp(4.7f, 5.8f, RunBlend) * turning;
             var roll = -Mathf.Lerp(2.6f, 3.4f, RunBlend) * weight - 6f * _camber;
             var pitch = Mathf.Lerp(3f, 6f, RunBlend) + 1.15f * extension;
             var old = N(pose.Hips);
@@ -153,7 +162,12 @@ namespace Zeldexile.Characters
             var chest = old * N(pose.Torso);
             float turn = Mathf.DeltaAngle(0f, chest.eulerAngles.y);
             var counter = Mathf.Lerp(-6f, -14f, RunBlend) * Mathf.Cos(phase - 0.33f);
-            var trunk = E(lean * amount, ((counter - turn) * Mathf.Lerp(0.24f, 0.53f, RunBlend) + 0.13f * _lead) * amount,
+            var twist = (counter - turn) * Mathf.Lerp(0.24f, 0.53f, RunBlend);
+            // Under the runner's arms the chest takes the whole turn, on their
+            // clock: each shoulder comes forward with its own fist, not after it.
+            if (JogShare > 0f)
+                twist = Mathf.Lerp(twist, -Mathf.Lerp(9f, 18f, RunBlend) * reach * Mathf.Cos(clock) - turn, JogShare);
+            var trunk = E(lean * amount, (twist + 0.13f * _lead) * amount,
                 (0.7f * weight + 4f * _camber) * amount) * chest;
             pose.Torso = Quaternion.Inverse(pelvis) * trunk;
             var gaze = chest * N(pose.Head);
@@ -176,6 +190,131 @@ namespace Zeldexile.Characters
                 pose.WristL = N(pose.WristL) * E(0, (-4f + 3f * flex) * amount);
                 pose.FingersL = S(N(pose.FingersL), E(close + 3f * flex), amount * 0.67f);
             }
+        }
+
+        // A runner's arms, authored in body space like the walking arcs. One arc
+        // serves both sides half a stride apart, which the two shoulders of the
+        // take never were. The elbow stays folded while the fist passes the hip,
+        // where the hilt juts forward on the left and the satchel hangs on the
+        // right, opens at the end of the backswing and folds again coming forward.
+        private void JogArms(ref Pose pose, float rate, float dt)
+        {
+            float w = JogShare * (1f - _duel.Weight) * (1f - Mathf.Abs(_pivot)) * (1f - _turnWeight * 0.6f);
+            if (w <= 0f || Tracking) return;
+            float clock = JogClock(rate, dt, out float lead, out float reach);
+            float pace = _jogPace;
+            // Values at 2 m/s, at the trot (2.8) and at the run (4).
+            float Paced(float slow, float trot, float run) =>
+                pace < 0.4f ? Mathf.Lerp(slow, trot, pace / 0.4f) : Mathf.Lerp(trot, run, (pace - 0.4f) / 0.6f);
+            var relative = Quaternion.Inverse(N(pose.Hips) * N(pose.Torso));
+            // Curves that are not sines are aimed at their value plus their slope
+            // over the filter rate, which undoes the filter exactly.
+            float ahead = 20f * Mathf.PI * rate / blend;
+            void Swing(float side, ref Quaternion arm, ref Quaternion elbow, ref Quaternion wrist)
+            {
+                float t = clock + (side < 0f ? Mathf.PI : 0f);
+                // 1 with the fist ahead, 0 with the elbow behind.
+                float front = 0.5f + 0.5f * reach * Mathf.Cos(t);
+                float swing = Mathf.LerpUnclamped(-Paced(34.3f, 52f, 66f), Mathf.Lerp(4.3f, 11f, pace), front);
+                // The fist passes over the pommel with the arm some 40 degrees back,
+                // on the way back and on the way forward: an open elbow there drops
+                // it onto the hilt. The elbow opens in one smooth pulse around the end
+                // of the backswing, a little late so the fist is past the pommel
+                // first, and wide enough that the forearm never whips (a narrow one
+                // snaps the wrist).
+                float seen = t - lead * 2f * Mathf.PI;
+                float late = seen - 0.2f;
+                float bend = Elbow(late) + (Elbow(late + 0.05f) - Elbow(late - 0.05f)) * ahead;
+                // The shoulder rises at both ends of the swing, most behind, and
+                // settles as the arm passes the hip.
+                float lift = w * (Raise(seen) + (Raise(seen + 0.05f) - Raise(seen - 0.05f)) * ahead);
+                if (side < 0f) _liftL = lift; else _liftR = lift;
+                float back = 0.5f - 0.5f * Mathf.Cos(seen);
+                // Squared, the backswing still eases in and out like a sine.
+                float behind = back * back;
+                float open = Pulse(late);
+                float cocked = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.8f, back)) * (1f - open);
+                // Behind, the elbow flares past the satchel and the sheath. Ahead,
+                // the forearm turns in without the fist reaching the midline.
+                float inward = Mathf.LerpUnclamped(8f, 11f, front);
+                float outward = 6.5f + 17f * behind;
+                // Turning the bent arm out swings the fist around the hilt and the
+                // satchel on the way back without flaring the elbow any further.
+                float twist = Mathf.Lerp(10f, 13f, pace) * Mathf.Max(0f, front) - 18f * behind * (1f - 0.5f * open);
+                var upper = E(-swing, -side * inward, side * outward) * E(0f, -side * twist);
+                arm = S(N(arm), relative * upper, w);
+                elbow = S(N(elbow), E(-bend, side * 3f, -side * 4f), w);
+                // The fist rides level, not hanging, while it clears the hip.
+                wrist = S(N(wrist), E(-6f - 5f * Mathf.Cos(t - 0.9f) - 24f * cocked, -side * 6f, -side * 3f), w);
+            }
+            // A raised cosine centred on the end of the backswing, over some two
+            // fifths of the stride: narrower snaps the wrist, wider opens the
+            // elbow while the fist is still over the pommel.
+            float Pulse(float phase)
+            {
+                float width = Paced(0.4f, 0.4f, 0.44f);
+                float d = Mathf.Repeat(phase, 2f * Mathf.PI) - Mathf.PI;
+                return Mathf.Abs(d) < Mathf.PI * width ? 0.5f + 0.5f * Mathf.Cos(d / width) : 0f;
+            }
+            // Folding most at the front and easing open on the way back, the elbow
+            // keeps breathing between the pulses; over the pommel it stays bent.
+            // A slow jog opens it less than a run: its short backswing meets the
+            // pommel nearer the pulse.
+            float Elbow(float phase) => Mathf.Lerp(Mathf.Lerp(90.5f, 97f, pace) + Mathf.Lerp(6.5f, 8f, pace) * Mathf.Cos(phase),
+                Paced(74f, 62f, 70f), Pulse(phase));
+            float Raise(float phase) => 3f * Mathf.Cos(2f * phase) - Mathf.Cos(phase);
+            if (!Armed) Swing(1f, ref pose.ArmR, ref pose.ElbowR, ref pose.WristR);
+            if (!ShieldInHand) Swing(-1f, ref pose.ArmL, ref pose.ElbowL, ref pose.WristL);
+        }
+
+        // The runner's arms keep their own clock and the chest turns on it too.
+        // Returns the phase (radians) of the right arm, zero with that fist
+        // farthest forward on screen. The pose filter delays whatever cycles with
+        // the stride and trims its arc: the clock runs ahead by that delay (in
+        // strides) and arcs are widened by reach, so the fist peaks together with
+        // the opposite knee.
+        private float JogClock(float rate, float dt, out float lead, out float reach)
+        {
+            float lag = rate * 2f * Mathf.PI / blend;
+            // The filter steps once a frame towards that frame's own target, so
+            // it trails its continuous form by half a frame less.
+            lead = Mathf.Atan(lag) / (2f * Mathf.PI) - rate * dt * 0.5f;
+            reach = Mathf.Sqrt(1f + lag * lag);
+            // Progress at which the left thigh is farthest forward.
+            float peak = Mathf.Lerp(0.009f, -0.088f, RunBlend) - lead;
+            return (_clipProgress - peak) * 2f * Mathf.PI;
+        }
+
+        // From the walking arms to the runner's, by ground speed.
+        private float JogShare => _jogShare;
+
+        // Shares of the walking and the runner's arms, and the runner's pace (0 at
+        // 2 m/s, 1 at 4), following the ground speed but over 0.3 s at least: a
+        // step of the stick crosses the whole blend in two frames, and the elbow
+        // would fold or drop 60 degrees at once. A ramp is followed exactly.
+        // Through a stop the runner's arms fade on their own after the walking
+        // layers are cut.
+        private float _jogShare, _walkShare = 1f, _jogPace;
+
+        private void FollowArmShares(bool active, float dt)
+        {
+            float step = dt / 0.3f;
+            float jog = active ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.68f, 2.3f, _groundSpeed)) : 0f;
+            _jogShare = Mathf.MoveTowards(_jogShare, jog, step);
+            _walkShare = Mathf.MoveTowards(_walkShare, Mathf.InverseLerp(2.65f, 1.68f, _groundSpeed), step);
+            // A fading runner keeps the carriage he had.
+            if (active) _jogPace = Mathf.MoveTowards(_jogPace, Mathf.InverseLerp(2f, 4f, _groundSpeed), step);
+        }
+
+        // Clavicle lift asked for by the runner's arms, in degrees. Arm() spends
+        // it once a frame, so it lapses whenever the arms stop asking.
+        private float _liftL, _liftR;
+
+        private float ClavicleLift(float side)
+        {
+            float lift = side < 0f ? _liftL : _liftR;
+            if (side < 0f) _liftL = 0f; else _liftR = 0f;
+            return lift;
         }
 
         // An envelope in normalised swing time defines clearance throughout

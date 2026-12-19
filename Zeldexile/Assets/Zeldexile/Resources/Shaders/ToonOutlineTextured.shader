@@ -17,6 +17,14 @@ Shader "Zeldexile/ToonOutlineTextured"
         _OutlineMinPx ("Outline Min (px)", Range(0,4)) = 1.2
         _OutlineMaxPx ("Outline Max (px)", Range(0,8)) = 3
         _OutlineDepth ("Outline Depth Push (m)", Range(0,0.1)) = 0.012
+        // On the hero (ZX_HERO) the body's line is set by the _Ink values below; _OutlineWidth then sizes only the
+        // head's line and switches the hull on and off. Other materials keep _OutlineWidth as their width in metres.
+        _InkPx ("Body Line at Play Distance (px at 1080p)", Range(0,6)) = 2
+        _InkScaleRef ("Play Distance (screen heights per m)", Float) = 0.158
+        _InkGrowth ("Body Line Growth with Zoom", Range(0,1)) = 0.5
+        _InkMinPx ("Body Line Min (px at 1080p)", Range(0,4)) = 1
+        _InkMaxPx ("Body Line Max (px at 1080p)", Range(0,8)) = 4
+        _InkTone ("Body Line Color from Albedo", Range(0,1)) = 0.65
     }
 
     SubShader
@@ -32,25 +40,36 @@ Shader "Zeldexile/ToonOutlineTextured"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma target 3.0
+            #pragma multi_compile_local __ ZX_HERO
             #include "UnityCG.cginc"
             #include "Atmosphere.cginc"
+            #include "HeroInk.cginc"
 
+            sampler2D _MainTex;
             fixed4 _OutlineColor;
             float _OutlineWidth;
             float _OutlineMinPx;
             float _OutlineMaxPx;
             float _OutlineDepth;
+            float _InkPx, _InkScaleRef, _InkGrowth, _InkMinPx, _InkMaxPx, _InkTone;
 
             struct v2f
             {
                 float4 pos : SV_POSITION;
                 float3 world : TEXCOORD0;
+                #if defined(ZX_HERO)
+                half4 ink : TEXCOORD1; // rgb: line color of the body, a: 1 where the head keeps its own line
+                #endif
             };
 
             v2f vert (appdata_full v)
             {
                 v2f o;
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                #if defined(ZX_HERO)
+                o.ink = 0;
+                #endif
                 if (_OutlineWidth <= 0)
                 {
                     o.pos = float4(0, 0, -2, 1);
@@ -60,22 +79,79 @@ Shader "Zeldexile/ToonOutlineTextured"
                 float3 view = UnityObjectToViewPos(v.vertex);
                 float3 n = normalize(mul((float3x3)UNITY_MATRIX_IT_MV, v.normal));
                 float head = smoothstep(1388.0,1420.0,v.texcoord2.y);
+                // The body's hull goes back along the eye ray, so it stays under its own pixel. Pushed along view Z,
+                // it slid up to 4 px toward the middle of the screen at close range and hid the line on that side.
+                float4 bodyPos = mul(UNITY_MATRIX_P, float4(view * (1.0 + _OutlineDepth / max(length(view), 1e-3)), 1));
                 view.z -= _OutlineDepth * (1.0 - 0.89*head);
                 float4 pos = mul(UNITY_MATRIX_P, float4(view, 1));
 
+                // The head's reviewed line, kept as it was drawn: it reads P[1][1] with its sign and pushes in view
+                // space, so it stays near 1 px and only on the sides of the face.
                 float pxPerMeter = _ScreenParams.y * UNITY_MATRIX_P[1][1] * 0.5 / pos.w;
                 float px = clamp(_OutlineWidth * pxPerMeter, _OutlineMinPx, _OutlineMaxPx);
                 float len = length(n.xy);
                 float2 dir = len > 1e-4 ? n.xy / len : float2(0, 0);
                 float innerFace = head * smoothstep(21,37,v.texcoord2.z);
-                pos.xy += dir * px * (1.0 - head*0.26 - innerFace*0.22) * 2.0 / _ScreenParams.xy * pos.w;
+                float2 faceLine = dir * px * (1.0 - head*0.26 - innerFace*0.22) * 2.0 / _ScreenParams.xy * pos.w;
+
+                // The body's line. Unity flips the projection when it draws into a texture (post processing does),
+                // so the push goes through P itself, sign included, and the width uses |P[1][1]|. The width is set
+                // in pixels at 1080p and grows with the square root of the zoom: steady at play distance, a little
+                // bolder up close, never a hairline far away.
+                float weight = 1.0;
+                float3 side = v.normal;
+                #if defined(ZX_HERO)
+                // HeroInk bakes one welded normal per position in the tangent, so split normals cannot open the hull.
+                if (dot(v.tangent.xyz, v.tangent.xyz) > 0.25)
+                {
+                    side = v.tangent.xyz;
+                    weight = saturate(v.tangent.w);
+                }
+                #endif
+                float3 sideView = mul((float3x3)UNITY_MATRIX_IT_MV, side);
+                float2 lens = float2(UNITY_MATRIX_P[0][0], UNITY_MATRIX_P[1][1]);
+                float2 onScreen = sideView.xy * lens * _ScreenParams.xy;
+                float reach = length(onScreen);
+                float2 across = reach > 1e-6 ? onScreen / reach : float2(0, 0);
+                #if defined(ZX_HERO)
+                float zoom = abs(UNITY_MATRIX_P[1][1]) * 0.5 / bodyPos.w / _InkScaleRef;
+                float bodyPx = clamp(_InkPx * pow(zoom, _InkGrowth), _InkMinPx, _InkMaxPx);
+                bodyPx = max(bodyPx * weight, _InkMinPx) * (_ScreenParams.y / 1080.0);
+                #else
+                // Other materials keep _OutlineWidth in metres within the pixel range; only the flip is handled.
+                float bodyPx = clamp(_OutlineWidth * _ScreenParams.y * abs(UNITY_MATRIX_P[1][1]) * 0.5 / bodyPos.w,
+                    _OutlineMinPx, _OutlineMaxPx);
+                #endif
+                bodyPos.xy += across * bodyPx * 2.0 / _ScreenParams.xy * bodyPos.w;
+
+                #if defined(ZX_HERO)
+                pos.xy += faceLine;
+                // Chin, jaw and neck skin keep the head's line untouched; only the body and the collar take the new one.
+                float keep = ZxKeepsHeadLine(_MainTex, v.texcoord.xy, v.texcoord2.xyz);
+                pos = keep >= 1.0 ? pos : lerp(bodyPos, pos, keep);
+                // Line color from the cloth it outlines: the albedo averaged over a few texels, darker and a bit
+                // more saturated, so skin gets a warm brown line and the navy cloth a near black one. The world's
+                // shade light dims it like the shadow side of the surface; unlit, it glowed orange at night.
+                float3 albedo = tex2Dlod(_MainTex, float4(v.texcoord.xy, 0, 3)).rgb;
+                float luma = dot(albedo, float3(0.30, 0.59, 0.11));
+                float3 deep = saturate(lerp(luma.xxx, albedo, 1.35));
+                float3 tone = lerp(_OutlineColor.rgb, deep * deep * 0.5 * ZxAmbient(), _InkTone);
+                o.ink = half4(v.texcoord.x < -4.0 ? _OutlineColor.rgb : tone, keep);
+                #else
+                pos = bodyPos;
+                #endif
                 o.pos = pos;
                 return o;
             }
 
             fixed4 frag (v2f i) : SV_Target
             {
+                #if defined(ZX_HERO)
+                float3 tone = i.ink.a >= 0.999 ? _OutlineColor.rgb : lerp(i.ink.rgb, _OutlineColor.rgb, i.ink.a);
+                return fixed4(ZxApplyAtmosphere(tone, i.world), 1);
+                #else
                 return fixed4(ZxApplyAtmosphere(_OutlineColor.rgb, i.world), 1);
+                #endif
             }
             ENDCG
         }
@@ -89,6 +165,7 @@ Shader "Zeldexile/ToonOutlineTextured"
         sampler2D _MainTex;
         #if defined(ZX_HERO)
         #include "HeroExpression.cginc"
+        #include "HeroSkin.cginc"
         #endif
         fixed4 _Color;
         fixed4 _ShadowTint;
@@ -104,6 +181,18 @@ Shader "Zeldexile/ToonOutlineTextured"
             float3 worldPos;
             float3 worldNormal;
             float3 rest;
+        };
+
+        // SurfaceOutput plus the share of the hero's body skin, which the lighting needs for the skin's shade fill.
+        struct ToonSurface
+        {
+            fixed3 Albedo;
+            fixed3 Normal;
+            fixed3 Emission;
+            half Specular;
+            fixed Gloss;
+            fixed Alpha;
+            half Skin;
         };
 
         void TexturedVertex(inout appdata_full v, out Input o)
@@ -227,8 +316,9 @@ Shader "Zeldexile/ToonOutlineTextured"
         }
         #endif
 
-        void TexturedSurf (Input IN, inout SurfaceOutput o)
+        void TexturedSurf (Input IN, inout ToonSurface o)
         {
+            o.Skin = 0;
             float up = saturate(IN.worldNormal.y);
         #if defined(ZX_ENAMEL)
             float brass;
@@ -253,7 +343,15 @@ Shader "Zeldexile/ToonOutlineTextured"
             albedo = lerp(albedo,float3(0.59,0.275,0.209),fleck*(1.0-portrait));
             albedo = lerp(albedo,float3(0.378,0.147,0.126),ash*(1.0-portrait));
             float warmth = smoothstep(0.06,0.17,albedo.r - albedo.g);
-            float skin = head * warmth * smoothstep(0.60,0.90,albedo.r);
+            // The body's skin takes part of the head's warm tone: lit, it then matches the upper neck's skin,
+            // and the whole tone turned the lit chest cream. Just under the 1388 mm seam it mirrors the head's
+            // rising ramp instead, so both sides of the seam average the same tone; the face-like fill (o.Skin)
+            // fades in below the seam for the same reason.
+            float bodySkin = ZxBodySkin(_MainTex, IN.uv_MainTex, IN.rest, albedo);
+            o.Skin = bodySkin * (1.0 - smoothstep(1360.0,1388.0,IN.rest.y));
+            float mirror = smoothstep(1360.0,1410.0,2776.0 - IN.rest.y);
+            float tone = max(head, bodySkin * lerp(0.4, mirror, smoothstep(1340.0,1376.0,IN.rest.y)));
+            float skin = tone * warmth * smoothstep(0.60,0.90,albedo.r);
             float hair = (1.0-portrait) * head * warmth * (1.0 - smoothstep(0.33,0.48,albedo.g));
             albedo *= 1.0 + skin * float3(0.055,0.092,0.047);
             float facing = saturate(dot(normalize(IN.worldNormal),normalize(UnityWorldSpaceViewDir(IN.worldPos))));
@@ -313,7 +411,7 @@ Shader "Zeldexile/ToonOutlineTextured"
             o.Alpha = 1;
         }
 
-        void TexturedFinal (Input IN, SurfaceOutput o, inout fixed4 color)
+        void TexturedFinal (Input IN, ToonSurface o, inout fixed4 color)
         {
         #ifdef UNITY_PASS_FORWARDADD
             color.rgb *= 1.0 - ZxFogAmount(IN.worldPos);
@@ -336,7 +434,7 @@ Shader "Zeldexile/ToonOutlineTextured"
         #endif
         }
 
-        half4 LightingToonTextured (SurfaceOutput s, half3 lightDir, half3 viewDir, half atten)
+        half4 LightingToonTextured (ToonSurface s, half3 lightDir, half3 viewDir, half atten)
         {
             half ndl = dot(s.Normal, lightDir);
         #ifdef UNITY_PASS_FORWARDADD
@@ -348,7 +446,11 @@ Shader "Zeldexile/ToonOutlineTextured"
             // The world's own fill (sky above, ground bounce below) reaches the shadow side, so the hero belongs
             // to the place and the hour; a thin rim, sky-colored in shade and sun-colored in light, keeps the
             // silhouette apart from the background.
-            half3 shadowSide = s.Albedo * _ShadowTint.rgb * ZxAmbientFor(s.Normal);
+            // Body skin takes its fill from the face's side of the dome (the face's normals lean down, N.y about
+            // -0.3): under the cool tint, the sky's blue on the up-facing neck and chest turned them mauve.
+            float3 fill = s.Normal;
+            fill.y = lerp(fill.y, -0.3, s.Skin);
+            half3 shadowSide = s.Albedo * _ShadowTint.rgb * ZxAmbientFor(fill);
             half3 litSide = s.Albedo * _LightColor0.rgb * (0.92 + 0.13 * saturate(ndl));
             half3 c = lerp(shadowSide, litSide, lit);
             half3 h = normalize(lightDir + normalize(viewDir));
@@ -363,7 +465,9 @@ Shader "Zeldexile/ToonOutlineTextured"
             half upper = smoothstep(-0.38,0.56,s.Normal.y);
             half edge = 1.0 - saturate(dot(normalize(viewDir),s.Normal));
             half3 skyFill = lerp(_ZxSunColor.rgb, _ZxSkyHorizon.rgb, 0.37);
-            c += night * skyFill * ((0.088 + upper * 0.114) * s.Albedo +
+            // Body skin catches it as the face does, or the up-facing chest glows grey above the face at night.
+            half upperFill = smoothstep(-0.38,0.56,fill.y);
+            c += night * skyFill * ((0.088 + upperFill * 0.114) * s.Albedo +
                 _RimStrength * smoothstep(0.46,0.91,edge) * (0.146 + 0.59 * upper));
             half damp = _ZxWetness * (0.28 + 0.72*upper);
             c += damp * half3(0.52,0.73,0.99) * (0.084 * smoothstep(0.28,0.77,edge)

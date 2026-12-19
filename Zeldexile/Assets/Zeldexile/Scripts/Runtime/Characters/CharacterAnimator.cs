@@ -502,6 +502,9 @@ namespace Zeldexile.Characters
             }
 
             if (!grounded) _settleTime = 1f;
+            // Only the ground pose follows these shares. Off the ground they fade here, or a run that ended on a wall
+            // would come back as a raised forearm on letting go. A running jump keeps them for its landing.
+            if (!grounded && !(airborne && speed > 1.68f)) FollowArmShares(false, dt);
             if (grounded && !Kneeling)
             {
                 if (Aiming) pose = Mix(pose, Aim(run), 1f);
@@ -1420,7 +1423,7 @@ namespace Zeldexile.Characters
                 return;
             }
 
-            var clav = Shoulder(pose, side);
+            var clav = Shoulder(pose, side) * E(0f, 0f, side * ClavicleLift(side));
             // A free shoulder comes back with the trailing elbow. The sternum rises
             // before the wrist settles. Keep the authored reach for held objects.
             if (_easyStance > 0f && Source.Locomotion == Locomotion.Grounded && !ActionPlaying &&
@@ -1839,9 +1842,11 @@ namespace Zeldexile.Characters
                 pose.Hips = S(_brakePose.Hips, idle.Hips, (front + rear) * 0.5f);
             }
 
+            bool swingArms = !Crouching && !Guarding && !Aiming && !Kneeling && !ActionPlaying;
+            FollowArmShares(swingArms && moving > 0f && _settleTime >= 0.33f, dt);
             if (moving > 0f && !Crouching && !Guarding && !Aiming && !Kneeling && !ActionPlaying)
             {
-                if (_settleTime >= 0.33f) CoordinateStride(ref pose, moving, dt);
+                if (_settleTime >= 0.33f) CoordinateStride(ref pose, moving, rate, dt);
                 // Let the wrist follow the arm through each reversal. Ease the
                 // dominant shoulder on the backswing with the satchel at the hip.
                 var phase = _clipProgress * 2f * Mathf.PI;
@@ -1869,10 +1874,15 @@ namespace Zeldexile.Characters
                 pose.Head = E(-2f * relaxed - lean * 1.68f, -unwind * 0.8f, 0.8f * trail) * N(pose.Head);
                 if (_settleTime >= 0.33f) WalkArms(ref pose, moving);
             }
+            // The runner's arms have the last word: they own the arms from 2.3 m/s,
+            // and fade on their own through a stop.
+            if (swingArms) JogArms(ref pose, rate, dt);
             if (Armed)
             {
-                // A carried sword still swings from the shoulder opposite the leading leg.
-                var swing = Mathf.Cos((_clipProgress - 0.038f) * 2f * Mathf.PI) * moving;
+                // A carried sword still swings from the shoulder opposite the leading leg,
+                // on the runner's clock with the free fist and the chest.
+                var swing = Mathf.Lerp(Mathf.Cos((_clipProgress - 0.038f) * 2f * Mathf.PI),
+                    Mathf.Cos(JogClock(rate, dt, out _, out _)), JogShare) * moving;
                 pose.ArmR = holds.ArmR * E(-swing * Mathf.Lerp(10f, 17f, runW), 0f, 4f * moving);
                 pose.ElbowR = holds.ElbowR * E(-moving * (7f + 5f * swing));
                 pose.WristR = holds.WristR;

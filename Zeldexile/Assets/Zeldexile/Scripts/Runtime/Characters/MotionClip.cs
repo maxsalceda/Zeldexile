@@ -171,6 +171,13 @@ namespace Zeldexile.Characters
             return CharacterAnimator.Mix(_frames[i], _frames[(i + 1) % _frames.Length], f - Mathf.Floor(f));
         }
 
+        /// <summary>
+        /// A clip of one authored pose. Given to <see cref="CharacterAnimator.PreviewClip"/> it makes the animator
+        /// hold that pose through its own rules (clavicle, spine split, planted feet): the body bench poses this way.
+        /// </summary>
+        public static MotionClip Still(CharacterAnimator.Pose pose) =>
+            new MotionClip { Duration = 1f, _frames = new[] { pose } };
+
         private static MotionClip Sample(GameObject prefab, AnimationClip clip, float keepHeading)
         {
             var go = Object.Instantiate(prefab);

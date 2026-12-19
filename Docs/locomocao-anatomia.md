@@ -29,8 +29,10 @@ Em `Visual`, +Y aponta para cima, +Z para a frente e +X para a direita do herói
 | Neck até Head | 0,097 |
 | Altura das articulações dos ombros | 1,359 |
 | Distância entre os centros dos ombros | 0,334 |
-| Braço e antebraço | 0,255 + 0,217 |
+| Braço e antebraço | 0,255 + 0,238 |
 | Punho à ponta do dedo médio | 0,183 |
+
+O antebraço passou de 0,217 para 0,238 m na revisão do corpo de dezembro de 2026. Com 0,217, o punho ficava acima da articulação do fêmur e a envergadura media 0,94 da altura. Com 0,238, o punho fica cerca de 5 cm abaixo dela, a ponta do dedo médio desce a cerca de 54% da coxa e a envergadura chega a cerca de 0,97 da altura. A razão antebraço/braço fica em 0,93. A mudança está numa constante de `HeroAnatomy.cs`.
 
 A largura entre os pivôs dos ombros exclui o volume das mangas. O topo do casaco desce da gola ao braço. A altura da pelve difere da altura da articulação do fêmur em 3,76 cm. Usar a primeira para calcular o alcance da perna introduz uma extensão fictícia. `HeroAnatomyTests` mede a superfície, as pontas dos dedos, a inclinação dos ombros e o contato das botas.
 

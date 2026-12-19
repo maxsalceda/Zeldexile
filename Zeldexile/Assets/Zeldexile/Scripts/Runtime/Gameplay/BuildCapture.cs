@@ -18,7 +18,7 @@ namespace Zeldexile.Gameplay
     public sealed class BuildCapture : MonoBehaviour
     {
         /// <summary>
-        /// The game opens in the open world (Vale dos Pomares). "Zeldexile.exe -ilha" opens the trial island,
+        /// Normal launches open the title. Captures default to Vale dos Pomares. "-ilha" opens the trial island,
         /// "-vitrine" the hero showcase; "-vale" stays accepted.
         /// </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -30,7 +30,26 @@ namespace Zeldexile.Gameplay
             if (Array.IndexOf(args, "-vitrine") >= 0) wanted = "Showcase";
             else if (Array.IndexOf(args, "-ilha") >= 0) wanted = "Prototype";
             else if (Array.IndexOf(args, "-vale") >= 0) wanted = "ValeInicial";
+            else if (current == "Abertura" && Array.IndexOf(args, "-zxmenu") < 0 &&
+                     Array.IndexOf(args, "-zxshot") >= 0)
+                wanted = "ValeInicial";
             if (wanted != null && wanted != current) UnityEngine.SceneManagement.SceneManager.LoadScene(wanted);
+        }
+
+        private static readonly System.Collections.Generic.List<(string flag, Func<string, IEnumerator> run)> Extras = new();
+
+        /// <summary>
+        /// Adds a capture sequence owned by another file: "-zxshot path.png flag" runs it with the image path.
+        /// Call it from a BeforeSceneLoad initializer, so the sequence is known when the capture is installed.
+        /// </summary>
+        public static void Register(string flag, Func<string, IEnumerator> run) => Extras.Add((flag, run));
+
+        // Whoever is at the computer must not steer a capture: only the devices its own script adds count.
+        private static void Silence(InputDevice device)
+        {
+            if (!device.native) return;
+            InputSystem.ResetDevice(device);
+            InputSystem.DisableDevice(device);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -42,9 +61,22 @@ namespace Zeldexile.Gameplay
             // A capture must keep running even if its window never gets focus.
             Application.runInBackground = true;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            foreach (var device in InputSystem.devices.ToArray()) Silence(device);
+            InputSystem.onDeviceChange += (device, change) =>
+            {
+                if (change == InputDeviceChange.Added) Silence(device);
+            };
             var go = new GameObject("Captura de build");
             DontDestroyOnLoad(go);
-            var routine = Array.IndexOf(args, "-zxpickup") >= 0 ? JumpSequence(args[index + 1], pickup: true)
+            IEnumerator extra = null;
+            foreach (var (flag, run) in Extras)
+            {
+                if (Array.IndexOf(args, flag) < 0) continue;
+                extra = run(args[index + 1]);
+                break;
+            }
+            var routine = extra != null ? extra
+                : Array.IndexOf(args, "-zxpickup") >= 0 ? JumpSequence(args[index + 1], pickup: true)
                 : Array.IndexOf(args, "-zxstride") >= 0 ? JumpSequence(args[index + 1], stride: true)
                 : Array.IndexOf(args, "-zxgrove") >= 0 ? GroveSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxpilgrim") >= 0 ? Pilgrim(args[index + 1])
@@ -61,6 +93,7 @@ namespace Zeldexile.Gameplay
                 : Array.IndexOf(args, "-zxcrouch") >= 0 ? JumpSequence(args[index + 1], true)
                 : Array.IndexOf(args, "-zxbridge") >= 0 ? BridgeSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxglide") >= 0 ? GlideSequence(args[index + 1])
+                : Array.IndexOf(args, "-zxwall") >= 0 ? WallSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxclimb") >= 0 ? ClimbSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxswim") >= 0 ? SwimSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxprofile") >= 0 ? ProfileSequence(args[index + 1], Array.IndexOf(args, "-zxstill") >= 0)
@@ -991,6 +1024,7 @@ namespace Zeldexile.Gameplay
             csv.AppendLine("frame,state,x,z,feet,head,hips,hipsZ,handLX,handLY,handLZ,handRX,handRY,handRZ,footLY,footLZ,footRY,footRZ");
             var end = new WaitForEndOfFrame();
             using var mix = new CaptureMix(stem);
+            using var tri = TriView.Open();
             var count = 0;
             var frame = -1;
             var jump = Array.IndexOf(Environment.GetCommandLineArgs(), "-zxboost") >= 0;
@@ -1014,10 +1048,11 @@ namespace Zeldexile.Gameplay
                 var q = valley ? Quaternion.Euler(12f - 17f * Mathf.SmoothStep(0f, 1f, i / 60f) + orbit * 10f, -42f + orbit * 83f, 0f)
                                : Quaternion.Euler(6f + orbit * 9f, 142f - orbit * 44f, 0f);
                 cam.transform.SetPositionAndRotation(focus - q * Vector3.forward * (valley ? 4.6f : 3.88f), q);
-                if (i >= 0) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                if (i >= 0 && tri == null) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
                 mix.Render(i >= 0);
                 if (i < 0) continue;
+                tri?.Capture(stem + "-" + i.ToString("D3") + ".jpg", root + Vector3.up * 0.87f, motor.transform.eulerAngles.y, TriView.Wall);
                 if (motor.Locomotion == Locomotion.Climbing) count++;
                 var l = rig.WristL.position;
                 var r = rig.WristR.position;
@@ -1030,6 +1065,146 @@ namespace Zeldexile.Gameplay
             mix.Dispose();
             Time.captureFramerate = 0;
             Debug.Log($"Climbing {count} frames, final state {motor.Current}.");
+            yield return new WaitForSecondsRealtime(0.7f);
+            Application.Quit(count > 0 ? 0 : 1);
+        }
+
+        // "-zxshot wall.png -zxwall": a clean vertical face beside the valley road. Run in, climb, hang,
+        // traverse both ways, descend, climb again and pull over the lip, all by input. Every frame saves
+        // three matched views (wall-NNN.jpg: behind, profile, low three-quarter) and the limb geometry in
+        // the wall's own frame (wall.csv), so a pose is judged by angles and not by one flattering camera.
+        // -zxlean 12 tilts the face away from the climber by that many degrees (a slab); negative overhangs.
+        private static IEnumerator WallSequence(string path)
+        {
+            Time.captureFramerate = 24;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 0; i < 72; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world != null ? world.Motor : FindAnyObjectByType<Zeldexile.Player.PlayerMotor>();
+            var rig = motor != null ? motor.GetComponent<CharacterAnimator>()?.Rig : null;
+            var cam = Camera.main;
+            if (rig == null || cam == null)
+            {
+                Debug.LogError("Wall capture requires the hero and a camera.");
+                Application.Quit(1);
+                yield break;
+            }
+
+            var args = Environment.GetCommandLineArgs();
+            var leanIndex = Array.IndexOf(args, "-zxlean");
+            var lean = leanIndex >= 0 && leanIndex + 1 < args.Length && float.TryParse(args[leanIndex + 1],
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var degrees) ? degrees : 0f;
+            var road = new Vector3(-22f, 0f, 38f).normalized;
+            var place = world != null ? world.WorldAt(500f, 112f) + road * 8f : motor.transform.position;
+            if (Physics.Raycast(place + Vector3.up * 40f, Vector3.down, out var ground, 90f, Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore)) place = ground.point;
+            const float heading = 0f, top = 6f;
+            var facing = Quaternion.Euler(0f, heading, 0f);
+            var front = facing * Vector3.forward;
+            // The face passes 2.3 m ahead of the hero at ground level and turns about that line.
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "Parede de bancada";
+            var tilt = facing * Quaternion.Euler(lean, 0f, 0f);
+            wall.transform.rotation = tilt;
+            wall.transform.localScale = new Vector3(10f, 14f, 6f);
+            wall.transform.position = place + front * 2.3f + tilt * new Vector3(0f, top - 7f, 3f);
+            // A half-metre grid on the face: a planted hand or boot must stay on its square.
+            var shade = Shader.Find("Zeldexile/ToonOutlineTextured");
+            if (shade != null)
+            {
+                const int cell = 20, columns = 20, rows = 28;
+                var grid = new Texture2D(cell * columns, cell * rows, TextureFormat.RGB24, true);
+                var pixels = new Color32[grid.width * grid.height];
+                for (var y = 0; y < grid.height; y++)
+                for (var x = 0; x < grid.width; x++)
+                {
+                    var line = x % cell == 0 || y % cell == 0;
+                    var metre = x % (cell * 2) == 0 || y % (cell * 2) == 0;
+                    var dark = (x / cell + y / cell) % 2 == 0;
+                    pixels[y * grid.width + x] = line ? (metre ? new Color32(86, 82, 78, 255) : new Color32(124, 119, 112, 255))
+                        : dark ? new Color32(158, 153, 144, 255) : new Color32(170, 165, 156, 255);
+                }
+                grid.SetPixels32(pixels);
+                grid.Apply(true);
+                var paint = new Material(shade) { mainTexture = grid };
+                paint.SetFloat("_OutlineWidth", 0f);
+                paint.SetFloat("_OutlineMinPx", 0f);
+                paint.SetFloat("_OutlineMaxPx", 0f);
+                wall.GetComponent<Renderer>().material = paint;
+            }
+            Physics.SyncTransforms();
+
+            var control = motor.GetComponent<CharacterController>();
+            control.enabled = false;
+            motor.transform.SetPositionAndRotation(place + Vector3.up * 0.13f, facing);
+            control.enabled = true;
+            var steer = Quaternion.Euler(0f, heading - (motor.CameraRig != null ? motor.CameraRig.Yaw : 0f), 0f) * Vector3.forward;
+            var forward = new Vector2(steer.x, steer.z);
+            if (motor.CameraRig != null) motor.CameraRig.enabled = false;
+            var hud = FindAnyObjectByType<Zeldexile.UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            Zeldexile.World.Atmosphere.AtmosphereController.Current?.Set(10f, WeatherKind.Clear);
+            cam.fieldOfView = 40f;
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            var tri = TriView.Open();
+            var right = Vector3.Cross(Vector3.up, front);
+            var csv = new System.Text.StringBuilder(65536);
+            csv.Append("frame,age,state,pull,rootY,hipsX,hipsY,hipsZ,headY");
+            foreach (var limb in new[] { "handL", "handR", "elbowL", "elbowR", "shoulderL", "shoulderR", "toeL", "toeR", "ankleL", "ankleR", "kneeL", "kneeR", "hipL", "hipR" })
+                csv.Append($",{limb}X,{limb}Y,{limb}Z");
+            csv.AppendLine(",bendKneeL,bendKneeR,bendElbowL,bendElbowR,splayL,splayR");
+            var end = new WaitForEndOfFrame();
+            var count = 0;
+            var frame = -1;
+            var done = 0;
+            for (int i = -18; i < 300 && done < 16; i++)
+            {
+                if (motor.Locomotion == Locomotion.Climbing && frame < 0) frame = i;
+                int age = frame < 0 ? -1 : i - frame;
+                var climbing = motor.Locomotion == Locomotion.Climbing;
+                Pilot.ScriptedMove = i < 0 ? Vector2.zero : age < 0 ? forward
+                    : !climbing ? Vector2.zero
+                    : age < 36 ? Vector2.up : age < 54 ? Vector2.zero
+                    : age < 76 ? Vector2.right : age < 86 ? Vector2.zero
+                    : age < 108 ? Vector2.left : age < 118 ? Vector2.zero
+                    : age < 136 ? Vector2.down : age < 148 ? Vector2.zero : Vector2.up;
+                if (age >= 148 && !climbing) done++;
+                yield return null;
+                var root = motor.transform.position;
+                var focus = root + Vector3.up * 0.87f;
+                var back = Quaternion.Euler(6f, heading, 0f);
+                cam.transform.SetPositionAndRotation(focus - back * Vector3.forward * 3.7f, back);
+                if (i >= 0 && tri == null) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                yield return end;
+                if (i < 0) continue;
+                tri?.Capture(stem + "-" + i.ToString("D3") + ".jpg", focus, heading, TriView.Wall);
+                if (climbing) count++;
+                // Positions in the wall's frame, relative to the capsule root: x to the hero's right, y up,
+                // z toward the rock. The knee splay is its direction seen from above, 0 = straight at the wall.
+                string At(Transform joint)
+                {
+                    var d = joint.position - root;
+                    return FormattableString.Invariant($",{Vector3.Dot(d, right):F4},{d.y:F4},{Vector3.Dot(d, front):F4}");
+                }
+                float Bend(Transform a, Transform b, Transform c) => Vector3.Angle(b.position - a.position, c.position - b.position);
+                float Splay(Transform hip, Transform knee, float side)
+                {
+                    var d = knee.position - hip.position;
+                    return Mathf.Atan2(Vector3.Dot(d, right) * side, Vector3.Dot(d, front)) * Mathf.Rad2Deg;
+                }
+                csv.Append(FormattableString.Invariant($"{i},{age},{motor.Current},{motor.PullUp:F3},{root.y - place.y:F4}"));
+                csv.Append(At(rig.Hips));
+                csv.Append(FormattableString.Invariant($",{rig.Head.position.y - root.y:F4}"));
+                foreach (var joint in new[] { rig.WristL, rig.WristR, rig.ElbowL, rig.ElbowR, rig.ArmL, rig.ArmR, rig.ToesL, rig.ToesR,
+                             rig.AnkleL, rig.AnkleR, rig.KneeL, rig.KneeR, rig.LegL, rig.LegR })
+                    csv.Append(At(joint));
+                csv.AppendLine(FormattableString.Invariant($",{Bend(rig.LegL, rig.KneeL, rig.AnkleL):F1},{Bend(rig.LegR, rig.KneeR, rig.AnkleR):F1},{Bend(rig.ArmL, rig.ElbowL, rig.WristL):F1},{Bend(rig.ArmR, rig.ElbowR, rig.WristR):F1},{Splay(rig.LegL, rig.KneeL, -1f):F1},{Splay(rig.LegR, rig.KneeR, 1f):F1}"));
+            }
+            System.IO.File.WriteAllText(stem + ".csv", csv.ToString());
+            Pilot.ScriptedMove = null;
+            tri?.Dispose();
+            Time.captureFramerate = 0;
+            Debug.Log($"Wall bench: {count} climbing frames, final state {motor.Current}, height {motor.transform.position.y - place.y:F2} m.");
             yield return new WaitForSecondsRealtime(0.7f);
             Application.Quit(count > 0 ? 0 : 1);
         }
@@ -1685,6 +1860,8 @@ namespace Zeldexile.Gameplay
             var end = new WaitForEndOfFrame();
             cam.fieldOfView = 42f;
             using var mix = new CaptureMix(stem);
+            // -zxtri: profile, front three-quarter and back of every frame instead of the single side view.
+            using var tri = TriView.Open();
             for (int i = -15; i < 516; i++)
             {
                 float axis = i switch
@@ -1700,11 +1877,12 @@ namespace Zeldexile.Gameplay
                 var p = body.position;
                 var view = Quaternion.Euler(5f, yaw, 0f);
                 cam.transform.SetPositionAndRotation(p + Vector3.up * 0.876f - view * Vector3.forward * 3.54f, view);
-                if (i >= 0 && (!sample || i % 6 == 0))
+                if (i >= 0 && tri == null && (!sample || i % 6 == 0))
                     ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
                 mix.Render(i >= 0);
                 if (i < 0) continue;
+                tri?.Capture(stem + "-" + i.ToString("D3") + ".jpg", p + Vector3.up * 0.80f, body.eulerAngles.y, TriView.Ground);
                 var v = motor.Velocity;
                 var speed = new Vector2(v.x,v.z).magnitude;
                 csv.Append(FormattableString.Invariant($"{i},{axis},{(Pilot.ScriptedSprint ? 1 : 0)},{speed:F5},{p.x:F5},{p.y:F5},{p.z:F5},{body.eulerAngles.y:F3},{rig.Hips.position.y-p.y:F5},{rig.Head.position.y-p.y:F5},{(motor.IsGrounded ? 1 : 0)}"));
@@ -2177,8 +2355,9 @@ namespace Zeldexile.Gameplay
             motor.CameraRig.enabled = false;
             var capsule = motor.GetComponent<CharacterController>();
             var csv = new System.Text.StringBuilder(40960);
-            csv.AppendLine("i,crouch,height,speed,x,y,z,yaw,hips,head,tilt,lx,ly,lz,rx,ry,rz,ltx,lty,ltz,rtx,rty,rtz,handL,handR");
+            csv.AppendLine("i,crouch,height,speed,x,y,z,yaw,hips,head,tilt,lx,ly,lz,rx,ry,rz,ltx,lty,ltz,rtx,rty,rtz,handL,handR,kneeL,kneeR");
             var end = new WaitForEndOfFrame();
+            using var tri = TriView.Open();
             for (int i = 0; i < 248; i++)
             {
                 InputSystem.QueueStateEvent(keyboard, i == 12 || i == 160 || i == 187 || i == 225
@@ -2191,13 +2370,17 @@ namespace Zeldexile.Gameplay
                 var q = Quaternion.Euler(6f, heading - 61f * orbit, 0f);
                 cam.fieldOfView = 43f;
                 cam.transform.SetPositionAndRotation(p + Vector3.up * 0.845f - q * Vector3.forward * 3.23f, q);
-                ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
+                if (tri == null) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
+                tri?.Capture(stem + "-" + i.ToString("D3") + ".jpg", p + Vector3.up * 0.62f, motor.transform.eulerAngles.y, TriView.Ground);
                 var v = motor.Velocity;
                 var h = rig.Hips.position;
                 var tilt = Vector3.Angle(Vector3.up, rig.Head.position - h);
                 string Joint(Transform j) => FormattableString.Invariant($"{j.position.x:F5},{j.position.y:F5},{j.position.z:F5}");
-                csv.AppendLine(FormattableString.Invariant($"{i},{(motor.Crouching ? 1 : 0)},{capsule.height:F4},{new Vector2(v.x,v.z).magnitude:F4},{Joint(motor.transform)},{motor.transform.eulerAngles.y:F2},{h.y-p.y:F5},{rig.Head.position.y-p.y:F5},{tilt:F2},{Joint(rig.AnkleL)},{Joint(rig.AnkleR)},{Joint(rig.ToesL)},{Joint(rig.ToesR)},{rig.WristL.position.y-p.y:F4},{rig.WristR.position.y-p.y:F4}"));
+                // Zero at a straight knee, as in the stride capture.
+                float Knee(Transform thigh, Transform knee, Transform ankle) =>
+                    Vector3.Angle(knee.position - thigh.position, ankle.position - knee.position);
+                csv.AppendLine(FormattableString.Invariant($"{i},{(motor.Crouching ? 1 : 0)},{capsule.height:F4},{new Vector2(v.x,v.z).magnitude:F4},{Joint(motor.transform)},{motor.transform.eulerAngles.y:F2},{h.y-p.y:F5},{rig.Head.position.y-p.y:F5},{tilt:F2},{Joint(rig.AnkleL)},{Joint(rig.AnkleR)},{Joint(rig.ToesL)},{Joint(rig.ToesR)},{rig.WristL.position.y-p.y:F4},{rig.WristR.position.y-p.y:F4},{Knee(rig.LegL, rig.KneeL, rig.AnkleL):F1},{Knee(rig.LegR, rig.KneeR, rig.AnkleR):F1}"));
             }
             InputSystem.RemoveDevice(keyboard);
             Pilot.ScriptedMove = null;

@@ -107,7 +107,7 @@ namespace Zeldexile.Characters
         // The hands trail the elbows, while the clavicles glide independently.
         private void WalkArms(ref Pose pose, float moving)
         {
-            float w = Mathf.InverseLerp(2.65f, 1.68f, _groundSpeed) * moving * (1f - _duel.Weight)
+            float w = _walkShare * moving * (1f - _duel.Weight)
                 * (1f - Mathf.Abs(_pivot)) * (1f - _turnWeight * 0.6f);
             if (w <= 0f || Tracking) return;
             float scale = Mathf.Lerp(0.56f, 1f, WalkSize);

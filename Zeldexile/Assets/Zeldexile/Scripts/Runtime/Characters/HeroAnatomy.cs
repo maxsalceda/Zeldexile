@@ -17,7 +17,9 @@ namespace Zeldexile.Characters
         private const float Pelvis = HipJoint + 0.0376f;
         // Measured from the lowered shoulder sockets. In the standing pose
         // the wrists clear the belt and the middle fingers reach mid-thigh.
-        private const float UpperArm = 0.255f, Forearm = 0.217f;
+        // The forearm is longer than the hand and nearly as long as the boot,
+        // which puts the wrist about 5 cm below the hip joint.
+        private const float UpperArm = 0.255f, Forearm = 0.238f;
         private const float PalmAndMiddleFinger = 0.183f;
         private const float SkullScale = 1.026f;
 
@@ -155,8 +157,10 @@ namespace Zeldexile.Characters
                     Fitted[source] = mesh;
                 }
                 skin.sharedMesh = mesh;
+                HeroSkinWeights.Apply(root, bones, skin);
                 skin.gameObject.AddComponent<HeroHingeContours>().Bind(skin, bones);
             }
+            HeroHands.Fit(root, bones, skins, skeleton);
             return (Thigh + Shin) / oldReach;
         }
     }
