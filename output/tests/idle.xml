@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="11" result="Passed" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:38:12Z" duration="132,5019133">
+  <test-suite type="TestSuite" id="1048" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="34" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:38:12Z" duration="132.501913" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1045" name="Zeldexile.Tests.PlayMode.dll" fullname="D:/19 - Zeldexile/Zeldexile/Library/ScriptAssemblies/Zeldexile.Tests.PlayMode.dll" runstate="Runnable" testcasecount="34" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:38:12Z" duration="132.495295" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="73780" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1046" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="34" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:38:12Z" duration="132.494375" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1047" name="Tests" fullname="Zeldexile.Tests" runstate="Runnable" testcasecount="34" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:38:12Z" duration="132.492230" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1011" name="ModelImportTests" fullname="Zeldexile.Tests.ModelImportTests" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:36:00Z" duration="0.237419" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1015" name="AnimeHeroIsSmoothAndUsesTheSmoothOutline" fullname="Zeldexile.Tests.ModelImportTests.AnimeHeroIsSmoothAndUsesTheSmoothOutline" methodname="AnimeHeroIsSmoothAndUsesTheSmoothOutline" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="963302220" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:36:00Z" duration="0.035105" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1014" name="EveryMeshHasAColorSlot" fullname="Zeldexile.Tests.ModelImportTests.EveryMeshHasAColorSlot" methodname="EveryMeshHasAColorSlot" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="111821678" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:36:00Z" duration="0.012265" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1012" name="HeroModelHasJointsOnTheRightSides" fullname="Zeldexile.Tests.ModelImportTests.HeroModelHasJointsOnTheRightSides" methodname="HeroModelHasJointsOnTheRightSides" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="629281371" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:36:00Z" duration="0.011167" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1016" name="PropsSitOnTheirOrigin" fullname="Zeldexile.Tests.ModelImportTests.PropsSitOnTheirOrigin" methodname="PropsSitOnTheirOrigin" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="547991065" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:36:00Z" duration="0.002001" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1013" name="SkinnedHeroStandsOnTheRigConventions" fullname="Zeldexile.Tests.ModelImportTests.SkinnedHeroStandsOnTheRigConventions" methodname="SkinnedHeroStandsOnTheRigConventions" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="673595278" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:36:00Z" duration="0.166743" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1017" name="MovementFeelTests" fullname="Zeldexile.Tests.MovementFeelTests" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:36:51Z" duration="50.737957" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1019" name="DriveTheIsland" fullname="Zeldexile.Tests.MovementFeelTests.DriveTheIsland" methodname="DriveTheIsland" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" seed="141881826" result="Passed" start-time="2026-10-17 16:36:00Z" end-time="2026-10-17 16:36:14Z" duration="13.821290" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[atual ilha
+clipes: andar 1,71 m/s em 1,03 s, correr 4,10 m/s em 0,70 s
+trecho;vel_media;vel_max;t90;erro_frente_medio;giro_max;pe_alt_media;pe_alt_min;pe_alt_max;desliza_mediana;desliza_p90;pose_salto_p99;no_chao
+parado;0;0;0.033;;0;0;0;0;;;7.435;46/46
+andar;3.956;4;0.133;0;1.683;0.001;-0.014;0.021;0.62;6.447;20.153;151/151
+parar;0.196;3.267;0.033;0;0;0;-0.017;0.005;1.285;3.449;20.099;46/46
+correr;6.853;7;0.333;0;0;-0.003;-0.13;0.133;1.471;8.352;31.482;181/181
+curva;7;7;0.033;0;420;0.018;-0.053;0.107;2.511;8.246;27.234;91/91
+andar2;4.051;6.267;0.033;0;489.142;-0.049;-0.492;0.108;0.634;0.979;41.937;91/91
+meia-volta;3.921;4;0.167;0;910.285;-0.037;-0.255;0.063;0.506;7.059;36.438;76/76
+devagar;1.628;3.267;0.033;0;910.285;0.01;-0.02;0.032;0.686;5.177;18.878;91/91
+parar2;0.016;0.867;0.033;0;0;0.006;-0.004;0.016;0.984;5.861;16.628;61/61
+
+]]></output>
+            </test-case>
+            <test-case id="1018" name="DriveTheValleyCircuit" fullname="Zeldexile.Tests.MovementFeelTests.DriveTheValleyCircuit" methodname="DriveTheValleyCircuit" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" seed="1550844789" result="Passed" start-time="2026-10-17 16:36:14Z" end-time="2026-10-17 16:36:51Z" duration="36.913869" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Zeldexile: região 'vale_inicial' pronta em 2184 ms — 40407 objetos instanciados, 5331 colisores, 782 coletáveis.
+atual vale
+clipes: andar 1,71 m/s em 1,03 s, correr 4,10 m/s em 0,70 s
+trecho;vel_media;vel_max;t90;erro_frente_medio;giro_max;pe_alt_media;pe_alt_min;pe_alt_max;desliza_mediana;desliza_p90;pose_salto_p99;no_chao
+parado;0;0;0.033;;0;-0.012;-0.061;-0.002;;;6.172;46/46
+andar;3.956;4;0.133;0;201.379;-0.008;-0.03;0.009;0.51;7.086;20.153;151/151
+parar;0.196;3.267;0.033;0;0;-0.007;-0.017;-0.003;1.305;3.469;20.082;46/46
+correr;6.853;7;0.333;0;11.326;-0.004;-0.031;0.017;1.607;8.367;27.231;181/181
+curva;7;7;0.033;0;420;-0.001;-0.017;0.012;1.628;8.367;27.234;91/91
+andar2;4.046;6.267;0.033;0;752.038;-0.001;-0.04;0.014;0.685;6.431;20.02;91/91
+meia-volta;3.921;4;0.167;0;910.285;0.001;-0.021;0.023;0.691;6.479;19.883;76/76
+devagar;1.628;3.267;0.033;0;910.286;-0.001;-0.01;0.02;0.485;2.266;19.021;91/91
+parar2;0.016;0.867;0.033;0;0;0.002;-0.005;0.009;0.951;5.919;16.524;61/61
+
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1040" name="VisualPreviewTests" fullname="Zeldexile.Tests.VisualPreviewTests" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-10-17 16:36:51Z" end-time="2026-10-17 16:38:12Z" duration="81.514869" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1043" name="CapturedTransitionsKeepThePose" fullname="Zeldexile.Tests.VisualPreviewTests.CapturedTransitionsKeepThePose" methodname="CapturedTransitionsKeepThePose" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" seed="648016431" result="Passed" start-time="2026-10-17 16:36:51Z" end-time="2026-10-17 16:37:01Z" duration="10.117451" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1044" name="RenderIdleSheet" fullname="Zeldexile.Tests.VisualPreviewTests.RenderIdleSheet" methodname="RenderIdleSheet" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" seed="33321571" result="Passed" start-time="2026-10-17 16:37:01Z" end-time="2026-10-17 16:37:49Z" duration="47.888321" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Idle capturado: 16,67 s
+]]></output>
+            </test-case>
+            <test-case id="1041" name="RenderIslandAndPoseSheet" fullname="Zeldexile.Tests.VisualPreviewTests.RenderIslandAndPoseSheet" methodname="RenderIslandAndPoseSheet" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" seed="1501426757" result="Passed" start-time="2026-10-17 16:37:49Z" end-time="2026-10-17 16:37:50Z" duration="1.368444" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+]]></output>
+            </test-case>
+            <test-case id="1042" name="RenderMotionSheet" fullname="Zeldexile.Tests.VisualPreviewTests.RenderMotionSheet" methodname="RenderMotionSheet" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" seed="789043588" result="Passed" start-time="2026-10-17 16:37:50Z" end-time="2026-10-17 16:38:12Z" duration="22.136150" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Golpe capturado: 0,08 - 0,20 - 0,27 de 3,53 s
+Golpe capturado: 0,27 - 0,34 - 0,42 de 3,53 s
+Golpe capturado: 0,42 - 0,51 - 0,60 de 3,53 s
+Golpe capturado: 0,60 - 0,69 - 0,79 de 3,53 s
+Começar a andar: janela (0, 0,4829545) de 2,93 s
+Parar: janela (0,1722222, 0,8555555) de 3,00 s
+Curva: -45 graus; meia-volta: 191 graus
+Agachado: 0,98 m/s
+Salto: (0,2982456, 0,4035088, 0,5789474) / correndo (0,06666667, 0,3666667, 0,6333333); beirada: 1,13 s; chute: 1,73 s
+Escalada: ciclo de 1,23 m em 2,00 s
+Pesado: 1,91 s, golpes em 0,31, 0,69, 1,15, 1,64
+Clipe walk: 1,71 m/s, ciclo 1,77 m em 1,03 s
+Clipe crouch: 0,98 m/s, ciclo 1,01 m em 1,03 s
+Clipe turn: 1,71 m/s, ciclo 1,77 m em 1,03 s
+Clipe run: 4,10 m/s, ciclo 2,87 m em 0,70 s
+Clipe climb: 0,33 m/s, ciclo 0,67 m em 2,00 s
+Saving results to: D:/19 - Zeldexile/output/tests/idle.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

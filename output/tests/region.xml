@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="14" result="Passed" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-10-21 18:52:11Z" end-time="2026-10-21 18:53:01Z" duration="50,2648936">
+  <test-suite type="TestSuite" id="1055" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-10-21 18:52:11Z" end-time="2026-10-21 18:53:01Z" duration="50.264894" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1052" name="Zeldexile.Tests.PlayMode.dll" fullname="D:/19 - Zeldexile/Zeldexile/Library/ScriptAssemblies/Zeldexile.Tests.PlayMode.dll" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-10-21 18:52:11Z" end-time="2026-10-21 18:53:01Z" duration="50.256678" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="61416" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1053" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-10-21 18:52:11Z" end-time="2026-10-21 18:53:01Z" duration="50.255849" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1054" name="Tests" fullname="Zeldexile.Tests" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-10-21 18:52:11Z" end-time="2026-10-21 18:53:01Z" duration="50.255229" total="14" passed="14" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1022" name="MovementFeelTests" fullname="Zeldexile.Tests.MovementFeelTests" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-21 18:52:11Z" end-time="2026-10-21 18:53:01Z" duration="49.961747" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1024" name="DriveTheIsland" fullname="Zeldexile.Tests.MovementFeelTests.DriveTheIsland" methodname="DriveTheIsland" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" seed="1334453138" result="Passed" start-time="2026-10-21 18:52:11Z" end-time="2026-10-21 18:52:26Z" duration="14.662050" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[atual ilha
+clipes: andar 1,71 m/s em 1,03 s, correr 4,10 m/s em 0,70 s
+trecho;vel_media;vel_max;t90;erro_frente_medio;giro_max;pe_alt_media;pe_alt_min;pe_alt_max;desliza_mediana;desliza_p90;pose_salto_p99;no_chao
+parado;0;0;0.033;;0;0;0;0;;;7.262;46/46
+andar;3.956;4;0.133;0;1.683;0.001;-0.014;0.021;0.62;6.447;20.154;151/151
+parar;0.196;3.267;0.033;0;0;0;-0.017;0.005;1.285;3.449;20.099;46/46
+correr;6.853;7;0.333;0;0;0.129;-0.045;0.423;4.874;8.882;29.385;181/181
+curva;7;7;0.033;0;420;0.125;-0.002;0.288;4.874;8.852;29.386;91/91
+andar2;4.051;6.267;0.033;0;489.142;-0.039;-0.492;0.222;0.614;0.634;41.937;91/91
+meia-volta;3.921;4;0.167;0;910.285;-0.037;-0.255;0.063;0.506;7.059;36.438;76/76
+devagar;1.628;3.267;0.033;0;910.285;0.01;-0.02;0.032;0.686;5.177;18.878;91/91
+parar2;0.016;0.867;0.033;0;0;0.006;-0.004;0.016;0.984;5.861;16.628;61/61
+
+]]></output>
+            </test-case>
+            <test-case id="1023" name="DriveTheValleyCircuit" fullname="Zeldexile.Tests.MovementFeelTests.DriveTheValleyCircuit" methodname="DriveTheValleyCircuit" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" seed="187061693" result="Passed" start-time="2026-10-21 18:52:26Z" end-time="2026-10-21 18:53:01Z" duration="35.289510" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Zeldexile: região 'vale_inicial' pronta em 2033 ms — 38619 objetos instanciados, 5150 colisores, 749 coletáveis.
+atual vale
+clipes: andar 1,71 m/s em 1,03 s, correr 4,10 m/s em 0,70 s
+trecho;vel_media;vel_max;t90;erro_frente_medio;giro_max;pe_alt_media;pe_alt_min;pe_alt_max;desliza_mediana;desliza_p90;pose_salto_p99;no_chao
+parado;0;0;0.033;;0;-0.012;-0.062;-0.005;;;5.732;46/46
+andar;3.956;4;0.133;0;201.379;-0.008;-0.03;0.009;0.51;7.086;20.153;151/151
+parar;0.196;3.267;0.033;0;0;-0.007;-0.017;-0.003;1.305;3.469;20.082;46/46
+correr;6.853;7;0.333;0;11.326;0.097;-0.027;0.163;3.962;8.883;29.385;181/181
+curva;7;7;0.033;0;420;0.099;0;0.164;8.051;8.957;29.385;91/91
+andar2;4.046;6.267;0.033;0;752.038;0.005;-0.038;0.144;0.654;6.404;20.013;91/91
+meia-volta;3.921;4;0.167;0;910.285;0.001;-0.021;0.023;0.691;6.479;19.883;76/76
+devagar;1.628;3.267;0.033;0;910.286;-0.001;-0.01;0.02;0.485;2.266;19.021;91/91
+parar2;0.016;0.867;0.033;0;0;0.002;-0.005;0.009;0.951;5.92;16.524;61/61
+
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1029" name="RegionWorldTests" fullname="Zeldexile.Tests.RegionWorldTests" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.279614" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1037" name="BridgesHaveAContinuousDeck" fullname="Zeldexile.Tests.RegionWorldTests.BridgesHaveAContinuousDeck" methodname="BridgesHaveAContinuousDeck" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="2127907774" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.008346" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1036" name="EntranceIsSafe" fullname="Zeldexile.Tests.RegionWorldTests.EntranceIsSafe" methodname="EntranceIsSafe" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1461209628" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.003594" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1038" name="EveryPathCanBeWalked" fullname="Zeldexile.Tests.RegionWorldTests.EveryPathCanBeWalked" methodname="EveryPathCanBeWalked" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1191198419" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.185622" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[circuito_principal;Circuito do Vale;principal;2280;2285;86;9,5;5,4;ok
+trilha_do_bosque;Trilha do Bosque;secundaria;763;767;49;3,2;1,8;ok
+trilha_oeste;Trilha do Oeste;secundaria;178;178;7;0,7;0,4;ok
+trilha_do_pico;Trilha do Pico;secundaria;458;451;62;1,9;1,1;ok
+passo_norte;Passo do Norte;secundaria;176;177;1;0,7;0,4;ok
+trilha_da_margem_oeste;Trilha da Margem;secundaria;597;594;11;2,5;1,4;ok
+acesso_peninsula;Caminho da Península;acesso;110;109;0;0,5;0,3;ok
+acesso_cachoeira;Acesso à Cachoeira;acesso;89;89;13;0,4;0,2;ok
+acesso_arvore_ancia;Subida da Árvore Anciã;acesso;89;89;6;0,4;0,2;ok
+trilha_leste;Trilha da Costa Leste;secundaria;63;63;12;0,3;0,2;ok
+
+]]></output>
+            </test-case>
+            <test-case id="1035" name="GroundHasNoHoles" fullname="Zeldexile.Tests.RegionWorldTests.GroundHasNoHoles" methodname="GroundHasNoHoles" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1451702060" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.017231" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1030" name="RegionBuildsWithItsContent" fullname="Zeldexile.Tests.RegionWorldTests.RegionBuildsWithItsContent" methodname="RegionBuildsWithItsContent" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1212257061" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.003367" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[relevo: 426 ms
+jogador: 441 ms
+terreno e trilhas: 598 ms
+água: 609 ms
+pontes: 627 ms
+vegetação e rochas: 1957 ms
+marcos: 1979 ms
+horizonte e limites: 2033 ms
+]]></output>
+            </test-case>
+            <test-case id="1034" name="SectorEdgesMatchExactly" fullname="Zeldexile.Tests.RegionWorldTests.SectorEdgesMatchExactly" methodname="SectorEdgesMatchExactly" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1217155160" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.013353" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1033" name="TerrainSpansTheWholeEnvelope" fullname="Zeldexile.Tests.RegionWorldTests.TerrainSpansTheWholeEnvelope" methodname="TerrainSpansTheWholeEnvelope" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1328822880" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.003364" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Envelope medido: 1000,00 m x 1000,00 m = 1,000 km²; altura -7,2 a 120,4 m sobre o lago
+]]></output>
+            </test-case>
+            <test-case id="1032" name="ValleyIsNeverFreezingOrScorching" fullname="Zeldexile.Tests.RegionWorldTests.ValleyIsNeverFreezingOrScorching" methodname="ValleyIsNeverFreezingOrScorching" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1912988552" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.005746" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1031" name="WritesConnectionsAndCover" fullname="Zeldexile.Tests.RegionWorldTests.WritesConnectionsAndCover" methodname="WritesConnectionsAndCover" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1563296332" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.033819" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[id;nome;borda;u;v;altura_sobre_lago_m;y_mundo;direcao_graus;largura_m;terreno;vegetacao;material;agua;restricoes
+passo_norte;Passo do Norte;norte;408;1000;59,9;79,9;90;2,6;sela entre colinas, encosta suave;bosque ralo e campo alto;trilha de terra e pedras;nenhum;manter a sela abaixo de 80 m e continuar a trilha para o norte
+trilha_oeste;Trilha do Oeste;oeste;0;634;26,3;46,3;180;2,4;planalto ondulado;bosque denso;trilha de terra com raízes;nenhum;bosque deve continuar com a mesma densidade por 60 m
+rio_saida;Rio da Saída;leste;1000;176;-3,4;16,6;-45;8,0;ravina baixa;juncos e bosque ralo;leito de seixos e calcário;rio de 8 m, superfície 3,4 m abaixo do lago na borda, descendo;o vizinho deve continuar descendo o leito, sem represas
+costa_leste;Trilha da Costa Leste;leste;1000;630;40,3;60,3;0;2,8;encosta média sobre o lago;bosque ralo e rochas;trilha de terra;nenhum;a colina leste continua e a trilha segue em patamar
+
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1043" name="TerrainRulesTests" fullname="Zeldexile.Tests.TerrainRulesTests" classname="Zeldexile.Tests.TerrainRulesTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.012141" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1045" name="IslandIsFartherThanBaseSwimReach" fullname="Zeldexile.Tests.TerrainRulesTests.IslandIsFartherThanBaseSwimReach" methodname="IslandIsFartherThanBaseSwimReach" classname="Zeldexile.Tests.TerrainRulesTests" runstate="Runnable" seed="2081228540" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.008800" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1044" name="MesaIsTallerThanBaseClimbReach" fullname="Zeldexile.Tests.TerrainRulesTests.MesaIsTallerThanBaseClimbReach" methodname="MesaIsTallerThanBaseClimbReach" classname="Zeldexile.Tests.TerrainRulesTests" runstate="Runnable" seed="1726299127" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.000278" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1046" name="PenhascoIsClimbable" fullname="Zeldexile.Tests.TerrainRulesTests.PenhascoIsClimbable" methodname="PenhascoIsClimbable" classname="Zeldexile.Tests.TerrainRulesTests" runstate="Runnable" seed="217811899" result="Passed" start-time="2026-10-21 18:53:01Z" end-time="2026-10-21 18:53:01Z" duration="0.000135" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: D:\19 - Zeldexile\output\tests\region.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

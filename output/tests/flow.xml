@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Passed" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-10-17 18:17:31Z" end-time="2026-10-17 18:17:41Z" duration="10,6660357">
+  <test-suite type="TestSuite" id="1055" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-10-17 18:17:31Z" end-time="2026-10-17 18:17:41Z" duration="10.666036" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1052" name="Zeldexile.Tests.PlayMode.dll" fullname="D:/19 - Zeldexile/Zeldexile/Library/ScriptAssemblies/Zeldexile.Tests.PlayMode.dll" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-10-17 18:17:31Z" end-time="2026-10-17 18:17:41Z" duration="10.658409" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="50112" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1053" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-10-17 18:17:31Z" end-time="2026-10-17 18:17:41Z" duration="10.657500" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1054" name="Tests" fullname="Zeldexile.Tests" runstate="Runnable" testcasecount="38" result="Passed" start-time="2026-10-17 18:17:31Z" end-time="2026-10-17 18:17:41Z" duration="10.656912" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1041" name="SwordClipFlowTests" fullname="Zeldexile.Tests.SwordClipFlowTests" classname="Zeldexile.Tests.SwordClipFlowTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-10-17 18:17:31Z" end-time="2026-10-17 18:17:41Z" duration="10.655666" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1042" name="SprintDrawComboAndSheathe" fullname="Zeldexile.Tests.SwordClipFlowTests.SprintDrawComboAndSheathe" methodname="SprintDrawComboAndSheathe" classname="Zeldexile.Tests.SwordClipFlowTests" runstate="Runnable" seed="1654264364" result="Passed" start-time="2026-10-17 18:17:31Z" end-time="2026-10-17 18:17:41Z" duration="10.646687" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: D:\19 - Zeldexile\output\tests\flow.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="49" result="Passed" total="49" passed="49" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:17Z" duration="6,1597232">
+  <test-suite type="TestSuite" id="1000" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="49" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:17Z" duration="6.159723" total="49" passed="49" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1064" name="Zeldexile.Tests.EditMode.dll" fullname="D:/19 - Zeldexile/Zeldexile/Library/ScriptAssemblies/Zeldexile.Tests.EditMode.dll" runstate="Runnable" testcasecount="49" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:17Z" duration="6.153061" total="49" passed="49" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="90692" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1065" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="49" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:17Z" duration="6.152582" total="49" passed="49" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1066" name="Tests" fullname="Zeldexile.Tests" runstate="Runnable" testcasecount="49" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:17Z" duration="6.152199" total="49" passed="49" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1049" name="ArmorTests" fullname="Zeldexile.Tests.ArmorTests" classname="Zeldexile.Tests.ArmorTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.021181" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1050" name="DefenseCurveAndSetBonusAtLevelTwo" fullname="Zeldexile.Tests.ArmorTests.DefenseCurveAndSetBonusAtLevelTwo" methodname="DefenseCurveAndSetBonusAtLevelTwo" classname="Zeldexile.Tests.ArmorTests" runstate="Runnable" seed="1537438241" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.011580" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1004" name="ClimateTests" fullname="Zeldexile.Tests.ClimateTests" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" testcasecount="8" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.007955" total="8" passed="8" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1005" name="ADayLastsTwentyFourRealMinutes" fullname="Zeldexile.Tests.ClimateTests.ADayLastsTwentyFourRealMinutes" methodname="ADayLastsTwentyFourRealMinutes" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" seed="312172260" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000439" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1010" name="AltitudeNightAndRainMakeItCold" fullname="Zeldexile.Tests.ClimateTests.AltitudeNightAndRainMakeItCold" methodname="AltitudeNightAndRainMakeItCold" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" seed="1895494871" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.001906" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1007" name="BloodMoonEveryFiveDaysAtMidnight" fullname="Zeldexile.Tests.ClimateTests.BloodMoonEveryFiveDaysAtMidnight" methodname="BloodMoonEveryFiveDaysAtMidnight" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" seed="1800242737" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000287" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1006" name="DayAndNightBoundaries" fullname="Zeldexile.Tests.ClimateTests.DayAndNightBoundaries" methodname="DayAndNightBoundaries" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" seed="1590858199" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000267" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1012" name="FireWarms" fullname="Zeldexile.Tests.ClimateTests.FireWarms" methodname="FireWarms" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" seed="210959798" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000145" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1009" name="ForecastShiftsWhenASlotEnds" fullname="Zeldexile.Tests.ClimateTests.ForecastShiftsWhenASlotEnds" methodname="ForecastShiftsWhenASlotEnds" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" seed="1550604009" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000936" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1011" name="ProtectionLevelsCancelTheSameDangerLevel" fullname="Zeldexile.Tests.ClimateTests.ProtectionLevelsCancelTheSameDangerLevel" methodname="ProtectionLevelsCancelTheSameDangerLevel" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" seed="1851684157" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000145" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1008" name="WeatherFollowsWeights" fullname="Zeldexile.Tests.ClimateTests.WeatherFollowsWeights" methodname="WeatherFollowsWeights" classname="Zeldexile.Tests.ClimateTests" runstate="Runnable" seed="309781850" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.002448" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1042" name="CookingTests" fullname="Zeldexile.Tests.CookingTests" classname="Zeldexile.Tests.CookingTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.003814" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1043" name="CookingDoublesHealingAndFiveIsTheLimit" fullname="Zeldexile.Tests.CookingTests.CookingDoublesHealingAndFiveIsTheLimit" methodname="CookingDoublesHealingAndFiveIsTheLimit" classname="Zeldexile.Tests.CookingTests" runstate="Runnable" seed="528932730" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.001652" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1048" name="CriticalAddsTimeAndDurationsCapAtThirtyMinutes" fullname="Zeldexile.Tests.CookingTests.CriticalAddsTimeAndDurationsCapAtThirtyMinutes" methodname="CriticalAddsTimeAndDurationsCapAtThirtyMinutes" classname="Zeldexile.Tests.CookingTests" runstate="Runnable" seed="1797965849" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000493" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1046" name="ElixirsNeedACritterAndAMonsterPart" fullname="Zeldexile.Tests.CookingTests.ElixirsNeedACritterAndAMonsterPart" methodname="ElixirsNeedACritterAndAMonsterPart" classname="Zeldexile.Tests.CookingTests" runstate="Runnable" seed="193511676" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000278" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1047" name="HeartyHealsFullyAndAddsYellowHearts" fullname="Zeldexile.Tests.CookingTests.HeartyHealsFullyAndAddsYellowHearts" methodname="HeartyHealsFullyAndAddsYellowHearts" classname="Zeldexile.Tests.CookingTests" runstate="Runnable" seed="292131604" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000112" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1045" name="PotencyRaisesTheLevelWithinTheEffectsCap" fullname="Zeldexile.Tests.CookingTests.PotencyRaisesTheLevelWithinTheEffectsCap" methodname="PotencyRaisesTheLevelWithinTheEffectsCap" classname="Zeldexile.Tests.CookingTests" runstate="Runnable" seed="775115130" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000214" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1044" name="TwoDifferentEffectsCancelEachOther" fullname="Zeldexile.Tests.CookingTests.TwoDifferentEffectsCancelEachOther" methodname="TwoDifferentEffectsCancelEachOther" classname="Zeldexile.Tests.CookingTests" runstate="Runnable" seed="1461726298" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000220" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1033" name="DamageRuleTests" fullname="Zeldexile.Tests.DamageRuleTests" classname="Zeldexile.Tests.DamageRuleTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000676" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1034" name="DefenseSubtractsButNeverBelowAQuarterHeart" fullname="Zeldexile.Tests.DamageRuleTests.DefenseSubtractsButNeverBelowAQuarterHeart" methodname="DefenseSubtractsButNeverBelowAQuarterHeart" classname="Zeldexile.Tests.DamageRuleTests" runstate="Runnable" seed="1946659555" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000121" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1035" name="FallDamageCurve" fullname="Zeldexile.Tests.DamageRuleTests.FallDamageCurve" methodname="FallDamageCurve" classname="Zeldexile.Tests.DamageRuleTests" runstate="Runnable" seed="320167950" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000150" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1039" name="EnemyTests" fullname="Zeldexile.Tests.EnemyTests" classname="Zeldexile.Tests.EnemyTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.004312" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1040" name="HealthTriplesPerTierAndKillsHardenTheWorld" fullname="Zeldexile.Tests.EnemyTests.HealthTriplesPerTierAndKillsHardenTheWorld" methodname="HealthTriplesPerTierAndKillsHardenTheWorld" classname="Zeldexile.Tests.EnemyTests" runstate="Runnable" seed="1063086306" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.002354" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1041" name="HitsToKillStayInTheIntendedRange" fullname="Zeldexile.Tests.EnemyTests.HitsToKillStayInTheIntendedRange" methodname="HitsToKillStayInTheIntendedRange" classname="Zeldexile.Tests.EnemyTests" runstate="Runnable" seed="2130628500" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.001543" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1019" name="HeartTests" fullname="Zeldexile.Tests.HeartTests" classname="Zeldexile.Tests.HeartTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000874" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1020" name="StartsWithThreeHeartsAndGrowsToTwenty" fullname="Zeldexile.Tests.HeartTests.StartsWithThreeHeartsAndGrowsToTwenty" methodname="StartsWithThreeHeartsAndGrowsToTwenty" classname="Zeldexile.Tests.HeartTests" runstate="Runnable" seed="170027456" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000224" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1021" name="TemporaryHeartsAreLostFirst" fullname="Zeldexile.Tests.HeartTests.TemporaryHeartsAreLostFirst" methodname="TemporaryHeartsAreLostFirst" classname="Zeldexile.Tests.HeartTests" runstate="Runnable" seed="1354107253" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000226" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1036" name="InventoryTests" fullname="Zeldexile.Tests.InventoryTests" classname="Zeldexile.Tests.InventoryTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.001217" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1037" name="PouchesStartSmallAndFillUp" fullname="Zeldexile.Tests.InventoryTests.PouchesStartSmallAndFillUp" methodname="PouchesStartSmallAndFillUp" classname="Zeldexile.Tests.InventoryTests" runstate="Runnable" seed="680704689" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000620" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1038" name="SeedCostsAddUpToOneHundredSeventy" fullname="Zeldexile.Tests.InventoryTests.SeedCostsAddUpToOneHundredSeventy" methodname="SeedCostsAddUpToOneHundredSeventy" classname="Zeldexile.Tests.InventoryTests" runstate="Runnable" seed="1448480444" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000231" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1013" name="ReactionTests" fullname="Zeldexile.Tests.ReactionTests" classname="Zeldexile.Tests.ReactionTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.003322" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1014" name="FireIgnitesGrass" fullname="Zeldexile.Tests.ReactionTests.FireIgnitesGrass" methodname="FireIgnitesGrass" classname="Zeldexile.Tests.ReactionTests" runstate="Runnable" seed="1646436392" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000352" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1015" name="IceOnWaterMakesPlatformAndLightningElectrifies" fullname="Zeldexile.Tests.ReactionTests.IceOnWaterMakesPlatformAndLightningElectrifies" methodname="IceOnWaterMakesPlatformAndLightningElectrifies" classname="Zeldexile.Tests.ReactionTests" runstate="Runnable" seed="1735455945" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000092" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1017" name="IcePutsOutFireAndFireMeltsIce" fullname="Zeldexile.Tests.ReactionTests.IcePutsOutFireAndFireMeltsIce" methodname="IcePutsOutFireAndFireMeltsIce" classname="Zeldexile.Tests.ReactionTests" runstate="Runnable" seed="869105929" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000149" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1016" name="LightningConductsOnlyThroughMetal" fullname="Zeldexile.Tests.ReactionTests.LightningConductsOnlyThroughMetal" methodname="LightningConductsOnlyThroughMetal" classname="Zeldexile.Tests.ReactionTests" runstate="Runnable" seed="1257477225" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000097" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1018" name="RunesAreFixedToolsWithChainingLightning" fullname="Zeldexile.Tests.ReactionTests.RunesAreFixedToolsWithChainingLightning" methodname="RunesAreFixedToolsWithChainingLightning" classname="Zeldexile.Tests.ReactionTests" runstate="Runnable" seed="27920573" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:11Z" duration="0.000515" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1051" name="RegionTests" fullname="Zeldexile.Tests.RegionTests" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" testcasecount="12" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:17Z" duration="6.094586" total="12" passed="12" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1055" name="ANorthNeighborJoinsWithoutSeamOrMovingAnything" fullname="Zeldexile.Tests.RegionTests.ANorthNeighborJoinsWithoutSeamOrMovingAnything" methodname="ANorthNeighborJoinsWithoutSeamOrMovingAnything" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="285548337" result="Passed" start-time="2026-10-21 19:07:11Z" end-time="2026-10-21 19:07:13Z" duration="2.240353" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1054" name="AtlasRegistersTwentyFiveSectorsAndOpenNeighbors" fullname="Zeldexile.Tests.RegionTests.AtlasRegistersTwentyFiveSectorsAndOpenNeighbors" methodname="AtlasRegistersTwentyFiveSectorsAndOpenNeighbors" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="1578196775" result="Passed" start-time="2026-10-21 19:07:13Z" end-time="2026-10-21 19:07:13Z" duration="0.002470" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1059" name="BridgesClearTheWaterAndMeetTheirPaths" fullname="Zeldexile.Tests.RegionTests.BridgesClearTheWaterAndMeetTheirPaths" methodname="BridgesClearTheWaterAndMeetTheirPaths" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="55718639" result="Passed" start-time="2026-10-21 19:07:13Z" end-time="2026-10-21 19:07:13Z" duration="0.002790" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1060" name="CoverIsCloseToThePlan" fullname="Zeldexile.Tests.RegionTests.CoverIsCloseToThePlan" methodname="CoverIsCloseToThePlan" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="687368835" result="Passed" start-time="2026-10-21 19:07:13Z" end-time="2026-10-21 19:07:13Z" duration="0.030047" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[campo 47,3%, bosque 17,1%, pomar 12,2%, água 10,3%, rocha 13,1%
+]]></output>
+            </test-case>
+            <test-case id="1052" name="EnvelopeIsOneSquareKilometerOnTheGrid" fullname="Zeldexile.Tests.RegionTests.EnvelopeIsOneSquareKilometerOnTheGrid" methodname="EnvelopeIsOneSquareKilometerOnTheGrid" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="355979306" result="Passed" start-time="2026-10-21 19:07:13Z" end-time="2026-10-21 19:07:13Z" duration="0.000289" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1058" name="PathsAreGradedAndDry" fullname="Zeldexile.Tests.RegionTests.PathsAreGradedAndDry" methodname="PathsAreGradedAndDry" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="1848365076" result="Passed" start-time="2026-10-21 19:07:13Z" end-time="2026-10-21 19:07:13Z" duration="0.002281" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1061" name="ScatterIsDeterministicWithStableIds" fullname="Zeldexile.Tests.RegionTests.ScatterIsDeterministicWithStableIds" methodname="ScatterIsDeterministicWithStableIds" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="1879666556" result="Passed" start-time="2026-10-21 19:07:13Z" end-time="2026-10-21 19:07:16Z" duration="2.279065" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1053" name="SectorIdsAreStableAndAcceptNegativeCoordinates" fullname="Zeldexile.Tests.RegionTests.SectorIdsAreStableAndAcceptNegativeCoordinates" methodname="SectorIdsAreStableAndAcceptNegativeCoordinates" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="1571023176" result="Passed" start-time="2026-10-21 19:07:16Z" end-time="2026-10-21 19:07:16Z" duration="0.000448" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1062" name="SolidObjectsKeepOffPathsAndBridges" fullname="Zeldexile.Tests.RegionTests.SolidObjectsKeepOffPathsAndBridges" methodname="SolidObjectsKeepOffPathsAndBridges" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="1687856451" result="Passed" start-time="2026-10-21 19:07:16Z" end-time="2026-10-21 19:07:17Z" duration="1.143379" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1063" name="SpawnIsFlatDryAndOnThePath" fullname="Zeldexile.Tests.RegionTests.SpawnIsFlatDryAndOnThePath" methodname="SpawnIsFlatDryAndOnThePath" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="1012380472" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000431" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1057" name="StreamsAreSunkIntoTheirBanks" fullname="Zeldexile.Tests.RegionTests.StreamsAreSunkIntoTheirBanks" methodname="StreamsAreSunkIntoTheirBanks" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="1862616412" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000548" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1056" name="StreamsNeverRunUphillAndMeetTheLakeAtItsLevel" fullname="Zeldexile.Tests.RegionTests.StreamsNeverRunUphillAndMeetTheLakeAtItsLevel" methodname="StreamsNeverRunUphillAndMeetTheLakeAtItsLevel" classname="Zeldexile.Tests.RegionTests" runstate="Runnable" seed="346802155" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.002037" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1022" name="StaminaTests" fullname="Zeldexile.Tests.StaminaTests" classname="Zeldexile.Tests.StaminaTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.010646" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1024" name="EmptyingStaminaExhaustsUntilFull" fullname="Zeldexile.Tests.StaminaTests.EmptyingStaminaExhaustsUntilFull" methodname="EmptyingStaminaExhaustsUntilFull" classname="Zeldexile.Tests.StaminaTests" runstate="Runnable" seed="644705587" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000537" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1023" name="OneWheelIsAThousandUnitsAndVesselsAddAFifth" fullname="Zeldexile.Tests.StaminaTests.OneWheelIsAThousandUnitsAndVesselsAddAFifth" methodname="OneWheelIsAThousandUnitsAndVesselsAddAFifth" classname="Zeldexile.Tests.StaminaTests" runstate="Runnable" seed="85125364" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000223" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1025" name="RegenWaitsForDelayAndRefillsAWheelInAboutThreeSeconds" fullname="Zeldexile.Tests.StaminaTests.RegenWaitsForDelayAndRefillsAWheelInAboutThreeSeconds" methodname="RegenWaitsForDelayAndRefillsAWheelInAboutThreeSeconds" classname="Zeldexile.Tests.StaminaTests" runstate="Runnable" seed="386033253" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000135" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1026" name="TemporaryStaminaIsSpentFirstAndNeverRegenerates" fullname="Zeldexile.Tests.StaminaTests.TemporaryStaminaIsSpentFirstAndNeverRegenerates" methodname="TemporaryStaminaIsSpentFirstAndNeverRegenerates" classname="Zeldexile.Tests.StaminaTests" runstate="Runnable" seed="522258920" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000188" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1027" name="WeaponTests" fullname="Zeldexile.Tests.WeaponTests" classname="Zeldexile.Tests.WeaponTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.002011" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1031" name="AnchorWeaponsRestInsteadOfBreaking" fullname="Zeldexile.Tests.WeaponTests.AnchorWeaponsRestInsteadOfBreaking" methodname="AnchorWeaponsRestInsteadOfBreaking" classname="Zeldexile.Tests.WeaponTests" runstate="Runnable" seed="1030930705" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000436" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1028" name="CurveGrowsByTierAndClassMultipliersApply" fullname="Zeldexile.Tests.WeaponTests.CurveGrowsByTierAndClassMultipliersApply" methodname="CurveGrowsByTierAndClassMultipliersApply" classname="Zeldexile.Tests.WeaponTests" runstate="Runnable" seed="862763269" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000164" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1029" name="EveryHitWearsTheWeaponAndTheLastHitDealsDouble" fullname="Zeldexile.Tests.WeaponTests.EveryHitWearsTheWeaponAndTheLastHitDealsDouble" methodname="EveryHitWearsTheWeaponAndTheLastHitDealsDouble" classname="Zeldexile.Tests.WeaponTests" runstate="Runnable" seed="1956944191" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000171" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1032" name="ShieldBlocksUpToItsGuardAndWears" fullname="Zeldexile.Tests.WeaponTests.ShieldBlocksUpToItsGuardAndWears" methodname="ShieldBlocksUpToItsGuardAndWears" classname="Zeldexile.Tests.WeaponTests" runstate="Runnable" seed="1999522859" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000244" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1030" name="ThrowingBreaksAndDamagedThrowsAreCritical" fullname="Zeldexile.Tests.WeaponTests.ThrowingBreaksAndDamagedThrowsAreCritical" methodname="ThrowingBreaksAndDamagedThrowsAreCritical" classname="Zeldexile.Tests.WeaponTests" runstate="Runnable" seed="1802051494" result="Passed" start-time="2026-10-21 19:07:17Z" end-time="2026-10-21 19:07:17Z" duration="0.000305" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: D:\19 - Zeldexile\output\tests\editmode.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

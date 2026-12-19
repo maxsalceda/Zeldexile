@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="2" result="Passed" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-10-17 17:31:08Z" end-time="2026-10-17 17:31:39Z" duration="31,275185">
+  <test-suite type="TestSuite" id="1051" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="36" result="Passed" start-time="2026-10-17 17:31:08Z" end-time="2026-10-17 17:31:39Z" duration="31.275185" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <test-suite type="Assembly" id="1048" name="Zeldexile.Tests.PlayMode.dll" fullname="D:/19 - Zeldexile/Zeldexile/Library/ScriptAssemblies/Zeldexile.Tests.PlayMode.dll" runstate="Runnable" testcasecount="36" result="Passed" start-time="2026-10-17 17:31:08Z" end-time="2026-10-17 17:31:39Z" duration="31.268120" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="10636" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <test-suite type="TestSuite" id="1049" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="36" result="Passed" start-time="2026-10-17 17:31:08Z" end-time="2026-10-17 17:31:39Z" duration="31.267288" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1050" name="Tests" fullname="Zeldexile.Tests" runstate="Runnable" testcasecount="36" result="Passed" start-time="2026-10-17 17:31:08Z" end-time="2026-10-17 17:31:39Z" duration="31.266828" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1003" name="DevMenuTests" fullname="Zeldexile.Tests.DevMenuTests" classname="Zeldexile.Tests.DevMenuTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-17 17:31:08Z" end-time="2026-10-17 17:31:39Z" duration="31.265453" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1005" name="CapturedClipsPlayFromTheirStart" fullname="Zeldexile.Tests.DevMenuTests.CapturedClipsPlayFromTheirStart" methodname="CapturedClipsPlayFromTheirStart" classname="Zeldexile.Tests.DevMenuTests" runstate="Runnable" seed="190429241" result="Passed" start-time="2026-10-17 17:31:08Z" end-time="2026-10-17 17:31:09Z" duration="1.253888" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1004" name="EveryListedAnimationPlaysOnTheHero" fullname="Zeldexile.Tests.DevMenuTests.EveryListedAnimationPlaysOnTheHero" methodname="EveryListedAnimationPlaysOnTheHero" classname="Zeldexile.Tests.DevMenuTests" runstate="Runnable" seed="2079060432" result="Passed" start-time="2026-10-17 17:31:09Z" end-time="2026-10-17 17:31:39Z" duration="29.999385" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Menu dev: Parado (idle) moveu a mão 6,7 cm
+Menu dev: Andar moveu a mão 25,1 cm
+Menu dev: Correr moveu a mão 63,8 cm
+Menu dev: Começar a andar moveu a mão 32,9 cm
+Menu dev: Parar de andar moveu a mão 27,7 cm
+Menu dev: Curva à esquerda moveu a mão 43,2 cm
+Menu dev: Meia-volta moveu a mão 29,9 cm
+Menu dev: Andar agachado moveu a mão 49,8 cm
+Menu dev: Pular moveu a mão 63,1 cm
+Menu dev: Pular correndo moveu a mão 67,3 cm
+Menu dev: Subir beirada moveu a mão 44,9 cm
+Menu dev: Escalar moveu a mão 92,8 cm
+Menu dev: Combo de espada moveu a mão 50,0 cm
+Menu dev: Chute moveu a mão 38,9 cm
+Menu dev: Golpe leve (combo) moveu a mão 96,4 cm
+Menu dev: Golpe pesado moveu a mão 119,8 cm
+Menu dev: Estocada moveu a mão 58,9 cm
+Menu dev: Arremessar moveu a mão 50,7 cm
+Menu dev: Atirar com o arco moveu a mão 15,7 cm
+Menu dev: Lançar runa moveu a mão 49,5 cm
+Menu dev: Levar dano moveu a mão 30,5 cm
+Menu dev: Pegar item moveu a mão 58,5 cm
+Menu dev: Aparar (parry) moveu a mão 40,3 cm
+Menu dev: Aterrissar moveu a mão 19,3 cm
+Menu dev: Pulo na escalada moveu a mão 75,8 cm
+Menu dev: Arrancada nadando moveu a mão 85,9 cm
+Menu dev: Chute (finalizador) moveu a mão 48,8 cm
+Menu dev: Subir beirada moveu a mão 21,9 cm
+Menu dev: Andando (1,6 m/s) moveu a mão 30,4 cm
+Menu dev: Trotando (4 m/s) moveu a mão 42,4 cm
+Menu dev: Correndo (7,5 m/s) moveu a mão 35,7 cm
+Menu dev: Agachado andando moveu a mão 25,0 cm
+Menu dev: No ar subindo moveu a mão 79,3 cm
+Menu dev: No ar caindo moveu a mão 38,5 cm
+Menu dev: Planando moveu a mão 65,4 cm
+Menu dev: Nadando moveu a mão 145,5 cm
+Menu dev: Escalando moveu a mão 111,8 cm
+Saving results to: D:/19 - Zeldexile/output/tests/dev.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

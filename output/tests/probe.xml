@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Failed(Child)" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-10-21 16:54:42Z" end-time="2026-10-21 16:54:44Z" duration="2,3869498">
+  <test-suite type="TestSuite" id="1057" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="39" result="Failed" site="Child" start-time="2026-10-21 16:54:42Z" end-time="2026-10-21 16:54:44Z" duration="2.386950" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1054" name="Zeldexile.Tests.PlayMode.dll" fullname="D:/19 - Zeldexile/Zeldexile/Library/ScriptAssemblies/Zeldexile.Tests.PlayMode.dll" runstate="Runnable" testcasecount="39" result="Failed" site="Child" start-time="2026-10-21 16:54:42Z" end-time="2026-10-21 16:54:44Z" duration="2.378402" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="75376" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1055" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="39" result="Failed" site="Child" start-time="2026-10-21 16:54:42Z" end-time="2026-10-21 16:54:44Z" duration="2.377362" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1056" name="Tests" fullname="Zeldexile.Tests" runstate="Runnable" testcasecount="39" result="Failed" site="Child" start-time="2026-10-21 16:54:42Z" end-time="2026-10-21 16:54:44Z" duration="2.376681" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestFixture" id="1047" name="TmpTerrainProbe" fullname="Zeldexile.Tests.TmpTerrainProbe" classname="Zeldexile.Tests.TmpTerrainProbe" runstate="Runnable" testcasecount="1" result="Failed" site="Child" start-time="2026-10-21 16:54:42Z" end-time="2026-10-21 16:54:44Z" duration="2.375143" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-case id="1048" name="Probe" fullname="Zeldexile.Tests.TmpTerrainProbe.Probe" methodname="Probe" classname="Zeldexile.Tests.TmpTerrainProbe" runstate="Runnable" seed="1574508396" result="Failed" start-time="2026-10-21 16:54:42Z" end-time="2026-10-21 16:54:44Z" duration="2.365414" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <failure>
+                <message><![CDATA[Unhandled log message: '[Error] Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 3' (isReadable is false; Read/Write must be enabled in import settings)'. Use UnityEngine.TestTools.LogAssert.Expect]]></message>
+                <stack-trace><![CDATA[UnityEngine.Mesh:get_vertices ()
+Zeldexile.Tests.TmpTerrainProbe/<Probe>d__0:MoveNext () (at Assets/Zeldexile/Tests/PlayMode/TmpTerrainProbe.cs:20)
+UnityEngine.SetupCoroutine:InvokeMoveNext (System.Collections.IEnumerator,intptr)
+
+]]></stack-trace>
+              </failure>
+              <output><![CDATA[Zeldexile: região 'vale_inicial' pronta em 2263 ms — 40407 objetos instanciados, 5331 colisores, 782 coletáveis.
+PROBE terreno=True parent=Região children=25
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 3' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s0_0 mesh=Combined Mesh (root: scene) 3 subs=7 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s1_0 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s2_0 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s3_0 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s4_0 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s0_1 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s1_1 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s2_1 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s3_1 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene)' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s4_1 mesh=Combined Mesh (root: scene) subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s0_2 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s1_2 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s2_2 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s3_2 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s4_2 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s0_3 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s1_3 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s2_3 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 2' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s3_3 mesh=Combined Mesh (root: scene) 2 subs=9 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 3' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s4_3 mesh=Combined Mesh (root: scene) 3 subs=7 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 3' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s0_4 mesh=Combined Mesh (root: scene) 3 subs=7 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 3' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s1_4 mesh=Combined Mesh (root: scene) 3 subs=7 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 3' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s2_4 mesh=Combined Mesh (root: scene) 3 subs=7 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 3' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s3_4 mesh=Combined Mesh (root: scene) 3 subs=7 verts=0 readable=False x=1E+09..-1E+09
+Not allowed to access vertices on mesh 'Combined Mesh (root: scene) 3' (isReadable is false; Read/Write must be enabled in import settings)
+PROBE Setor s4_4 mesh=Combined Mesh (root: scene) 3 subs=7 verts=0 readable=False x=1E+09..-1E+09
+Saving results to: D:\19 - Zeldexile\output\tests\probe.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

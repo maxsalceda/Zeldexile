@@ -1,0 +1,513 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="38" result="Failed(Child)" total="38" passed="35" failed="2" inconclusive="0" skipped="1" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-10-21 19:07:25Z" end-time="2026-10-21 19:11:03Z" duration="218,7638757">
+  <test-suite type="TestSuite" id="1055" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="38" result="Failed" site="Child" start-time="2026-10-21 19:07:25Z" end-time="2026-10-21 19:11:03Z" duration="218.763876" total="38" passed="35" failed="2" inconclusive="0" skipped="1" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1052" name="Zeldexile.Tests.PlayMode.dll" fullname="D:/19 - Zeldexile/Zeldexile/Library/ScriptAssemblies/Zeldexile.Tests.PlayMode.dll" runstate="Runnable" testcasecount="38" result="Failed" site="Child" start-time="2026-10-21 19:07:25Z" end-time="2026-10-21 19:11:03Z" duration="218.757691" total="38" passed="35" failed="2" inconclusive="0" skipped="1" asserts="0">
+      <properties>
+        <property name="_PID" value="93808" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1053" name="Zeldexile" fullname="Zeldexile" runstate="Runnable" testcasecount="38" result="Failed" site="Child" start-time="2026-10-21 19:07:25Z" end-time="2026-10-21 19:11:03Z" duration="218.756991" total="38" passed="35" failed="2" inconclusive="0" skipped="1" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1054" name="Tests" fullname="Zeldexile.Tests" runstate="Runnable" testcasecount="38" result="Failed" site="Child" start-time="2026-10-21 19:07:25Z" end-time="2026-10-21 19:11:03Z" duration="218.756517" total="38" passed="35" failed="2" inconclusive="0" skipped="1" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestFixture" id="1003" name="DevMenuTests" fullname="Zeldexile.Tests.DevMenuTests" classname="Zeldexile.Tests.DevMenuTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-21 19:07:25Z" end-time="2026-10-21 19:07:56Z" duration="31.191878" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1005" name="CapturedClipsPlayFromTheirStart" fullname="Zeldexile.Tests.DevMenuTests.CapturedClipsPlayFromTheirStart" methodname="CapturedClipsPlayFromTheirStart" classname="Zeldexile.Tests.DevMenuTests" runstate="Runnable" seed="1785367439" result="Passed" start-time="2026-10-21 19:07:25Z" end-time="2026-10-21 19:07:26Z" duration="1.179163" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1004" name="EveryListedAnimationPlaysOnTheHero" fullname="Zeldexile.Tests.DevMenuTests.EveryListedAnimationPlaysOnTheHero" methodname="EveryListedAnimationPlaysOnTheHero" classname="Zeldexile.Tests.DevMenuTests" runstate="Runnable" seed="1062835819" result="Passed" start-time="2026-10-21 19:07:26Z" end-time="2026-10-21 19:07:56Z" duration="30.003693" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Menu dev: Parado (idle) moveu a mão 7,0 cm
+Menu dev: Andar moveu a mão 25,1 cm
+Menu dev: Correr moveu a mão 63,8 cm
+Menu dev: Começar a andar moveu a mão 33,1 cm
+Menu dev: Parar de andar moveu a mão 27,6 cm
+Menu dev: Curva à esquerda moveu a mão 43,2 cm
+Menu dev: Meia-volta moveu a mão 29,9 cm
+Menu dev: Andar agachado moveu a mão 49,8 cm
+Menu dev: Pular moveu a mão 63,1 cm
+Menu dev: Pular correndo moveu a mão 67,3 cm
+Menu dev: Subir beirada moveu a mão 44,8 cm
+Menu dev: Escalar moveu a mão 92,8 cm
+Menu dev: Combo de espada moveu a mão 50,1 cm
+Menu dev: Chute moveu a mão 38,9 cm
+Menu dev: Golpe leve (combo) moveu a mão 96,4 cm
+Menu dev: Golpe pesado moveu a mão 119,7 cm
+Menu dev: Estocada moveu a mão 58,9 cm
+Menu dev: Arremessar moveu a mão 50,8 cm
+Menu dev: Atirar com o arco moveu a mão 15,7 cm
+Menu dev: Lançar runa moveu a mão 49,5 cm
+Menu dev: Levar dano moveu a mão 30,7 cm
+Menu dev: Pegar item moveu a mão 58,4 cm
+Menu dev: Aparar (parry) moveu a mão 40,3 cm
+Menu dev: Aterrissar moveu a mão 19,4 cm
+Menu dev: Pulo na escalada moveu a mão 75,7 cm
+Menu dev: Arrancada nadando moveu a mão 85,4 cm
+Menu dev: Chute (finalizador) moveu a mão 48,8 cm
+Menu dev: Subir beirada moveu a mão 21,8 cm
+Menu dev: Andando (1,6 m/s) moveu a mão 30,6 cm
+Menu dev: Trotando (4 m/s) moveu a mão 42,6 cm
+Menu dev: Correndo (7,5 m/s) moveu a mão 37,7 cm
+Menu dev: Agachado andando moveu a mão 26,3 cm
+Menu dev: No ar subindo moveu a mão 80,2 cm
+Menu dev: No ar caindo moveu a mão 38,5 cm
+Menu dev: Planando moveu a mão 65,6 cm
+Menu dev: Nadando moveu a mão 145,6 cm
+Menu dev: Escalando moveu a mão 120,9 cm
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1006" name="DirectClipTests" fullname="Zeldexile.Tests.DirectClipTests" classname="Zeldexile.Tests.DirectClipTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-10-21 19:07:56Z" end-time="2026-10-21 19:07:56Z" duration="0.546668" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1007" name="ClipsPlayBoneForBone" fullname="Zeldexile.Tests.DirectClipTests.ClipsPlayBoneForBone" methodname="ClipsPlayBoneForBone" classname="Zeldexile.Tests.DirectClipTests" runstate="Runnable" seed="1237601423" result="Passed" start-time="2026-10-21 19:07:56Z" end-time="2026-10-21 19:07:56Z" duration="0.545035" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1008" name="HookTests" fullname="Zeldexile.Tests.HookTests" classname="Zeldexile.Tests.HookTests" runstate="Runnable" testcasecount="7" result="Failed" site="Child" start-time="2026-10-21 19:07:56Z" end-time="2026-10-21 19:08:03Z" duration="6.963374" total="7" passed="6" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-case id="1014" name="CreaturesDropTheirWeaponAndReturnOnTheBloodMoon" fullname="Zeldexile.Tests.HookTests.CreaturesDropTheirWeaponAndReturnOnTheBloodMoon" methodname="CreaturesDropTheirWeaponAndReturnOnTheBloodMoon" classname="Zeldexile.Tests.HookTests" runstate="Runnable" seed="1949147823" result="Failed" start-time="2026-10-21 19:07:56Z" end-time="2026-10-21 19:08:00Z" duration="3.400251" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <failure>
+                <message><![CDATA[  The blood moon brings creatures back.
+  Expected: False
+  But was:  True
+]]></message>
+                <stack-trace><![CDATA[at Zeldexile.Tests.HookTests+<CreaturesDropTheirWeaponAndReturnOnTheBloodMoon>d__8.MoveNext () [0x00188] in D:\19 - Zeldexile\Zeldexile\Assets\Zeldexile\Tests\PlayMode\HookTests.cs:154
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__8.MoveNext () [0x0003a] in .\Library\PackageCache\com.unity.test-framework@80f691d4262b\UnityEngine.TestRunner\NUnitExtensions\Attributes\TestEnumerator.cs:52
+]]></stack-trace>
+              </failure>
+            </test-case>
+            <test-case id="1015" name="DefenseAndFoodFollowTheSameRulesAsCreatures" fullname="Zeldexile.Tests.HookTests.DefenseAndFoodFollowTheSameRulesAsCreatures" methodname="DefenseAndFoodFollowTheSameRulesAsCreatures" classname="Zeldexile.Tests.HookTests" runstate="Runnable" seed="1925551735" result="Passed" start-time="2026-10-21 19:08:00Z" end-time="2026-10-21 19:08:00Z" duration="0.385459" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1011" name="FireOnGrassSpreadsAndMakesUpdraft" fullname="Zeldexile.Tests.HookTests.FireOnGrassSpreadsAndMakesUpdraft" methodname="FireOnGrassSpreadsAndMakesUpdraft" classname="Zeldexile.Tests.HookTests" runstate="Runnable" seed="1741471580" result="Passed" start-time="2026-10-21 19:08:00Z" end-time="2026-10-21 19:08:02Z" duration="1.599989" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1010" name="LightningJumpsThroughMetalAndOpensTheGate" fullname="Zeldexile.Tests.HookTests.LightningJumpsThroughMetalAndOpensTheGate" methodname="LightningJumpsThroughMetalAndOpensTheGate" classname="Zeldexile.Tests.HookTests" runstate="Runnable" seed="1165480330" result="Passed" start-time="2026-10-21 19:08:02Z" end-time="2026-10-21 19:08:02Z" duration="0.398025" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1012" name="OnlyThreeIcePillarsStandAtOnce" fullname="Zeldexile.Tests.HookTests.OnlyThreeIcePillarsStandAtOnce" methodname="OnlyThreeIcePillarsStandAtOnce" classname="Zeldexile.Tests.HookTests" runstate="Runnable" seed="1735339344" result="Passed" start-time="2026-10-21 19:08:02Z" end-time="2026-10-21 19:08:02Z" duration="0.402807" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1013" name="WeaponsWearOutAndTheNextOneIsDrawn" fullname="Zeldexile.Tests.HookTests.WeaponsWearOutAndTheNextOneIsDrawn" methodname="WeaponsWearOutAndTheNextOneIsDrawn" classname="Zeldexile.Tests.HookTests" runstate="Runnable" seed="1069509621" result="Passed" start-time="2026-10-21 19:08:02Z" end-time="2026-10-21 19:08:03Z" duration="0.388159" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1009" name="WorldBootsWithHeartsRunesAndAStartingKit" fullname="Zeldexile.Tests.HookTests.WorldBootsWithHeartsRunesAndAStartingKit" methodname="WorldBootsWithHeartsRunesAndAStartingKit" classname="Zeldexile.Tests.HookTests" runstate="Runnable" seed="634026853" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:03Z" duration="0.384250" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1016" name="ModelImportTests" fullname="Zeldexile.Tests.ModelImportTests" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:03Z" duration="0.030344" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1020" name="AnimeHeroIsSmoothAndUsesTheSmoothOutline" fullname="Zeldexile.Tests.ModelImportTests.AnimeHeroIsSmoothAndUsesTheSmoothOutline" methodname="AnimeHeroIsSmoothAndUsesTheSmoothOutline" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="2128873468" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:03Z" duration="0.002945" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1019" name="EveryMeshHasAColorSlot" fullname="Zeldexile.Tests.ModelImportTests.EveryMeshHasAColorSlot" methodname="EveryMeshHasAColorSlot" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="805459576" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:03Z" duration="0.006279" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1017" name="HeroModelHasJointsOnTheRightSides" fullname="Zeldexile.Tests.ModelImportTests.HeroModelHasJointsOnTheRightSides" methodname="HeroModelHasJointsOnTheRightSides" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="600907365" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:03Z" duration="0.004689" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1021" name="PropsSitOnTheirOrigin" fullname="Zeldexile.Tests.ModelImportTests.PropsSitOnTheirOrigin" methodname="PropsSitOnTheirOrigin" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="2049471822" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:03Z" duration="0.000426" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1018" name="SkinnedHeroStandsOnTheRigConventions" fullname="Zeldexile.Tests.ModelImportTests.SkinnedHeroStandsOnTheRigConventions" methodname="SkinnedHeroStandsOnTheRigConventions" classname="Zeldexile.Tests.ModelImportTests" runstate="Runnable" seed="1643329141" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:03Z" duration="0.014900" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1022" name="MovementFeelTests" fullname="Zeldexile.Tests.MovementFeelTests" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:52Z" duration="48.570533" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1024" name="DriveTheIsland" fullname="Zeldexile.Tests.MovementFeelTests.DriveTheIsland" methodname="DriveTheIsland" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" seed="1016905451" result="Passed" start-time="2026-10-21 19:08:03Z" end-time="2026-10-21 19:08:18Z" duration="14.294641" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[atual ilha
+clipes: andar 1,71 m/s em 1,03 s, correr 4,10 m/s em 0,70 s
+trecho;vel_media;vel_max;t90;erro_frente_medio;giro_max;pe_alt_media;pe_alt_min;pe_alt_max;desliza_mediana;desliza_p90;pose_salto_p99;no_chao
+parado;0;0;0.033;;0;0;0;0;;;10.78;46/46
+andar;3.956;4;0.133;0;1.683;0.001;-0.014;0.021;0.62;6.447;20.153;151/151
+parar;0.196;3.267;0.033;0;0;0;-0.017;0.005;1.285;3.449;20.099;46/46
+correr;6.853;7;0.333;0;0;0.129;-0.045;0.423;4.874;8.882;29.385;181/181
+curva;7;7;0.033;0;420;0.125;-0.002;0.288;4.874;8.852;29.386;91/91
+andar2;4.051;6.267;0.033;0;489.142;-0.039;-0.492;0.222;0.614;0.634;41.937;91/91
+meia-volta;3.921;4;0.167;0;910.285;-0.037;-0.255;0.063;0.506;7.059;36.438;76/76
+devagar;1.628;3.267;0.033;0;910.285;0.01;-0.02;0.032;0.686;5.177;18.878;91/91
+parar2;0.016;0.867;0.033;0;0;0.006;-0.004;0.016;0.984;5.86;16.629;61/61
+
+]]></output>
+            </test-case>
+            <test-case id="1023" name="DriveTheValleyCircuit" fullname="Zeldexile.Tests.MovementFeelTests.DriveTheValleyCircuit" methodname="DriveTheValleyCircuit" classname="Zeldexile.Tests.MovementFeelTests" runstate="Runnable" seed="35855532" result="Passed" start-time="2026-10-21 19:08:18Z" end-time="2026-10-21 19:08:52Z" duration="34.274157" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Zeldexile: região 'vale_inicial' pronta em 2182 ms — 38619 objetos instanciados, 5150 colisores, 749 coletáveis.
+atual vale
+clipes: andar 1,71 m/s em 1,03 s, correr 4,10 m/s em 0,70 s
+trecho;vel_media;vel_max;t90;erro_frente_medio;giro_max;pe_alt_media;pe_alt_min;pe_alt_max;desliza_mediana;desliza_p90;pose_salto_p99;no_chao
+parado;0;0;0.033;;0;-0.012;-0.067;-0.005;;;3.619;46/46
+andar;3.956;4;0.133;0;201.379;-0.008;-0.03;0.009;0.51;7.086;20.153;151/151
+parar;0.196;3.267;0.033;0;0;-0.007;-0.017;-0.003;1.304;3.47;20.082;46/46
+correr;6.853;7;0.333;0;11.326;0.097;-0.027;0.163;3.962;8.883;29.385;181/181
+curva;7;7;0.033;0;420;0.099;0;0.164;8.051;8.957;29.385;91/91
+andar2;4.046;6.267;0.033;0;752.038;0.005;-0.038;0.144;0.654;6.404;20.013;91/91
+meia-volta;3.921;4;0.167;0;910.285;0.001;-0.021;0.023;0.691;6.479;19.883;76/76
+devagar;1.628;3.267;0.033;0;910.286;-0.001;-0.01;0.02;0.485;2.266;19.021;91/91
+parar2;0.016;0.867;0.033;0;0;0.002;-0.005;0.009;0.951;5.921;16.524;61/61
+
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1025" name="RegionCaptureTests" fullname="Zeldexile.Tests.RegionCaptureTests" classname="Zeldexile.Tests.RegionCaptureTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-10-21 19:08:52Z" end-time="2026-10-21 19:10:20Z" duration="87.705857" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1028" name="RecordExplorationWalk" fullname="Zeldexile.Tests.RegionCaptureTests.RecordExplorationWalk" methodname="RecordExplorationWalk" classname="Zeldexile.Tests.RegionCaptureTests" runstate="Runnable" seed="367693563" result="Passed" start-time="2026-10-21 19:08:52Z" end-time="2026-10-21 19:10:17Z" duration="85.381666" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1026" name="RenderDocumentedShots" fullname="Zeldexile.Tests.RegionCaptureTests.RenderDocumentedShots" methodname="RenderDocumentedShots" classname="Zeldexile.Tests.RegionCaptureTests" runstate="Runnable" seed="251427890" result="Passed" start-time="2026-10-21 19:10:17Z" end-time="2026-10-21 19:10:19Z" duration="1.907350" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1027" name="RenderTopView" fullname="Zeldexile.Tests.RegionCaptureTests.RenderTopView" methodname="RenderTopView" classname="Zeldexile.Tests.RegionCaptureTests" runstate="Runnable" seed="1662360997" result="Passed" start-time="2026-10-21 19:10:19Z" end-time="2026-10-21 19:10:20Z" duration="0.413032" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1029" name="RegionWorldTests" fullname="Zeldexile.Tests.RegionWorldTests" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" testcasecount="9" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.319730" total="9" passed="9" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1037" name="BridgesHaveAContinuousDeck" fullname="Zeldexile.Tests.RegionWorldTests.BridgesHaveAContinuousDeck" methodname="BridgesHaveAContinuousDeck" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="2100100948" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.007742" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1036" name="EntranceIsSafe" fullname="Zeldexile.Tests.RegionWorldTests.EntranceIsSafe" methodname="EntranceIsSafe" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1717127074" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.006746" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1038" name="EveryPathCanBeWalked" fullname="Zeldexile.Tests.RegionWorldTests.EveryPathCanBeWalked" methodname="EveryPathCanBeWalked" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1007674800" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.189497" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[circuito_principal;Circuito do Vale;principal;2280;2285;86;9,5;5,4;ok
+trilha_do_bosque;Trilha do Bosque;secundaria;763;767;49;3,2;1,8;ok
+trilha_oeste;Trilha do Oeste;secundaria;178;178;7;0,7;0,4;ok
+trilha_do_pico;Trilha do Pico;secundaria;458;451;62;1,9;1,1;ok
+passo_norte;Passo do Norte;secundaria;176;177;1;0,7;0,4;ok
+trilha_da_margem_oeste;Trilha da Margem;secundaria;597;594;11;2,5;1,4;ok
+acesso_peninsula;Caminho da Península;acesso;110;109;0;0,5;0,3;ok
+acesso_cachoeira;Acesso à Cachoeira;acesso;89;89;13;0,4;0,2;ok
+acesso_arvore_ancia;Subida da Árvore Anciã;acesso;89;89;6;0,4;0,2;ok
+trilha_leste;Trilha da Costa Leste;secundaria;63;63;12;0,3;0,2;ok
+
+]]></output>
+            </test-case>
+            <test-case id="1035" name="GroundHasNoHoles" fullname="Zeldexile.Tests.RegionWorldTests.GroundHasNoHoles" methodname="GroundHasNoHoles" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="53194722" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.021861" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1030" name="RegionBuildsWithItsContent" fullname="Zeldexile.Tests.RegionWorldTests.RegionBuildsWithItsContent" methodname="RegionBuildsWithItsContent" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="407509286" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.006861" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[relevo: 480 ms
+jogador: 495 ms
+terreno e trilhas: 731 ms
+água: 743 ms
+pontes: 761 ms
+vegetação e rochas: 2089 ms
+marcos: 2122 ms
+horizonte e limites: 2182 ms
+]]></output>
+            </test-case>
+            <test-case id="1034" name="SectorEdgesMatchExactly" fullname="Zeldexile.Tests.RegionWorldTests.SectorEdgesMatchExactly" methodname="SectorEdgesMatchExactly" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1452457024" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.020179" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1033" name="TerrainSpansTheWholeEnvelope" fullname="Zeldexile.Tests.RegionWorldTests.TerrainSpansTheWholeEnvelope" methodname="TerrainSpansTheWholeEnvelope" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="1785481030" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.007675" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Envelope medido: 1000,00 m x 1000,00 m = 1,000 km²; altura -7,2 a 120,4 m sobre o lago
+]]></output>
+            </test-case>
+            <test-case id="1032" name="ValleyIsNeverFreezingOrScorching" fullname="Zeldexile.Tests.RegionWorldTests.ValleyIsNeverFreezingOrScorching" methodname="ValleyIsNeverFreezingOrScorching" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="947944360" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.012292" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1031" name="WritesConnectionsAndCover" fullname="Zeldexile.Tests.RegionWorldTests.WritesConnectionsAndCover" methodname="WritesConnectionsAndCover" classname="Zeldexile.Tests.RegionWorldTests" runstate="Runnable" seed="797767920" result="Passed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.037753" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[id;nome;borda;u;v;altura_sobre_lago_m;y_mundo;direcao_graus;largura_m;terreno;vegetacao;material;agua;restricoes
+passo_norte;Passo do Norte;norte;408;1000;59,9;79,9;90;2,6;sela entre colinas, encosta suave;bosque ralo e campo alto;trilha de terra e pedras;nenhum;manter a sela abaixo de 80 m e continuar a trilha para o norte
+trilha_oeste;Trilha do Oeste;oeste;0;634;26,3;46,3;180;2,4;planalto ondulado;bosque denso;trilha de terra com raízes;nenhum;bosque deve continuar com a mesma densidade por 60 m
+rio_saida;Rio da Saída;leste;1000;176;-3,4;16,6;-45;8,0;ravina baixa;juncos e bosque ralo;leito de seixos e calcário;rio de 8 m, superfície 3,4 m abaixo do lago na borda, descendo;o vizinho deve continuar descendo o leito, sem represas
+costa_leste;Trilha da Costa Leste;leste;1000;630;40,3;60,3;0;2,8;encosta média sobre o lago;bosque ralo e rochas;trilha de terra;nenhum;a colina leste continua e a trilha segue em patamar
+
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1039" name="ShowcaseCaptureTests" fullname="Zeldexile.Tests.ShowcaseCaptureTests" classname="Zeldexile.Tests.ShowcaseCaptureTests" runstate="Explicit" testcasecount="1" result="Skipped" label="Explicit" site="SetUp" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:20Z" duration="0.001115" total="1" passed="0" failed="0" inconclusive="0" skipped="1" asserts="0">
+            <properties>
+              <property name="_SKIPREASON" value="Long capture; run by name." />
+            </properties>
+            <reason>
+              <message><![CDATA[Long capture; run by name.]]></message>
+            </reason>
+            <test-case id="1040" name="RecordShowcase" fullname="Zeldexile.Tests.ShowcaseCaptureTests.RecordShowcase" methodname="RecordShowcase" classname="Zeldexile.Tests.ShowcaseCaptureTests" runstate="Runnable" seed="354439929" result="Skipped" label="Explicit" site="Parent" start-time="0001-01-01 00:00:00Z" end-time="0001-01-01 00:00:00Z" duration="0.000000" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+              </properties>
+              <reason>
+                <message><![CDATA[Long capture; run by name.]]></message>
+              </reason>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1041" name="SwordClipFlowTests" fullname="Zeldexile.Tests.SwordClipFlowTests" classname="Zeldexile.Tests.SwordClipFlowTests" runstate="Runnable" testcasecount="1" result="Failed" site="Child" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:23Z" duration="3.452716" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-case id="1042" name="SprintDrawComboAndSheathe" fullname="Zeldexile.Tests.SwordClipFlowTests.SprintDrawComboAndSheathe" methodname="SprintDrawComboAndSheathe" classname="Zeldexile.Tests.SwordClipFlowTests" runstate="Runnable" seed="1208813638" result="Failed" start-time="2026-10-21 19:10:20Z" end-time="2026-10-21 19:10:23Z" duration="3.445879" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <failure>
+                <message><![CDATA[  Expected: Draw
+  But was:  None
+]]></message>
+                <stack-trace><![CDATA[at Zeldexile.Tests.SwordClipFlowTests+<SprintDrawComboAndSheathe>d__5.MoveNext () [0x00471] in D:\19 - Zeldexile\Zeldexile\Assets\Zeldexile\Tests\PlayMode\SwordClipFlowTests.cs:115
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__8.MoveNext () [0x0003a] in .\Library\PackageCache\com.unity.test-framework@80f691d4262b\UnityEngine.TestRunner\NUnitExtensions\Attributes\TestEnumerator.cs:52
+]]></stack-trace>
+              </failure>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1043" name="TerrainRulesTests" fullname="Zeldexile.Tests.TerrainRulesTests" classname="Zeldexile.Tests.TerrainRulesTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-10-21 19:10:23Z" end-time="2026-10-21 19:10:23Z" duration="0.009886" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1045" name="IslandIsFartherThanBaseSwimReach" fullname="Zeldexile.Tests.TerrainRulesTests.IslandIsFartherThanBaseSwimReach" methodname="IslandIsFartherThanBaseSwimReach" classname="Zeldexile.Tests.TerrainRulesTests" runstate="Runnable" seed="1618795851" result="Passed" start-time="2026-10-21 19:10:23Z" end-time="2026-10-21 19:10:23Z" duration="0.008400" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1044" name="MesaIsTallerThanBaseClimbReach" fullname="Zeldexile.Tests.TerrainRulesTests.MesaIsTallerThanBaseClimbReach" methodname="MesaIsTallerThanBaseClimbReach" classname="Zeldexile.Tests.TerrainRulesTests" runstate="Runnable" seed="374099541" result="Passed" start-time="2026-10-21 19:10:23Z" end-time="2026-10-21 19:10:23Z" duration="0.000216" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1046" name="PenhascoIsClimbable" fullname="Zeldexile.Tests.TerrainRulesTests.PenhascoIsClimbable" methodname="PenhascoIsClimbable" classname="Zeldexile.Tests.TerrainRulesTests" runstate="Runnable" seed="437542739" result="Passed" start-time="2026-10-21 19:10:23Z" end-time="2026-10-21 19:10:23Z" duration="0.000131" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1047" name="VisualPreviewTests" fullname="Zeldexile.Tests.VisualPreviewTests" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-10-21 19:10:23Z" end-time="2026-10-21 19:11:03Z" duration="39.962618" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1050" name="CapturedTransitionsKeepThePose" fullname="Zeldexile.Tests.VisualPreviewTests.CapturedTransitionsKeepThePose" methodname="CapturedTransitionsKeepThePose" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" seed="903088006" result="Passed" start-time="2026-10-21 19:10:23Z" end-time="2026-10-21 19:10:33Z" duration="10.111358" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1051" name="RenderIdleSheet" fullname="Zeldexile.Tests.VisualPreviewTests.RenderIdleSheet" methodname="RenderIdleSheet" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" seed="1493618458" result="Passed" start-time="2026-10-21 19:10:33Z" end-time="2026-10-21 19:10:40Z" duration="6.030669" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Idle capturado: 16,67 s
+]]></output>
+            </test-case>
+            <test-case id="1048" name="RenderIslandAndPoseSheet" fullname="Zeldexile.Tests.VisualPreviewTests.RenderIslandAndPoseSheet" methodname="RenderIslandAndPoseSheet" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" seed="66754707" result="Passed" start-time="2026-10-21 19:10:40Z" end-time="2026-10-21 19:10:41Z" duration="1.616803" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+There are 2 audio listeners in the scene. Please ensure there is always exactly one audio listener in the scene.
+]]></output>
+            </test-case>
+            <test-case id="1049" name="RenderMotionSheet" fullname="Zeldexile.Tests.VisualPreviewTests.RenderMotionSheet" methodname="RenderMotionSheet" classname="Zeldexile.Tests.VisualPreviewTests" runstate="Runnable" seed="507181171" result="Passed" start-time="2026-10-21 19:10:41Z" end-time="2026-10-21 19:11:03Z" duration="22.202050" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Golpe capturado: 0,08 - 0,20 - 0,27 de 3,53 s
+Golpe capturado: 0,27 - 0,34 - 0,42 de 3,53 s
+Golpe capturado: 0,42 - 0,51 - 0,60 de 3,53 s
+Golpe capturado: 0,60 - 0,69 - 0,79 de 3,53 s
+Começar a andar: janela (0, 0,4829545) de 2,93 s
+Parar: janela (0,1722222, 0,8555555) de 3,00 s
+Curva: -45 graus; meia-volta: 191 graus
+Agachado: 0,98 m/s
+Salto: (0,2982456, 0,4035088, 0,5789474) / correndo (0,06666667, 0,3666667, 0,6333333); beirada: 1,13 s; chute: 1,73 s
+Escalada: ciclo de 1,23 m em 2,00 s
+Pesado: 1,91 s, golpes em 0,31, 0,69, 1,15, 1,64
+Clipe walk: 1,71 m/s, ciclo 1,77 m em 1,03 s
+Clipe crouch: 0,98 m/s, ciclo 1,01 m em 1,03 s
+Clipe turn: 1,71 m/s, ciclo 1,77 m em 1,03 s
+Clipe run: 4,10 m/s, ciclo 2,87 m em 0,70 s
+Clipe climb: 0,33 m/s, ciclo 0,67 m em 2,00 s
+Saving results to: D:\19 - Zeldexile\output\tests\playmode.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>
