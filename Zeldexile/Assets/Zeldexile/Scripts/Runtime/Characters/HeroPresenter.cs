@@ -378,6 +378,7 @@ namespace Zeldexile.Characters
         {
             var direct = Rig != null ? Rig.Direct : null;
             if (direct == null || Combat == null) return;
+            direct.Grounded = Combat.Motor == null || Combat.Motor.IsGrounded && !Combat.Motor.Dodging;
             if (Combat.ClipRunning)
             {
                 if (_clipSerial == Combat.ClipSerial) return;
@@ -389,10 +390,14 @@ namespace Zeldexile.Characters
                     case PlayerCombat.ClipAction.Sheathe: clip = Rig.SheatheSword; break;
                     case PlayerCombat.ClipAction.Attack1: clip = Rig.BasicAttack1; break;
                     case PlayerCombat.ClipAction.Attack2: clip = Rig.BasicAttack2; break;
+                    case PlayerCombat.ClipAction.Heavy: clip = Rig.HeavyAttack; break;
                 }
 
                 var striking = clip == Rig.BasicAttack1 || clip == Rig.BasicAttack2;
-                direct.Play(clip, false, striking ? 0.17f : 0.12f, Time.time - Combat.ClipStart);
+                var elapsed = Time.time - Combat.ClipStart;
+                // The layer adds this frame's time before posing. The motor has walked the blow's travel up to now.
+                if (clip == Rig.HeavyAttack) direct.Play(clip, false, 0.2f, elapsed - Time.deltaTime);
+                else direct.Play(clip, false, striking ? 0.17f : 0.12f, elapsed);
                 return;
             }
 
@@ -415,7 +420,8 @@ namespace Zeldexile.Characters
             {
                 bool takeoff = direct.Current == Rig.Sprint && source != null && source.Locomotion != Locomotion.Grounded;
                 var evade = Combat.Motor != null && Combat.Motor.Dodging;
-                direct.Stop(takeoff ? 0.085f : pivoting ? 0.115f : evade ? 0.145f : 0.2f);
+                var settling = direct.Current == Rig.HeavyAttack && speed < 0.3f && source.Locomotion == Locomotion.Grounded;
+                direct.Stop(takeoff ? 0.085f : pivoting ? 0.115f : evade ? 0.145f : settling ? 0.36f : 0.2f);
                 if (takeoff) direct.GroundRig = null;
             }
         }

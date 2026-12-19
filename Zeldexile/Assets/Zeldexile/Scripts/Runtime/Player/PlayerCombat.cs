@@ -57,7 +57,7 @@ namespace Zeldexile.Player
         [SerializeField] private float sheatheAfterSeconds = 6f;
 
         public enum SwordState { Sheathed, Drawing, Drawn, Sheathing }
-        public enum ClipAction { None, Draw, Sheathe, Attack1, Attack2 }
+        public enum ClipAction { None, Draw, Sheathe, Attack1, Attack2, Heavy }
 
         public SwordState Sword { get; private set; } = SwordState.Sheathed;
         /// <summary>The full-body clip combat is playing (the presenter shows it), when it started, and a count that changes with each start.</summary>
@@ -119,7 +119,7 @@ namespace Zeldexile.Player
                 Combo = 0;
             }
             // A cancelled clip must not deliver its next strike from the new position.
-            if (!Motor.IsGrounded && (CurrentClip == ClipAction.Attack1 || CurrentClip == ClipAction.Attack2))
+            if (!Motor.IsGrounded && CurrentClip is ClipAction.Attack1 or ClipAction.Attack2 or ClipAction.Heavy)
                 _pendingHits.Clear();
             for (var i = _pendingHits.Count - 1; i >= 0; i--)
             {
@@ -219,8 +219,8 @@ namespace Zeldexile.Player
         }
 
         /// <summary>
-        /// Heavy attack: the captured sword-and-shield combo, every strike of it landing in turn (the last one as
-        /// the end of a combo). Locks the weapon for its whole duration.
+        /// Heavy attack: two stepping cuts with the whole body behind them (<see cref="CharacterRig.HeavyAttack"/>).
+        /// Pressed during a basic swing it follows that swing. A body without the clip keeps the captured combo.
         /// </summary>
         private void HeavySwing()
         {
@@ -241,7 +241,19 @@ namespace Zeldexile.Player
                     return;
                 }
 
-                if (ClipRunning) return;
+                if (ClipRunning)
+                {
+                    _heavyQueued = CurrentClip is ClipAction.Attack1 or ClipAction.Attack2
+                        || CurrentClip == ClipAction.Heavy && _pendingHits.Count == 0;
+                    if (_heavyQueued) _comboQueued = false;
+                    return;
+                }
+            }
+
+            if (Rig != null && Rig.HeavyAttack != null && weapon?.Class != WeaponClass.Spear)
+            {
+                if (Motor.IsGrounded && !ClipRunning && Time.time >= _nextAttack) StartHeavy();
+                return;
             }
 
             if (Time.time < _nextAttack) return;
@@ -265,9 +277,10 @@ namespace Zeldexile.Player
         private void BasicSwing()
         {
             if (!Motor.IsGrounded) return;
-            if ((CurrentClip == ClipAction.Attack1 || CurrentClip == ClipAction.Attack2) && ClipRunning)
+            if (CurrentClip is ClipAction.Attack1 or ClipAction.Attack2 or ClipAction.Heavy && ClipRunning)
             {
                 _comboQueued = true;
+                _heavyQueued = false;
                 return;
             }
 
@@ -289,6 +302,37 @@ namespace Zeldexile.Player
                 _pendingHits.Add((Time.time + strikes[i], 1f, step == ClipAction.Attack2 && i == strikes.Count - 1));
             _nextAttack = Time.time + clip.Duration;
             FaceTarget();
+        }
+
+        /// <summary>Two full cuts in place of four quick ones: each carries the damage of nearly two.</summary>
+        private const float HeavyPower = 2.1f;
+        /// <summary>Share of the heavy attack after which the stick walks the hero out of its recovery.</summary>
+        private const float HeavyRecovery = 0.92f;
+        private float _walked;
+
+        private void StartHeavy()
+        {
+            var clip = Rig.HeavyAttack;
+            StartClip(ClipAction.Heavy, clip.Duration);
+            _walked = 0f;
+            _comboQueued = _heavyQueued = false;
+            _lastSwing = _lastCombat = Time.time;
+            _stanceUntil = Time.time + 4f;
+            Combo = 0;
+            for (var i = 0; i < clip.Strikes.Count; i++)
+                _pendingHits.Add((Time.time + clip.Strikes[i], HeavyPower, i == clip.Strikes.Count - 1));
+            _nextAttack = Time.time + clip.Duration;
+            FaceTarget();
+        }
+
+        /// <summary>What the heavy attack's steps covered since the last call; the motor walks it.</summary>
+        public Vector3 RootStep()
+        {
+            if (CurrentClip != ClipAction.Heavy || Rig == null || Rig.HeavyAttack == null) return Vector3.zero;
+            var now = Time.time - ClipStart;
+            var step = Rig.HeavyAttack.Travel(now) - Rig.HeavyAttack.Travel(_walked);
+            _walked = now;
+            return step;
         }
 
         private void StartClip(ClipAction action, float length)
@@ -339,6 +383,12 @@ namespace Zeldexile.Player
 
             // Leaving the ground (a jump, a fall) cuts a clip short.
             if (CurrentClip != ClipAction.None && !Motor.IsGrounded) EndClip(true);
+            if (CurrentClip == ClipAction.Heavy && Input.Move.sqrMagnitude > 0.1f
+                && Time.time - ClipStart > _clipLength * HeavyRecovery)
+            {
+                _nextAttack = Time.time;
+                EndClip(false);
+            }
             if (CurrentClip != ClipAction.None && !ClipRunning) EndClip(false);
 
             if (CurrentClip != ClipAction.None || !hasSword || !Motor.IsGrounded) return;
@@ -379,9 +429,12 @@ namespace Zeldexile.Player
                     break;
                 case ClipAction.Attack1:
                 case ClipAction.Attack2:
+                case ClipAction.Heavy:
                     var next = !cut && _comboQueued;
-                    _comboQueued = false;
-                    if (next) StartBasic(action == ClipAction.Attack1 ? ClipAction.Attack2 : ClipAction.Attack1);
+                    var blow = !cut && _heavyQueued;
+                    _comboQueued = _heavyQueued = false;
+                    if (blow) HeavySwing();
+                    else if (next) StartBasic(action == ClipAction.Attack1 ? ClipAction.Attack2 : ClipAction.Attack1);
                     break;
             }
         }

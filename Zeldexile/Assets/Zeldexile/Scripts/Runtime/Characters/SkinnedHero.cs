@@ -170,10 +170,12 @@ namespace Zeldexile.Characters
                 var direct = root.AddComponent<DirectLayer>();
                 direct.Skeleton = skeleton;
                 direct.Driver = driver;
+                direct.Body = rig;
                 rig.Direct = direct;
                 rig.Sprint = direct.Load(style.SprintClip);
                 rig.BasicAttack1 = direct.Load(style.BasicAttack1Clip);
                 rig.BasicAttack2 = direct.Load(style.BasicAttack2Clip);
+                rig.HeavyAttack = direct.Load(style.SlashClip, ClipCut.Heavy);
                 rig.DrawSword = direct.Load(style.DrawSwordClip);
                 rig.SheatheSword = direct.Load(style.SheatheSwordClip);
             }
@@ -607,6 +609,14 @@ namespace Zeldexile.Characters
             foreach (var (joint, bone, offset) in _pairs)
                 joint.SetPositionAndRotation(bone.position, bone.rotation * Quaternion.Inverse(offset));
             _followed = true;
+        }
+
+        /// <summary>Turns one leg's bones to its joints after a late correction on the joints.</summary>
+        public void ApplyLeg(Transform thigh, Transform knee, Transform ankle)
+        {
+            foreach (var (joint, bone, offset) in _pairs)
+                if (joint == thigh || joint == knee || joint == ankle)
+                    bone.rotation = joint.rotation * offset;
         }
 
         // Restore immediately before the next animation pass, not in Update. Gameplay

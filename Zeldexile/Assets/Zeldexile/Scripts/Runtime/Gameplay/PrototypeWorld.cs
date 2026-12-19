@@ -205,6 +205,7 @@ namespace Zeldexile.Gameplay
             combat.Targeting = targeting;
             combat.Rig = visual;
             motor.Rooted = () => combat.ClipRunning;
+            motor.RootStep = combat.RootStep;
 
             var interactor = go.AddComponent<PlayerInteractor>();
             interactor.Input = input;

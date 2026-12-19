@@ -184,6 +184,7 @@ namespace Zeldexile.Characters
         private PlayableGraph _graph;
         private AnimationClipPlayable _playable;
         private float _scale;
+        private float _length;
         private Vector3 _drift;
 
         /// <summary>Per hero bone: how its rotation comes from the clip.</summary>
@@ -200,7 +201,10 @@ namespace Zeldexile.Characters
         private Link[] _links;
 
         /// <summary>The clip "Resources/Models/Skinned/Animacoes/&lt;name&gt;" bound to the hero; its hidden copy lives under <paramref name="holder"/>.</summary>
-        public static DirectClip Load(string name, HeroSkeleton hero, Transform holder)
+        public static DirectClip Load(string name, HeroSkeleton hero, Transform holder) => Load(name, hero, holder, null);
+
+        /// <summary>The same, played through an edit of it.</summary>
+        internal static DirectClip Load(string name, HeroSkeleton hero, Transform holder, ClipCut cut)
         {
             if (string.IsNullOrEmpty(name) || hero == null) return null;
             var path = "Models/Skinned/" + Folder + "/" + name;
@@ -210,13 +214,14 @@ namespace Zeldexile.Characters
                 if (!c.name.StartsWith("__preview__") && (clip == null || c.length > clip.length)) clip = c;
             var rest = RestPose.Load(path + "_repouso");
             if (prefab == null || clip == null || rest == null) return null;
-            var direct = new DirectClip { Name = name, Duration = clip.length, _hero = hero };
+            var direct = new DirectClip { Name = name, Duration = clip.length, _length = clip.length, _hero = hero };
             if (!direct.Bind(prefab, clip, rest, holder))
             {
                 direct.Dispose();
                 return null;
             }
 
+            if (cut != null) direct.Edit(cut);
             direct.Analyse();
             return direct;
         }
@@ -339,7 +344,7 @@ namespace Zeldexile.Characters
         /// <summary>Poses the hidden clip at <paramref name="time"/> seconds (clamped, or wrapped when looping).</summary>
         private void Evaluate(float time, bool loop)
         {
-            var t = loop ? Mathf.Repeat(time, Duration) : Mathf.Clamp(time, 0f, Duration);
+            var t = loop ? Mathf.Repeat(time, Duration) : Mathf.Clamp(time, 0f, _cut != null ? _length : Duration);
             _playable.SetTime(t);
             _graph.Evaluate();
         }
@@ -350,6 +355,55 @@ namespace Zeldexile.Characters
         /// overall forward drift removed so it plays in place; everything else is the clip's.
         /// </summary>
         public void Sample(float time, bool loop, Quaternion[] rotations, out Vector3 hips)
+        {
+            if (_cut == null)
+            {
+                SampleSource(time, loop, rotations, out hips);
+                return;
+            }
+
+            time = Mathf.Clamp(time, 0f, Duration);
+            SampleSource(_cut.Source(time), false, rotations, out hips);
+            hips -= PathAt(time);
+        }
+
+        private ClipCut _cut;
+        private Vector3[] _path;
+
+        private void Edit(ClipCut cut)
+        {
+            _cut = cut;
+            Duration = cut.Duration;
+            var hips = _links[_hero.Hips].Source;
+            Evaluate(0f, false);
+            var start = hips.localPosition;
+            _path = new Vector3[Mathf.CeilToInt(Duration / TrackStep) + 1];
+            for (var i = 0; i < _path.Length; i++)
+            {
+                Evaluate(cut.Source(Mathf.Min(Duration, i * TrackStep)), false);
+                _path[i] = Vector3.ProjectOnPlane(hips.localPosition - start, Vector3.up) * _scale;
+            }
+        }
+
+        private Vector3 PathAt(float time)
+        {
+            var f = Mathf.Clamp(time / TrackStep, 0f, _path.Length - 1);
+            var i = Mathf.FloorToInt(f);
+            return Vector3.Lerp(_path[i], _path[Mathf.Min(_path.Length - 1, i + 1)], f - i);
+        }
+
+        /// <summary>
+        /// Ground an edited clip has covered at <paramref name="time"/>, as a world vector. It is taken out of the
+        /// hips, so whoever plays the clip has to move the hero by it.
+        /// </summary>
+        public Vector3 Travel(float time)
+        {
+            if (_path == null) return Vector3.zero;
+            var hips = _hero.Bones[_hero.Hips];
+            return Vector3.ProjectOnPlane(hips.parent.TransformVector(PathAt(Mathf.Clamp(time, 0f, Duration))), Vector3.up);
+        }
+
+        private void SampleSource(float time, bool loop, Quaternion[] rotations, out Vector3 hips)
         {
             Evaluate(time, loop);
             for (var i = 0; i < _links.Length; i++)

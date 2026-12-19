@@ -230,6 +230,8 @@ namespace Zeldexile.Characters
         public DirectClip Sprint;
         public DirectClip BasicAttack1;
         public DirectClip BasicAttack2;
+        /// <summary>The heavy attack: two stepping cuts edited out of the captured combo (<see cref="ClipCut.Heavy"/>).</summary>
+        public DirectClip HeavyAttack;
         public DirectClip DrawSword;
         public DirectClip SheatheSword;
 

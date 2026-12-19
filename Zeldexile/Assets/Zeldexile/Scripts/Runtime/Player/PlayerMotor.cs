@@ -160,6 +160,8 @@ namespace Zeldexile.Player
         /// keeps facing where he faces, so the clip's feet stay where it planted them. Jumping and dodging still work.
         /// </summary>
         public System.Func<bool> Rooted;
+        /// <summary>Ground covered since the last frame by a clip that walks while the hero is rooted (the heavy attack's step).</summary>
+        public System.Func<Vector3> RootStep;
 
         public Locomotion Locomotion
         {
@@ -466,7 +468,7 @@ namespace Zeldexile.Player
 
             CrouchStep(horizontal, dt);
             var previous = transform.position;
-            var contacts = _controller.Move((_velocity + _external) * dt);
+            var contacts = _controller.Move((_velocity + _external) * dt + ClipStep(rooted));
             if (!_controller.isGrounded) SnapToGround();
             if (dt > 0.0001f && _external.sqrMagnitude < 0.01f)
             {
@@ -484,6 +486,16 @@ namespace Zeldexile.Player
                 _velocity.x = actual.x;
                 _velocity.z = actual.z;
             }
+        }
+
+        // The clip's own step, not a stride of the gait: it stays out of the measured speed. It never walks off an edge.
+        private Vector3 ClipStep(bool rooted)
+        {
+            var step = RootStep?.Invoke() ?? Vector3.zero;
+            if (!rooted || step.sqrMagnitude < 1e-10f) return Vector3.zero;
+            var ahead = transform.position + Vector3.up * 0.5f + step.normalized * (_controller.radius * 0.9f);
+            return Physics.Raycast(ahead, Vector3.down, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                ? step : Vector3.zero;
         }
 
         private static Vector3 Flat(Vector3 v)

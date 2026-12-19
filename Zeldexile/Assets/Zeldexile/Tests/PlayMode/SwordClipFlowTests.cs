@@ -65,6 +65,74 @@ namespace Zeldexile.Tests
             return worst;
         }
 
+        /// <summary>
+        /// The heavy attack plays the capture bone for bone, its steps really move the hero, and the foot under the
+        /// first cut stays planted. A basic swing pressed meanwhile follows it.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator HeavyStepsIntoTheCutOnPlantedFeet()
+        {
+            var combat = _world.Player.GetComponent<PlayerCombat>();
+            var rig = combat.Rig;
+            Assert.That(rig.HeavyAttack, Is.Not.Null);
+            Assert.That(rig.HeavyAttack.Strikes.Count, Is.EqualTo(2), "a falling cut and a backhand");
+            PlayerInputReader.ScriptedHeavyPress = PlayerInputReader.ScriptedHeavyRelease = true;
+            var limit = Time.time + 6f;
+            while (combat.CurrentClip != PlayerCombat.ClipAction.Heavy && Time.time < limit) yield return null;
+            Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Heavy), "the heavy follows the draw");
+
+            var from = combat.transform.position;
+            var ahead = combat.transform.forward;
+            var cut = rig.HeavyAttack.Strikes[0];
+            Vector3? planted = null;
+            float slip = 0f, error = 0f;
+            var pressed = false;
+            while (combat.CurrentClip == PlayerCombat.ClipAction.Heavy && Time.time < limit + 4f)
+            {
+                // Read what the last frame drew, before this frame's clips run.
+                var t = rig.Direct.Current == rig.HeavyAttack ? rig.Direct.Time : 0f;
+                if (t > 0.3f && rig.Direct.Weight >= 1f) error = Mathf.Max(error, PoseError(rig));
+                if (t > cut - 0.03f && t < cut + 0.15f)
+                {
+                    var toes = rig.ToesL.position;
+                    planted ??= toes;
+                    slip = Mathf.Max(slip, Vector3.ProjectOnPlane(toes - planted.Value, Vector3.up).magnitude);
+                }
+                if (!pressed && t > cut + 0.3f) pressed = PlayerInputReader.ScriptedAttackPress = true;
+                yield return null;
+            }
+
+            var walked = Vector3.Dot(combat.transform.position - from, ahead);
+            Debug.Log($"Heavy: {F(rig.HeavyAttack.Duration)} s, cuts {string.Join(" ", rig.HeavyAttack.Strikes.Select(F))}, walked {F(walked)} m, slip {F(slip)} m, pose {F(error)} deg");
+            Assert.That(error, Is.LessThan(0.05f), "heavy bones are the clip's");
+            Assert.That(planted, Is.Not.Null);
+            Assert.That(slip, Is.LessThan(0.06f), "the lead foot holds under the cut");
+            Assert.That(walked, Is.InRange(0.8f, 1.9f), "the steps of the capture move the hero");
+            Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Attack1), "the queued swing follows the heavy");
+        }
+
+        /// <summary>A jump out of the heavy attack takes the boots along and cancels the cuts still to come.</summary>
+        [UnityTest]
+        public IEnumerator JumpLeavesTheHeavyWithBothFeet()
+        {
+            var combat = _world.Player.GetComponent<PlayerCombat>();
+            var rig = combat.Rig;
+            PlayerInputReader.ScriptedHeavyPress = PlayerInputReader.ScriptedHeavyRelease = true;
+            var limit = Time.time + 6f;
+            while (combat.CurrentClip != PlayerCombat.ClipAction.Heavy && Time.time < limit) yield return null;
+            Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Heavy));
+            yield return new WaitForSeconds(0.75f);
+            var ground = Mathf.Min(rig.AnkleL.position.y, rig.AnkleR.position.y);
+            PlayerInputReader.ScriptedJump = true;
+            yield return new WaitForSeconds(0.22f);
+            Assert.That(combat.Motor.IsGrounded, Is.False);
+            Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.None));
+            Assert.That(Mathf.Min(rig.AnkleL.position.y, rig.AnkleR.position.y) - ground, Is.GreaterThan(0.25f), "no boot stays behind");
+            while (!combat.Motor.IsGrounded && Time.time < limit + 4f) yield return null;
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(rig.Direct.Weight, Is.EqualTo(0f));
+        }
+
         [UnityTest]
         public IEnumerator SprintDrawComboAndSheathe()
         {

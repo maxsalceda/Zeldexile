@@ -15,6 +15,8 @@ namespace Zeldexile.Characters
         public HeroSkeleton Skeleton;
         public SkinnedRigDriver Driver;
         public CharacterRig GroundRig;
+        /// <summary>The rig whose feet step into and out of the heavy attack.</summary>
+        public CharacterRig Body;
         public void SetLoopRate(float rate)
         {
             if (_loop) _speed = rate;
@@ -67,7 +69,9 @@ namespace Zeldexile.Characters
         public bool Playing => _clip != null && _target > 0f && (_loop || _time < _clip.Duration);
         public int Serial { get; private set; }
 
-        public DirectClip Load(string name)
+        public DirectClip Load(string name) => Load(name, null);
+
+        internal DirectClip Load(string name, ClipCut cut)
         {
             var holder = transform.Find("Clipes");
             if (holder == null)
@@ -76,7 +80,7 @@ namespace Zeldexile.Characters
                 holder.SetParent(transform, false);
             }
 
-            var clip = DirectClip.Load(name, Skeleton, holder);
+            var clip = DirectClip.Load(name, Skeleton, holder, cut);
             if (clip != null) _owned.Add(clip);
             return clip;
         }
@@ -201,6 +205,101 @@ namespace Zeldexile.Characters
             return delta + _drift * Mathf.SmoothStep(0f, 1f, w / 0.22f);
         }
 
+        private const float TrailTail = 0.2f, TrailClearance = 0.05f;
+        private float _trailTime;
+        private Trail _trailL, _trailR;
+
+        private struct Trail
+        {
+            public Matrix4x4 Ankle, Toes;
+            public bool Valid;
+            public float Lift;
+        }
+
+        // While a sprint hands the legs back, neither the clip nor the procedural
+        // anchor owns the boots. A braking body has already passed its rear foot, so
+        // that foot cannot stay pinned: it has to clear the ground as it comes
+        // forward instead of being towed along on its toe.
+        private void ClearTrailingFeet(float dt)
+        {
+            if (GroundRig == null || Driver == null || GroundRig.ToesL == null || GroundRig.ToesR == null || dt <= 0f)
+            {
+                _trailL = _trailR = default;
+                return;
+            }
+            var visual = GroundRig.transform;
+            var plane = visual.TransformPoint(Vector3.up * GroundRig.GroundY).y;
+            ClearFoot(ref _trailL, GroundRig.LegL, GroundRig.KneeL, GroundRig.AnkleL, GroundRig.ToesL, visual, plane, dt);
+            ClearFoot(ref _trailR, GroundRig.LegR, GroundRig.KneeR, GroundRig.AnkleR, GroundRig.ToesR, visual, plane, dt);
+        }
+
+        private void ClearFoot(ref Trail trail, Transform thigh, Transform knee, Transform ankle, Transform toes,
+            Transform visual, float plane, float dt)
+        {
+            float gap = float.PositiveInfinity, speed = 0f, behind = 0f;
+            foreach (var (bone, local) in GroundRig.Contacts)
+            {
+                if (bone != ankle && bone != toes) continue;
+                var p = bone.TransformPoint(local);
+                if (!GroundLevel(p, plane, out var ground) || p.y - ground >= gap) continue;
+                gap = p.y - ground;
+                // The same piece of sole on both frames, also through a heel-to-toe roll.
+                var before = (bone == ankle ? trail.Ankle : trail.Toes).MultiplyPoint3x4(local);
+                speed = Vector3.ProjectOnPlane(p - before, Vector3.up).magnitude / dt;
+                behind = Vector3.Dot(thigh.position - p, visual.forward);
+            }
+            // Measured before the lift, so the correction never feeds itself.
+            var ankleNow = ankle.localToWorldMatrix;
+            var toesNow = toes.localToWorldMatrix;
+            float wanted = 0f;
+            if (trail.Valid && gap < TrailClearance)
+                wanted = (TrailClearance - Mathf.Max(0f, gap)) * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 1.8f, speed))
+                    * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.25f, behind));
+            trail.Lift = Mathf.Lerp(trail.Lift, wanted, 1f - Mathf.Exp(-30f * dt));
+            trail.Ankle = ankleNow;
+            trail.Toes = toesNow;
+            trail.Valid = true;
+            if (trail.Lift < 0.001f) return;
+            CharacterAnimator.Reach(thigh, knee, ankle, trail.Lift, Quaternion.identity, Vector3.zero);
+            Driver.ApplyLeg(thigh, knee, ankle);
+        }
+
+        // Blending two stances a stride apart drags both boots over the ground. Into and
+        // out of the heavy attack each foot leaves the spot it stood on, lifts and lands
+        // where the other pose wants it, one after the other.
+        private struct Foot
+        {
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public Foot(Transform t) { Position = t.position; Rotation = t.rotation; }
+        }
+
+        private Foot _leftFrom, _rightFrom, _leftLast, _rightLast;
+        private bool _stepping, _stepOut, _drawn;
+        private Vector3 _entryHips;
+
+        /// <summary>On the ground: only there does a foot have a spot to step from. A jump or a dodge takes the feet along.</summary>
+        internal bool Grounded = true;
+
+        private bool Steps(DirectClip clip) => Body != null && clip != null && clip == Body.HeavyAttack;
+
+        private void StepFeet(Foot left, Foot right, float progress, bool settling)
+        {
+            StepFoot(Body.LegL, Body.KneeL, Body.AnkleL, _leftFrom, left, settling ? progress / 0.62f : (progress - 0.2f) / 0.8f);
+            StepFoot(Body.LegR, Body.KneeR, Body.AnkleR, _rightFrom, right, settling ? (progress - 0.5f) / 0.5f : progress / 0.85f);
+        }
+
+        private void StepFoot(Transform thigh, Transform knee, Transform ankle, Foot from, Foot to, float progress)
+        {
+            var s = Mathf.SmoothStep(0f, 1f, progress);
+            var position = Vector3.Lerp(from.Position, to.Position, s);
+            var stride = Vector3.ProjectOnPlane(to.Position - from.Position, Vector3.up).magnitude;
+            position.y += 4f * s * (1f - s) * 0.07f * Mathf.Clamp01(stride / 0.25f);
+            var rotation = Quaternion.Slerp(from.Rotation, to.Rotation, s);
+            CharacterAnimator.Reach(thigh, knee, ankle, 0f, rotation * Quaternion.Inverse(ankle.rotation), position - ankle.position);
+            Driver.ApplyLeg(thigh, knee, ankle);
+        }
+
         private void OnDestroy()
         {
             foreach (var clip in _owned) clip.Dispose();
@@ -232,8 +331,15 @@ namespace Zeldexile.Characters
             }
 
             _weight = Mathf.MoveTowards(_weight, _target, _fadeRate * dt);
+            bool releasing = _target <= 0f && GroundRig != null && _clip == GroundRig.Sprint;
+            if (releasing) _trailTime = TrailTail;
+            else if (_target > 0f) _trailTime = 0f;
+            else _trailTime = Mathf.Max(0f, _trailTime - dt);
+            if (_trailTime <= 0f) _trailL = _trailR = default;
             if (_weight <= 0f && _target <= 0f)
             {
+                _stepping = _drawn = false;
+                if (_trailTime > 0f) ClearTrailingFeet(dt);
                 _clip = null;
                 _from = null;
                 return;
@@ -252,6 +358,20 @@ namespace Zeldexile.Characters
             var hipsBone = bones[Skeleton.Hips];
             var proceduralHips = hipsBone.localPosition;
 
+            // The joints still hold the procedural pose here.
+            var standL = Body != null ? new Foot(Body.AnkleL) : default;
+            var standR = Body != null ? new Foot(Body.AnkleR) : default;
+            var crossing = _from != null;
+            var leaving = _target <= 0f;
+            var steps = Grounded && Driver != null && LowStance <= 0f && (Steps(_clip) || crossing && Steps(_from));
+            if (steps && (!_stepping || _stepOut != leaving))
+            {
+                _leftFrom = _drawn ? _leftLast : standL;
+                _rightFrom = _drawn ? _rightLast : standR;
+                _stepOut = leaving;
+            }
+            _stepping = steps;
+
             System.Array.Copy(_procedural, _pose, n);
             _clip.Sample(_time, _loop, _pose, out var hips);
             if (_from != null)
@@ -269,6 +389,17 @@ namespace Zeldexile.Characters
             }
 
             var w = Mathf.SmoothStep(0f, 1f, _weight);
+            var entering = steps && !leaving && (_from != null || _weight < 1f);
+            if (entering)
+            {
+                // Where the clip itself puts the feet.
+                if (_from != null) _clip.Sample(_time, _loop, _fromPose, out _entryHips);
+                for (var i = 0; i < n; i++) bones[i].localRotation = _from != null ? _fromPose[i] : _pose[i];
+                hipsBone.localPosition = _from != null ? _entryHips : hips;
+                Driver.FollowBones();
+                standL = new Foot(Body.AnkleL);
+                standR = new Foot(Body.AnkleR);
+            }
             if (LowStance > 0f && (_lowerBody == null || _lowerBody.Length != n)) MapLegs();
             for (var i = 0; i < n; i++)
             {
@@ -280,6 +411,14 @@ namespace Zeldexile.Characters
 
             Impacts?.OnClip(Skeleton, w);
             if (Driver != null) Driver.FollowBones();
+            if (entering || steps && leaving)
+                StepFeet(standL, standR, leaving ? 1f - _weight : _from != null ? 1f - _fromWeight : _weight, leaving);
+            if (Body != null)
+            {
+                _leftLast = new Foot(Body.AnkleL);
+                _rightLast = new Foot(Body.AnkleR);
+                _drawn = true;
+            }
             if (GroundRig != null && _clip == GroundRig.Sprint && Driver != null)
             {
                 w = rootWeight;
@@ -308,6 +447,7 @@ namespace Zeldexile.Characters
                 delta = AnchorSprint(GroundRig, delta, plane, lift, w, dt);
                 hipsBone.position += delta;
                 GroundRig.Hips.position += delta;
+                if (releasing) ClearTrailingFeet(dt);
             }
         }
     }

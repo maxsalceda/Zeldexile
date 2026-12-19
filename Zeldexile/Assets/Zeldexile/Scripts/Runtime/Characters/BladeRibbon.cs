@@ -112,12 +112,13 @@ namespace Zeldexile.Characters
             if (_combat.ClipRunning)
             {
                 var first = _combat.CurrentClip == PlayerCombat.ClipAction.Attack1;
-                if (!first && _combat.CurrentClip != PlayerCombat.ClipAction.Attack2) return Stroke.None;
-                var clip = first ? _rig.BasicAttack1 : _rig.BasicAttack2;
+                var heavy = _combat.CurrentClip == PlayerCombat.ClipAction.Heavy;
+                if (!first && !heavy && _combat.CurrentClip != PlayerCombat.ClipAction.Attack2) return Stroke.None;
+                var clip = heavy ? _rig.HeavyAttack : first ? _rig.BasicAttack1 : _rig.BasicAttack2;
                 if (clip == null || !_combat.Motor.IsGrounded) return Stroke.None;
                 progress = Time.time - _combat.ClipStart;
-                weight = Pulse(progress, clip.Strikes, clip.Duration * 0.40f, 0.144f);
-                return first ? Stroke.First : Stroke.Second;
+                weight = Pulse(progress, clip.Strikes, clip.Duration * 0.40f, heavy ? 0.169f : 0.144f);
+                return heavy ? Stroke.Heavy : first ? Stroke.First : Stroke.Second;
             }
 
             if (!_animator.ActionPlaying) return Stroke.None;
