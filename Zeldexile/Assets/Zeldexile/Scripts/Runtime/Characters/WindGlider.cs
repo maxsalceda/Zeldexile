@@ -93,7 +93,8 @@ namespace Zeldexile.Characters
             var root = transform.parent;
             var shoulders = root.InverseTransformPoint((rig.ArmL.position + rig.ArmR.position) * 0.5f);
             var roll = Quaternion.Euler(0f, 0f, Bank + 1.25f * Mathf.Sin(_time * 2.8f));
-            var lift = new Vector3(0, 0.435f + _load * 0.019f + 0.033f * _lift, 0.134f);
+            // How far over the shoulders the bar hangs: as far as these arms hold it, bent as Kaya's are.
+            var lift = new Vector3(0, 0.435f + _load * 0.019f + 0.033f * _lift, 0.134f) * rig.Body.Arm;
             var hook = shoulders + Quaternion.Slerp(Quaternion.identity, roll, 0.54f) * lift;
             _hands = Mathf.MoveTowards(_hands, occupied ? 0f : 1f, dt * 6f);
             var brace = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.21f, 0.83f, Open)) * _hands;
@@ -106,7 +107,7 @@ namespace Zeldexile.Characters
                 // Solve within reach even when the outside shoulder trails a bank.
                 var anchor = root.InverseTransformPoint(a.position);
                 var span = (b.localPosition.magnitude + c.localPosition.magnitude) * 0.959f;
-                var palm = roll * new Vector3(0f, 0.061f, 0.022f);
+                var palm = roll * (new Vector3(0f, 0.061f, 0.022f) * rig.Body.Hand);
                 var goal = anchor + Vector3.ClampMagnitude(target - palm - anchor, span);
                 target = goal + palm;
                 LimbReach.Solve(a, b, c, root.TransformPoint(goal), root.right * side - root.forward * 0.55f, brace);

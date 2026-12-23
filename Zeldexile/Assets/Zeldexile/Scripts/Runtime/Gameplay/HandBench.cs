@@ -33,7 +33,7 @@ namespace Zeldexile.Gameplay
         private static readonly string[] Digits = { "Index", "Middle", "Ring", "Pinky" };
 
         /// <summary>Forearms forward and level, thumbs up, hands apart so every view sees one hand alone.</summary>
-        private static Pose Held(float fingers) => new Pose
+        internal static Pose Held(float fingers) => new Pose
         {
             Hips = Quaternion.identity, Torso = Quaternion.identity, Head = Quaternion.identity, Jaw = Quaternion.identity,
             ArmL = X(-25f) * Z(-30f), ArmR = X(-25f) * Z(30f),

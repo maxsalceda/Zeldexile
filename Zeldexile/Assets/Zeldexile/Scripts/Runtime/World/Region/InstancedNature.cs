@@ -39,7 +39,10 @@ namespace Zeldexile.World.Region
             public float LodDistance = 140f;
             public float DrawDistance = 1500f;
             public float OutlineDistance = 90f;
+            /// <summary>How much the wind moves it; negative = it grows under water and sways with the current.</summary>
             public float WindStrength = 1f;
+            /// <summary>Loose rock: near, it wears the matter of the cliffs.</summary>
+            internal bool Stone;
         }
 
         private sealed class Batch
@@ -75,9 +78,11 @@ namespace Zeldexile.World.Region
         private Material _plain;
         private Material _outlinedStill;
         private Material _plainStill;
+        private Material _stones;
         private Material _vista;
         private Material _vistaStill;
         private Material _painted;
+        private Material _afloat;
 
         /// <summary>A bush the hero can wade through: its foot, reach and height (m).</summary>
         public struct Thicket
@@ -164,9 +169,13 @@ namespace Zeldexile.World.Region
             _plain = Make("Materials/Folhagem", "Zeldexile/Foliage", 1f);
             _outlinedStill = Make("Materials/FolhagemContorno", "Zeldexile/FoliageOutline", 0f);
             _plainStill = Make("Materials/Folhagem", "Zeldexile/Foliage", 0f);
+            _stones = Make("Materials/Folhagem", "Zeldexile/Foliage", 0f);
+            if (_stones != null) _stones.EnableKeyword("ZX_STONES");
             _vista = WithoutLamps(_plain);
             _vistaStill = WithoutLamps(_plainStill);
             _painted = Painted(_plain);
+            _afloat = Make("Materials/Folhagem", "Zeldexile/Foliage", -1f);
+            if (_afloat != null) _afloat.SetFloat("_Cull", (float)CullMode.Off);
         }
 
         private static Material Painted(Material source)
@@ -180,6 +189,22 @@ namespace Zeldexile.World.Region
             m.SetTexture("_HeartTex", Resources.Load<Texture2D>("Textures/miolo"));
             m.SetTexture("_BarkTex", Resources.Load<Texture2D>("Textures/casca"));
             return m;
+        }
+
+        private static Material _fruit;
+
+        /// <summary>The skin of fruit that lies about: the one it has on the tree, without the wind.</summary>
+        internal static Material Fruit
+        {
+            get
+            {
+                if (_fruit != null) return _fruit;
+                var still = Make("Materials/Folhagem", "Zeldexile/Foliage", 0f);
+                _fruit = Painted(still);
+                if (_fruit != null) _fruit.name = "Frutos soltos";
+                if (still != null) DestroyImmediate(still);
+                return _fruit;
+            }
         }
 
         private readonly List<Material> _paints = new List<Material>();
@@ -206,8 +231,10 @@ namespace Zeldexile.World.Region
             Release(_vista);
             Release(_vistaStill);
             Release(_painted);
+            Release(_afloat);
             Release(_plain);
             Release(_plainStill);
+            Release(_stones);
             Release(_outlined);
             Release(_outlinedStill);
         }
@@ -246,6 +273,8 @@ namespace Zeldexile.World.Region
             if (!_lookup.TryGetValue(key, out var batch))
             {
                 batch = new Batch { Kind = kind, Bounds = new Bounds(p, Vector3.zero) };
+                // Those of the lake are called "lago rocha_...".
+                kind.Stone = kind.Name.Contains("rocha_") || kind.Name.Contains("seixo_");
                 _lookup[key] = batch;
                 _batches.Add(batch);
             }
@@ -322,6 +351,8 @@ namespace Zeldexile.World.Region
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             Shader.SetGlobalFloat(CoverageId, !Abrupt && cam.allowMSAA && QualitySettings.antiAliasing > 1 ? 1f : 0f);
             var shadowRange = QualitySettings.shadowDistance + CellSize;
+            // From well below the surface, only what stands in the water can be seen.
+            var ceiling = !exclusive && Underwater.UnderwaterView.Depth > 1.2f ? eye.y + Underwater.UnderwaterView.Depth : float.MaxValue;
             DrawnInstances = 0;
             DrawnBatches = 0;
             foreach (var v in _vistaList) v.Matrices.Clear();
@@ -331,7 +362,7 @@ namespace Zeldexile.World.Region
                 var d2 = b.Bounds.SqrDistance(eye);
                 if (d2 > k.DrawDistance * k.DrawDistance) continue;
                 var castsShadow = k.CastShadows && d2 < shadowRange * shadowRange;
-                var seen = GeometryUtility.TestPlanesAABB(_planes, b.Bounds);
+                var seen = b.Bounds.min.y < ceiling && GeometryUtility.TestPlanesAABB(_planes, b.Bounds);
                 if (!castsShadow && !seen) continue;
                 var steps = StepsOf(k);
                 if (steps.Length == 0) continue;
@@ -413,13 +444,15 @@ namespace Zeldexile.World.Region
         private Material MaterialOf(Kind k, bool painted, bool outline)
         {
             if (painted) return k.Paint != null ? k.Paint : _painted;
+            if (k.WindStrength < 0f) return _afloat;
+            if (k.Stone && !outline) return _stones;
             var still = k.WindStrength <= 0f;
             return outline ? (still ? _outlinedStill : _outlined) : (still ? _plainStill : _plain);
         }
 
         // A large tree still wears its painted leaves out here: without their cutout they would be bare cards.
         private Material Distant(Vista v) =>
-            v.Step.Painted ? MaterialOf(v.Kind, true, false) : v.Kind.WindStrength <= 0f ? _vistaStill : _vista;
+            v.Step.Painted || v.Kind.WindStrength < 0f ? MaterialOf(v.Kind, v.Step.Painted, false) : v.Kind.WindStrength <= 0f ? _vistaStill : _vista;
 
         private void Join(Batch b, Step step, List<Matrix4x4> matrices, bool changing)
         {

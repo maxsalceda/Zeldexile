@@ -19,7 +19,7 @@ namespace Zeldexile.Tests
             {
                 var source = ModelLibrary.Load("Skinned/heroi_meshy").GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh;
                 var original = source.bindposes;
-                var rig = CharacterRig.Build(holder.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(holder.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skeleton = rig.Direct.Skeleton;
                 Transform Bone(string name) => skeleton.Bones[skeleton.IndexOf(name)];
                 float Length(string a, string b) => Vector3.Distance(Bone(a).position, Bone(b).position);

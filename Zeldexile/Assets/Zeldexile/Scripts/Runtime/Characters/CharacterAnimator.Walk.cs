@@ -131,6 +131,14 @@ namespace Zeldexile.Characters
             if (!ShieldInHand) Swing(-1f, ref pose.ArmL, ref pose.ElbowL, ref pose.WristL);
         }
 
+        // The boot angles belong to the foot they were authored on. A longer one
+        // lifts its heel as high with a smaller turn; eased in from the flat sole.
+        private float HeelLift(float pitch) => pitch <= 0f ? pitch
+            : pitch * Mathf.Lerp(1f, Rig.FootRoll, Mathf.SmoothStep(0f, 1f, pitch / 15f));
+
+        // The feet point five degrees out, counting what the model already gives them.
+        private Quaternion Outward(float side) => E(0f, side * Mathf.Max(0f, 5f - Rig.FootTurn));
+
         private readonly struct WalkTarget
         {
             public readonly Vector3 Shift;
@@ -153,9 +161,9 @@ namespace Zeldexile.Characters
             float climb = Mathf.Clamp(_grade * 135f, 0f, 10f)
                         * Mathf.SmoothStep(0f, 1f, (p - 0.32f) / 0.135f)
                         * Mathf.SmoothStep(0f, 1f, (ToeOff - p) / 0.08f);
-            float pitch = (BootAngle.Evaluate(p) + climb) * scale;
+            float pitch = HeelLift((BootAngle.Evaluate(p) + climb) * scale);
             float toe = -Mathf.Max(0f, pitch) * Mathf.Lerp(ToeFlex, 0f, Mathf.SmoothStep(0f, 1f, swing * 3.5f));
-            var outward = E(0f, side * 5f);
+            var outward = Outward(side);
             var facing = transform.rotation * outward;
             ankle.rotation = S(ankle.rotation, facing * E(pitch), weight);
             toes.localRotation = S(toes.localRotation, E(toe), weight);
@@ -190,7 +198,11 @@ namespace Zeldexile.Characters
             {
                 // Quintic travel in ground coordinates. Account for the boot
                 // turning about the toe at departure and the heel at arrival.
-                Vector3 Push(float angle) => Roll(angle * scale, -ToeFlex * angle * scale);
+                Vector3 Push(float angle)
+                {
+                    angle = HeelLift(angle * scale);
+                    return Roll(angle, -ToeFlex * angle);
+                }
                 var launch = Push(PushAngle);
                 var launchRate = (Push(PushAngle + 0.1f) - launch) * (10f * PushRate * ToeOff / support);
                 var catchRate = (Roll(-12f * scale, 0f) - Roll(-12.1f * scale, 0f)) * (520f * scale);

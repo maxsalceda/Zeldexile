@@ -15,6 +15,10 @@ namespace Zeldexile.Characters
         public float Sway { get; private set; }
         public float Warmth { get; private set; }
         private float _fireYaw;
+        private Vector2 _slope, _rise;
+        /// <summary>What the ground does to each boot, eased: the lean of its sole (degrees) and how far it lifts it (m).</summary>
+        public Vector2 Slope => _slope;
+        public Vector2 Rise => _rise;
         public float LoadLeft { get; private set; }
         public float LoadRight { get; private set; }
         public float Phase => (_left ? 0.5f : 0f) + _time * 0.5f;
@@ -23,6 +27,7 @@ namespace Zeldexile.Characters
         {
             _ready = _swing = false;
             _pace = _effort = _time = Sway = Warmth = _fireYaw = 0f;
+            _slope = _rise = Vector2.zero;
         }
 
         private static Vector3 Footprint(Transform body, Vector3 point, float side)
@@ -89,7 +94,7 @@ namespace Zeldexile.Characters
             _effort = Mathf.Lerp(_effort, effort, 1f - Mathf.Exp(-12f * dt));
         }
 
-        public Pose Step(Transform body, CharacterRig rig, float speed, float yawRate, float dt, Vector3? hearth, out Vector2 gaze)
+        public Pose Step(Transform body, CharacterRig rig, float speed, float yawRate, Vector2 slope, Vector2 rise, float dt, Vector3? hearth, out Vector2 gaze)
         {
             Advance(body, rig, speed, dt);
             var left = Footprint(body, _worldL, -1f);
@@ -132,15 +137,10 @@ namespace Zeldexile.Characters
                 AnkleR = Quaternion.Euler(_left ? 0f : roll, 9f, 0f),
                 ToesL = Quaternion.Euler(_left ? -0.34f * roll : 0f, 0f, 0f),
                 ToesR = Quaternion.Euler(_left ? 0f : -0.34f * roll, 0f, 0f),
-                ArmL = Quaternion.Euler(-38f + 18f * lead - 8f * still, 13f, -24f - 4f * transfer),
-                ArmR = Quaternion.Euler(-28f - 18f * lead + 4f * still, -13f, 26f - 4f * transfer),
-                ElbowL = Quaternion.Euler(-62f + 9f * lead - breath * 2f, 0f, 0f),
-                ElbowR = Quaternion.Euler(-57f - 9f * lead - breath * 2f, 0f, 0f),
-                WristL = Quaternion.Euler(24f - 8f * transfer, 8f, 8f),
-                WristR = Quaternion.Euler(13f + 8f * transfer, -8f, -7f),
-                FingersL = Quaternion.Euler(-18f - 4f * breath, 0f, 0f),
-                FingersR = Quaternion.Euler(-23f - 4f * breath, 0f, 0f)
+                FingersL = Quaternion.Euler(-24f - 4f * breath, 0f, 0f),
+                FingersR = Quaternion.Euler(-26f - 4f * breath, 0f, 0f)
             };
+            Arms(ref pose, lead, transfer, still, breath);
 
             if (hearth.HasValue || Warmth > 0f)
                 RestByFire(body, hearth, speed, dt, breath, ref pose, ref gaze);
@@ -156,9 +156,76 @@ namespace Zeldexile.Characters
                 DuelFootwork.Reach(right, rig.KneeR, rig.AnkleR)));
             left.y -= height;
             right.y -= height;
-            DuelFootwork.Solve(hips, rig.KneeL, rig.AnkleL, left, -17f, out pose.LegL, out pose.KneeL);
-            DuelFootwork.Solve(hips, rig.KneeR, rig.AnkleR, right, 17f, out pose.LegR, out pose.KneeR);
+            // On uneven ground each sole tilts with what is under it, and the hips come down to the lower boot. Both fold the
+            // ankle, so the heel is worked out with the slope of each sole and how far the ground brings it up to the hips.
+            _slope = Vector2.Lerp(_slope, slope, 1f - Mathf.Exp(-16f * dt));
+            _rise = Vector2.Lerp(_rise, rise, 1f - Mathf.Exp(-16f * dt));
+            Stand(hips, rig.KneeL, rig.AnkleL, rig.ToesL, left, _rise.x, -17f, _slope.x, _left ? lift : 0f, ref pose.AnkleL, ref pose.ToesL, out pose.LegL, out pose.KneeL);
+            Stand(hips, rig.KneeR, rig.AnkleR, rig.ToesR, right, _rise.y, 17f, _slope.y, _left ? 0f : lift, ref pose.AnkleR, ref pose.ToesR, out pose.LegR, out pose.KneeR);
             return pose;
+        }
+
+        /// <summary>
+        /// The arms of anyone low on his feet. The knees come up to where the hands hang, so the elbows open to the sides and
+        /// the forearms go ahead: the hands ride in front of the knees and over them, and swing little. The left one is held
+        /// high and close, on guard, and the right one lower and wider, for balance. The elbow closes as its arm goes back and
+        /// opens as it comes forward, so the hand slides along instead of pumping up and down. The angles are the body's, not
+        /// the chest's, which leans over by a different amount in each stance.
+        /// </summary>
+        internal static void Arms(ref Pose pose, float lead, float transfer, float still, float breath)
+        {
+            var frame = Quaternion.Inverse(pose.Hips * pose.Torso);
+            pose.ArmL = frame * Quaternion.Euler(4f + 8f * lead - 2f * still, 18f, -32f - 3f * transfer);
+            pose.ArmR = frame * Quaternion.Euler(12f - 9f * lead + 2f * still, -8f, 37f - 3f * transfer);
+            pose.ElbowL = Quaternion.Euler(-86f - 4f * lead - 1.5f * breath, 0f, 0f);
+            pose.ElbowR = Quaternion.Euler(-62f + 6f * lead - 1.5f * breath, 0f, 0f);
+            pose.WristL = Quaternion.Euler(-14f - 4f * lead, -14f, 6f);
+            pose.WristR = Quaternion.Euler(-14f + 4f * lead, 14f, -6f);
+        }
+
+        // Down to this angle between shin and sole the foot stays flat. An ankle closes to about 35 degrees.
+        private const float FlatLean = 25f, ClosedLean = 36f;
+
+        // This low, the boot left behind has the shin almost lying over it. The heel comes off the ground and the foot
+        // turns about its ball, with the toes flat, until the ankle closes no further than one does.
+        internal static void Stand(Quaternion hips, Transform knee, Transform ankle, Transform toes, Vector3 foot, float rise,
+            float yaw, float climb, float air, ref Quaternion sole, ref Quaternion toe, out Quaternion thigh, out Quaternion shin)
+        {
+            var ground = Vector3.up * rise;
+            DuelFootwork.Solve(hips, knee, ankle, foot + ground, yaw, out thigh, out shin);
+            var over = Lean(hips, thigh, shin, ankle, sole) + climb - FlatLean;
+            if (over <= 0f || toes == null)
+            {
+                DuelFootwork.Solve(hips, knee, ankle, foot, yaw, out thigh, out shin);
+                return;
+            }
+
+            const float room = ClosedLean - FlatLean;
+            var goal = FlatLean + room * over / (over + room) - climb;
+            var flat = sole;
+            var ball = foot + flat * toes.localPosition;
+            float low = 0f, high = 70f, heel = 0f;
+            for (var i = 0; i < 9; i++)
+            {
+                heel = (low + high) * 0.5f;
+                sole = flat * Quaternion.Euler(heel, 0f, 0f);
+                DuelFootwork.Solve(hips, knee, ankle, ball + ground - sole * toes.localPosition, yaw, out thigh, out shin);
+                if (Lean(hips, thigh, shin, ankle, sole) > goal) low = heel;
+                else high = heel;
+            }
+
+            // The feet are brought to the ground after this pose (CharacterAnimator.AdaptFeetToGround).
+            DuelFootwork.Solve(hips, knee, ankle, ball - sole * toes.localPosition, yaw, out thigh, out shin);
+            // The toes stay level with the ground until the boot is well clear of it. Hanging any sooner they would touch first,
+            // and the hips would rise off the boot that carries the weight.
+            toe *= Quaternion.Euler(-heel * Mathf.Lerp(1f, 0.34f, Mathf.InverseLerp(0.050f, 0.085f, air)), 0f, 0f);
+        }
+
+        /// <summary>How far the shin leans over the toes, in degrees from square to the sole.</summary>
+        private static float Lean(Quaternion hips, Quaternion thigh, Quaternion shin, Transform ankle, Quaternion sole)
+        {
+            var up = Quaternion.Inverse(sole) * (hips * thigh * shin * -ankle.localPosition);
+            return Mathf.Atan2(up.z, up.y) * Mathf.Rad2Deg;
         }
 
         // With empty hands the hero can warm his palms at a lit hearth. Let

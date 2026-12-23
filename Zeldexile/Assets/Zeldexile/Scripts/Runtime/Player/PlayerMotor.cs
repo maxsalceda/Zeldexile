@@ -30,6 +30,9 @@ namespace Zeldexile.Player
         public PlayerCharacter Character;
         public PlayerTargeting Targeting;
         private PlayerCombat _combat;
+        internal bool ShieldUp => Input.GuardHeld && (_combat == null || _combat.CanGuard);
+        /// <summary>The shoulders stay on the target; at a sprint only the view does.</summary>
+        private bool FacesTarget => Targeting != null && Targeting.Faced && !Input.Sprint;
         public bool BowAiming => _combat != null && _combat.Aiming && !_combat.ClipRunning;
         private void Start() => _combat = GetComponent<PlayerCombat>();
 
@@ -151,6 +154,8 @@ namespace Zeldexile.Player
         internal Transform RestAt { get; set; }
         public float TurnRequest { get; private set; }
         private bool _brakingTurn;
+        // The speed does not follow the body yet: he was circling a target, or landed from a jump facing one.
+        private bool _sidestep;
         public bool IsGrounded => Current == State.Grounded;
         public WaterVolume SwimWater { get; private set; }
         /// <summary>On the ground with the run button held and stamina to spend (the sprint clip plays).</summary>
@@ -194,20 +199,55 @@ namespace Zeldexile.Player
 
         public void AddImpulse(Vector3 impulse) => _external += impulse;
 
-        public void Respawn()
+        public void Respawn() => PlaceAt(_spawnPoint);
+
+        /// <summary>Ground point under the soles: the capsule floats a skin above it.</summary>
+        public Vector3 Feet => transform.position + Vector3.down * _controller.skinWidth;
+
+        /// <summary>Stands the hero with the soles on a point, at rest, facing a heading.</summary>
+        public void StandAt(Vector3 feet, float yaw)
+        {
+            PlaceAt(feet + Vector3.up * _controller.skinWidth);
+            transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+
+        /// <summary>The hidden hero of the free camera: touches nothing.</summary>
+        internal bool Solid { set => _controller.enabled = value; }
+
+        /// <summary>Takes the soles straight to a point, through anything (free camera only).</summary>
+        internal void Carry(Vector3 feet, float yaw) =>
+            transform.SetPositionAndRotation(feet + Vector3.up * _controller.skinWidth, Quaternion.Euler(0f, yaw, 0f));
+
+        /// <summary>A standing hero has room with the soles on this point.</summary>
+        internal bool FitsAt(Vector3 feet)
+        {
+            var radius = _controller.radius;
+            // From above the step height: slopes and low stones are floor, not walls.
+            var low = feet + Vector3.up * (radius + _normalStep);
+            var high = feet + Vector3.up * Mathf.Max(_standingHeight - radius, radius + _normalStep);
+            foreach (var hit in Physics.OverlapCapsule(low, high, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (hit != _controller && !hit.transform.IsChildOf(transform)) return false;
+            return true;
+        }
+
+        private void PlaceAt(Vector3 position)
         {
             _controller.enabled = false;
-            transform.position = _spawnPoint;
+            transform.position = position;
             _wantsCrouch = Crouching = false;
             if (CrouchWeight > 0f && CanStand()) SetCrouchWeight(0f);
             _controller.enabled = true;
             _velocity = Vector3.zero;
             _external = Vector3.zero;
             _dodgeTime = -1f;
+            _sidestep = false;
+            if (Targeting != null) Targeting.Release();
             _ledgeGrace = 0f;
             _airTime = 0f;
             _fallTracked = false;
             _stepLag = 0f;
+            EndDive();
+            Breath.Refill();
             Current = State.Airborne;
         }
 
@@ -249,7 +289,12 @@ namespace Zeldexile.Player
             }
 
             if (!IsGrounded) Sprinting = Crouching = _wantsCrouch = _brakingTurn = false;
-            if (Current != State.Swimming) SwimWater = null;
+            if (Current != State.Swimming)
+            {
+                SwimWater = null;
+                EndDive();
+            }
+            TickBreath(dt);
             if (Current != State.Airborne) _dodgeTime = -1f;
             if (Current != State.Airborne) _ledgeGrace = 0f;
             _external = Vector3.Lerp(_external, Vector3.zero, 1f - Mathf.Exp(-3f * dt));
@@ -360,8 +405,8 @@ namespace Zeldexile.Player
             }
 
             var locked = Targeting != null && Targeting.Target != null;
-            var evade = Input.DodgePressed || (locked && Input.JumpPressed && !Input.GuardHeld);
-            var jump = !evade && Input.JumpPressed && !Input.GuardHeld;
+            var evade = Input.DodgePressed || ((locked || Targeting != null && Targeting.Passing) && Input.JumpPressed && !ShieldUp);
+            var jump = !evade && Input.JumpPressed && !ShieldUp;
             var dodge = evade && _dodgeCooldown <= 0f;
             if (Input.CrouchPressed) _wantsCrouch = !_wantsCrouch;
             // A stand toggle stays pending under a beam. Never queue a jump,
@@ -391,7 +436,7 @@ namespace Zeldexile.Player
                 tilt = 0f;
                 target = 0f;
             }
-            else if (Input.Sprint && tilt > 0.1f && room && Stamina.Drain(sprintCost * dt))
+            else if (Input.Sprint && tilt > 0.1f && room && Stamina.Drain(sprintCost * Stats.CostFactor(StatId.SprintCostReduction) * dt))
             {
                 target = sprintSpeed;
                 Crouching = _wantsCrouch = false;
@@ -400,14 +445,30 @@ namespace Zeldexile.Player
 
             if (RestAt != null && Input.GameplayBlocked) Face(RestAt.position - transform.position, dt, 465f);
             BlendStance(Crouching, dt);
-            target *= SpeedFactor();
+            target *= SpeedFactor() * World.Region.LooseProps.Yield;
             RequestedGroundSpeed = target;
 
             var horizontal = new Vector3(_velocity.x, 0f, _velocity.z);
             var current = horizontal.magnitude;
             var wanted = tilt > 0.01f ? moveDir / tilt : Vector3.zero;
-            if (locked || BowAiming || tilt < 0.01f) _brakingTurn = false;
-            if (locked || BowAiming)
+            // Sprinting, the hero turns his back and runs where the stick points; only the view stays on the target.
+            var squared = BowAiming || locked && Targeting.Faced && !Sprinting;
+            if (squared || tilt < 0.01f) _brakingTurn = false;
+            // Just out of it the hero still travels sideways or backwards. He keeps going that way while the body turns to it;
+            // carried over to where he faces, the speed would throw him at the enemy.
+            if (squared) _sidestep = true;
+            else if (current < 0.4f || Vector3.Dot(horizontal, Flat(transform.forward)) > 0.995f * current) _sidestep = false;
+            if (_sidestep && !squared)
+            {
+                if (tilt > 0.01f)
+                {
+                    TurnRequest = Vector3.SignedAngle(Flat(transform.forward), wanted, Vector3.up);
+                    Face(wanted, dt, turnRateStanding);
+                }
+
+                horizontal = Vector3.MoveTowards(horizontal, wanted * target, (target > current ? acceleration : deceleration) * dt);
+            }
+            else if (squared)
             {
                 // Strafing: the velocity follows the stick directly while the body faces the target.
                 var rate = target > current ? acceleration : deceleration;
@@ -452,14 +513,14 @@ namespace Zeldexile.Player
                 return;
             }
 
-            if (locked)
+            if (BowAiming) Face(CameraRelative(Vector2.up), dt);
+            else if (squared && Targeting.Target != null)
             {
                 // Strafe around the target, always facing it.
                 var to = Targeting.Target.transform.position - transform.position;
                 to.y = 0f;
                 Face(to.normalized, dt);
             }
-            else if (BowAiming) Face(CameraRelative(Vector2.up), dt);
 
             if (Current != State.Grounded)
             {
@@ -537,7 +598,7 @@ namespace Zeldexile.Player
             foreach (var enemy in EnemyBrain.Active)
             {
                 if (!enemy.IsWindingUp || enemy.WindupRemaining > perfectWindow) continue;
-                if ((enemy.transform.position - transform.position).sqrMagnitude > 4.5f * 4.5f) continue;
+                if ((enemy.transform.position - transform.position).sqrMagnitude > enemy.DodgeReach * enemy.DodgeReach) continue;
                 Character.Health.MakeInvulnerable(1f);
                 Character.StartCounter(counterSeconds);
                 GameFeel.SlowMotion(0.25f, counterSeconds * 0.6f);
@@ -559,9 +620,10 @@ namespace Zeldexile.Player
             _dodgeTime += dt;
             var previous = transform.position;
             var flags = _controller.Move((_velocity + _external) * dt);
-            if (Targeting != null && Targeting.Target != null)
+            if (BowAiming || Targeting != null && Targeting.Faced) _sidestep = true;
+            if (BowAiming) Face(CameraRelative(Vector2.up), dt);
+            else if (Targeting != null && Targeting.Faced)
                 Face(Targeting.Target.transform.position - transform.position, dt);
-            else if (BowAiming) Face(CameraRelative(Vector2.up), dt);
 
             if ((flags & CollisionFlags.Above) != 0) _velocity.y = Mathf.Min(0f, _velocity.y);
             if ((flags & CollisionFlags.Sides) != 0 && dt > 0f)
@@ -616,7 +678,8 @@ namespace Zeldexile.Player
             if (Dodging)
             {
                 _fallStartY = Mathf.Max(_fallStartY, transform.position.y);
-                if (_dodgeTime < DodgeDuration + 0.052f && !(Input.JumpPressed && _airTime > 0.1f))
+                // Only over a drop does another press open the glider: a finger's width off the ground it would just end the fight.
+                if (_dodgeTime < DodgeDuration + 0.052f && !(Input.JumpPressed && _airTime > 0.1f && HeightAboveGround() > 1.5f))
                 {
                     MoveDodge(dt);
                     return;
@@ -633,12 +696,13 @@ namespace Zeldexile.Player
             horizontal = Vector3.MoveTowards(horizontal, target, (moveDir.sqrMagnitude < 0.01f ? 4.5f : 10f) * dt);
             _velocity = new Vector3(horizontal.x, _velocity.y, horizontal.z);
 
-            if (Input.JumpPressed && _ledgeGrace > 0f && !Input.GuardHeld && CanStand())
+            if (Input.JumpPressed && _ledgeGrace > 0f && !ShieldUp && CanStand())
             {
                 _velocity.y = Mathf.Sqrt(2f * jumpHeight * -gravity) + gravity * dt * 0.5f;
                 _ledgeGrace = _airTime = 0f;
             }
-            else if (Input.JumpPressed && _airTime > 0.1f && Stamina.CanSpend && CanStand())
+            else if (Input.JumpPressed && _airTime > 0.1f && Stamina.CanSpend && CanStand()
+                     && (Targeting == null || Targeting.Target == null || HeightAboveGround() > 1.5f))
             {
                 Current = State.Gliding;
                 _fallTracked = false;
@@ -656,9 +720,10 @@ namespace Zeldexile.Player
         private void MoveInAir(Vector3 moveDir, float dt)
         {
             var travel = new Vector3(_velocity.x, 0f, _velocity.z);
-            if (Targeting != null && Targeting.Target != null)
+            if (BowAiming || FacesTarget) _sidestep = true;
+            if (BowAiming) Face(CameraRelative(Vector2.up), dt);
+            else if (FacesTarget)
                 Face(Targeting.Target.transform.position - transform.position, dt);
-            else if (BowAiming) Face(CameraRelative(Vector2.up), dt);
             else
                 Face(travel.sqrMagnitude > 0.16f ? travel : moveDir, dt, 460f);
             var flags = _controller.Move((_velocity + _external) * dt);
@@ -707,6 +772,12 @@ namespace Zeldexile.Player
                 return;
             }
 
+            if (Diving || Input.Rise < -0.5f)
+            {
+                TickDiving(water, dt);
+                return;
+            }
+
             var moving = moveDir.sqrMagnitude > 0.01f;
             if (moving && !Stamina.Drain(swimCost * dt))
             {
@@ -744,9 +815,16 @@ namespace Zeldexile.Player
         private bool TryStartClimb(Vector3 moveDir)
         {
             if (_regrabCooldown > 0f || moveDir.sqrMagnitude < 0.01f || !Stamina.CanSpend) return false;
+            if (World.Region.Indoors.House(transform.position) || World.Region.Doorways.Bars(transform.position)) return false;
             var chest = transform.position + Vector3.up * 1.1f;
             if (!FindWall(chest, moveDir.normalized, _controller.radius + 0.25f, out var hit)) return false;
             if (Vector3.Dot(moveDir.normalized, -hit.normal) < 0.5f) return false;
+            // A living body is no wall, however tall.
+            if (hit.collider is CharacterController || hit.collider.GetComponentInParent<EnemyBrain>() != null) return false;
+            // Facing an enemy or behind the shield he keeps his feet on the ground; falling, he still grabs on.
+            if (IsGrounded && (ShieldUp || Targeting != null && Targeting.Target != null && !Input.Sprint)) return false;
+            // The leaf of a door that stands open is still a door.
+            if (hit.collider.GetComponentInParent<World.Region.ClosedToHands>() != null) return false;
             if (CrouchWeight > 0f)
             {
                 // Climbing uses the full-height capsule for chest probes and vaults.

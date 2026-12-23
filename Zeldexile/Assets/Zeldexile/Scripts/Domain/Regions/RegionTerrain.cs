@@ -95,6 +95,8 @@ namespace Zeldexile.Domain.Regions
         /// <summary>Paths and streams, reaching as far as the terraces keep off them.</summary>
         private readonly SegmentIndex _smoothIndex;
         private readonly P2[] _smoothSpots;
+        /// <summary>Levelled ground, empty while the land under it is still being measured.</summary>
+        private GroundPad[] _pads = new GroundPad[0];
         private readonly Func<float, float, float?> _neighborEdgeY;
         // One hit list per thread: the height field bakes rows in parallel.
         [ThreadStatic] private static List<SegmentIndex.Hit> _threadHits;
@@ -131,6 +133,11 @@ namespace Zeldexile.Domain.Regions
             for (var i = 0; i < data.pois.Length; i++) _smoothSpots[i] = new P2(data.pois[i].u, data.pois[i].v);
             _smoothSpots[data.pois.Length] = new P2(data.spawn.u, data.spawn.v);
 
+            var pads = GroundPad.Of(data.id);
+            foreach (var pad in pads)
+                if (float.IsNaN(pad.Height)) pad.Height = MeanHeight(pad);
+            _pads = pads.ToArray();
+
             foreach (var st in _streams) BuildStreamProfile(st);
             _streamIndex = new SegmentIndex(_streams.ConvertAll(s => s.Line), 40f);
             _pathIndex = new SegmentIndex(_paths.ConvertAll(p => p.Line), 16f);
@@ -164,6 +171,16 @@ namespace Zeldexile.Domain.Regions
             ApplyStreams(p, ref s, out var channel);
             ApplyPaths(p, ref s, channel);
             ApplyNeighborEdges(p, ref s);
+            foreach (var pad in _pads)
+            {
+                // People tread the ground around what they build, in patches; nothing big grows there.
+                var w = pad.Weight(u, v);
+                if (w <= 0f) continue;
+                // A trail that arrives here ends flush with the floor.
+                s.H = RegionMath.Lerp(s.H, pad.Height, w);
+                s.Clearing = Math.Max(s.Clearing, w);
+                s.Path = Math.Max(s.Path, w * pad.Worn * RegionMath.SmoothStep(0.2f, 0.75f, 0.5f + 0.5f * RegionMath.Fbm(u / 6f, v / 6f, _seed + 91, 2)));
+            }
 
             var toWater = Math.Min(s.LakeDistance < 0f ? 0f : s.LakeDistance, Math.Max(0f, s.StreamDistance));
             s.Moisture = RegionMath.Clamp01(Math.Max(1f - RegionMath.SmoothStep(0f, 45f, toWater), s.Forest * 0.55f) - s.Cliff * 0.5f);
@@ -213,7 +230,30 @@ namespace Zeldexile.Domain.Regions
                 }
             }
 
+            foreach (var pad in _pads)
+            {
+                var w = pad.Weight(p.u, p.v);
+                if (w <= 0f) continue;
+                h = RegionMath.Lerp(h, pad.Height, w);
+                if (w > 0.35f) cliff = 0f;
+            }
+
             return h;
+        }
+
+        /// <summary>The land under a pad before it is levelled, averaged over a few spots.</summary>
+        private float MeanHeight(GroundPad pad)
+        {
+            var a = pad.Yaw * Math.PI / 180.0;
+            float c = (float)Math.Cos(a), s = (float)Math.Sin(a), sum = 0f;
+            for (var j = -2; j <= 2; j++)
+            for (var i = -2; i <= 2; i++)
+            {
+                float x = pad.HalfX * i * 0.45f, z = pad.HalfZ * j * 0.45f;
+                sum += Relief(new P2(pad.U + c * x + s * z, pad.V - s * x + c * z), out _);
+            }
+
+            return sum / 25f;
         }
 
         /// <summary>
@@ -338,7 +378,7 @@ namespace Zeldexile.Domain.Regions
                 var shelf = RegionMath.Lerp(lake.shelfWidth * (1f + beach * 0.8f), 3f, rocky);
                 var depth = inside < shelf
                     ? lake.shelfDepth * inside / shelf
-                    : lake.shelfDepth + (lake.maxDepth - lake.shelfDepth) * RegionMath.SmoothStep(shelf, shelf + 70f, inside);
+                    : LakeFloor(p, inside - shelf, rocky);
                 depth += 0.25f * RegionMath.Fbm(p.u / 12f, p.v / 12f, _seed + 61, 2) * RegionMath.SmoothStep(0f, 4f, inside);
                 s.H = Math.Min(s.H, -Math.Max(0.05f, depth));
                 s.Water = WaterKind.Lake;
@@ -351,6 +391,44 @@ namespace Zeldexile.Domain.Regions
             var profile = 0.12f + sd * rise;
             var blend = RegionMath.SmoothStep(0f, lake.shoreBand * (1f - 0.6f * rocky), sd);
             s.H = Math.Max(0.1f + sd * 0.02f, RegionMath.Lerp(Math.Min(profile, s.H), s.H, blend));
+        }
+
+        /// <summary>
+        /// Depth past the wading shelf, x meters further in: a bank down to a ledge, a drop-off whose steepness changes
+        /// along the shore, then the open floor with its dunes, chasms and sunken hills.
+        /// </summary>
+        private float LakeFloor(P2 p, float x, float rocky)
+        {
+            var lake = Data.lake;
+            var floor = lake.floorDepth > 0f ? lake.floorDepth : lake.maxDepth;
+            var ledge = Math.Min(lake.ledgeDepth, floor);
+            var away = RegionMath.SmoothStep(0f, 16f, x);
+            var along = 0.5f + 0.5f * RegionMath.Fbm(p.u / 46f, p.v / 46f, _seed + 71, 2);
+            var t = x + away * (6f * RegionMath.Fbm(p.u / 24f, p.v / 24f, _seed + 73, 2) + 1.6f * RegionMath.Fbm(p.u / 7f, p.v / 7f, _seed + 75, 2));
+            var bank = RegionMath.Lerp(24f, 9f, rocky);
+            var step = bank + RegionMath.Lerp(9f, 4f, rocky);
+            var wall = RegionMath.Lerp(6.5f, 20f, RegionMath.SmoothStep(0.3f, 0.75f, along)) * RegionMath.Lerp(1f, 0.7f, rocky);
+
+            var depth = lake.shelfDepth + (ledge - lake.shelfDepth) * RegionMath.SmoothStep(0f, bank, t);
+            // A sill halfway down the wall keeps it from reading as one smooth ramp.
+            var drop = RegionMath.Clamp01((t - step) / wall);
+            drop = drop < 0.5f ? 0.55f * RegionMath.SmoothStep(0f, 0.42f, drop) : 0.55f + 0.45f * RegionMath.SmoothStep(0.55f, 1f, drop);
+            depth += (floor - ledge) * drop;
+            // The open floor keeps sinking a little towards the middle, in long dunes.
+            var open = RegionMath.SmoothStep(step + wall, step + wall + 30f, t);
+            depth += open * (1.5f + 2.2f * RegionMath.Fbm(p.u / 40f, p.v / 40f, _seed + 77, 2) + 1.3f * RegionMath.Fbm(p.u / 14f, p.v / 14f, _seed + 79, 2));
+
+            foreach (var shape in lake.bed)
+            {
+                var d = Ellipse(p, shape.u, shape.v, shape.ru, shape.rv, shape.angle);
+                d *= 1f + 0.3f * RegionMath.Fbm(p.u / 21f, p.v / 21f, _seed + 81, 2);
+                if (d >= 1f) continue;
+                var m = 1f - RegionMath.SmoothStep(1f - shape.flank, 1f, d);
+                var target = RegionMath.Lerp(depth, shape.depth, m);
+                depth = shape.kind == "monte" ? Math.Min(depth, target) : Math.Max(depth, target);
+            }
+
+            return Math.Min(depth, lake.maxDepth);
         }
 
         // ------------------------------------------------------------------ streams

@@ -1,6 +1,7 @@
 using System;
 using Pilot = Zeldexile.Player.PlayerInputReader;
 using System.Collections;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -30,10 +31,35 @@ namespace Zeldexile.Gameplay
             if (Array.IndexOf(args, "-vitrine") >= 0) wanted = "Showcase";
             else if (Array.IndexOf(args, "-ilha") >= 0) wanted = "Prototype";
             else if (Array.IndexOf(args, "-vale") >= 0) wanted = "ValeInicial";
-            else if (current == "Abertura" && Array.IndexOf(args, "-zxmenu") < 0 &&
-                     Array.IndexOf(args, "-zxshot") >= 0)
+            else if (current == "Abertura" && !StartsAtTitle(args) && Array.IndexOf(args, "-zxshot") >= 0)
                 wanted = "ValeInicial";
             if (wanted != null && wanted != current) UnityEngine.SceneManagement.SceneManager.LoadScene(wanted);
+        }
+
+        /// <summary>Captures of the title and of the saved journey go through the menu, like a player.</summary>
+        internal static bool StartsAtTitle(string[] args) => Array.IndexOf(args, "-zxmenu") >= 0 || Array.IndexOf(args, "-zxsalvar") >= 0;
+
+        /// <summary>"-zxheroi anahi" with any launch: who is played, above the journey's own hero. Null without it.</summary>
+        internal static readonly string Hero = Asked("-zxheroi");
+
+        private static string Asked(string flag)
+        {
+            var args = Environment.GetCommandLineArgs();
+            var i = Array.IndexOf(args, flag);
+            return i < 0 ? null : i + 1 < args.Length ? args[i + 1] : "";
+        }
+
+        /// <summary>A capture of the wrong hero would pass for a good one: it ends before it starts.</summary>
+        private static IEnumerator Refuse()
+        {
+            yield return null;
+            Application.Quit(1);
+        }
+
+        /// <summary>Waits for something that may never come: whoever asks looks again afterwards.</summary>
+        internal static IEnumerator Until(Func<bool> done, float seconds)
+        {
+            for (var end = Time.realtimeSinceStartup + seconds; !done() && Time.realtimeSinceStartup < end;) yield return null;
         }
 
         private static readonly System.Collections.Generic.List<(string flag, Func<string, IEnumerator> run)> Extras = new();
@@ -43,6 +69,41 @@ namespace Zeldexile.Gameplay
         /// Call it from a BeforeSceneLoad initializer, so the sequence is known when the capture is installed.
         /// </summary>
         public static void Register(string flag, Func<string, IEnumerator> run) => Extras.Add((flag, run));
+
+        /// <summary>Captures that show him as he starts, or compare what he carries: his hands are left alone.</summary>
+        private static readonly string[] Unarmed = { "-zxkaya", "-zxcorpo", "-zxrosto", "-zxcorposet", "-zxmaos", "-zxsalvar", "-zxmenu", "-zxparte", "-zxlugares", "-zxmoradores", "-zxvale", "-zxlocal", "-zxponto", "-zxcds", "-zxnc" };
+
+        /// <summary>The hero starts with empty hands; the captures of combat, clips and HUD want the stick and the lid from his bag.</summary>
+        private static IEnumerator Arm()
+        {
+            var until = Time.realtimeSinceStartup + 20f;
+            Zeldexile.Player.PlayerCharacter hero = null;
+            while (hero == null && Time.realtimeSinceStartup < until)
+            {
+                yield return null;
+                hero = FindAnyObjectByType<Zeldexile.Player.PlayerCharacter>();
+            }
+
+            if (hero != null) hero.TakeUpArms();
+        }
+
+        /// <summary>"-zxroupa vaqueiro" with any capture: the hero wears that whole set of armour in it.</summary>
+        private static IEnumerator Clothe(string id)
+        {
+            var set = Zeldexile.Domain.ArmorCatalog.Find(id);
+            if (set == null) Debug.LogError("Captura: não há armadura \"" + id + "\".");
+            var until = Time.realtimeSinceStartup + 20f;
+            Zeldexile.Player.PlayerCharacter hero = null;
+            while (set != null && hero == null && Time.realtimeSinceStartup < until)
+            {
+                yield return null;
+                hero = FindAnyObjectByType<Zeldexile.Player.PlayerCharacter>();
+            }
+
+            if (hero != null)
+                foreach (Zeldexile.Domain.ArmorSlot slot in Enum.GetValues(typeof(Zeldexile.Domain.ArmorSlot)))
+                    hero.GiveArmor(new Zeldexile.Domain.ArmorPiece(set, slot), wear: true);
+        }
 
         // Whoever is at the computer must not steer a capture: only the devices its own script adds count.
         private static void Silence(InputDevice device)
@@ -56,6 +117,15 @@ namespace Zeldexile.Gameplay
         private static void Install()
         {
             var args = Environment.GetCommandLineArgs();
+            if (Hero != null && !Heroes.Has(Hero))
+            {
+                Debug.LogError("Captura: não há herói \"" + Hero + "\". Use -zxheroi com " + string.Join(" ou ", Heroes.All.Select(h => h.Id)) + ".");
+                var refusal = new GameObject("Captura recusada");
+                DontDestroyOnLoad(refusal);
+                refusal.AddComponent<BuildCapture>().StartCoroutine(Refuse());
+                return;
+            }
+
             var index = Array.IndexOf(args, "-zxshot");
             if (index < 0 || index + 1 >= args.Length) return;
             // A capture must keep running even if its window never gets focus.
@@ -109,7 +179,11 @@ namespace Zeldexile.Gameplay
                 : Array.IndexOf(args, "-zxwalk") >= 0 ? WalkSequence(args[index + 1])
                 : Array.IndexOf(args, "-zxdev") >= 0 ? DevMenuShot(args[index + 1])
                 : Capture(args[index + 1]);
-            go.AddComponent<BuildCapture>().StartCoroutine(routine);
+            var capture = go.AddComponent<BuildCapture>();
+            if (Array.Exists(args, a => a.StartsWith("-zx") && a != "-zxshot" && a != "-zxroupa" && a != "-zxheroi" && Array.IndexOf(Unarmed, a) < 0)) capture.StartCoroutine(Arm());
+            var clothes = Array.IndexOf(args, "-zxroupa");
+            if (clothes >= 0 && clothes + 1 < args.Length) capture.StartCoroutine(Clothe(args[clothes + 1]));
+            capture.StartCoroutine(routine);
         }
 
         /// <summary>
@@ -561,8 +635,6 @@ namespace Zeldexile.Gameplay
                 cam.fieldOfView = 55f;
                 cam.transform.SetPositionAndRotation(world.Origin + new Vector3(749f, 1.15f, 300f), Quaternion.Euler(21f, 28f, 0f));
                 SaveView("nenufares");
-                cam.transform.SetPositionAndRotation(world.WorldAt(563.3f, 880.6f, 44f), Quaternion.Euler(-8f, 334f, 0f));
-                SaveView("observatorio");
                 cam.fieldOfView = 46f;
                 cam.transform.SetPositionAndRotation(world.WorldAt(566f, 712.1f, 26.4f), Quaternion.Euler(4f, 145f, 0f));
                 SaveView("astrolabio");
@@ -1612,6 +1684,7 @@ namespace Zeldexile.Gameplay
             for (int i = -28; i < 123; i++)
             {
                 Pilot.ScriptedMove = i >= 4 && i < 106 ? new Vector2(axis.x, axis.z) * 0.5f : Vector2.zero;
+                Pilot.ScriptedInteractPress = taken < 0 && fruit != null && Vector3.Distance(fruit.transform.position, body.position) < 1.3f;
                 yield return null;
                 if (taken < 0 && (fruit == null || fruit.Taken)) taken = i;
                 var turn = Mathf.SmoothStep(0f, 1f, i / 122f);
@@ -1641,7 +1714,7 @@ namespace Zeldexile.Gameplay
             for (int i = 0; i < 44; i++) yield return null;
             var motor = FindAnyObjectByType<Player.PlayerMotor>();
             var shrine = FindAnyObjectByType<World.GoddessStatue>();
-            var pot = FindAnyObjectByType<World.CookingPot>();
+            var pot = World.CookingPot.AtEntrance;
             var hud = FindAnyObjectByType<UI.GameHud>();
             var view = Camera.main;
             if (motor == null || shrine == null || pot == null || hud == null || view == null)
@@ -1782,11 +1855,12 @@ namespace Zeldexile.Gameplay
                 var pace = island ? (i >= 10 && i < 71 || i >= 114 && i < 138 ? 0.5f : 0f)
                     : i < 8 || i >= 203 ? 0f : i < 75 ? 0.5f : i < 101 ? 0.34f : i < 158 ? 0.5f : 1f;
                 Pilot.ScriptedMove = new Vector2(axis.x, axis.z) * pace;
-                InputSystem.QueueStateEvent(keyboard, i == 81 ? new KeyboardState(Pilot.InteractKey) : new KeyboardState());
+                InputSystem.QueueStateEvent(keyboard, island && i == 81 ? new KeyboardState(Pilot.InteractKey) : new KeyboardState());
+                Pilot.ScriptedInteractPress = !island && interactor.Goods != null && Vector3.Distance(interactor.Goods.transform.position, body.position) < 1.3f;
                 yield return null;
                 var p = body.position;
                 if (island && i == 81)
-                    Debug.Log($"Input E={motor.Input.InteractPressed} target={interactor.Current?.name} focus={Application.isFocused}.");
+                    Debug.Log($"Input F={motor.Input.InteractPressed} target={interactor.Current?.name} focus={Application.isFocused}.");
                 var orbit = Mathf.SmoothStep(0f, 1f, (i - (island ? 34f : 55f)) / (island ? 52f : 81f));
                 var angle = island ? -68f - 42f * orbit : -86f - 59f * orbit;
                 var q = heading * Quaternion.Euler(12f, angle, 0f);
@@ -2107,7 +2181,7 @@ namespace Zeldexile.Gameplay
             var world = RegionWorld.Current;
             var motor = world?.Motor;
             var view = Camera.main;
-            var pot = FindAnyObjectByType<World.CookingPot>();
+            var pot = World.CookingPot.AtEntrance;
             var tree = Array.Find(FindObjectsByType<CapsuleCollider>(), c => c.name.EndsWith("/pereira/51_14"));
             if (motor == null || motor.CameraRig == null || view == null || pot == null || tree == null)
             {
@@ -2188,7 +2262,7 @@ namespace Zeldexile.Gameplay
             var world = RegionWorld.Current;
             var motor = world?.Motor;
             var camera = Camera.main;
-            var pot = FindAnyObjectByType<World.CookingPot>();
+            var pot = World.CookingPot.AtEntrance;
             var weather = FindAnyObjectByType<World.Atmosphere.WeatherEffects>();
             if (motor == null || camera == null || pot == null || weather == null)
             {
@@ -2293,7 +2367,7 @@ namespace Zeldexile.Gameplay
             var world = RegionWorld.Current;
             var motor = world?.Motor;
             var camera = Camera.main;
-            var pot = FindAnyObjectByType<Zeldexile.World.CookingPot>();
+            var pot = Zeldexile.World.CookingPot.AtEntrance;
             if (motor == null || camera == null || pot == null)
             {
                 Debug.LogError("The valley camp is missing.");
@@ -2356,11 +2430,36 @@ namespace Zeldexile.Gameplay
             csv.AppendLine("i,crouch,height,speed,x,y,z,yaw,hips,head,tilt,lx,ly,lz,rx,ry,rz,ltx,lty,ltz,rtx,rty,rtz,handL,handR,kneeL,kneeR");
             var end = new WaitForEndOfFrame();
             using var tri = TriView.Open();
-            for (int i = 0; i < 248; i++)
+            // "-zxgolpes espada|galho|duas|grande|lanca|maos": crouched on the spot he draws, strikes, strikes hard and puts it
+            // away; with "-zxempe" he does it on his feet.
+            var args = Environment.GetCommandLineArgs();
+            var with = Array.IndexOf(args, "-zxgolpes") is var at && at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+            var standing = with != null && Array.IndexOf(args, "-zxempe") >= 0;
+            var combat = motor.GetComponent<Player.PlayerCombat>();
+            if (with != null && with != "maos")
             {
-                InputSystem.QueueStateEvent(keyboard, i == 12 || i == 160 || i == 187 || i == 225
+                var kind = with == "grande" ? WeaponClass.TwoHanded : with == "lanca" ? WeaponClass.Spear : WeaponClass.OneHanded;
+                motor.Character.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(kind, with == "galho" ? 0 : kind == WeaponClass.Spear ? 1 : 2)), true, true);
+                if (with == "duas")
+                {
+                    var other = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 1));
+                    motor.Character.GiveWeapon(other, false, true);
+                    motor.Character.Equip(other, true);
+                }
+            }
+
+            for (int i = 0; i < (with != null ? 320 : 248); i++)
+            {
+                InputSystem.QueueStateEvent(keyboard, i == 12 && !standing || with == null && (i == 160 || i == 187 || i == 225)
                     ? new KeyboardState(Key.LeftCtrl) : new KeyboardState());
-                Pilot.ScriptedMove = i < 35 || i >= 106 && i < 132 || i >= 210 ? Vector2.zero :
+                if (with != null)
+                {
+                    if (i == 40 || i >= 80 && i < 150 && i % 7 == 0) Pilot.ScriptedAttackPress = true;
+                    if (i == 180) Pilot.ScriptedHeavyPress = true;
+                    if (i == 262 && with != "maos") Pilot.ScriptedSheathePress = true;
+                }
+
+                Pilot.ScriptedMove = with != null || i < 35 || i >= 106 && i < 132 || i >= 210 ? Vector2.zero :
                     i >= 132 && i < 160 ? Vector2.right * 0.53f : Vector2.right;
                 yield return null;
                 var p = motor.transform.position;
@@ -2370,7 +2469,7 @@ namespace Zeldexile.Gameplay
                 cam.transform.SetPositionAndRotation(p + Vector3.up * 0.845f - q * Vector3.forward * 3.23f, q);
                 if (tri == null) ScreenCapture.CaptureScreenshot(stem + "-" + i.ToString("D3") + ".png");
                 yield return end;
-                tri?.Capture(stem + "-" + i.ToString("D3") + ".jpg", p + Vector3.up * 0.62f, motor.transform.eulerAngles.y, TriView.Ground);
+                tri?.Capture(stem + "-" + i.ToString("D3") + ".jpg", p + Vector3.up * (standing ? 0.9f : 0.62f), motor.transform.eulerAngles.y, TriView.Ground);
                 var v = motor.Velocity;
                 var h = rig.Hips.position;
                 var tilt = Vector3.Angle(Vector3.up, rig.Head.position - h);
@@ -2379,6 +2478,7 @@ namespace Zeldexile.Gameplay
                 float Knee(Transform thigh, Transform knee, Transform ankle) =>
                     Vector3.Angle(knee.position - thigh.position, ankle.position - knee.position);
                 csv.AppendLine(FormattableString.Invariant($"{i},{(motor.Crouching ? 1 : 0)},{capsule.height:F4},{new Vector2(v.x,v.z).magnitude:F4},{Joint(motor.transform)},{motor.transform.eulerAngles.y:F2},{h.y-p.y:F5},{rig.Head.position.y-p.y:F5},{tilt:F2},{Joint(rig.AnkleL)},{Joint(rig.AnkleR)},{Joint(rig.ToesL)},{Joint(rig.ToesR)},{rig.WristL.position.y-p.y:F4},{rig.WristR.position.y-p.y:F4},{Knee(rig.LegL, rig.KneeL, rig.AnkleL):F1},{Knee(rig.LegR, rig.KneeR, rig.AnkleR):F1}"));
+                if (with != null && combat.ClipRunning && i % 5 == 0) Debug.Log($"Crouched {i}: {combat.CurrentClip}.");
             }
             InputSystem.RemoveDevice(keyboard);
             Pilot.ScriptedMove = null;
@@ -2391,6 +2491,8 @@ namespace Zeldexile.Gameplay
         private static IEnumerator Capture(string path)
         {
             yield return new WaitForSecondsRealtime(6f);
+            // On a slow start the six seconds end in the very first frame: let the camera and the plants settle.
+            for (var i = 0; i < 30; i++) yield return null;
             ScreenCapture.CaptureScreenshot(path);
             yield return new WaitForSecondsRealtime(1.5f);
             Application.Quit();

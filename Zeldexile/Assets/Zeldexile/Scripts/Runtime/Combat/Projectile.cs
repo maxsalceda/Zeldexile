@@ -70,7 +70,7 @@ namespace Zeldexile.Combat
             {
                 var hit = Hits[i];
                 if (_owner != null && hit.collider.transform.IsChildOf(_owner.transform)) continue;
-                if (hit.collider.GetComponent<Projectile>() != null) continue;
+                if (hit.collider.GetComponent<Projectile>() != null || World.Region.HouseWindow.IsAir(hit.collider)) continue;
                 if (hit.collider.GetComponent<MaterialPickup>() != null || hit.collider.GetComponent<WeaponPickup>() != null) continue;
                 if (hit.distance < bestDistance)
                 {

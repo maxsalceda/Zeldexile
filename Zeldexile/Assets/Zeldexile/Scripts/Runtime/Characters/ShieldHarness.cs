@@ -7,7 +7,7 @@ namespace Zeldexile.Characters
     /// <summary>Fixed jacket straps, padded back and the catch left behind when the shield is drawn.</summary>
     public static class ShieldHarness
     {
-        private static Mesh _mesh;
+        private static Mesh _mesh, _catch;
         private static readonly Color Welt = new Color32(63, 33, 30, 255);
         private static readonly Color Hide = new Color32(139, 70, 40, 255);
         private static readonly Color Russet = new Color32(178, 98, 53, 255);
@@ -30,6 +30,55 @@ namespace Zeldexile.Characters
             if (_mesh == null) _mesh = Build();
             go.AddComponent<MeshFilter>().sharedMesh = _mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = Palette.Solid(Color.white);
+            return go.transform;
+        }
+
+        internal const string CatchName = "Suporte dorsal";
+        /// <summary>How far behind the origin of the catch its foot is, in metres.</summary>
+        internal const float CatchFoot = 0.053f;
+
+        /// <summary>
+        /// Only the catch: a small padded plate between a strap worn on the body and the shield (Kaya's strap is a
+        /// skinned piece of his, so nothing here has to follow the shoulders).
+        /// </summary>
+        public static Transform Catch(CharacterRig rig, Transform backSocket)
+        {
+            if (backSocket == null) return null;
+            var go = new GameObject(CatchName);
+            go.transform.SetParent(backSocket, false);
+            if (rig.Clasp.HasValue && rig.Torso != null)
+            {
+                // Its foot, 53 mm behind the origin of the mesh, on the leather.
+                var clasp = rig.Clasp.Value;
+                go.transform.SetParent(rig.Torso, false);
+                go.transform.localRotation = clasp.rotation;
+                go.transform.localPosition = clasp.position + clasp.rotation * new Vector3(0f, 0f, 0.052f);
+            }
+
+            if (_catch == null)
+            {
+                // A padded leaf of leather, a brass plate and the button the shield's back hooks on.
+                Color Tone(Color c, float metal) => new Color(c.r, c.g, c.b, metal);
+                Color hide = Tone(Russet, 0.1f), welt = Tone(Welt, 0.1f), brass = Tone(Brass, 1f), patina = Tone(Patina, 0.9f);
+                var m = new TravelGear.Form();
+                m.Loft(36, new TravelGear.Ring(-53, 35, 43, welt), new TravelGear.Ring(-49, 38, 46, welt), new TravelGear.Ring(-44, 38, 46, welt));
+                m.Loft(36, TravelGear.Curve(2, new TravelGear.Ring(-45, 40, 48, welt), new TravelGear.Ring(-42.5f, 42, 50, hide),
+                    new TravelGear.Ring(-38, 41, 49, hide), new TravelGear.Ring(-34.5f, 34, 41, hide)));
+                m.Line = 0f;
+                for (var i = 0; i < 28; i++)
+                {
+                    float a = i * Mathf.PI / 14f, b = a + 0.12f;
+                    m.Rod(new Vector3(37 * Mathf.Cos(a), 45 * Mathf.Sin(a), -36), new Vector3(37 * Mathf.Cos(b), 45 * Mathf.Sin(b), -36), 1.1f, 1.1f, Tone(Brass, 0.05f), 4);
+                }
+                m.Line = 1f;
+                m.Loft(32, new TravelGear.Ring(-36, 27, 29, patina), new TravelGear.Ring(-32.5f, 27, 29, brass), new TravelGear.Ring(-31, 25, 27, brass));
+                m.Loft(28, TravelGear.Curve(3, new TravelGear.Ring(-32, 15, 15, patina), new TravelGear.Ring(-24, 11, 11, patina), new TravelGear.Ring(-19, 12, 12, brass),
+                    new TravelGear.Ring(-15, 19, 19, brass), new TravelGear.Ring(-11, 18, 18, brass), new TravelGear.Ring(-8, 8, 8, brass)));
+                _catch = m.Build("Presilha das costas", true);
+            }
+
+            go.AddComponent<MeshFilter>().sharedMesh = _catch;
+            go.AddComponent<MeshRenderer>().sharedMaterial = TravelGear.Inked;
             return go.transform;
         }
 

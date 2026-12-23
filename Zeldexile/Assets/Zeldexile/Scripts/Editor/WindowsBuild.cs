@@ -1,6 +1,7 @@
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Zeldexile.EditorTools
 {
@@ -25,6 +26,16 @@ namespace Zeldexile.EditorTools
             BuildFromSavedScenes();
         }
 
+        /// <summary>
+        /// The game opens in Direct3D 11. In Direct3D 12 the video card stopped answering (887a0006, device hung) in 3 of
+        /// 10 runs on 21/12/2026, at the same cost per frame. Direct3D 12 is still in the build: -force-d3d12 tries it.
+        /// </summary>
+        internal static void UseDirect3D11()
+        {
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D11, GraphicsDeviceType.Direct3D12 });
+        }
+
         /// <summary>Same build, from the scenes as they are saved (nothing is regenerated).</summary>
         [MenuItem("Exzel/Gerar build Windows (cenas salvas)")]
         public static void BuildFromSavedScenes()
@@ -33,6 +44,7 @@ namespace Zeldexile.EditorTools
             RegionSceneBuilder.EnsureMaterials();
             RegionSceneBuilder.AddToBuild();
 
+            UseDirect3D11();
             PlayerSettings.productName = "Exzel";
             PlayerSettings.companyName = "Exzel";
             GameIcon.Apply();

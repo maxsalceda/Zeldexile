@@ -8,10 +8,10 @@ namespace Zeldexile.Player
 {
     /// <summary>
     /// Everything the character carries and is: hearts, stamina wheels, the weapon/bow/shield pouches,
-    /// worn armor, materials, cooked food, Spirit Orbs, Korok seeds and the four runes.
+    /// worn armor, materials, cooked food, Spirit Orbs, solares, guizos and the four runes.
     /// Progression is horizontal: more options, never a level.
     /// </summary>
-    public sealed class PlayerCharacter : MonoBehaviour
+    public sealed partial class PlayerCharacter : MonoBehaviour
     {
         public Health Health;
 
@@ -22,24 +22,33 @@ namespace Zeldexile.Player
         public FlaskModel LifeFlask { get; } = new FlaskModel(0.6f, 1.5f);
         /// <summary>E by default: gives back most of the mana over a moment.</summary>
         public FlaskModel ManaFlask { get; } = new FlaskModel(0.7f, 1.5f);
-        /// <summary>Energy shield every traveller carries before any gear adds to it.</summary>
-        public const float BaseEnergyShield = 6f;
         public StatBlock Stats { get; } = new StatBlock();
         public GearInventory Gear { get; } = new GearInventory();
         public WorldLevel World { get; } = new WorldLevel();
 
         public WeaponInstance Weapon { get; private set; }
         public WeaponInstance Bow { get; private set; }
-        public WeaponInstance Shield { get; private set; }
+        /// <summary>
+        /// The left hand: a shield or a second one-handed weapon. It holds nothing beside a weapon that takes both hands.
+        /// </summary>
+        public WeaponInstance OffHand { get; private set; }
+        public WeaponInstance Shield => OffHand != null && OffHand.Kind == GearKind.Shield ? OffHand : null;
+        public WeaponInstance SecondWeapon => OffHand != null && OffHand.Kind == GearKind.Weapon ? OffHand : null;
+        /// <summary>The weapon in hand needs both of them, so the second place is closed.</summary>
+        public bool BothHandsTaken => Weapon != null && Weapon.Hands > 1;
         public ArmorPiece Head { get; private set; }
         public ArmorPiece Body { get; private set; }
         public ArmorPiece Legs { get; private set; }
+        public ArmorPiece Hands { get; private set; }
+        public ArmorPiece Feet { get; private set; }
         public List<ArmorPiece> Wardrobe { get; } = new List<ArmorPiece>();
         public Dictionary<MaterialDefinition, int> Materials { get; } = new Dictionary<MaterialDefinition, int>();
         public List<CookedDish> Food { get; } = new List<CookedDish>();
 
-        public int Rupees { get; private set; }
-        public int KorokSeeds { get; private set; }
+        /// <summary>The coin of Tekoa: buys armour, arrows and a bed, never weapons or healing.</summary>
+        public int Solares { get; private set; }
+        /// <summary>The little bells Tico hides around the world: they pay for room in the bags.</summary>
+        public int Guizos { get; private set; }
         public int SpiritOrbs { get; private set; }
         public int Arrows { get; private set; }
 
@@ -56,6 +65,8 @@ namespace Zeldexile.Player
         public event Action Changed;
         /// <summary>Raised with a message worth a banner (weapon broke, blood moon).</summary>
         public event Action<string> Announced;
+        /// <summary>Raised with a title and a text the hero stops to read (signposts, notes, echoes).</summary>
+        public event Action<string, string> Told;
 
         private float _counterUntil;
         private float _effectUntil;
@@ -67,16 +78,20 @@ namespace Zeldexile.Player
 
         /// <summary>Metal in hand or on the body attracts lightning.</summary>
         public bool CarriesMetal =>
-            (Weapon != null && Weapon.Definition.IsMetal) || (Shield != null && Shield.Definition.IsMetal) ||
-            (Head != null && Head.Set.IsMetal) || (Body != null && Body.Set.IsMetal) || (Legs != null && Legs.Set.IsMetal);
+            (Weapon != null && Weapon.Definition.IsMetal) || (OffHand != null && OffHand.Definition.IsMetal) ||
+            (Head != null && Head.Set.IsMetal) || (Body != null && Body.Set.IsMetal) || (Legs != null && Legs.Set.IsMetal) ||
+            (Hands != null && Hands.Set.IsMetal) || (Feet != null && Feet.Set.IsMetal);
 
         private void Awake()
         {
             if (Health == null) Health = GetComponent<Health>();
 
-            // Starting kit: a stick, a pot lid, old clothes and a few things to cook.
-            GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 0)), equip: true, silent: true);
-            GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.Shield, 0)), equip: true, silent: true);
+            // Starting kit: old clothes, nothing in hand or on the back, and in the bag a stick, a pot lid and a few
+            // things to cook. What he wears and wields is found, or chosen, during the journey.
+            GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 0)), silent: true);
+            GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.Shield, 0)), silent: true);
+            Weapon = null;
+            OffHand = null;
             Body = new ArmorPiece(ArmorCatalog.OldClothes, ArmorSlot.Body);
             Legs = new ArmorPiece(ArmorCatalog.OldClothes, ArmorSlot.Legs);
             AddMaterial(MaterialCatalog.Find("maca"), 3, silent: true);
@@ -95,6 +110,7 @@ namespace Zeldexile.Player
         {
             LifeFlask.Gain(FlaskModel.KillCharge);
             ManaFlask.Gain(FlaskModel.KillCharge);
+            if (Health != null) Health.Heal(Stats.Get(StatId.LifeOnKill));
         }
 
         /// <summary>Drinks from the life flask. False when it is empty, still acting or there is nothing to heal.</summary>
@@ -120,7 +136,7 @@ namespace Zeldexile.Player
             var dt = Time.deltaTime;
             Mana.Tick(dt);
             var sip = LifeFlask.Tick(dt);
-            if (sip > 0f && Health != null) Health.Heal(sip * Health.Max);
+            if (sip > 0f && Health != null) Health.Heal(sip * Health.Max * Stats.Multiplier(StatId.FlaskLifePercent));
             sip = ManaFlask.Tick(dt);
             if (sip > 0f) Mana.Restore(sip * Mana.Max);
 
@@ -140,23 +156,32 @@ namespace Zeldexile.Player
         public void Recalculate(bool refill = false)
         {
             Stats.Clear();
-            Armor.AddStats(Stats, Head, Body, Legs);
+            Armor.AddStats(Stats, Head, Body, Legs, Hands, Feet);
+            Stats.Add(Weapon);
+            Stats.Add(Bow);
+            Stats.Add(OffHand);
             AddFoodStats();
 
-            Defense = Armor.TotalDefense(Head, Body, Legs) + (int)Stats.Get(StatId.DefenseBonus);
+            Defense = Mathf.Max(0, Armor.TotalDefense(Head, Body, Legs, Hands, Feet) + (int)Stats.Get(StatId.DefenseBonus));
             if (Health != null)
             {
-                Health.SetMax(Life.Max, refill);
+                Health.SetMax(Life.Max + Stats.Get(StatId.LifeBonus), refill);
                 Health.Defense = Defense;
+                Health.Loudness = Stats.CostFactor(StatId.NoiseReduction);
                 Health.Fireproof = Stats.Get(StatId.Fireproof) > 0f;
                 Health.Unfreezable = Stats.Get(StatId.Unfreezable) > 0f;
-                Health.Ward.SetMax(BaseEnergyShield + Stats.Get(StatId.EnergyShield), refill);
+                // Nobody is born with an energy shield: only items and passives will give one.
+                Health.Ward.SetMax(Stats.Get(StatId.EnergyShield), refill);
             }
 
             Mana.SetMax(ManaModel.BaseMax + Stats.Get(StatId.ManaBonus), refill);
+            Mana.RegenPerSecond = ManaModel.BaseRegen * Stats.Multiplier(StatId.ManaRegen);
             if (refill) Stamina.Refill();
             Changed?.Invoke();
         }
+
+        /// <summary>Percent over the attack of the next blow, with a weapon (or bow) or with bare hands.</summary>
+        public float AttackPercent(bool armed) => Stats.AttackPercent(armed, Health != null ? Health.Current / Health.Max : 1f);
 
         private void AddFoodStats()
         {
@@ -185,25 +210,46 @@ namespace Zeldexile.Player
                 return false;
             }
 
-            if (!silent) AddLog($"Pegou: {weapon.Name}" + (weapon.Modifier != WeaponModifier.None ? $" ({weapon.ModifierText})" : ""));
-            if (equip || SlotFor(weapon.Kind) == null) Equip(weapon);
+            if (weapon.Traits?.Unique != null) UniquesFound.Add(weapon.Traits.Unique.Id);
+            if (!silent) AddLog($"Pegou: {weapon.Name}" + (weapon.Modifier != WeaponModifier.None ? $" ({weapon.ModifierText})" : "") + Summary(weapon.Traits));
+            // Found things go to a free place by themselves, but push nothing out of the hands.
+            if (equip || SlotFor(weapon.Kind) == null && Fits(weapon)) Equip(weapon);
             else Changed?.Invoke();
             return true;
         }
 
+        /// <summary>It can be taken up without putting away what the other hand holds.</summary>
+        private bool Fits(WeaponInstance item) =>
+            item.Kind == GearKind.Bow || (item.Kind == GearKind.Shield ? OffHand == null && WeaponInstance.Pair(Weapon, item) : WeaponInstance.Pair(item, OffHand));
+
         public WeaponInstance SlotFor(GearKind kind) => kind == GearKind.Bow ? Bow : kind == GearKind.Shield ? Shield : Weapon;
 
-        public void Equip(WeaponInstance weapon)
+        /// <summary>
+        /// Takes something up. A shield goes to the left hand, and so does a one-handed weapon when asked to; whatever
+        /// cannot stay beside it goes back to the bag.
+        /// </summary>
+        public void Equip(WeaponInstance weapon, bool left = false)
         {
             if (weapon == null || !Gear.Contains(weapon)) return;
-            switch (weapon.Kind)
+            if (weapon.Kind == GearKind.Bow) Bow = weapon;
+            else if (weapon == Weapon || weapon == OffHand)
             {
-                case GearKind.Bow: Bow = weapon; break;
-                case GearKind.Shield: Shield = weapon; break;
-                default: Weapon = weapon; break;
+                // Already in a hand: two weapons trade places when it is asked for in the other one.
+                if (SecondWeapon != null && left == (weapon == Weapon)) (Weapon, OffHand) = (OffHand, Weapon);
+            }
+            else if (weapon.Kind == GearKind.Shield || left && weapon.Hands == 1)
+            {
+                OffHand = weapon;
+                if (!WeaponInstance.Pair(Weapon, OffHand)) Weapon = null;
+                Promote();
+            }
+            else
+            {
+                Weapon = weapon;
+                if (!WeaponInstance.Pair(Weapon, OffHand)) OffHand = null;
             }
 
-            Changed?.Invoke();
+            Recalculate();
         }
 
         public void Unequip(GearKind kind)
@@ -211,11 +257,45 @@ namespace Zeldexile.Player
             switch (kind)
             {
                 case GearKind.Bow: Bow = null; break;
-                case GearKind.Shield: Shield = null; break;
-                default: Weapon = null; break;
+                case GearKind.Shield: if (Shield != null) OffHand = null; break;
+                default: Weapon = null; Promote(); break;
             }
 
-            Changed?.Invoke();
+            Recalculate();
+        }
+
+        /// <summary>Puts one thing back in the bag, whatever place it is in.</summary>
+        public void Unequip(WeaponInstance item)
+        {
+            if (item == null) return;
+            if (item == OffHand) OffHand = null;
+            else if (item == Bow) Bow = null;
+            else if (item == Weapon)
+            {
+                Weapon = null;
+                Promote();
+            }
+            else return;
+            Recalculate();
+        }
+
+        /// <summary>With the right hand empty, a weapon in the left one passes over: every swing starts from the right.</summary>
+        private void Promote()
+        {
+            if (Weapon != null || SecondWeapon == null) return;
+            Weapon = OffHand;
+            OffHand = null;
+        }
+
+        /// <summary>Fills every empty hand with the first usable thing of its kind in the bag.</summary>
+        public void TakeUpArms()
+        {
+            foreach (var kind in new[] { GearKind.Weapon, GearKind.Shield, GearKind.Bow })
+            {
+                if (SlotFor(kind) != null) continue;
+                var next = NextUsable(kind);
+                if (next != null && Fits(next)) Equip(next);
+            }
         }
 
         /// <summary>Removes a weapon from the pouch (broken, thrown or dropped) and hands the next one if it was in use.</summary>
@@ -223,17 +303,27 @@ namespace Zeldexile.Player
         {
             if (!Gear.Remove(weapon)) return;
             if (reason != null) AddLog(reason);
-            if (Weapon == weapon) Weapon = NextUsable(GearKind.Weapon);
+            if (Weapon == weapon)
+            {
+                Weapon = null;
+                Promote();
+                if (Weapon == null) Weapon = NextUsable(GearKind.Weapon);
+            }
             if (Bow == weapon) Bow = NextUsable(GearKind.Bow);
-            if (Shield == weapon) Shield = NextUsable(GearKind.Shield);
-            Changed?.Invoke();
+            if (OffHand == weapon) OffHand = NextUsable(weapon.Kind);
+            Recalculate();
         }
 
+        /// <summary>The first thing of a kind in the bag that works, is not in use and leaves the other hand as it is.</summary>
         private WeaponInstance NextUsable(GearKind kind)
         {
-            foreach (var w in Gear.Items(kind)) if (w.IsUsable) return w;
+            foreach (var w in Gear.Items(kind))
+                if (w.IsUsable && w != Weapon && w != OffHand && (kind == GearKind.Bow || NextFits(w))) return w;
             return null;
         }
+
+        private bool NextFits(WeaponInstance item) =>
+            item.Kind == GearKind.Shield ? WeaponInstance.Pair(Weapon, item) : Weapon == null ? WeaponInstance.Pair(item, OffHand) : WeaponInstance.Pair(Weapon, item);
 
         public void OnWeaponBroke(WeaponInstance weapon)
         {
@@ -243,9 +333,9 @@ namespace Zeldexile.Player
 
         public bool UpgradePouch(GearKind kind)
         {
-            var seeds = KorokSeeds;
-            if (!Gear.Upgrade(kind, ref seeds)) return false;
-            KorokSeeds = seeds;
+            var bells = Guizos;
+            if (!Gear.Upgrade(kind, ref bells)) return false;
+            Guizos = bells;
             AddLog($"Bolsa de {GearInventory.KindName(kind).ToLowerInvariant()}: +1 espaço.");
             Changed?.Invoke();
             return true;
@@ -270,12 +360,79 @@ namespace Zeldexile.Player
         public void GiveArmor(ArmorPiece piece, bool wear = false)
         {
             Wardrobe.Add(piece);
-            AddLog($"Pegou: {piece.Name}");
+            if (piece.Traits?.Unique != null) UniquesFound.Add(piece.Traits.Unique.Id);
+            AddLog($"Pegou: {piece.Name}" + Summary(piece.Traits));
             if (wear) Wear(piece);
             else Changed?.Invoke();
         }
 
-        public ArmorPiece Worn(ArmorSlot slot) => slot == ArmorSlot.Head ? Head : slot == ArmorSlot.Body ? Body : Legs;
+        private static string Summary(ItemTraits traits)
+        {
+            if (traits == null || traits.Rolled.Count == 0) return "";
+            var first = traits.Rolled[0];
+            var more = traits.Rolled.Count > 1 ? $" e mais {traits.Rolled.Count - 1}" : "";
+            return $" ({StatBlock.Describe(first.Stat, first.Value)}{more})";
+        }
+
+        /// <summary>Takes a piece out of the wardrobe for good.</summary>
+        public bool DiscardArmor(ArmorPiece piece)
+        {
+            if (!Wardrobe.Remove(piece)) return false;
+            AddLog($"Largou {piece.Name}.");
+            Changed?.Invoke();
+            return true;
+        }
+
+        // ---------- Raising items ----------
+
+        /// <summary>Ids of the unique items that already came into this journey.</summary>
+        public HashSet<string> UniquesFound { get; } = new HashSet<string>();
+        private readonly System.Random _forge = new System.Random();
+
+        /// <summary>The materials for this step are in the bag.</summary>
+        public bool CanPay(ItemRarity to, int power)
+        {
+            foreach (var (id, count) in ItemCraft.Cost(to, power))
+                if (Count(MaterialCatalog.Find(id)) < count) return false;
+            return true;
+        }
+
+        /// <summary>Common to magic, magic to rare. False when it goes no further (rare, unique) or something is missing.</summary>
+        public bool Raise(WeaponInstance weapon)
+        {
+            var power = ItemCraft.PowerOf(weapon);
+            return Pay(weapon.Rarity, power, to => ItemForge.Raise(weapon, to, _forge, power), () => weapon.Name);
+        }
+
+        public bool Raise(ArmorPiece piece)
+        {
+            var power = ItemCraft.PowerOf(piece);
+            return Pay(piece.Rarity, power, to => ItemForge.Raise(piece, to, _forge, power), () => piece.Name);
+        }
+
+        private bool Pay(ItemRarity from, int power, Func<ItemRarity, bool> raise, Func<string> after)
+        {
+            if (!(ItemCraft.Next(from) is ItemRarity to) || !CanPay(to, power) || !raise(to)) return false;
+            foreach (var (id, count) in ItemCraft.Cost(to, power)) TakeMaterial(MaterialCatalog.Find(id), count);
+            AddLog($"{ItemTraits.RarityName(to)}: {after()}");
+            Recalculate();
+            return true;
+        }
+
+        public ArmorPiece Worn(ArmorSlot slot) => slot == ArmorSlot.Head ? Head : slot == ArmorSlot.Body ? Body
+            : slot == ArmorSlot.Hands ? Hands : slot == ArmorSlot.Feet ? Feet : Legs;
+
+        private void Put(ArmorSlot slot, ArmorPiece piece)
+        {
+            switch (slot)
+            {
+                case ArmorSlot.Head: Head = piece; break;
+                case ArmorSlot.Body: Body = piece; break;
+                case ArmorSlot.Hands: Hands = piece; break;
+                case ArmorSlot.Feet: Feet = piece; break;
+                default: Legs = piece; break;
+            }
+        }
 
         public void Wear(ArmorPiece piece)
         {
@@ -283,13 +440,7 @@ namespace Zeldexile.Player
             var current = Worn(piece.Slot);
             if (current != null && !Wardrobe.Contains(current)) Wardrobe.Add(current);
             Wardrobe.Remove(piece);
-            switch (piece.Slot)
-            {
-                case ArmorSlot.Head: Head = piece; break;
-                case ArmorSlot.Body: Body = piece; break;
-                default: Legs = piece; break;
-            }
-
+            Put(piece.Slot, piece);
             Recalculate();
         }
 
@@ -298,13 +449,7 @@ namespace Zeldexile.Player
             var current = Worn(slot);
             if (current == null) return;
             Wardrobe.Add(current);
-            switch (slot)
-            {
-                case ArmorSlot.Head: Head = null; break;
-                case ArmorSlot.Body: Body = null; break;
-                default: Legs = null; break;
-            }
-
+            Put(slot, null);
             Recalculate();
         }
 
@@ -384,17 +529,17 @@ namespace Zeldexile.Player
             return true;
         }
 
-        public void AddKorokSeeds(int amount)
+        public void AddGuizos(int amount)
         {
-            KorokSeeds += amount;
-            AddLog($"+{amount} semente(s) Korok");
+            Guizos += amount;
+            AddLog(amount == 1 ? "+1 guizo" : $"+{amount} guizos");
             Changed?.Invoke();
         }
 
-        public void AddRupees(int amount)
+        public void AddSolares(int amount)
         {
-            Rupees = Mathf.Max(0, Rupees + amount);
-            AddLog(amount >= 0 ? $"+{amount} rupees" : $"{amount} rupees");
+            Solares = Mathf.Max(0, Solares + amount);
+            AddLog(amount >= 0 ? $"+{amount} solares" : $"−{-amount} solares");
             Changed?.Invoke();
         }
 
@@ -405,5 +550,6 @@ namespace Zeldexile.Player
         }
 
         public void Announce(string message) => Announced?.Invoke(message);
+        public void Tell(string title, string text) => Told?.Invoke(title, Heroes.Fit(text));
     }
 }

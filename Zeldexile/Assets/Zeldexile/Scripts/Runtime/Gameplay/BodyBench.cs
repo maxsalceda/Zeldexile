@@ -820,6 +820,7 @@ namespace Zeldexile.Gameplay
                 // Landed on the skin by now (the drift check stays horizontal).
                 _home.y = _motor.transform.position.y;
                 // Every slot filled: the game's sword and shield plus a bow.
+                _world.Player.TakeUpArms();
                 _world.Player.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.Bow, 1)), equip: true, silent: true);
                 // Always the same frames, whatever was asked: a subset only skips writing images, and stops after its last one.
                 foreach (var gear in new[] { true, false })
@@ -993,7 +994,8 @@ namespace Zeldexile.Gameplay
                                  ("arco", n => CharacterRig.Classify(n) == GearPart.BowBack),
                                  ("bolsa", n => n == "Bolsa")
                              })
-                        if (!shown.Exists(n => test(n))) _errors.Add("com equipamento falta " + label);
+                        // The first hero carried a satchel of his own; Kaya starts with no accessory.
+                        if (!shown.Exists(n => test(n)) && (label != "bolsa" || _rig.Bag != null)) _errors.Add("com equipamento falta " + label);
                 }
                 else if (shown.Count > 0) _errors.Add("sem equipamento ainda aparecem: " + string.Join(", ", shown));
 

@@ -93,9 +93,32 @@ void ZxLodGrain(float3 root, float3 world)
     clip(min(s.x - n, n - s.y));
 }
 
+// Under water nothing flutters: a slow swell travels up each stem and across the meadow, and what a swimmer passes
+// through leans out of the way.
+float3 ZxCurrent(float3 root, float3 world, float weight)
+{
+    float t = _Time.y;
+    float h = max(0.0, world.y - root.y);
+    float reach = weight * h / (1.0 + 0.16 * h);
+    float roll = dot(root.xz, float2(0.19, 0.13));
+    float own = ZxHash(floor(root.xz * 1.3) + 2.0) * 3.0;
+    float drift = (ZxNoise(root.xz * 0.05 + t * 0.05) - 0.35) * 0.30;
+    float a = sin(t * 0.62 + roll - h * 0.62 + own * 0.35), b = sin(t * 0.91 + roll * 1.6 - h * 1.05 + own);
+    float3 shift = float3(0.83, 0, 0.55) * (a * 0.115 + drift) + float3(-0.55, 0, 0.83) * (b * 0.075);
+    shift *= reach;
+    float3 from = world - (_ZxPlayerPos.xyz + float3(0, 0.8, 0));
+    from.y *= 0.8;
+    float d = length(from);
+    if (_ZxPlayerPos.w > 0.5 && d < 1.5)
+        shift.xz += from.xz / max(length(from.xz), 0.15) * pow(1.0 - d / 1.5, 1.4) * 0.62 * weight * saturate(h * 2.0);
+    shift.y -= dot(shift.xz, shift.xz) / max(0.6, 2.0 * h);
+    return shift;
+}
+
 // World-space offset for a vertex: slow gusts rolling across the valley plus a light flutter of the leaves.
 float3 ZxFoliageWind(float3 root, float3 world, float weight)
 {
+    if (_WindStrength < 0.0) return ZxCurrent(root, world, weight);
     float t = _Time.y;
     float gust = ZxNoise(root.xz * 0.045 - _ZxAirTravel.xy * 0.55);
     float sway = (gust - 0.3) * (0.55 + _ZxWind.z * 0.8);
@@ -126,7 +149,7 @@ float3 ZxFoliageTint(float3 root)
     float h = ZxHash(floor(root.xz * 0.73) + 0.5);
     float grove = ZxNoise(root.xz * 0.019);
     float warmth = smoothstep(0.25, 0.77, grove * 0.7 + h * 0.3);
-    return lerp(float3(0.51, 0.83, 1.46), float3(1.16, 1.0, 0.84), warmth) * (0.88 + h * 0.17);
+    return lerp(float3(0.72, 0.93, 1.06), float3(1.17, 1.02, 0.72), warmth) * (0.90 + h * 0.15);
 }
 
 #endif

@@ -13,7 +13,7 @@ namespace Zeldexile.UI
     public sealed class WorldMap
     {
         /// <summary>Order of the cells in icones.png.</summary>
-        private enum Icon { Lookout, Tree, Falls, Bridge, Ruins, Camp, Traveller, Sight, None }
+        private enum Icon { Lookout, Tree, Falls, Bridge, Ruins, Camp, Traveller, Sight, Tavern, House, Cave, None }
 
         private sealed class Sheet
         {
@@ -28,6 +28,8 @@ namespace Zeldexile.UI
             public Vector2 At;
             public string Name, Note;
             public Icon Icon;
+            /// <summary>Height, in meters, of the drawing the place already has in the painting; 0 without one.</summary>
+            public float Painted;
             public bool Water;
             /// <summary>Streams are written along their course; 0 for everything else.</summary>
             public float Turn;
@@ -107,13 +109,13 @@ namespace Zeldexile.UI
         {
             var origin = new Vector2(region.originX, region.originZ);
             foreach (var mark in region.landmarks)
-                _places.Add(new Place { At = origin + new Vector2(mark.u, mark.v), Name = mark.name, Note = mark.note, Icon = IconOf(mark.kind) });
+                _places.Add(new Place { At = origin + new Vector2(mark.u, mark.v), Name = mark.name, Note = mark.note, Icon = IconOf(mark.kind), Painted = Drawing(mark.kind) });
             foreach (var poi in region.pois)
             {
                 var at = origin + new Vector2(poi.u, poi.v);
                 // A ruin standing on a rock already names that spot.
                 if (_places.Exists(p => (p.At - at).sqrMagnitude < 144f)) continue;
-                _places.Add(new Place { At = at, Name = poi.name, Note = poi.note, Icon = IconOf(poi.kind) });
+                _places.Add(new Place { At = at, Name = poi.name, Note = poi.note, Icon = IconOf(poi.kind), Painted = Drawing(poi.kind) });
             }
 
             if (region.lake?.shore != null && region.lake.shore.Length > 2)
@@ -148,7 +150,12 @@ namespace Zeldexile.UI
                 case "arvore_ancia": return Icon.Tree;
                 case "cachoeira": return Icon.Falls;
                 case "ponte": return Icon.Bridge;
-                case "ruinas": return Icon.Ruins;
+                case "ruinas":
+                case "sete_sinos": return Icon.Ruins;
+                case "taberna": return Icon.Tavern;
+                case "casarao":
+                case "paiol": return Icon.House;
+                case "gruta": return Icon.Cave;
                 case "acampamento": return Icon.Camp;
                 default: return Icon.None;
             }
@@ -370,10 +377,24 @@ namespace Zeldexile.UI
         }
 
         /// <summary>Height, in meters, of the drawing a place already has in the painting (pintar_mapa.py); 0 without one.</summary>
-        private static float Painted(Icon icon) => icon == Icon.Tree ? 66f : icon == Icon.Ruins || icon == Icon.Camp ? 24f : 0f;
+        private static float Drawing(string kind)
+        {
+            switch (kind)
+            {
+                case "arvore_ancia": return 66f;
+                case "sete_sinos": return 44f;
+                case "gruta": return 27f;
+                case "taberna":
+                case "casarao": return 25f;
+                case "ruinas":
+                case "acampamento":
+                case "paiol": return 24f;
+                default: return 0f;
+            }
+        }
 
         /// <summary>A seal sits over the middle of the drawing it stands for.</summary>
-        private Vector2 SealAt(Place p) => ToScreen(p.At + new Vector2(0f, Painted(p.Icon) * 0.36f));
+        private Vector2 SealAt(Place p) => ToScreen(p.At + new Vector2(0f, p.Painted * 0.36f));
 
         private void DrawMist(Rect full, float shown)
         {
@@ -409,7 +430,7 @@ namespace Zeldexile.UI
                 if (!_dragging && (pointer - at).sqrMagnitude < seal * seal * 0.25f) touched = i;
                 var size = touched == i ? seal * 1.16f : seal;
                 // Close enough, the painting speaks for itself.
-                if (Painted(_places[i].Icon) * _scale < seal) Cell(_places[i].Icon, Around(at, size, size));
+                if (_places[i].Painted * _scale < seal) Cell(_places[i].Icon, Around(at, size, size));
             }
 
             foreach (var p in _places)
@@ -551,7 +572,7 @@ namespace Zeldexile.UI
         private static Rect Around(Vector2 p, float w, float h) => new Rect(p.x - w * 0.5f, p.y - h * 0.5f, w, h);
 
         private void Cell(Icon icon, Rect r) =>
-            GUI.DrawTextureWithTexCoords(r, (Texture2D)_icons.asset, new Rect((int)icon % 4 * 0.25f, 0.5f - (int)icon / 4 * 0.5f, 0.25f, 0.5f));
+            GUI.DrawTextureWithTexCoords(r, (Texture2D)_icons.asset, new Rect((int)icon % 4 * 0.25f, 0.75f - (int)icon / 4 * 0.25f, 0.25f, 0.25f));
 
         private static void Fill(Rect r, Color color)
         {

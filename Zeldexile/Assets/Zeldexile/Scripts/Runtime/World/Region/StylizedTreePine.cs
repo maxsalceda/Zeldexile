@@ -26,8 +26,8 @@ namespace Zeldexile.World.Region
 
             var b = new Builder();
             var low = NaturePalette.Slot("barkdark");
-            var dark = Leaf("cypress", 0.62f, 0.74f, 0.98f);
-            var mid = Leaf("cypress", 1.02f, 1.08f, 1.05f);
+            var dark = Leaf("cypress", 0.74f, 0.78f, 0.72f);
+            var mid = Leaf("cypress", 1.14f, 1.08f, 0.82f);
             var light = Leaf("leaf", 0.98f, 1.04f, 0.86f);
             var heart = Axis(height * 0.45f);
 

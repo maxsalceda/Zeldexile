@@ -19,6 +19,8 @@ namespace Zeldexile.World.Region
         private void Update()
         {
             if (World == null || World.Player == null || World.Motor == null) return;
+            // The free camera keeps itself inside.
+            if (!World.Motor.enabled) return;
             var p = World.Player.transform.position - World.Origin;
             var data = World.Data;
 
@@ -39,48 +41,9 @@ namespace Zeldexile.World.Region
         }
     }
 
-    /// <summary>White spray at the foot of a waterfall.</summary>
+    /// <summary>The material every soft particle shares (dust, rain, spray, fire).</summary>
     public static class WaterSpray
     {
-        public static GameObject Create(Transform parent, Vector3 position)
-        {
-            var go = new GameObject("Borrifo");
-            go.transform.SetParent(parent, false);
-            go.transform.position = position;
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = ps.main;
-            main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.8f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.3f, 0.7f);
-            main.startColor = new Color(1f, 1f, 1f, 0.55f);
-            main.gravityModifier = 0.25f;
-            main.maxParticles = 60;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            var emission = ps.emission;
-            emission.rateOverTime = 22f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 35f;
-            shape.radius = 1.2f;
-            go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
-            var size = ps.sizeOverLifetime;
-            size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.4f));
-            var color = ps.colorOverLifetime;
-            color.enabled = true;
-            var gradient = new Gradient();
-            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0.6f, 0f), new GradientAlphaKey(0f, 1f) });
-            color.color = gradient;
-            var renderer = go.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = SoftMaterial(new Color(1f, 1f, 1f, 0.7f));
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            ps.Play();
-            return go;
-        }
-
         private static Material _material;
 
         /// <summary>Soft round particles (no texture needed).</summary>

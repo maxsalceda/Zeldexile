@@ -11,9 +11,9 @@ namespace Zeldexile.World.Region
     {
         internal static readonly (float du, float dv, float yaw)[] Seats = { (2.6f, 0.4f, 80f), (-0.6f, 2.7f, 175f) };
 
-        public static int Build(Transform fire, RegionWorld world)
+        public static int Build(Transform fire, RegionWorld world, RegionWorld wild = null, System.Func<Vector3, float> floor = null)
         {
-            var model = new CampCraft(world, fire.position);
+            var model = new CampCraft(world, fire.position) { Wild = wild, Floor = floor };
             model.Hearth();
             if (world != null) model.Shelter();
             model.Air();
@@ -21,7 +21,7 @@ namespace Zeldexile.World.Region
             look.Material = new Material(Shader.Find("Zeldexile/Camp")) { name = "Lona, cobre e brasa" };
             look.AirMaterial = new Material(Shader.Find("Zeldexile/CampAir")) { name = "Calor e sombras de contato" };
             look.Camp = Mount(fire, model.Solid, look.Material, "Pouso dos viajantes", true);
-            look.Flame = Mount(fire, model.Flames, look.Material, "Labaredas", false);
+            look.Flame = Mount(fire, model.Flames, FireLook.Flames, "Labaredas", false);
             look.Glow = Mount(fire, model.Haze, look.AirMaterial, "Halo das brasas", false);
             look.Fire = Lamp(fire, "Luz da fogueira", Vector3.up * 0.57f, 6.5f, new Color(1f, 0.52f, 0.19f));
             if (world != null) look.Lantern = Lamp(fire, "Lampião do abrigo", model.LampPosition, 3.6f, new Color(1f, 0.70f, 0.33f));
@@ -140,7 +140,7 @@ namespace Zeldexile.World.Region
             main.prewarm = true;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.72f, steam ? 1.42f : 1.19f);
             main.startSpeed = steam ? new ParticleSystem.MinMaxCurve(0.32f, 0.58f) : new ParticleSystem.MinMaxCurve(0.74f, 1.66f);
-            main.startSize = steam ? new ParticleSystem.MinMaxCurve(0.142f, 0.31f) : new ParticleSystem.MinMaxCurve(0.013f, 0.038f);
+            main.startSize = steam ? new ParticleSystem.MinMaxCurve(0.20f, 0.40f) : new ParticleSystem.MinMaxCurve(0.013f, 0.038f);
             main.maxParticles = 32;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             var emission = ps.emission;
@@ -159,11 +159,12 @@ namespace Zeldexile.World.Region
             var a = steam ? new Color(1f, 0.94f, 0.83f) : new Color(1f, 0.99f, 0.52f);
             var b = steam ? new Color(0.91f, 0.94f, 1f) : new Color(1f, 0.22f, 0.03f);
             g.SetKeys(new[] { new GradientColorKey(a, 0f), new GradientColorKey(b, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(steam ? 0.23f : 1f, 0.2f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(steam ? 0.36f : 1f, 0.2f), new GradientAlphaKey(0f, 1f) });
             color.color = g;
             var renderer = go.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = WaterSpray.SoftMaterial(Color.white);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
+            if (steam) FireLook.Smoke(ps);
             var drift = ps.velocityOverLifetime;
             drift.enabled = true;
             drift.space = ParticleSystemSimulationSpace.World;

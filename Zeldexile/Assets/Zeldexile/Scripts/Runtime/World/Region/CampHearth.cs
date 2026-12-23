@@ -42,39 +42,40 @@ namespace Zeldexile.World.Region
                 Lump(coal, V(0.126f, 0.06f, 0.083f), Char, 52f * i, 0.2f, 6);
                 Lump(coal + Y * 0.045f, V(0.083f, 0.022f, 0.048f), ember, 52f * i, 0.16f, 6);
             }
-            for (int i = 0; i < 16; i++)
-            {
-                var outward = Radial(i * Tau / 16f + Roll(-0.081f, 0.081f));
-                float reach = i % 5 == 0 ? 0.34f : Roll(0.15f, 0.31f);
-                float height = i % 5 == 0 ? Roll(0.42f, 0.62f) : Roll(0.18f, 0.46f);
-                Tongue(outward * reach + Y * Roll(0.086f, 0.15f), outward, Roll(0.071f, 0.13f), height);
-            }
-            Tongue(Y * 0.122f, Back, 0.24f, 0.41f);
+            Blaze(Y * 0.10f, 0.36f, 0.36f, 0.92f);
             Tripod();
             Kettle();
             if (_world != null) Seats();
         }
 
-        // Tapered three-dimensional tongues have independent timing. The shader
-        // distorts their crests in the breeze while the bases stay on the coals.
-        private void Tongue(Vector3 root, Vector3 outward, float width, float height)
+        // One flame: a card that turns to the eye, all its corners at its foot. Flame.shader opens it and gives it its shape.
+        private void Lick(Vector3 root, float half, float height)
         {
-            const int steps = 8, sides = 8;
-            float phase = Roll(0f, Tau);
-            var mark = new Vector4(phase, height, 0f, 0f);
-            var colour = new Color(1f, 0.7f, 0.08f, 0.9f);
-            for (int j = 0; j <= steps; j++)
+            var mark = new Vector4(Roll(0f, Tau), height, half, 0f);
+            int a = Flames.Add(root, Y, Color.white, mark, new Vector2(-1f, 0f));
+            Flames.Add(root, Y, Color.white, mark, new Vector2(-1f, 1f));
+            Flames.Add(root, Y, Color.white, mark, new Vector2(1f, 1f));
+            Flames.Add(root, Y, Color.white, mark, new Vector2(1f, 0f));
+            Flames.Triangles.AddRange(new[] { a, a + 1, a + 2, a, a + 2, a + 3 });
+        }
+
+        /// <summary>A small flame of its own: a candle, a torch, the mouth of a stove.</summary>
+        private void Tongue(Vector3 root, float width, float height) => Lick(root - Y * (height * 0.06f), width * 1.9f, height * 1.2f);
+
+        /// <summary>A fire over its fuel: a tall body in the middle, others around it at their own pace, licks along the edge.</summary>
+        private void Blaze(Vector3 at, float reachX, float reachZ, float height)
+        {
+            float reach = Mathf.Sqrt(reachX * reachZ);
+            Lick(at, reach * 1.25f, height);
+            for (int i = 0; i < 4; i++)
             {
-                float v = (float)j / steps;
-                float r = width * (0.57f + 0.60f * Mathf.Sin(v * Mathf.PI)) * Mathf.Pow(1f - v * 0.993f, 0.82f);
-                var center = root + Y * (height * v) + outward * (0.062f * v + 0.018f * Mathf.Sin(phase + v * 7.2f));
-                for (int i = 0; i <= sides; i++)
-                {
-                    float u = (float)i / sides;
-                    var n = Radial(u * Tau + phase + v * 0.71f);
-                    int a = Flames.Add(center + n * r, n, colour, mark, new Vector2(u, v));
-                    if (i > 0 && j > 0) Quad(Flames, a - sides - 2, a - 1, a, a - sides - 1);
-                }
+                var d = Radial(i * Tau / 4f + 0.6f);
+                Lick(at + V(d.x * reachX, 0f, d.z * reachZ) * 0.46f - Y * 0.02f, reach * Roll(0.72f, 0.88f), height * Roll(0.62f, 0.80f));
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                var d = Radial(i * Tau / 7f + 0.2f);
+                Lick(at + V(d.x * reachX, 0f, d.z * reachZ) * Roll(0.78f, 0.98f) - Y * 0.03f, reach * Roll(0.34f, 0.46f), height * Roll(0.26f, 0.44f));
             }
         }
 

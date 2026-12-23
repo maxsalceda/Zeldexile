@@ -32,11 +32,15 @@ namespace Zeldexile.Player
         /// <summary>Raised when an action starts, with its kind (drives the matching animation).</summary>
         public event Action<ActionKind> Acted;
 
-        public bool Guarding => Input.GuardHeld && Character.Shield != null && Character.Shield.IsUsable && Motor.IsGrounded;
+        /// <summary>Holding the guard button does raise something: with both hands on a weapon, or none, there is no shield.</summary>
+        public bool CanGuard => Character.Shield != null && Character.Shield.IsUsable;
+        public bool Guarding => Input.GuardHeld && CanGuard && Motor.IsGrounded;
         /// <summary>A tap of the aim button is a sword attack; held this long with a bow, it draws the bow instead.</summary>
         private const float AimHoldSeconds = 0.22f;
 
         public bool Aiming => BowUsable && Input.BowAimHeld && _aimHeldSince >= 0f && Time.time - _aimHeldSince >= AimHoldSeconds;
+        /// <summary>The blow button is down with a bow at hand: held a little longer, it draws the bow.</summary>
+        internal bool DrawingBow => BowUsable && Input.BowAimHeld;
         private bool BowUsable => Character.Bow != null && Character.Bow.IsUsable;
 
         /// <summary>Seconds after a heavy attack starts at which each of its strikes lands (set by the world from the animator).</summary>
@@ -45,6 +49,8 @@ namespace Zeldexile.Player
         public System.Func<float> HeavyDuration;
         /// <summary>Length of the animation just started by <see cref="Acted"/>: the next swing waits for it.</summary>
         public System.Func<float> ActionSeconds;
+        /// <summary>Seconds after a kick starts at which its foot lands.</summary>
+        public System.Func<float> KickHitTime;
         /// <summary>Weapon drawn: a few seconds after an attack, while guarding, or with a target locked.</summary>
         public bool InCombatStance => Time.time < _stanceUntil || Guarding || (Targeting != null && Targeting.Target != null);
         public int Combo { get; private set; }
@@ -92,11 +98,41 @@ namespace Zeldexile.Player
 
         private float _nextAttack;
         private float _lastSwing = -10f;
-        private readonly List<(float at, float multiplier, bool last)> _pendingHits = new List<(float, float, bool)>();
+        /// <summary>Blows already thrown that have not landed yet.</summary>
+        public int PendingHits => _pendingHits.Count;
+        private readonly List<(float at, float multiplier, bool last, WeaponInstance with)> _pendingHits = new List<(float, float, bool, WeaponInstance)>();
+        private float _kickUntil = -1f;
         private float _aimHeldSince = -1f;
         private float _parryUntil = -1f;
         private float _nextShot;
         private float _stanceUntil = -10f;
+
+        /// <summary>On one foot: the hero stays where he is while a kick goes out and comes back.</summary>
+        public bool Kicking => Time.time < _kickUntil && Motor.IsGrounded && !Motor.Dodging;
+
+        /// <summary>A kick that something else took over (a rune, a fall in battle) no longer lands.</summary>
+        public void DropKick()
+        {
+            if (Time.time >= _kickUntil) return;
+            _kickUntil = -1f;
+            _pendingHits.Clear();
+        }
+
+        private void Strike(float delay, float power, bool last) =>
+            _pendingHits.Add((Time.time + delay, power, last, Usable(Character.Weapon)));
+
+        /// <summary>Seconds between the blow of the right hand and the one of a second weapon behind it.</summary>
+        private const float SecondBlowDelay = 0.1f;
+
+        /// <summary>A blow of the blade in hand, followed by the second weapon when there is one.</summary>
+        private void Cut(float delay, float power, bool last)
+        {
+            Strike(delay, power, last);
+            var second = Usable(Character.SecondWeapon);
+            if (second != null) _pendingHits.Add((Time.time + delay + SecondBlowDelay, power * DamageRules.SecondWeaponMultiplier, last, second));
+        }
+
+        private static WeaponInstance Usable(WeaponInstance weapon) => weapon != null && weapon.IsUsable ? weapon : null;
 
         private void Act(ActionKind kind)
         {
@@ -116,6 +152,7 @@ namespace Zeldexile.Player
                 _evading = true;
                 _strikeOnLanding = _heavyOnLanding = false;
                 _comboQueued = _attackQueued = _heavyQueued = false;
+                _kickUntil = -1f;
                 _pendingHits.Clear();
                 _nextAttack = Time.time;
                 Combo = 0;
@@ -126,9 +163,10 @@ namespace Zeldexile.Player
             for (var i = _pendingHits.Count - 1; i >= 0; i--)
             {
                 if (Time.time < _pendingHits[i].at) continue;
-                var (_, power, last) = _pendingHits[i];
+                var (_, power, last, with) = _pendingHits[i];
                 _pendingHits.RemoveAt(i);
-                ResolveSwing(power, last);
+                // A blow belongs to what threw it: a sword picked up in the middle of a kick does not land it.
+                if (with == Usable(Character.Weapon) || with != null && with == Usable(Character.SecondWeapon)) ResolveSwing(with, power, last);
             }
 
             UpdateSword();
@@ -218,15 +256,19 @@ namespace Zeldexile.Player
             _nextAttack = Time.time + cooldown;
             _lastSwing = Time.time;
             Combo++;
+            // The last swing of a one-handed combo (double damage) is the captured sword kick.
+            var last = Combo % (weapon?.Definition.ComboHits ?? 3) == 0;
+            // It needs a foot on the ground, the room to stand up and the time to go out and back.
+            var finisher = cls == WeaponClass.OneHanded && last && CanKick && !Character.CounterActive;
             // With both hands the whole captured combo plays, so every cut of it lands.
             var cuts = cls == WeaponClass.TwoHanded ? HeavyHitTimes?.Invoke() : null;
             if (cuts != null && cuts.Length > 0)
-                for (var i = 0; i < cuts.Length; i++) _pendingHits.Add((Time.time + cuts[i], 1f, i == cuts.Length - 1));
-            else _pendingHits.Add((Time.time + swingDelay, 1f, Combo % (weapon?.Definition.ComboHits ?? 3) == 0));
-            // The last swing of a one-handed combo (double damage) is the captured sword kick.
-            var finisher = cls == WeaponClass.OneHanded && Combo % (weapon?.Definition.ComboHits ?? 3) == 0;
-            Act(cls == WeaponClass.TwoHanded ? ActionKind.SlashHeavy : cls == WeaponClass.Spear ? ActionKind.Thrust
-                : finisher ? ActionKind.Kick : ActionKind.SlashLight);
+                for (var i = 0; i < cuts.Length; i++) Strike(cuts[i], 1f, i == cuts.Length - 1);
+            else if (!finisher) Cut(swingDelay, 1f, last);
+            if (finisher) Kick(weapon == null ? HeavyPower : 1f);
+            else
+                Act(cls == WeaponClass.TwoHanded ? ActionKind.SlashHeavy : cls == WeaponClass.Spear ? ActionKind.Thrust
+                    : weapon == null ? ActionKind.Punch : ActionKind.SlashLight);
             // Let the animation end before the next one starts (a Flurry Rush may still cut the quick ones short).
             if (ActionSeconds != null && (!Character.CounterActive || cls == WeaponClass.TwoHanded))
                 _nextAttack = Mathf.Max(_nextAttack, Time.time + ActionSeconds());
@@ -265,7 +307,13 @@ namespace Zeldexile.Player
                 }
             }
 
-            if (Rig != null && Rig.HeavyAttack != null && weapon?.Class != WeaponClass.Spear)
+            if (weapon == null)
+            {
+                HeavyKick();
+                return;
+            }
+
+            if (Rig != null && Rig.HeavyAttack != null && weapon.Class != WeaponClass.Spear)
             {
                 if (Motor.IsGrounded && !ClipRunning && Time.time >= _nextAttack) StartHeavy();
                 return;
@@ -279,8 +327,39 @@ namespace Zeldexile.Player
             _nextAttack = Time.time + duration;
             _lastSwing = Time.time;
             Combo = 0;
-            for (var i = 0; i < times.Length; i++) _pendingHits.Add((Time.time + times[i], 1.2f, i == times.Length - 1));
+            for (var i = 0; i < times.Length; i++) Cut(times[i], 1.2f, i == times.Length - 1);
             Act(ActionKind.SlashHeavy);
+            FaceTarget();
+        }
+
+        private bool CanKick => Motor.IsGrounded && Motor.CrouchWeight < 0.1f;
+
+        /// <summary>The captured kick: it lands when the foot gets there, not when a blade would, and plants the other one.</summary>
+        private void Kick(float power)
+        {
+            Strike(KickHitTime?.Invoke() ?? swingDelay, power, true);
+            Act(ActionKind.Kick);
+            _kickUntil = Time.time + (ActionSeconds?.Invoke() ?? 1.3f) * 0.86f;
+        }
+
+        /// <summary>
+        /// With nothing in the hand the heavy attack is the kick that ends the bare-handed combo, with its strength; crouched,
+        /// where no leg can go out, a slow punch with the whole back behind it.
+        /// </summary>
+        private void HeavyKick()
+        {
+            if (Time.time < _nextAttack || !Motor.IsGrounded) return;
+            _nextAttack = Time.time + 0.8f;
+            _lastSwing = Time.time;
+            Combo = 0;
+            if (CanKick) Kick(HeavyPower);
+            else
+            {
+                Strike(swingDelay, HeavyPower, true);
+                Act(ActionKind.Punch);
+            }
+
+            if (ActionSeconds != null) _nextAttack = Mathf.Max(_nextAttack, Time.time + ActionSeconds());
             FaceTarget();
         }
 
@@ -314,7 +393,7 @@ namespace Zeldexile.Player
             Combo = step == ClipAction.Attack1 ? 1 : 2;
             var strikes = clip.Strikes.Count > 0 ? clip.Strikes : new List<float> { clip.Duration * 0.4f };
             for (var i = 0; i < strikes.Count; i++)
-                _pendingHits.Add((Time.time + strikes[i], 1f, step == ClipAction.Attack2 && i == strikes.Count - 1));
+                Cut(strikes[i], 1f, step == ClipAction.Attack2 && i == strikes.Count - 1);
             _nextAttack = Time.time + clip.Duration;
             FaceTarget();
         }
@@ -335,7 +414,7 @@ namespace Zeldexile.Player
             _stanceUntil = Time.time + 4f;
             Combo = 0;
             for (var i = 0; i < clip.Strikes.Count; i++)
-                _pendingHits.Add((Time.time + clip.Strikes[i], HeavyPower, i == clip.Strikes.Count - 1));
+                Cut(clip.Strikes[i], HeavyPower, i == clip.Strikes.Count - 1);
             _nextAttack = Time.time + clip.Duration;
             FaceTarget();
         }
@@ -408,7 +487,7 @@ namespace Zeldexile.Player
             if (CurrentClip != ClipAction.None && !ClipRunning) EndClip(false);
 
             if (CurrentClip != ClipAction.None || !hasSword || !Motor.IsGrounded) return;
-            if (Sword == SwordState.Sheathed && (locked || _attackQueued || _heavyQueued))
+            if (Sword == SwordState.Sheathed && (locked && !Input.Sprint && !DrawingBow || _attackQueued || _heavyQueued))
             {
                 StartDraw();
                 return;
@@ -455,23 +534,29 @@ namespace Zeldexile.Player
             }
         }
 
+        /// <summary>The chance comes only from gear; with none the dice stay untouched.</summary>
+        private bool RollCritical()
+        {
+            var chance = Character.Stats.Get(StatId.CriticalChance);
+            return chance > 0f && UnityEngine.Random.value * 100f < chance;
+        }
+
         private void FaceTarget()
         {
-            if (Targeting == null || Targeting.Target == null) return;
+            if (Targeting == null || !Targeting.Faced) return;
             var to = Targeting.Target.transform.position - transform.position;
             to.y = 0f;
             if (to.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
         }
 
-        private void ResolveSwing(float power, bool lastOfCombo)
+        internal void ResolveSwing(WeaponInstance weapon, float power, bool lastOfCombo)
         {
-            var weapon = Character.Weapon;
-            if (weapon != null && !weapon.IsUsable) weapon = null;
             var cls = weapon?.Class ?? WeaponClass.OneHanded;
             var reach = cls == WeaponClass.Spear ? 2.8f : cls == WeaponClass.TwoHanded ? 2.2f : 1.7f;
 
             var center = transform.position + Vector3.up * 1f + transform.forward * reach * 0.55f;
             var count = Physics.OverlapSphereNonAlloc(center, reach * 0.7f, Buffer, Physics.AllLayers, QueryTriggerInteraction.Collide);
+            World.Region.LooseProp.Swing(transform.position + Vector3.up * 1.05f, transform.forward, center, reach * 0.7f, weapon != null, power);
             var targets = new List<Health>();
             for (var i = 0; i < count; i++)
             {
@@ -491,26 +576,37 @@ namespace Zeldexile.Player
             HitResult hit;
             if (weapon != null)
             {
-                hit = weapon.Strike(power, Character.Stats.Get(StatId.AttackPercent), lastOfCombo);
+                hit = weapon.Strike(power, Character.AttackPercent(true), lastOfCombo);
             }
             else
             {
-                hit = new HitResult { Damage = DamageRules.Dealt((int)unarmedAttack, power, Character.Stats.Get(StatId.AttackPercent)) };
+                hit = new HitResult { Damage = DamageRules.Dealt((int)(unarmedAttack + Character.Stats.Get(StatId.UnarmedAttack)), power, Character.AttackPercent(false)) };
             }
 
+            var element = weapon != null && Character.Stats.Get(StatId.BurningBlows) > 0f ? Element.Fire : Element.None;
+            var fed = false;
             foreach (var target in targets)
             {
                 var multiplier = 1f;
                 var sneak = target.TryGetComponent<IAwareness>(out var awareness) && !awareness.IsAware;
                 if (sneak) multiplier *= DamageRules.SneakMultiplier;
                 if (target.IsFrozen) multiplier *= DamageRules.FrozenMultiplier;
+                var lucky = RollCritical();
+                if (lucky) multiplier *= DamageRules.CriticalMultiplier;
                 var damage = Mathf.Max(1f, Mathf.Round(hit.Damage * multiplier));
                 var before = target.Current + target.Temporary;
-                target.TakeDamage(damage, Element.None, direction: target.transform.position - transform.position);
+                target.TakeDamage(damage, element, direction: target.transform.position - transform.position);
                 var dealt = before - (target.Current + target.Temporary);
                 if (dealt > 0f)
                 {
-                    ImpactResolver.NotifyDamaged(target, dealt, new ElementalImpact { Element = Element.None, Position = center, Owner = gameObject }, sneak || hit.Critical);
+                    // Once per swing, however many it found.
+                    if (!fed && Character.Health != null && target.TryGetComponent<EnemyBrain>(out _))
+                    {
+                        fed = true;
+                        Character.Health.Heal(Character.Stats.Get(StatId.LifeOnHit));
+                    }
+
+                    ImpactResolver.NotifyDamaged(target, dealt, new ElementalImpact { Element = element, Position = center, Owner = gameObject }, sneak || lucky || hit.Critical);
                     if (target.TryGetComponent<IKnockbackReceiver>(out var receiver))
                     {
                         var dir = target.transform.position - transform.position;
@@ -528,8 +624,8 @@ namespace Zeldexile.Player
         private void Throw()
         {
             var weapon = Character.Weapon;
-            if (weapon == null || weapon.Definition.Anchor || !weapon.IsUsable) return;
-            var hit = weapon.Throw(Character.Stats.Get(StatId.AttackPercent));
+            if (weapon == null || weapon.Unbreakable || !weapon.IsUsable) return;
+            var hit = weapon.Throw(Character.AttackPercent(true));
             Character.RemoveWeapon(weapon);
             Act(ActionKind.Throw);
 
@@ -550,7 +646,7 @@ namespace Zeldexile.Player
             projectile.Ended += (point, hitCreature) =>
             {
                 if (hitCreature) return;
-                var dropped = new WeaponInstance(weapon.Definition) { Modifier = weapon.Modifier, ModifierValue = weapon.ModifierValue };
+                var dropped = new WeaponInstance(weapon.Definition) { Modifier = weapon.Modifier, ModifierValue = weapon.ModifierValue, Traits = weapon.Traits };
                 dropped.Wear(dropped.MaxDurability - Mathf.Max(1f, weapon.MaxDurability * 0.3f));
                 WeaponPickup.Spawn(dropped, point + Vector3.up * 0.2f);
             };
@@ -558,7 +654,7 @@ namespace Zeldexile.Player
 
         // ---------- Bow ----------
 
-        private void Shoot()
+        internal void Shoot()
         {
             var bow = Character.Bow;
             if (bow == null || !bow.IsUsable || Time.time < _nextShot) return;
@@ -571,18 +667,19 @@ namespace Zeldexile.Player
             _nextShot = Time.time + (bow.Modifier == WeaponModifier.QuickShot ? 0.25f : 0.5f);
             Act(ActionKind.Shoot);
             var origin = transform.position + Vector3.up * 1.4f;
-            var aim = Caster != null ? Caster.AimPoint(60f) : origin + transform.forward * 60f;
+            var aim = Caster != null ? Caster.AimPoint(60f, sighted: Motor.BowAiming && (Motor.CameraRig == null || Motor.CameraRig.OnTarget)) : origin + transform.forward * 60f;
             var direction = (aim - origin).normalized;
             var flat = new Vector3(direction.x, 0f, direction.z);
             if (flat.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(flat, Vector3.up);
 
-            var damage = DamageRules.Dealt(bow.Attack, 1f, Character.Stats.Get(StatId.AttackPercent));
+            var damage = DamageRules.Dealt(bow.Attack, RollCritical() ? DamageRules.CriticalMultiplier : 1f,
+                Character.AttackPercent(true) + Character.Stats.Get(StatId.ArrowDamagePercent));
             var stats = new SkillStats
             {
                 Element = Element.None, Shape = SkillShape.Projectile, Damage = damage, Radius = 0.5f,
                 Speed = arrowSpeed, Range = 60f, Force = 1f, SneakMultiplier = DamageRules.SneakMultiplier
             };
-            var arrows = bow.Projectiles;
+            var arrows = bow.Projectiles + (int)Character.Stats.Get(StatId.ExtraArrows);
             for (var i = 0; i < arrows; i++)
             {
                 var offset = arrows == 1 ? 0f : Mathf.Lerp(-6f, 6f, i / (float)(arrows - 1));
@@ -630,7 +727,30 @@ namespace Zeldexile.Player
             GetComponent<CharacterAnimator>()?.Brace(-to, attack, false, through);
             GameFeel.AddTrauma(0.1f);
             if (broke) Character.OnWeaponBroke(shield);
+            GiveBack(from, (attack - through) * Character.Stats.Get(StatId.BlockReturn) / 100f);
             return true;
+        }
+
+        /// <summary>Part of what the shield held goes back to the creature that struck, if it is close.</summary>
+        private void GiveBack(Vector3 from, float damage)
+        {
+            if (damage < 1f || (from - transform.position).sqrMagnitude > 6f * 6f) return;
+            EnemyBrain striker = null;
+            var near = 2.5f * 2.5f;
+            foreach (var enemy in EnemyBrain.Active)
+            {
+                if (enemy == null || enemy.Health.IsDead) continue;
+                var gap = (enemy.transform.position - from).sqrMagnitude;
+                if (gap >= near) continue;
+                near = gap;
+                striker = enemy;
+            }
+
+            if (striker == null) return;
+            var life = striker.Health.Current;
+            striker.Health.TakeDamage(damage, Element.None, direction: striker.transform.position - transform.position);
+            ImpactResolver.NotifyDamaged(striker.Health, life - striker.Health.Current,
+                new ElementalImpact { Element = Element.None, Position = striker.transform.position + Vector3.up, Owner = gameObject }, false);
         }
     }
 }

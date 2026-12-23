@@ -8,10 +8,12 @@ namespace Zeldexile.Domain
     public sealed class ManaModel
     {
         public const float BaseMax = 40f;
+        /// <summary>Points back per second with no gear.</summary>
+        public const float BaseRegen = 2f;
 
         public float Max { get; private set; } = BaseMax;
         public float Current { get; private set; } = BaseMax;
-        public float RegenPerSecond { get; set; } = 2f;
+        public float RegenPerSecond { get; set; } = BaseRegen;
         public float Normalized => Max > 0f ? Current / Max : 0f;
         public bool IsFull => Current >= Max;
 
@@ -141,5 +143,12 @@ namespace Zeldexile.Domain
         }
 
         public void Refill() => Stored = MaxCharges;
+
+        /// <summary>A saved flask, with what was left in it.</summary>
+        public void Set(float stored)
+        {
+            Stored = Math.Max(0f, Math.Min(MaxCharges, stored));
+            _remaining = 0f;
+        }
     }
 }

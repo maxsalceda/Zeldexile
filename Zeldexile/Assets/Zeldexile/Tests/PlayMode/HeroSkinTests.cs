@@ -58,7 +58,7 @@ namespace Zeldexile.Tests
             {
                 foreach (var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                     if (light.enabled) { light.enabled = false; others.Add(light); }
-                CharacterRig.Build(holder.transform, RigStyle.Hero);
+                CharacterRig.Build(holder.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skin = holder.GetComponentInChildren<HeroLocks>().GetComponent<SkinnedMeshRenderer>();
                 foreach (var renderer in holder.GetComponentsInChildren<Renderer>(true))
                     if (renderer != skin) renderer.enabled = false;

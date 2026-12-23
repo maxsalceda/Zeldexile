@@ -23,6 +23,8 @@ float4 _ZxCanopy;      // world ridge centre, roof pitch (zero when absent)
 float4 _ZxAwning;      // across axis xz, half width and half depth
 float4 _ZxRainSlant;   // horizontal displacement per metre of descent
 
+float3 ZxAmbientOut() { return _ZxAmbient.a > 0.0 ? _ZxAmbient.rgb : float3(1, 1, 1); }
+
 float ZxUnderCanvas(float3 p, float2 slant)
 {
     if (_ZxCanopy.w < 0.001) return 0;
@@ -34,6 +36,86 @@ float ZxUnderCanvas(float3 p, float2 slant)
     float2 edges = _ZxAwning.zw - abs(float2(dot(delta,across),dot(delta,float2(-across.y,across.x))));
     return smoothstep(-0.09,0.10,min(min(edges.x,edges.y),depth));
 }
+
+// Rooms (Indoors.cs): the four nearest to the camera, closest first. Inside one of them the sky no longer fills the
+// shade; a cave reads the light baked at each spot by Tools/Caverna instead.
+#define ZX_ROOMS 4
+float4 _ZxRoomAt[ZX_ROOMS];    // xyz middle of the floor, w = 1 when in use
+float4 _ZxRoomAxis[ZX_ROOMS];  // x cos, y sin of the yaw, z daylight left inside, w warmth of the fire
+float4 _ZxRoomHalf[ZX_ROOMS];  // x half width, y height of the walls, z half depth, w rise of the ridge
+float4 _ZxRoomKind[ZX_ROOMS];  // x ridge along the width, y cave
+sampler3D _ZxCaveLight;
+float4 _ZxCaveMin, _ZxCaveSize; // corner and size of the baked grid, in world metres; w = 1 when loaded
+
+// The baked light of the cave: r sky, g torches, b crystals, stored as square roots.
+float3 ZxCaveGlow(float3 baked, float3 p)
+{
+    float3 l = baked * baked;
+    float day = _ZxSunDir.w;
+    float3 sky = (_ZxAmbient.a > 0.0 ? _ZxAmbient.rgb : 1.0) * lerp(0.42, 1.0, day) * float3(0.72, 0.79, 0.94);
+    // At the mouth it meets the shade of the cliff; deeper in, eyes get used to less.
+    l.r *= lerp(1.62, 1.0, l.r);
+    float t = _Time.y;
+    float flame = 0.93 + 0.045 * sin(t * 7.3 + p.x * 0.31 + p.z * 0.17) + 0.035 * sin(t * 12.7 + p.x * 0.23 - p.z * 0.41);
+    return l.r * sky + l.g * 2.0 * flame * float3(1.30, 0.86, 0.50) + l.b * float3(0.24, 0.80, 1.02) * (0.96 + 0.04 * sin(t * 0.8))
+         + float3(0.034, 0.041, 0.055);
+}
+
+static float zxRoom = 0;        // how far inside a room this pixel is
+static float3 zxRoomLight = 0;  // what fills its shade there
+
+float ZxRoomDepth(float3 p, int k, out float3 q)
+{
+    float3 d = p - _ZxRoomAt[k].xyz;
+    float4 axis = _ZxRoomAxis[k], size = _ZxRoomHalf[k];
+    q = float3(axis.x * d.x - axis.y * d.z, d.y, axis.y * d.x + axis.x * d.z);
+    float slope = _ZxRoomKind[k].x > 0.5 ? abs(q.z) / size.z : abs(q.x) / size.x;
+    float top = size.y + size.w * (1.0 - slope);
+    return min(min(size.x - abs(q.x), size.z - abs(q.z)), min(q.y + 0.32, top - q.y));
+}
+
+// Call with the world position before shading; ZxAmbientFor then answers for the room.
+void ZxEnter(float3 p)
+{
+    zxRoom = 0;
+    [loop] for (int k = 0; k < ZX_ROOMS; k++)
+    {
+        if (_ZxRoomAt[k].w < 0.5) break;
+        float3 q;
+        float depth = ZxRoomDepth(p, k, q);
+        if (depth <= 0.0) continue;
+        if (_ZxRoomKind[k].y > 0.5)
+        {
+            float4 baked = tex3Dlod(_ZxCaveLight, float4((p - _ZxCaveMin.xyz) / _ZxCaveSize.xyz, 0));
+            // Cells inside the rock are empty: only what the open ones say counts.
+            zxRoom = smoothstep(0.08, 0.55, baked.a);
+            zxRoomLight = ZxCaveGlow(baked.rgb / max(baked.a, 0.05), p) * 1.12;
+        }
+        else
+        {
+            zxRoom = smoothstep(0.0, 0.05, depth);
+            // Corners gather shade: every surface lies on one face of the room, so skip the closest one.
+            float3 e = max(0.0, float3(_ZxRoomHalf[k].x - abs(q.x), q.y - 0.14, _ZxRoomHalf[k].z - abs(q.z)));
+            float3 s = exp(-e * 1.9);
+            float corner = 1.0 - 0.40 * saturate(s.x + s.y + s.z - max(s.x, max(s.y, s.z)));
+            zxRoomLight = (ZxAmbientOut() * _ZxRoomAxis[k].z + float3(0.30, 0.185, 0.095) * _ZxRoomAxis[k].w) * corner;
+        }
+        return;
+    }
+}
+
+float ZxInRoom(float3 p)
+{
+    [loop] for (int k = 0; k < ZX_ROOMS; k++)
+    {
+        if (_ZxRoomAt[k].w < 0.5) break;
+        float3 q;
+        if (ZxRoomDepth(p, k, q) <= 0.0) continue;
+        return _ZxRoomKind[k].y > 0.5 ? smoothstep(0.1, 0.5, tex3Dlod(_ZxCaveLight, float4((p - _ZxCaveMin.xyz) / _ZxCaveSize.xyz, 0)).a) : 1.0;
+    }
+    return 0.0;
+}
+
 float4 _ZxPlayerPos;    // xyz the hero's feet, w = 1 when set
 
 #include "BootShade.cginc"
@@ -137,7 +219,7 @@ float3 ZxAmbient()
 // so shade reads as filled by the world around it instead of one flat tint.
 float3 ZxAmbientFor(float3 normal)
 {
-    float3 a = ZxAmbient();
+    float3 a = lerp(ZxAmbient(), zxRoomLight, zxRoom);
     if (_ZxHemiSky.a <= 0.0) return a;
     return a * lerp(_ZxHemiGround.rgb, _ZxHemiSky.rgb, saturate(normal.y * 0.5 + 0.5));
 }

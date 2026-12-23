@@ -7,6 +7,9 @@ Shader "Zeldexile/Water"
         _Deep ("Deep", Color) = (0.10,0.34,0.60,0.88)
         _Foam ("Foam", Color) = (0.96,0.98,1,0.95)
         _DepthRange ("Depth Range (m)", Float) = 3
+        // The colour of the open deep, reached at Abyss Range metres (0 = the water stops at Deep).
+        _Abyss ("Abyss", Color) = (0.02,0.12,0.30,0.98)
+        _AbyssRange ("Abyss Range (m)", Float) = 0
         _FoamWidth ("Foam Width (m)", Float) = 0.45
         _WaveHeight ("Wave Height (m)", Float) = 0.14
         _WaveScale ("Wave Scale", Float) = 0.32
@@ -37,8 +40,8 @@ Shader "Zeldexile/Water"
             sampler2D _ZxLakeMirror;
             float _ZxLakeMirrorWeight;
             float4x4 _ZxLakeMirrorVP;
-            fixed4 _Shallow, _Deep, _Foam, _ShadowTint;
-            float _DepthRange, _FoamWidth, _WaveHeight, _WaveScale, _WaveSpeed;
+            fixed4 _Shallow, _Deep, _Abyss, _Foam, _ShadowTint;
+            float _AbyssRange, _DepthRange, _FoamWidth, _WaveHeight, _WaveScale, _WaveSpeed;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
 
             struct v2f
@@ -99,6 +102,7 @@ Shader "Zeldexile/Water"
                 // dancing light before the deeper cobalt takes over.
                 float fade = saturate(bottom / _DepthRange);
                 float4 c = lerp(_Shallow, _Deep, smoothstep(0.0, 1.0, fade));
+                if (_AbyssRange > 0.0) c = lerp(c, _Abyss, smoothstep(_DepthRange * 0.8, _AbyssRange, bottom + (large - 0.5) * 2.2));
                 float depthLine = 1.0 - smoothstep(0.38, 1.55, bottom);
                 c.a = lerp(c.a, 0.30 + 0.23 * saturate(bottom), depthLine);
                 c.rgb *= (1.0 + (large - 0.5) * 0.078) * light;

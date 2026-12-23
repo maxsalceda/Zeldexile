@@ -33,7 +33,9 @@ namespace Zeldexile.Characters
         /// <summary>Combo finisher with a one-handed sword: the captured sword kick.</summary>
         Kick,
         /// <summary>Pulling up over a ledge at the top of a climb.</summary>
-        Vault
+        Vault,
+        /// <summary>Bare hands: a straight right, then a straight left, then the right again.</summary>
+        Punch
     }
 
     /// <summary>What the animator needs to know about a moving body.</summary>
@@ -132,6 +134,8 @@ namespace Zeldexile.Characters
         internal bool WarmingHands => _sneak.Warmth > 0.75f;
         /// <summary>Low stance, shared with the controller while under cover.</summary>
         public bool Crouching { get; set; }
+        /// <summary>A weapon in each hand.</summary>
+        internal bool TwoBlades { get; set; }
         /// <summary>
         /// Feet on uneven ground: the hips drop to the lower foot's ground and the other leg bends to reach its own,
         /// with the soles tilted to the slope. Off for bodies that never leave flat ground.
@@ -368,10 +372,13 @@ namespace Zeldexile.Characters
         private Vector2 _lean;
         private float _leanSpeed = float.NaN;
         private float _accel;
-        private float _footLiftL, _footLiftR, _hipsDrop;
+        private float _footLiftL, _footLiftR, _hipsDrop, _sag;
+        private Vector2 _soleSlope; // degrees each sole points uphill
         private bool _feetAdapted, _walkPlanted, _walkBrake;
         private Quaternion _legL, _legR, _kneeL, _kneeR, _ankleL, _ankleR;
         private Vector3 _hipsLocal;
+        private bool _leftPunch;
+        private float _lastPunch = float.NegativeInfinity;
 
         /// <summary>Plays a one-shot action. Repeated slashes alternate their direction.</summary>
         public void Play(ActionKind kind, float duration = -1f)
@@ -380,6 +387,13 @@ namespace Zeldexile.Characters
             if (kind == CurrentAction && ActionPlaying && kind == ActionKind.SlashLight) _actionIndex++;
             else if (kind != CurrentAction) _actionIndex = 0;
             else _actionIndex++;
+            if (kind == ActionKind.Punch)
+            {
+                // Each punch of a combo waits for the one before to end, so the fists alternate by the clock.
+                _leftPunch = Time.time - _lastPunch < 1.2f && !_leftPunch;
+                _lastPunch = Time.time;
+            }
+
             CurrentAction = kind;
             _actionStart = Time.time;
             _actionDuration = duration > 0f ? duration : DefaultDuration(kind);
@@ -404,6 +418,7 @@ namespace Zeldexile.Characters
             switch (kind)
             {
                 case ActionKind.SlashLight: return 0.34f;
+                case ActionKind.Punch: return 0.36f;
                 case ActionKind.SlashHeavy: return 0.62f;
                 case ActionKind.Thrust: return 0.3f;
                 case ActionKind.Throw: return 0.42f;
@@ -487,6 +502,8 @@ namespace Zeldexile.Characters
                 case Locomotion.Swimming:
                     var dash = ActionPlaying && CurrentAction == ActionKind.SwimDash
                         ? Mathf.SmoothStep(0f, 1f, ActionProgress * 5f) * Mathf.SmoothStep(0f, 1f, (1f - ActionProgress) * 3f) : 0f;
+                    if (Source is Player.PlayerMotor diver)
+                        _swim.Dive(diver.Diving, diver.Velocity, diver.DivePitch, diver.DiveSprinting, _yawRate, dt);
                     pose = _swim.Pose(speed, dt, dash);
                     if (shelf > 0f)
                     {
@@ -537,7 +554,7 @@ namespace Zeldexile.Characters
             _leavingPivot = !_reversing && Mathf.Abs(_pivot) < pivotBefore;
             if (locomoting && !FacingTarget && Mathf.Abs(_pivot) > 0.01f) TurnStep(ref pose);
             _duel.Apply(Rig, ref pose, transform.InverseTransformDirection(horizontal),
-                locomoting && FacingTarget, Guarding, Aiming, _crouchWeight, dt);
+                locomoting && FacingTarget, Guarding, Aiming, _crouchWeight, _sneak.Slope, _sneak.Rise, dt);
             var motor = PreviewClip == null ? Source as Player.PlayerMotor : null;
             if (motor != null && motor.Dodging && IsStrike(CurrentAction)) CurrentAction = ActionKind.None;
             _dodge.Apply(motor, Rig, ref pose, ShieldGuardArm, ShieldInHand, Armed, speed, dt);
@@ -580,7 +597,8 @@ namespace Zeldexile.Characters
 
         /// <summary>Strikes cut through the smoothing: the pose follows the swing curve almost as authored.</summary>
         private static bool IsStrike(ActionKind kind) =>
-            kind == ActionKind.SlashLight || kind == ActionKind.SlashHeavy || kind == ActionKind.Thrust || kind == ActionKind.Kick;
+            kind == ActionKind.SlashLight || kind == ActionKind.SlashHeavy || kind == ActionKind.Thrust || kind == ActionKind.Kick ||
+            kind == ActionKind.Punch;
 
         private void ApplyPose(Pose pose, bool grounded, float dt)
         {
@@ -625,7 +643,7 @@ namespace Zeldexile.Characters
             // Hips: free poses ease toward their authored height; on the ground the legs decide it.
             var freeY = Rig.HipsHeight + pose.HipsOffsetY;
             _freeHipsY = float.IsNaN(_freeHipsY) ? freeY : Mathf.Lerp(_freeHipsY, freeY, k);
-            var z = Mathf.Lerp(Rig.Hips.localPosition.z, pose.HipsOffsetZ, k);
+            var z = Mathf.Lerp(Rig.Hips.localPosition.z, pose.HipsOffsetZ - Rig.HipAhead, k);
             var usesContacts = grounded && Rig.Contacts.Count > 0;
             _groundWeight = Mathf.MoveTowards(_groundWeight, usesContacts ? 1f : 0f, dt * (_recovery < 0.2f ? 24f : 6f));
             var y = _freeHipsY;
@@ -900,6 +918,7 @@ namespace Zeldexile.Characters
 
             var tiltL = on ? FootTilt(normalL, soleL) : Quaternion.identity;
             var tiltR = on ? FootTilt(normalR, soleR) : Quaternion.identity;
+            _soleSlope = new Vector2(Rise(tiltL), Rise(tiltR));
             _footLiftL = FollowSlope(Rig.AnkleL, pointL, normalL, shiftL, tiltL, on ? groundL : 0f, _footLiftL, dt);
             _footLiftR = FollowSlope(Rig.AnkleR, pointR, normalR, shiftR, tiltR, on ? groundR : 0f, _footLiftR, dt);
             float heightL = _footLiftL + liftL;
@@ -1050,7 +1069,11 @@ namespace Zeldexile.Characters
                 edgeR = ResolveEdge(Rig.LegR, Rig.KneeR, Rig.AnkleR, Rig.ToesR, plane, ref TargetR);
             }
             // A long planted step can fully extend the supporting knee. Settle
-            // the weight onto that boot instead of floating over both soles.
+            // the weight onto that boot instead of floating over both soles. On a
+            // slope the sag stays out of the pelvis remembered below: fed back into
+            // it, every frame sank a little further, and past 200 frames a second the
+            // body went into the ground to the waist at the end of a downhill run.
+            float sag = 0f;
             if (rolling && _groundSpeed < 2.3f && _settleTime >= 0.33f)
             {
                 float Gap(int sensor, float slope)
@@ -1063,11 +1086,16 @@ namespace Zeldexile.Characters
                 float weight = Mathf.InverseLerp(2.3f, 1.8f, _groundSpeed)
                     * Mathf.InverseLerp(0.15f, 0.55f, _groundSpeed) * (1f - Mathf.Abs(_pivot));
                 float drop = Mathf.Clamp(air, 0f, 0.048f) * weight * (1f - guide);
-                if (_terrainHold <= 0f && !float.IsNaN(_pelvisY))
-                    drop = Mathf.Min(drop, Mathf.Max(0f, Rig.Hips.localPosition.y - _pelvisY + 1.65f * dt));
-                Rig.Hips.position -= Vector3.up * drop;
+                if (_terrainHold > 0f) sag = drop;
+                else
+                {
+                    if (!float.IsNaN(_pelvisY)) drop = Mathf.Min(drop, Mathf.Max(0f, Rig.Hips.localPosition.y - _pelvisY + 1.65f * dt));
+                    Rig.Hips.position -= Vector3.up * drop;
+                }
             }
-            float pelvis = rolling ? Rig.Hips.localPosition.y : float.NaN;
+            _sag = rolling ? Mathf.MoveTowards(_sag, sag, dt * 1.65f) : 0f;
+            Rig.Hips.position -= Vector3.up * _sag;
+            float pelvis = rolling ? Rig.Hips.localPosition.y + _sag : float.NaN;
             if (float.IsNaN(pelvis) || float.IsNaN(_pelvisY)) _pelvisSpeed = 0f;
             else if (dt > 0f) _pelvisSpeed = (pelvis - _pelvisY) / dt;
             _pelvisY = pelvis;
@@ -1153,6 +1181,8 @@ namespace Zeldexile.Characters
             var contact = support * (1f - Mathf.Clamp01(arc * 38f));
             return Mathf.Lerp(lift, Mathf.Clamp(-gap, -0.034f, 0.026f), contact);
         }
+
+        private float Rise(Quaternion tilt) => Mathf.Asin(Mathf.Clamp((tilt * transform.forward).y, -1f, 1f)) * Mathf.Rad2Deg;
 
         private static Quaternion FootTilt(Vector3 normal, float planted) =>
             Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, normal), planted * 0.8f);
@@ -1624,6 +1654,26 @@ namespace Zeldexile.Characters
             return pose;
         }
 
+        // Loops and stances were fitted to a femur of 42.1 cm over a tibia of 39.1. On legs
+        // divided another way the same angles leave the foot elsewhere under the hip.
+        // Keep the ankle on its path, at the size of the leg, and the boot's own turn
+        // (a sole held flat by FootFree has none to keep).
+        private void KeepAnkle(ref Quaternion thigh, ref Quaternion knee, ref Quaternion ankle, float free)
+        {
+            const float femur = 0.421f, tibia = 0.391f;
+            float a = Rig.Thigh, b = Rig.Shin;
+            if (a <= 0f || b <= 0f) return;
+            Quaternion q = N(thigh), k = N(knee);
+            var path = Vector3.down * femur + k * (Vector3.down * tibia);
+            float d = path.magnitude * (a + b) / (femur + tibia);
+            float bend = Mathf.Acos(Mathf.Clamp((d * d - a * a - b * b) / (2f * a * b), -1f, 1f)) * Mathf.Rad2Deg;
+            var fitted = E(bend - Vector3.Angle(Vector3.down, k * Vector3.down)) * k;
+            var turned = q * Quaternion.FromToRotation(Vector3.down * a + fitted * (Vector3.down * b), path);
+            ankle = S(ankle, Quaternion.Inverse(turned * fitted) * q * k * N(ankle), free);
+            thigh = turned;
+            knee = fitted;
+        }
+
         /// <summary>
         /// Walk and run from the captured loops (<see cref="CharacterRig.Walk"/>, <see cref="CharacterRig.Run"/>).
         /// Each loop plays at the cadence that keeps its planted foot still on the ground, up to 1.4 times its own
@@ -1673,6 +1723,8 @@ namespace Zeldexile.Characters
                 _reversing = false;
             }
             if (_easyStance > 0f) RelaxStance(ref idle, _easyStance, _standRight);
+            KeepAnkle(ref idle.LegL, ref idle.KneeL, ref idle.AnkleL, idle.FootFreeL);
+            KeepAnkle(ref idle.LegR, ref idle.KneeR, ref idle.AnkleR, idle.FootFreeR);
             var moving = Mathf.SmoothStep(0f, 1f, speed / 1.18f);
             var walkTop = walk.Speed * 1.2f;
             var runW = runClip == walk ? 0f
@@ -1750,6 +1802,9 @@ namespace Zeldexile.Characters
                 gait = Mix(gait, turn, _turnWeight);
             }
 
+            KeepAnkle(ref gait.LegL, ref gait.KneeL, ref gait.AnkleL, gait.FootFreeL);
+            KeepAnkle(ref gait.LegR, ref gait.KneeR, ref gait.AnkleR, gait.FootFreeR);
+
             // RelaxStance keeps its soles in ground space. Bring both poses
             // into ankle space before blending through the short steps.
             if (moving > 0f && moving < 1f)
@@ -1789,7 +1844,8 @@ namespace Zeldexile.Characters
             }
             if (_crouchWeight > 0f)
             {
-                var low = _sneak.Step(transform, Rig, speed, _yawRate, dt, Hearth, out var gaze);
+                var low = _sneak.Step(transform, Rig, speed, _yawRate, _soleSlope,
+                    new Vector2(_footLiftL - _hipsDrop, _footLiftR - _hipsDrop), dt, Hearth, out var gaze);
                 if (_crouchWeight >= 0.99f) _clipProgress = _sneak.Phase;
                 EyeLead = Vector2.Lerp(EyeLead, gaze, _crouchWeight);
                 pose = Mix(pose, low, _crouchWeight);
@@ -1844,37 +1900,39 @@ namespace Zeldexile.Characters
                 pose.Hips = S(_brakePose.Hips, idle.Hips, (front + rear) * 0.5f);
             }
 
-            bool swingArms = !Crouching && !Guarding && !Aiming && !Kneeling && !ActionPlaying;
+            // Going down or getting up on the move, one gait's arms leave as the other's come.
+            bool swingArms = _crouchWeight < 1f && !Guarding && !Aiming && !Kneeling && !ActionPlaying;
             FollowArmShares(swingArms && moving > 0f && _settleTime >= 0.33f, dt);
-            if (moving > 0f && !Crouching && !Guarding && !Aiming && !Kneeling && !ActionPlaying)
+            if (moving > 0f && _crouchWeight < 1f && !Guarding && !Aiming && !Kneeling && !ActionPlaying)
             {
                 if (_settleTime >= 0.33f) CoordinateStride(ref pose, moving, rate, dt);
                 // Let the wrist follow the arm through each reversal. Ease the
                 // dominant shoulder on the backswing with the satchel at the hip.
+                var upright = moving * (1f - _crouchWeight);
                 var phase = _clipProgress * 2f * Mathf.PI;
-                var trail = Mathf.Sin(phase - 0.55f) * moving;
-                var relaxed = (1f - runW) * moving;
+                var trail = Mathf.Sin(phase - 0.55f) * upright;
+                var relaxed = (1f - runW) * upright;
                 if (!Armed)
                 {
-                    pose.ArmR = S(pose.ArmR, E(-5f, -4f, 8f), moving * 0.14f);
+                    pose.ArmR = S(pose.ArmR, E(-5f, -4f, 8f), upright * 0.14f);
                     pose.ElbowR = N(pose.ElbowR) * E(-4f * relaxed + 3.5f * trail);
                     pose.WristR = N(pose.WristR) * E(-6f * trail, 0f, 2f * relaxed);
                 }
                 if (!ShieldInHand)
                 {
-                    pose.ArmL = S(pose.ArmL, E(-5f, 4f, -8f), moving * 0.045f);
+                    pose.ArmL = S(pose.ArmL, E(-5f, 4f, -8f), upright * 0.045f);
                     pose.ElbowL = N(pose.ElbowL) * E(-3f * relaxed - 4f * trail);
                     pose.WristL = N(pose.WristL) * E(6f * trail, 0f, -2f * relaxed);
                 }
                 // Carry the chest just ahead of the hips, with a steadier
                 // line of sight and less twisting under the stowed shield.
-                float lean = Armed || Tracking ? 0f : moving * 4.5f;
+                float lean = Armed || Tracking ? 0f : upright * 4.5f;
                 var chest = N(pose.Hips) * N(pose.Torso);
                 var forward = chest * Vector3.forward;
-                var unwind = -Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg * runW * moving * 0.24f;
+                var unwind = -Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg * runW * upright * 0.24f;
                 pose.Torso = Quaternion.Inverse(N(pose.Hips)) * E(2.6f * relaxed + lean, unwind, -1.2f * trail) * chest;
                 pose.Head = E(-2f * relaxed - lean * 1.68f, -unwind * 0.8f, 0.8f * trail) * N(pose.Head);
-                if (_settleTime >= 0.33f) WalkArms(ref pose, moving);
+                if (_settleTime >= 0.33f) WalkArms(ref pose, upright);
             }
             // The runner's arms have the last word: they own the arms from 2.3 m/s,
             // and fade on their own through a stop.
@@ -1885,20 +1943,39 @@ namespace Zeldexile.Characters
                 // on the runner's clock with the free fist and the chest.
                 var swing = Mathf.Lerp(Mathf.Cos((_clipProgress - 0.038f) * 2f * Mathf.PI),
                     Mathf.Cos(JogClock(rate, dt, out _, out _)), JogShare) * moving;
-                pose.ArmR = holds.ArmR * E(-swing * Mathf.Lerp(10f, 17f, runW), 0f, 4f * moving);
-                pose.ElbowR = holds.ElbowR * E(-moving * (7f + 5f * swing));
+                // Crouched, the arm stays where the knees do not reach it (SneakMotion.Arms).
+                pose.ArmR = Quaternion.Slerp(holds.ArmR * E(-swing * Mathf.Lerp(10f, 17f, runW), 0f, 4f * moving), pose.ArmR, _crouchWeight);
+                pose.ElbowR = Quaternion.Slerp(holds.ElbowR * E(-moving * (7f + 5f * swing)), pose.ElbowR, _crouchWeight);
                 pose.WristR = holds.WristR;
                 pose.FingersR = holds.FingersR;
+                if (TwoBlades)
+                {
+                    // The low forearms lean in to each other: the fists turn out, or the blades would cross before him.
+                    pose.WristR = Quaternion.Slerp(pose.WristR, E(-12f, 50f, 0f), _crouchWeight);
+                    pose.WristL = Quaternion.Slerp(N(pose.WristL), E(-12f, -50f, 0f), _crouchWeight);
+                }
             }
 
             if (ShieldInHand)
             {
-                pose.ArmL = Quaternion.Slerp(pose.ArmL, holds.ArmL, 0.42f);
-                pose.ElbowL = holds.ElbowL * E(-moving * 14f);
+                pose.ArmL = Quaternion.Slerp(pose.ArmL, holds.ArmL, 0.42f * (1f - _crouchWeight));
+                pose.ElbowL = Quaternion.Slerp(holds.ElbowL * E(-moving * 14f), pose.ElbowL, _crouchWeight);
                 pose.FingersL = holds.FingersL;
             }
 
+            LevelGaze(ref pose, (Armed || Tracking ? 1f : moving) * (1f - _crouchWeight));
             return pose;
+        }
+
+        // The takes were recorded with the chin on the chest, on foot and in the stance with the
+        // sword out. Tip the neck back under the same trunk so the eyes are on the horizon.
+        private static void LevelGaze(ref Pose pose, float weight)
+        {
+            if (weight <= 0f) return;
+            var chest = N(pose.Hips) * N(pose.Torso);
+            var head = chest * N(pose.Head);
+            var raise = Gaze.Raise(head * Vector3.forward, chest * Vector3.forward, out var axis) * weight;
+            if (raise > 0f) pose.Head = Quaternion.Inverse(chest) * Quaternion.AngleAxis(raise, axis) * head;
         }
 
         /// <summary>
@@ -1943,7 +2020,7 @@ namespace Zeldexile.Characters
             var release = E(-12.4f, 19f, -4.3f);
             neutral.Torso = Quaternion.Inverse(N(idle.Hips)) * release * chest;
             neutral.Head = Quaternion.Inverse(neutral.Torso) * N(idle.Torso) * N(idle.Head);
-            neutral.ArmR = S(idle.ArmR, E(5f - 1.4f * inhale, -7f, 1.5f + 0.92f * inhale), 0.80f);
+            neutral.ArmR = S(idle.ArmR, E(5f - 1.4f * inhale, -7f, 6.5f + 0.92f * inhale), 0.80f);
             neutral.ElbowR = S(idle.ElbowR, E(-19f + 2.2f * settle, -3f, -3f), 0.74f);
             neutral.WristR = S(idle.WristR, E(3f, -5f, -3f), 0.44f);
             neutral.FingersR = S(idle.FingersR, E(-24f + 3f * settle), 0.84f);
@@ -2366,6 +2443,7 @@ namespace Zeldexile.Characters
                 case ActionKind.SlashLight: target = SlashLight(t, _actionIndex); break;
                 case ActionKind.SlashHeavy: target = HasCapturedSwings ? CapturedHeavy(t, pose) : SlashHeavy(t); break;
                 case ActionKind.Thrust: target = Thrust(t); break;
+                case ActionKind.Punch: target = OverGait(Punch(t, _leftPunch), pose, 1f); break;
                 case ActionKind.Throw: target = Throw(t); break;
                 case ActionKind.Shoot: target = Shoot(t, pose); break;
                 case ActionKind.Cast: target = Cast(pose); break;
@@ -2381,7 +2459,8 @@ namespace Zeldexile.Characters
                     if (Rig.Kick != null)
                     {
                         target = Rig.Kick.Sample(t * 0.98f);
-                        target.FingersR = E(Grip);
+                        if (!Armed) BareArms(ref target, t);
+                        else target.FingersR = E(Grip);
                         if (ShieldInHand) target.FingersL = E(Grip);
                     }
                     else target = SlashLight(t, _actionIndex);
@@ -2441,6 +2520,9 @@ namespace Zeldexile.Characters
             return times;
         }
 
+        /// <summary>Seconds after a kick starts at which its foot is furthest out.</summary>
+        public float KickStrikeTime() => Rig != null && Rig.Kick != null ? Rig.Kick.Blow / 0.98f * DefaultDuration(ActionKind.Kick) : 0.12f;
+
         /// <summary>
         /// The heavy attack: the whole captured sword combo (<see cref="CharacterRig.Slash"/>), wind-up of the first
         /// strike to follow-through of the last. While the hero moves, the legs keep most of the gait so a swing on
@@ -2452,7 +2534,25 @@ namespace Zeldexile.Characters
             var pose = Rig.Slash.Sample(Mathf.Lerp(start, end, t));
             pose.FingersR = E(Grip);
             if (ShieldInHand) pose.FingersL = E(Grip);
-            var keepGait = Mathf.Clamp01(_groundSpeed / 1.2f) * 0.75f;
+            return OverGait(pose, current, 0.75f);
+        }
+
+        /// <summary>The captured kick comes from a swordsman: without a sword one fist guards and the other arm counters the leg.</summary>
+        private static void BareArms(ref Pose pose, float t)
+        {
+            var swing = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f, 0.44f, t)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f, 0.82f, t)));
+            pose.ArmL = E(-44f, 10f, -16f);
+            pose.ElbowL = E(-112f);
+            pose.ArmR = E(L(-38f, 34f, swing), L(-8f, 0f, swing), L(16f, 38f, swing));
+            pose.ElbowR = E(L(-104f, -38f, swing));
+            pose.WristL = pose.WristR = Quaternion.identity;
+            pose.FingersL = pose.FingersR = E(-95f);
+        }
+
+        /// <summary>A blow on the move: the trunk strikes and the legs go on walking, by as much as he is moving.</summary>
+        private Pose OverGait(Pose pose, Pose current, float most)
+        {
+            var keepGait = Mathf.Clamp01(_groundSpeed / 1.2f) * most;
             if (keepGait > 0f)
             {
                 var legs = Mix(pose, current, keepGait);
@@ -2604,6 +2704,51 @@ namespace Zeldexile.Characters
                 ToesR = E(-32f * push),
                 HipsOffsetZ = Mathf.Lerp(0f, 0.1f, push)
             };
+        }
+
+        /// <summary>
+        /// A straight right: the back heel turns the hips, the hips the chest and the chest the fist, which lands at a third
+        /// of the action with the shoulder up by the chin, while the other fist keeps the guard. The left one mirrors the
+        /// trunk and the arms over the same stance: the left foot stays ahead.
+        /// </summary>
+        private static Pose Punch(float t, bool left)
+        {
+            var c = Cut(t, 0.12f, 0.44f);
+            var lag = Cut(t, 0.15f, 0.46f);
+            // The fist comes back to the guard before the body squares up.
+            var back = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 0.85f, t));
+            var reach = lag * (1f - 0.75f * back);
+            var pose = new Pose
+            {
+                Hips = E(0f, L(14f, -20f, c)),
+                Torso = E(L(4f, 14f, c), L(18f, -28f, c), L(-2f, 5f, c)),
+                Head = E(L(2f, -4f, c), L(-26f, 40f, c), L(2f, -4f, c)),
+                ArmL = E(-46f, 14f, -12f),
+                ArmR = E(L(-26f, -88f, reach), L(-14f, 40f, reach), L(14f, 2f, reach)),
+                ElbowL = E(-118f),
+                ElbowR = E(L(-122f, -8f, reach)),
+                FingersL = E(-95f),
+                FingersR = E(-95f),
+                LegL = E(L(-20f, -34f, c)),
+                LegR = E(L(12f, 24f, c)),
+                KneeL = E(L(26f, 42f, c)),
+                KneeR = E(L(18f, 14f, c)),
+                AnkleR = E(L(6f, 24f, c)),
+                ToesR = E(L(-6f, -26f, c)),
+                FootFreeR = 0.15f,
+                HipsOffsetZ = L(0f, 0.08f, c)
+            };
+            if (!left) return pose;
+
+            var mirrored = MotionClip.Mirror(pose);
+            mirrored.Hips = E(0f, L(-10f, 8f, c));
+            mirrored.Torso = E(L(4f, 12f, c), L(-22f, 38f, c), L(2f, -4f, c));
+            mirrored.LegL = pose.LegL; mirrored.LegR = pose.LegR;
+            mirrored.KneeL = pose.KneeL; mirrored.KneeR = pose.KneeR;
+            mirrored.AnkleL = pose.AnkleL; mirrored.AnkleR = pose.AnkleR;
+            mirrored.ToesL = pose.ToesL; mirrored.ToesR = pose.ToesR;
+            mirrored.FootFreeL = pose.FootFreeL; mirrored.FootFreeR = pose.FootFreeR;
+            return mirrored;
         }
 
         /// <summary>Arm cocked back over the shoulder with the elbow folded, then whipped forward; the hand opens on release.</summary>

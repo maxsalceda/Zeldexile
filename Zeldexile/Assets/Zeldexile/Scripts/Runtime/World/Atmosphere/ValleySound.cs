@@ -104,7 +104,7 @@ namespace Zeldexile.World.Atmosphere
             {
                 _probe = 0.12f;
                 ReadGround(p);
-                _shelter = CampfireLook.Shelter(p + Vector3.up * 1.40f, Vector2.zero);
+                _shelter = Mathf.Max(CampfireLook.Shelter(p + Vector3.up * 1.40f, Vector2.zero), Indoors.Cover(p + Vector3.up));
                 if (_ear == null && Camera.main != null) _ear = Camera.main.transform;
             }
             Vector3? hearth = _climate != null ? _climate.Hearth : null;

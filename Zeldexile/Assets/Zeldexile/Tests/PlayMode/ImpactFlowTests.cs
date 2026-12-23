@@ -82,6 +82,7 @@ namespace Zeldexile.Tests
             PlayerInputReader.ScriptedMove = null;
             var body = motor.transform;
             var hero = motor.Character;
+            hero.TakeUpArms();
             // These strikes measure the guard and the armor; the energy shield would take them first.
             hero.Health.Ward.SetMax(0f, false);
             var combat = motor.GetComponent<PlayerCombat>();
@@ -201,6 +202,7 @@ namespace Zeldexile.Tests
             PlayerInputReader.ScriptedMove = null;
             var combat = motor.GetComponent<PlayerCombat>();
             var hero = motor.Character;
+            hero.TakeUpArms();
             var weapon = hero.Weapon;
             var durability = weapon.Durability;
             for (int i = 0; i < 24; i++) yield return null;

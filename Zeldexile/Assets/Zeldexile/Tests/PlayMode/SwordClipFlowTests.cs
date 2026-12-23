@@ -21,6 +21,14 @@ namespace Zeldexile.Tests
     /// </summary>
     public sealed class SwordClipFlowTests
     {
+        [DefaultExecutionOrder(3000)]
+        private sealed class FinishedFrame : MonoBehaviour
+        {
+            public System.Action Seen;
+
+            private void LateUpdate() => Seen?.Invoke();
+        }
+
         private PrototypeWorld _world;
 
         [UnitySetUp]
@@ -31,6 +39,8 @@ namespace Zeldexile.Tests
             yield return null;
             _world = Object.FindAnyObjectByType<PrototypeWorld>();
             Assert.That(_world, Is.Not.Null);
+            // The hero starts with empty hands: put the sword and the shield of the bag on him.
+            _world.Player.TakeUpArms();
             yield return new WaitForSeconds(1f);
         }
 
@@ -52,10 +62,17 @@ namespace Zeldexile.Tests
             yield return null;
         }
 
+        /// <summary>The bone of the last <see cref="PoseError"/>, for the message of a failure.</summary>
+        private static string _worstBone;
+
         private static string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
-        /// <summary>Largest angle between the hero's bones and the clip's pose at the layer's current time.</summary>
-        private static float PoseError(CharacterRig rig)
+        /// <summary>
+        /// Largest angle between the hero's bones and the clip's pose at the layer's current time. What the gear decides
+        /// after the clip is not the clip's: the fist round the shield's handle, and the sword hand while it rolls to pass
+        /// a leg (<see cref="LegClearance"/>).
+        /// </summary>
+        private static float PoseError(CharacterRig rig, bool shieldUp = false)
         {
             var direct = rig.Direct;
             var skeleton = direct.Skeleton;
@@ -63,10 +80,40 @@ namespace Zeldexile.Tests
             for (var i = 0; i < rotations.Length; i++) rotations[i] = skeleton.Bones[i].localRotation;
             direct.Current.Sample(direct.Time, direct.Current == rig.Sprint, rotations, out _);
             var worst = 0f;
+            // Running on Kaya, the arms open to pass the hilt at the waist and the rim on the back (HeroPresenter.ClearHilt,
+            // ClearRim): never by more than those allow.
+            var opens = direct.Current == rig.Sprint && rig.GetComponent<KayaRig>() != null;
+            var presenter = rig.GetComponentInParent<HeroPresenter>();
+            var rolled = presenter.SwordRoll > 0f;
+            // Round the grab, the right arm leaves the clip to close on the hilt where it hangs (HeroPresenter.ReachHilt), and
+            // the wrist keeps the blade on the mouth of the sheath until its point is out (HeroPresenter.AimHand): only then.
+            // The draw test checks that it gets there.
+            var reaches = direct.Current == rig.DrawSword && direct.Time - presenter.DrawGrab is > -0.27f and < 0.5f;
+            // On Kaya the fist round the shield's handle goes with the forearm, not with the clip: see ShieldFistError.
+            var fist = shieldUp && rig.ShieldLocksWrist ? skeleton.IndexOf("LeftHand") : -1;
             for (var i = 0; i < rotations.Length; i++)
-                worst = Mathf.Max(worst, Quaternion.Angle(rotations[i], skeleton.Bones[i].localRotation));
+            {
+                if (direct.ShieldGrip > 0f && skeleton.Names[i].StartsWith("LeftHand")) continue;
+                if (i == fist) continue;
+                if (rolled && skeleton.Names[i] == "RightHand") continue;
+                var off = Quaternion.Angle(rotations[i], skeleton.Bones[i].localRotation);
+                if (opens && off < 30f && (skeleton.Names[i] == "LeftArm" || skeleton.Names[i] == "RightArm")) continue;
+                // While the sword still hangs at the waist, the left arm keeps clear of it, and of the guard that
+                // comes out to the hand (HeroPresenter.ClearHilt: 26 degrees at most); and it holds the shield that lands on it
+                // off the sheath (HeroPresenter.CarryShield).
+                if (direct.Current == rig.DrawSword && off < 27f && skeleton.Names[i] is ("LeftArm" or "LeftForeArm" or "LeftHand")) continue;
+                if (reaches && skeleton.Names[i] is ("RightArm" or "RightForeArm" or "RightHand")) continue;
+                if (off <= worst) continue;
+                worst = off;
+                _worstBone = $"{skeleton.Names[i]} at {F(direct.Time)} s";
+            }
+
             return worst;
         }
+
+        /// <summary>Degrees between the fist that holds the shield and its forearm, on a rig where the shield locks the wrist.</summary>
+        private static float ShieldFistError(CharacterRig rig) =>
+            rig.ShieldLocksWrist ? Quaternion.Angle(rig.WristL.rotation, rig.ElbowL.rotation) : 0f;
 
         /// <summary>
         /// The heavy attack plays the capture bone for bone, its steps really move the hero, and the foot under the
@@ -88,13 +135,17 @@ namespace Zeldexile.Tests
             var ahead = combat.transform.forward;
             var cut = rig.HeavyAttack.Strikes[0];
             Vector3? planted = null;
-            float slip = 0f, error = 0f;
+            float slip = 0f, error = 0f, fist = 0f;
             var pressed = false;
             while (combat.CurrentClip == PlayerCombat.ClipAction.Heavy && Time.time < limit + 4f)
             {
                 // Read what the last frame drew, before this frame's clips run.
                 var t = rig.Direct.Current == rig.HeavyAttack ? rig.Direct.Time : 0f;
-                if (t > 0.3f && rig.Direct.Weight >= 1f) error = Mathf.Max(error, PoseError(rig));
+                if (t > 0.3f && rig.Direct.Weight >= 1f)
+                {
+                    error = Mathf.Max(error, PoseError(rig, true));
+                    fist = Mathf.Max(fist, ShieldFistError(rig));
+                }
                 if (t > cut - 0.03f && t < cut + 0.15f)
                 {
                     var toes = rig.ToesL.position;
@@ -106,8 +157,9 @@ namespace Zeldexile.Tests
             }
 
             var walked = Vector3.Dot(combat.transform.position - from, ahead);
-            Debug.Log($"Heavy: {F(rig.HeavyAttack.Duration)} s, cuts {string.Join(" ", rig.HeavyAttack.Strikes.Select(F))}, walked {F(walked)} m, slip {F(slip)} m, pose {F(error)} deg");
+            Debug.Log($"Heavy: {F(rig.HeavyAttack.Duration)} s, cuts {string.Join(" ", rig.HeavyAttack.Strikes.Select(F))}, walked {F(walked)} m, slip {F(slip)} m, pose {F(error)} deg, shield fist {F(fist)} deg");
             Assert.That(error, Is.LessThan(0.05f), "heavy bones are the clip's");
+            Assert.That(fist, Is.LessThan(0.05f), "the shield does not turn on the fist");
             Assert.That(planted, Is.Not.Null);
             Assert.That(slip, Is.LessThan(0.06f), "the lead foot holds under the cut");
             Assert.That(walked, Is.InRange(0.8f, 1.9f), "the steps of the capture move the hero");
@@ -255,6 +307,8 @@ namespace Zeldexile.Tests
         [UnityTest]
         public IEnumerator SprintDrawComboAndSheathe()
         {
+            // Steps are measured per frame: a busy machine must not make them longer. The hand itself draws at 9 m/s.
+            Time.captureFramerate = 240;
             var combat = _world.Player.GetComponent<PlayerCombat>();
             var motor = combat.Motor;
             var rig = combat.Rig;
@@ -312,8 +366,19 @@ namespace Zeldexile.Tests
             var biggestTransfer = 0f;
             var biggestTwist = 0f;
             var previousBlade = blade.rotation;
+            // A coroutine resumes between Update and LateUpdate, when the arm is back on the clip: the hand that reaches
+            // for the hilt is only there in the finished frame, the one on screen.
             var lastBlade = blade.position;
             var biggestJump = 0f;
+            var handGap = float.PositiveInfinity;
+            var finished = combat.gameObject.AddComponent<FinishedFrame>();
+            finished.Seen = () =>
+            {
+                biggestJump = Mathf.Max(biggestJump, (blade.position - lastBlade).magnitude);
+                lastBlade = blade.position;
+                if (rig.HoldR.HasValue && rig.Direct.Time <= combat.DrawGrabTime())
+                    handGap = Vector3.Distance(rig.WristR.TransformPoint(rig.HoldR.Value.position), blade.position);
+            };
             var drawStart = Time.time;
             var sampledDraw = 0;
             // Check the current pose before yielding: the next Update can already
@@ -324,8 +389,8 @@ namespace Zeldexile.Tests
                 {
                     Assert.That(rig.Direct.Current, Is.SameAs(rig.DrawSword));
                     sampledDraw++;
-                    var err = PoseError(rig);
-                    Assert.That(err, Is.LessThan(0.05f), "draw bones are the clip's");
+                    var err = PoseError(rig, true);
+                    Assert.That(err, Is.LessThan(0.05f), "draw bones are the clip's: " + _worstBone);
                 }
 
                 var shield = ShieldPosition();
@@ -333,13 +398,15 @@ namespace Zeldexile.Tests
                 previousShield = shield;
                 biggestTwist = Mathf.Max(biggestTwist, Quaternion.Angle(previousBlade, blade.rotation));
                 previousBlade = blade.rotation;
-                biggestJump = Mathf.Max(biggestJump, (blade.position - lastBlade).magnitude);
-                lastBlade = blade.position;
                 yield return null;
             }
+            Object.Destroy(finished);
             Assert.That(sampledDraw, Is.Positive, "draw must reach its authored pose");
+            Debug.Log($"Sword draw: biggest blade step {biggestJump * 1000f:F1} mm a frame at 240 a second, palm {handGap * 1000f:F1} mm from the hilt at the grab");
 
-            log.AppendLine($"draw: grab at {F(combat.DrawGrabTime())} s, biggest blade step per frame {F(biggestJump)} m");
+            log.AppendLine($"draw: grab at {F(combat.DrawGrabTime())} s, biggest blade step per frame {F(biggestJump)} m, palm {F(handGap)} m from the hilt at the grab");
+            Assert.That(biggestJump, Is.LessThan(0.05f), "the sword never leaps into the hand");
+            Assert.That(handGap, Is.LessThan(0.02f), "the palm closes on the hilt where it hangs");
             log.AppendLine($"draw: biggest shield step {F(biggestTransfer)} m, blade angle {F(biggestTwist)} deg");
             Assert.That(biggestTransfer, Is.LessThan(0.4f), "shield should travel around the shoulder");
             Assert.That(combat.Sword, Is.EqualTo(PlayerCombat.SwordState.Drawn));
@@ -354,7 +421,7 @@ namespace Zeldexile.Tests
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Attack2));
             yield return new WaitForSeconds(0.3f);
             Assert.That(rig.Direct.Current, Is.EqualTo(rig.BasicAttack2));
-            var attackError = PoseError(rig);
+            var attackError = PoseError(rig, true);
             log.AppendLine($"attack 2: pose error {F(attackError)} deg");
             Assert.That(attackError, Is.LessThan(0.05f));
             yield return new WaitForSeconds(rig.BasicAttack2.Duration);

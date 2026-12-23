@@ -73,7 +73,7 @@ No protótipo atual (ilha de 180 m, Mesa Alta de 26 m), o código usa escalada 1
 \text{pontos perdidos} = \max\left(1,\ \text{ataque do inimigo} - \text{defesa total}\right)
 ```
 
-Ataque e defesa em pontos de vida (1 coração = 4). Defesa total = soma das 3 peças de armadura + bônus Tough (nível 1: +4, nível 2: +8, nível 3: +12). Dano mínimo é sempre 1/4 de coração.
+Ataque e defesa em pontos de vida (1 coração = 4). Defesa total = soma das 3 peças de armadura (no Exzel são 5, ver `GDD.md`) + bônus Tough (nível 1: +4, nível 2: +8, nível 3: +12). Dano mínimo é sempre 1/4 de coração.
 
 **Dano causado**
 

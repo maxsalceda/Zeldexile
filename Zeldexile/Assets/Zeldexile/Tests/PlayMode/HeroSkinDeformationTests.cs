@@ -34,7 +34,7 @@ namespace Zeldexile.Tests
             var copy = new Mesh();
             try
             {
-                var rig = CharacterRig.Build(holder.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(holder.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skeleton = rig.Direct.Skeleton;
                 var skin = rig.GetComponentInChildren<SkinnedMeshRenderer>();
                 var weights = skin.sharedMesh.boneWeights;
@@ -117,7 +117,7 @@ namespace Zeldexile.Tests
         }
 
         [UnityTest]
-        public IEnumerator SurfaceDuringGaitAndJump() => HeroRunway.Run(0f, false, Drive, 460);
+        public IEnumerator SurfaceDuringGaitAndJump() => HeroRunway.Run(0f, false, Drive, 460, HeroRunway.Meshy);
 
         private static IEnumerator Drive(PlayerMotor motor, CharacterRig rig)
         {

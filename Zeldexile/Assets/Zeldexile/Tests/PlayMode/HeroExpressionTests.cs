@@ -11,12 +11,19 @@ namespace Zeldexile.Tests
 {
     public sealed class HeroExpressionTests
     {
-        [UnityTest]
-        public IEnumerator BlinkAtRestAndReactToSprint() =>
-            HeroRunway.Run(0f, false, Observe, maxFrames: 600);
+        /// <summary>
+        /// The material that draws the acting: the old hero's only one (ZX_HERO), or the face among Kaya's three
+        /// (ZX_FACE on kaya_rosto_cor). Both read the same _ZxFace and _ZxActing of HeroExpression.
+        /// </summary>
+        private static bool Acts(Material m, string model) => m != null && (model == HeroRunway.Meshy
+            ? m.IsKeywordEnabled("ZX_HERO") : m.name.StartsWith("kaya_rosto_cor") && m.IsKeywordEnabled("ZX_FACE"));
 
         [UnityTest]
-        public IEnumerator AimingTracksTheSightlineAndHurtTriggersAReflex()
+        public IEnumerator BlinkAtRestAndReactToSprint([Values(HeroRunway.Kaya, HeroRunway.Meshy)] string model) =>
+            HeroRunway.Run(0f, false, (motor, rig) => Observe(motor, rig, model), maxFrames: 600, model: model);
+
+        [UnityTest]
+        public IEnumerator AimingTracksTheSightlineAndHurtTriggersAReflex([Values(HeroRunway.Kaya, HeroRunway.Meshy)] string model)
         {
             int rate = Time.captureFramerate;
             var root = new GameObject("Sightline");
@@ -25,8 +32,10 @@ namespace Zeldexile.Tests
                 Time.captureFramerate = 60;
                 var actor = root.AddComponent<CharacterAnimator>();
                 actor.enabled = false; // Isolate eye movement from the upper-body pose.
-                actor.Rig = CharacterRig.Build(root.transform, RigStyle.Hero);
-                var skin = actor.Rig.GetComponentInChildren<HeroExpression>().GetComponent<SkinnedMeshRenderer>();
+                actor.Rig = CharacterRig.Build(root.transform, HeroRunway.Style(model));
+                var expression = actor.Rig.GetComponentInChildren<HeroExpression>();
+                Assert.That(expression, Is.Not.Null, model + " has no HeroExpression: his face does not act.");
+                var skin = expression.GetComponent<SkinnedMeshRenderer>();
                 var block = new MaterialPropertyBlock();
                 int face = Shader.PropertyToID("_ZxFace"), acting = Shader.PropertyToID("_ZxActing");
                 actor.Aiming = true;
@@ -60,17 +69,12 @@ namespace Zeldexile.Tests
             }
         }
 
-        private static IEnumerator Observe(PlayerMotor motor, CharacterRig rig)
+        /// <summary>
+        /// The old hero's jaw: a blend shape of the chin alone. Returns its index, how many vertices it lowers and by
+        /// how much. (Kaya's mouth is drawn by the face's shader, and his hair is a mesh of its own.)
+        /// </summary>
+        private static (int jaw, int chin, float drop) Jaw(Mesh mesh)
         {
-            const int fps = 60, idle = 5 * fps, total = idle + 2 * fps;
-            for (var i = 0; i < 5; i++) yield return null;
-            var skin = rig.GetComponentsInChildren<SkinnedMeshRenderer>()
-                .FirstOrDefault(r => r.enabled && r.sharedMaterial != null && r.sharedMaterial.IsKeywordEnabled("ZX_HERO"));
-            Assert.That(skin, Is.Not.Null, "The visible hero needs the ZX_HERO shader variant.");
-            var block = new MaterialPropertyBlock();
-            var faceId = Shader.PropertyToID("_ZxFace");
-            var actingId = Shader.PropertyToID("_ZxActing");
-            var mesh = skin.sharedMesh;
             int jaw = mesh.GetBlendShapeIndex("JawOpen");
             Assert.That(jaw, Is.GreaterThanOrEqualTo(0), "A visible jaw shape is required.");
             var portrait = new List<Vector3>();
@@ -94,7 +98,24 @@ namespace Zeldexile.Tests
             }
             Assert.That(chin, Is.GreaterThan(12));
             Assert.That(drop, Is.InRange(4.4f,7.4f));
-            var locks = new[] { "LocksSide", "LocksLift", "LocksTrail" };
+            return (jaw, chin, drop);
+        }
+
+        private static IEnumerator Observe(PlayerMotor motor, CharacterRig rig, string model)
+        {
+            const int fps = 60, idle = 5 * fps, total = idle + 2 * fps;
+            for (var i = 0; i < 5; i++) yield return null;
+            var skin = rig.GetComponentsInChildren<SkinnedMeshRenderer>()
+                .FirstOrDefault(r => r.enabled && r.sharedMaterials.Any(m => Acts(m, model)));
+            Assert.That(skin, Is.Not.Null, model == HeroRunway.Meshy ? "The visible hero needs the ZX_HERO shader variant."
+                : "Kaya's face needs the ZX_FACE shader variant on kaya_rosto_cor.");
+            var block = new MaterialPropertyBlock();
+            var faceId = Shader.PropertyToID("_ZxFace");
+            var actingId = Shader.PropertyToID("_ZxActing");
+            var mesh = skin.sharedMesh;
+            var old = model == HeroRunway.Meshy;
+            var (jaw, chin, drop) = old ? Jaw(mesh) : (-1, 0, 0f);
+            var locks = old ? new[] { "LocksSide", "LocksLift", "LocksTrail" } : new string[0];
             var indices = locks.Select(mesh.GetBlendShapeIndex).ToArray();
             var minimum = new float[locks.Length];
             var maximum = new float[locks.Length];
@@ -130,7 +151,7 @@ namespace Zeldexile.Tests
                 Assert.That(acting.y, Is.InRange(-1f, 1f));
                 Assert.That(acting.z, Is.InRange(0f, 1f));
                 Assert.That(acting.w, Is.InRange(0f, 1f));
-                Assert.That(skin.GetBlendShapeWeight(jaw), Is.EqualTo(100f * acting.x).Within(0.01f),
+                if (old) Assert.That(skin.GetBlendShapeWeight(jaw), Is.EqualTo(100f * acting.x).Within(0.01f),
                     "Lip opening and jaw must be driven from the same breath.");
                 Assert.That(face.x, Is.InRange(0f, 1f), "Blink");
                 for (var axis = 1; axis < 4; axis++)
@@ -184,11 +205,14 @@ namespace Zeldexile.Tests
             Assert.That(exertion, Is.Positive);
             Assert.That(maxJaw - minJaw, Is.GreaterThan(0.17f), "The jaw did not cycle during sprint.");
             Assert.That(archMax - archMin, Is.GreaterThan(0.015f), "Brows remained static.");
-            Assert.That(maximum[widest] - minimum[widest], Is.GreaterThan(0.1f), "Hair remained rigid.");
-            // A moving weight on an empty shape would still leave the hair rigid.
-            var offsets = new Vector3[mesh.vertexCount];
-            mesh.GetBlendShapeFrameVertices(indices[widest], 0, offsets, null, null);
-            Assert.That(offsets.Any(v => v.sqrMagnitude > 0f), Is.True, "No hair vertices move.");
+            if (old)
+            {
+                Assert.That(maximum[widest] - minimum[widest], Is.GreaterThan(0.1f), "Hair remained rigid.");
+                // A moving weight on an empty shape would still leave the hair rigid.
+                var offsets = new Vector3[mesh.vertexCount];
+                mesh.GetBlendShapeFrameVertices(indices[widest], 0, offsets, null, null);
+                Assert.That(offsets.Any(v => v.sqrMagnitude > 0f), Is.True, "No hair vertices move.");
+            }
 
             // Check that breathing survives the stop, then settles rather than
             // snapping back to a closed mouth or continuing at a running pace.

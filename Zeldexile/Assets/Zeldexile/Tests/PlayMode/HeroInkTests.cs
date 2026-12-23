@@ -24,7 +24,7 @@ namespace Zeldexile.Tests
             var holder = new GameObject("Contorno");
             try
             {
-                CharacterRig.Build(holder.transform, RigStyle.Hero);
+                CharacterRig.Build(holder.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skin = holder.GetComponentInChildren<HeroLocks>().GetComponent<SkinnedMeshRenderer>();
                 var mesh = skin.sharedMesh;
                 var points = mesh.vertices;
@@ -98,7 +98,7 @@ namespace Zeldexile.Tests
             Shader.SetGlobalVector("_ZxFogParams", Vector4.zero);
             try
             {
-                var rig = CharacterRig.Build(holder.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(holder.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skin = holder.GetComponentInChildren<HeroLocks>().GetComponent<SkinnedMeshRenderer>();
                 foreach (var renderer in holder.GetComponentsInChildren<Renderer>(true))
                     if (renderer != skin) renderer.enabled = false;
@@ -193,7 +193,7 @@ namespace Zeldexile.Tests
             Material probe = null;
             try
             {
-                CharacterRig.Build(holder.transform, RigStyle.Hero);
+                CharacterRig.Build(holder.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skin = holder.GetComponentInChildren<HeroLocks>().GetComponent<SkinnedMeshRenderer>();
                 foreach (var renderer in holder.GetComponentsInChildren<Renderer>(true))
                     if (renderer != skin) renderer.enabled = false;

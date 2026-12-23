@@ -92,7 +92,7 @@ namespace Zeldexile.Gameplay
             holder.transform.SetParent(transform, false);
             _hero = holder.transform;
             _animator = holder.AddComponent<CharacterAnimator>();
-            _animator.Rig = CharacterRig.Build(_hero, RigStyle.Hero);
+            _animator.Rig = CharacterRig.Build(_hero, PrototypeWorld.HeroStyle());
             _animator.Source = _source;
             foreach (var r in _animator.Rig.GetComponentsInChildren<Renderer>(true))
             {
@@ -203,9 +203,11 @@ namespace Zeldexile.Gameplay
         private void ShowGear(bool armed, bool aiming)
         {
             Set(GearPart.SwordHand, armed);
-            Set(GearPart.SwordBack, !armed);
+            // The slung shield takes the whole back; in the game the sword rests on the hip, never behind it.
+            Set(GearPart.SwordBack, false);
             Set(GearPart.ShieldHand, armed);
-            Set(GearPart.ShieldBack, !armed);
+            // Long hair hangs over the back, and this shield is not the one it knows in the game: without it.
+            Set(GearPart.ShieldBack, !armed && _hero.GetComponentInChildren<HairChains>() == null);
             Set(GearPart.BowHand, aiming);
             Set(GearPart.BowBack, false);
         }

@@ -43,7 +43,7 @@ namespace Zeldexile.World.Atmosphere
         {
             if (_commands == null) return;
             _commands.Clear();
-            if (_camera.orthographic || QualitySettings.GetQualityLevel() < 2) return;
+            if (_camera.orthographic || Underwater.UnderwaterView.Submerged || QualitySettings.GetQualityLevel() < 2) return;
             Vector3 sun = Shader.GetGlobalVector(Sun);
             var key = Shader.GetGlobalVector(Key);
             if (sun.y < 0.03f || key.w <= 0f || key.z > 0.69f || Vector3.Dot(transform.forward, sun) < 0.39f) return;

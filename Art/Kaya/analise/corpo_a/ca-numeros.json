@@ -1,0 +1,68 @@
+{
+ "arquivo": "D:\\19 - Zeldexile\\Art\\Kaya\\meshy\\corpo_a.glb",
+ "malhas": [
+  {
+   "nome": "Mesh_0",
+   "vertices": 81875,
+   "triangulos": 154918,
+   "ilhas": 45,
+   "maiores_ilhas": [
+    11343,
+    6974,
+    6050,
+    4382,
+    4058,
+    3742,
+    3148,
+    3031
+   ],
+   "arestas_abertas": 8744,
+   "arestas_nao_manifold": 0,
+   "uv": [
+    "UVMap"
+   ],
+   "cores_de_vertice": [],
+   "materiais": [
+    {
+     "nome": "Material_0",
+     "texturas": [
+      {
+       "nome": "Image_0",
+       "tamanho": [
+        8192,
+        8192
+       ]
+      }
+     ]
+    }
+   ],
+   "grupos_de_vertice": 0,
+   "escala": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rotacao": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "limites_min": [
+  -0.5761529803276062,
+  -0.16620899736881256,
+  -0.9518529772758484
+ ],
+ "limites_max": [
+  0.5776450037956238,
+  0.15840299427509308,
+  0.9503819942474365
+ ],
+ "tamanho": [
+  1.15379798412323,
+  0.32461199164390564,
+  1.9022350311279297
+ ],
+ "esqueletos": []
+}

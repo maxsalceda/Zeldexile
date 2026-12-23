@@ -111,11 +111,11 @@ namespace Zeldexile.Tests
                     Assert.That(rig.WristL.position.z - rig.WristR.position.z, Is.GreaterThan(0.24f));
                     // At level aim the arrow should be pinched between the fingers,
                     // not hovering above the draw hand at forehead height.
-                    var hook = rig.WristR.TransformPoint(new Vector3(-0.012f, -0.106f, 0.016f));
+                    var hook = rig.WristR.TransformPoint(rig.BowHook);
                     worstGap = Mathf.Max(worstGap, Vector3.Distance(hook, arrow.transform.position));
                     worstBend = Mathf.Max(worstBend, Vector3.Angle(rig.WristR.position - rig.ElbowR.position,
                         knuckle.position - rig.WristR.position));
-                    var grip = rig.WristL.TransformPoint(new Vector3(0.008f, -0.092f, 0.010f));
+                    var grip = rig.WristL.TransformPoint(rig.BowGrip);
                     Assert.That(Vector3.Distance(grip, hand.transform.position), Is.LessThan(0.012f));
                     worstAim = Mathf.Max(worstAim, Vector3.Angle(arrow.transform.forward, Vector3.forward));
                     low = Mathf.Min(low, HipYaw());

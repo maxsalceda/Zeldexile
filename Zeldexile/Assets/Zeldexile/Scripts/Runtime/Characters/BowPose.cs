@@ -6,8 +6,9 @@ namespace Zeldexile.Characters
     // sightline and the right wrist to the cheek, preserving both arm lengths.
     internal static class BowPose
     {
-        // Contact points in the palms, and the arrow shelf in the bow's frame.
-        // Use these same points for the IK and for the rendered grip and string.
+        // Contact points in the palms of the older bodies (CharacterRig.BowGrip and BowHook
+        // carry each body's own), and the arrow shelf in the bow's frame. The IK and the
+        // rendered grip and string use the same points.
         internal static readonly Vector3 Grip = new(0.008f, -0.092f, 0.010f);
         internal static readonly Vector3 Hook = new(-0.012f, -0.106f, 0.016f);
         internal static readonly Vector3 Shelf = new(-0.021f, 0.046f, 0f);
@@ -29,10 +30,10 @@ namespace Zeldexile.Characters
             float t = Transfer(reach);
             float grasp = Mathf.SmoothStep(0f, 1f, reach / 0.2f);
             var pickup = socket.TransformPoint(CarryPoint(0f));
-            var grip = Vector3.Lerp(pickup, rig.WristL.TransformPoint(Grip), t);
-            grip += root.TransformVector(new Vector3(-0.33f, 0.04f, 0f)) * (4f * t * (1f - t));
+            var grip = Vector3.Lerp(pickup, rig.WristL.TransformPoint(rig.BowGrip), t);
+            grip += root.TransformVector(new Vector3(-0.33f, 0.04f, 0f) * rig.Body.Arm) * (4f * t * (1f - t));
             var hand = Quaternion.Slerp(root.rotation * Quaternion.Euler(30f, -15f, 0f), rig.WristL.rotation, t);
-            var target = grip - hand * Grip;
+            var target = grip - hand * rig.BowGrip;
             var guide = -root.right - root.up * 0.68f - root.forward * 0.72f;
             LimbReach.Solve(rig.ArmL, rig.ElbowL, rig.WristL, target, guide, grasp * (1f - t * t * t));
             rig.WristL.rotation = Quaternion.Slerp(rig.WristL.rotation, hand, grasp);
@@ -40,22 +41,25 @@ namespace Zeldexile.Characters
                 rig.FingersL.localRotation = Quaternion.Slerp(rig.FingersL.localRotation, Quaternion.Euler(-65f, 0f, 0f), grasp * (1f - t));
         }
 
+        /// <summary>How far up (negative) and down the arms can point the bow, in degrees. The view goes no further up than this while aiming.</summary>
+        internal const float Highest = -60f, Lowest = 58f;
+
         public static void Draw(CharacterRig rig, float pitch, float weight, float release)
         {
             if (rig.ArmL == null || rig.ArmR == null || rig.WristL == null || rig.WristR == null ||
                 rig.ElbowL == null || rig.ElbowR == null || rig.Head == null) return;
             var root = rig.transform;
-            var sight = root.rotation * Quaternion.Euler(Mathf.Clamp(pitch, -40f, 58f), 0f, 0f);
+            var sight = root.rotation * Quaternion.Euler(Mathf.Clamp(pitch, Highest, Lowest), 0f, 0f);
             var aim = sight * Vector3.forward;
             // The string hand hooks inward along the forearm. Pivot the bow
             // around the cheek instead of levering this wrist with the camera.
             var stringHand = root.rotation * Quaternion.Euler(-77f, -31f, 0f);
-            var bowHand = sight * Quaternion.Euler(-90f, 13f, 0f);
-            var cheek = rig.Head.position + root.TransformVector(new Vector3(0.127f, 0.016f, 0.047f));
-            var nock = cheek + stringHand * Hook;
+            var bowHand = sight * rig.BowHand;
+            var cheek = rig.Head.position + root.TransformVector(new Vector3(0.127f, 0.016f, 0.047f) * rig.Body.Head);
+            var nock = cheek + stringHand * rig.BowHook;
             // Move the ray down by the shelf height and back by the palm length
             // before intersecting it with the reach sphere of the bow arm.
-            var origin = nock - sight * Shelf - bowHand * Grip;
+            var origin = nock - sight * Shelf - bowHand * rig.BowGrip;
             var toLine = origin - rig.ArmL.position;
             var radius = (Vector3.Distance(rig.ArmL.position, rig.ElbowL.position) +
                           Vector3.Distance(rig.ElbowL.position, rig.WristL.position)) * 0.98f;

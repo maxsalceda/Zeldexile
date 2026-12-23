@@ -117,6 +117,38 @@ namespace Zeldexile.World.Atmosphere
             Apply(1f, true);
         }
 
+        /// <summary>The hour and the sky of a saved journey, with the weather its forecast had promised. No moon rises on the way.</summary>
+        internal void Restore(SavedSky sky)
+        {
+            var hours = System.Math.Max(0.0, sky.totalHours);
+            var day = (int)(hours / 24.0);
+            Clock.Set(day, (float)(hours - day * 24.0));
+            var slots = new System.Collections.Generic.List<WeatherKind>();
+            foreach (var name in sky.weather)
+                if (Saved.TryName(name, out WeatherKind kind)) slots.Add(kind);
+            Weather.Restore(Clock.TotalHours, slots);
+            _forced = false;
+            CurrentWeather = Weather.At(Clock.TotalHours);
+            Apply(1f, true);
+            Wetness = Mathf.Clamp01(sky.wetness);
+        }
+
+        internal void Save(SavedSky sky)
+        {
+            sky.totalHours = Clock.TotalHours;
+            for (var i = 0; i < 3; i++) sky.weather.Add(Weather.Forecast(i).ToString());
+            sky.wetness = Wetness;
+        }
+
+        /// <summary>A night's rest: the clock jumps ahead, and a blood moon on the way still rises.</summary>
+        public void Sleep(float hours)
+        {
+            var before = Clock.TotalHours;
+            Clock.Set(Clock.Day, Clock.Hour + hours);
+            if (BloodMoon.Crossed(before, Clock.TotalHours)) BloodMoonRose?.Invoke();
+            Apply(1f, true);
+        }
+
         public void Flash(float amount) => _flash = Mathf.Max(_flash, amount);
 
         private void Update()

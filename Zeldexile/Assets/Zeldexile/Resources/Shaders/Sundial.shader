@@ -7,17 +7,22 @@ Shader "Zeldexile/Sundial"
         _RimColor ("Rim", Color) = (1,0.89,0.65,0.05)
         _BandSoftness ("Band Softness", Range(0.001,0.3)) = 0.12
         _Specular ("Specular", Range(0,1)) = 0.012
+        // How loud stains, cracks and moss are; carved faces keep them low so that their features read.
+        _Weather ("Weathering", Range(0,1)) = 1
     }
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" }
         CGPROGRAM
         #pragma surface DialSurf Toon fullforwardshadows addshadow noambient nofog finalcolor:ToonFinal vertex:DialVert
-        #pragma target 3.0
+        #pragma target 4.0
+        #define ZX_MATTER
         // Reuse the extra interpolator in the world's toon lighting input
         // for the two coordinates woven into each pennant.
         #define ZX_FOLIAGE_SURFACE
         #include "ToonLighting.cginc"
+
+        half _Weather;
 
         void DialVert(inout appdata_full v, out Input o)
         {
@@ -70,6 +75,19 @@ Shader "Zeldexile/Sundial"
                 speckle = ZxNoise(rock * float2(3.2, 5.2));
                 grain = ZxNoise(float2(p.x - p.z * 0.71, p.y * 1.53 + p.x * 0.31) * 12.7);
             }
+            float reach = 1.0 - smoothstep(52.0, 74.0, range);
+            UNITY_BRANCH
+            if (reach > 0.0)
+            {
+                float3 on = normalize(mul((float3x3)unity_WorldToObject, n));
+                ZxSkin skin = ZxSkinAround(p, on, id > 0.20 ? ZX_IRON : ZX_STONE, id > 0.20 ? 0.8 : 1.9);
+                float3x3 turn = (float3x3)unity_ObjectToWorld;
+                skin.lean = mul(turn, skin.lean) / max(length(turn[0]), 1e-4);
+                skin = ZxFaint(skin, reach * (id > 0.20 ? 0.35 : 0.30 + 0.62 * _Weather));
+                o.Albedo = lerp(o.Albedo, float3(0.72, 0.72, 0.58), skin.mark * 0.34 * _Weather);
+                o.Alpha = 0.42;
+                ZxDress(skin, 1.0, o.Albedo);
+            }
             if (id > 0.20)
             {
                 // The crowned lips catch a warm strip of sky. A darker band
@@ -97,15 +115,15 @@ Shader "Zeldexile/Sundial"
                 float crack = 1.0 - smoothstep(0.004, 0.024, abs(cut));
                 float lip = 1.0 - smoothstep(0.002, 0.019, abs(cut - 0.036));
                 float worn = smoothstep(0.36, 0.64, speckle) * detail;
-                o.Albedo *= 1.0 + (0.19 * lip - 0.37 * crack) * worn;
+                o.Albedo *= 1.0 + (0.19 * lip - 0.37 * crack) * worn * _Weather;
                 float stain = smoothstep(0.29, 0.62, bedding + (grain - 0.5) * 0.26);
-                o.Albedo *= lerp(1.0, lerp(float3(0.82, 0.88, 0.96), float3(1.12, 1.04, 0.96), stain), detail);
+                o.Albedo *= lerp(1.0, lerp(float3(0.82, 0.88, 0.96), float3(1.12, 1.04, 0.96), stain), detail * _Weather);
                 float shelf = smoothstep(0.21, 0.85, n.y);
                 float damp = 1.0 - smoothstep(0.14, 1.65, p.y);
                 float moss = smoothstep(0.69, 0.83, mottling + shelf * 0.13 + damp * 0.16);
                 float3 green = lerp(float3(0.20, 0.34, 0.21), float3(0.62, 0.69, 0.26), grain);
-                o.Albedo *= 1.0 + (mottling - 0.5) * 0.48 * detail;
-                o.Albedo = lerp(o.Albedo, green, moss * detail * 0.77);
+                o.Albedo *= 1.0 + (mottling - 0.5) * 0.48 * detail * _Weather;
+                o.Albedo = lerp(o.Albedo, green, moss * detail * 0.77 * _Weather);
             }
         }
         ENDCG

@@ -7,6 +7,7 @@ using Zeldexile.Domain.Regions;
 using Zeldexile.Player;
 using Zeldexile.World;
 using Zeldexile.World.Region;
+using Zeldexile.World.Underwater;
 using Debug = UnityEngine.Debug;
 
 namespace Zeldexile.Gameplay
@@ -30,6 +31,8 @@ namespace Zeldexile.Gameplay
         public HeightField Field { get; private set; }
         public List<ScatterInstance> Scatter { get; private set; }
         public Scatterer Scatterer { get; private set; }
+        /// <summary>What lies under the lake; null in a region without one.</summary>
+        public LakeBed LakeBed { get; private set; }
         public InstancedNature Nature { get; private set; }
         public StreamedGrass Grass { get; private set; }
         public RegionWaterBuilder.Result Water { get; private set; }
@@ -45,6 +48,8 @@ namespace Zeldexile.Gameplay
         internal readonly HashSet<Collider> CameraCutouts = new();
         public int ColliderCount { get; private set; }
         public int PickupCount { get; private set; }
+        /// <summary>Keeps this journey; null without a hero.</summary>
+        internal JourneyKeeper Journey { get; private set; }
 
         private Transform _root;
         private Transform _terrain;
@@ -58,6 +63,7 @@ namespace Zeldexile.Gameplay
             Current = this;
             _clock = Stopwatch.StartNew();
             _root = new GameObject("Região").transform;
+            Buildings.Begin(RegionId);
 
             Grid = new WorldGrid();
             Atlas = RegionLibrary.LoadAtlas(Grid);
@@ -66,17 +72,29 @@ namespace Zeldexile.Gameplay
             Terrain = new RegionTerrain(Data);
             Field = new HeightField(Terrain);
             RegionTerrainBuilder.SeatBridges(Terrain, Field);
+            var cave = CaveWorld.Open(this, _root);
+            // The ground is settled: the roads are worked out aside while the hero and the terrain are raised.
+            var roads = PathRibbonBuilder.Begin(Terrain, Field);
             Mark("relevo");
 
             SpawnPoint = WorldAt(Data.spawn.u, Data.spawn.v, 0.15f);
             BuildPlayer();
+            // Before the creatures: how strong they are depends on how many the hero has already defeated.
+            var journey = JourneyKeeper.Take();
+            if (journey != null && Player != null)
+            {
+                Player.Restore(journey.hero);
+                _picked.UnionWith(journey.gathered);
+            }
             Mark("jogador");
 
             var groundShader = Shader.Find("Zeldexile/Terrain");
             var ground = groundShader != null ? RegionAssets.Own(_root.gameObject, new Material(groundShader)) : Palette.Solid(Color.white);
             _terrain = RegionTerrainBuilder.Build(_root, Field, Grid, ground);
             // The paths share the ground's shader, so their faded edges match the meadow beside them.
-            PathRibbonBuilder.Build(_root, Terrain, Field, ground);
+            PathRibbonBuilder.Build(_root, Terrain, Field, ground, roads);
+            if (cave != null) cave.Build();
+            _root.gameObject.AddComponent<Indoors>();
             Mark("terreno e trilhas");
             Water = RegionWaterBuilder.Build(_root, Terrain, Field);
             if (Water.LakeVolume != null)
@@ -93,11 +111,18 @@ namespace Zeldexile.Gameplay
 
             BuildScatter();
             LakeGarden.Build(this);
+            LakeBed = LakeBed.Build(this, _root);
+            LakeLife.Build(this, _root);
             CliffGarden.Build(this);
             Mark("vegetação e rochas");
             BuildLandmarks();
             SundialRuins.Build(this, _root);
             BuildCamp();
+            GoblinCamp.Prepare(this);
+            LooseProps.Begin(this, _root);
+            Wayside.Build(this, _root);
+            Houses = Buildings.Build(this, _root);
+            Ruins = SevenBells.Build(this, _root);
             RegionTerrainBuilder.ShadeContacts(_terrain, Field, _contacts);
             Mark("marcos");
 
@@ -109,11 +134,37 @@ namespace Zeldexile.Gameplay
             FarScenery.Build(_root, Field, Nature, new[] { Kind("arvore_copa_0_lod"), Kind("arvore_copa_1_lod"), Kind("cipreste_0_lod") });
             BuildFootprints();
             _root.gameObject.AddComponent<ValleySwifts>().Home = SpawnPoint + new Vector3(-16, 15, 74);
+            ValleyBirds.Build(this, _root);
+            var swarms = new GameObject("Borboletas e vaga-lumes").AddComponent<MeadowSwarms>();
+            swarms.transform.SetParent(_root, false);
+            swarms.World = this;
             BuildLimits();
-            BuildFallSpray();
-            foreach (var lamp in _root.GetComponentsInChildren<Light>(true))
+            GoblinCamp.Build(this, _root);
+            BugioTroop.Build(this, _root);
+            GelecaPools.Build(this, _root);
+            MapinguariLair.Build(this, _root);
+            if (cave != null) cave.Populate();
+            if (Ruins != null) Ruins.Populate();
+            Cave = cave;
+            Combat.AndiraSwarm.Build(this, _root);
+            Village = World.Village.VillageLife.Build(this, _root);
+            Mark("moradores");
+            var lamps = _root.GetComponentsInChildren<Light>(true);
+            foreach (var lamp in lamps)
                 if (lamp.type == LightType.Point) Nature.KeepLit(lamp.transform.position, lamp.range);
+            _root.gameObject.AddComponent<NearLights>().Watch(lamps);
             Mark("horizonte e limites");
+            Journey = JourneyKeeper.Attach(this, _root, journey);
+            _sky = World.Atmosphere.AtmosphereController.Current;
+            if (_sky != null) _sky.BloodMoonRose += Regrow;
+            if (journey != null) Mark("jornada");
+            // The first frame chooses its plants before the camera takes its place: from the origin it would show a bare valley.
+            var lens = Camera.main;
+            if (lens != null && Player != null)
+            {
+                var hero = Player.transform;
+                lens.transform.SetPositionAndRotation(hero.position - hero.forward * 4f + Vector3.up * 1.9f, hero.rotation);
+            }
 
             Debug.Log($"Exzel: região '{Data.id}' pronta em {_clock.ElapsedMilliseconds} ms — {Nature.InstanceCount} objetos instanciados, {ColliderCount} colisores, {PickupCount} coletáveis.");
         }
@@ -121,6 +172,7 @@ namespace Zeldexile.Gameplay
         private void OnDestroy()
         {
             if (Current == this) Current = null;
+            if (_sky != null) _sky.BloodMoonRose -= Regrow;
         }
 
         private void Mark(string stage)
@@ -152,14 +204,42 @@ namespace Zeldexile.Gameplay
             var path = s.Path > 0.3f;
             var sand = s.Beach > 0.5f && s.LakeDistance > 0.5f && s.LakeDistance < 14f;
             if (!path && !sand) return false;
-            // On a path the print lies on the earth strip, a few centimeters above the terrain.
-            y = Origin.y + Field.Height(u, v) + (path ? 0.07f : 0f);
-            normal = GroundNormal(u, v);
+            // On a road the print follows the wheel beds and the crown.
+            y = Origin.y + Field.Height(u, v);
+            normal = path ? GroundNormal(u, v, 0.13f) : GroundNormal(u, v);
             return true;
         }
 
         /// <summary>World position of a region spot, on the ground, plus a lift.</summary>
         public Vector3 WorldAt(float u, float v, float lift = 0f) => Origin + new Vector3(u, Field.Height(u, v) + lift, v);
+
+        /// <summary>
+        /// Engine position of written coordinates (see Cds). Without an altitude, the highest surface there: ground,
+        /// deck, rock or water. False outside the built regions.
+        /// </summary>
+        public bool TryPlace(Cds cds, out Vector3 point)
+        {
+            point = new Vector3(WorldCoords.EngineX(cds), 0f, WorldCoords.EngineZ(cds));
+            float u = point.x - Origin.x, v = point.z - Origin.z;
+            if (!Field.Contains(u, v)) return false;
+            var ground = Origin.y + Field.Height(u, v);
+            if (cds.Z.HasValue)
+            {
+                point.y = WorldCoords.EngineY(cds.Z.Value);
+                return true;
+            }
+
+            point.y = ground;
+            foreach (var hit in Physics.RaycastAll(new Vector3(point.x, ground + 400f, point.z), Vector3.down, 401f,
+                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (!(hit.collider is CharacterController) && hit.collider.attachedRigidbody == null) point.y = Mathf.Max(point.y, hit.point.y);
+            var water = WaterVolume.At(new Vector3(point.x, point.y + 0.3f, point.z));
+            if (water != null) point.y = Mathf.Max(point.y, water.SurfaceY);
+            return true;
+        }
+
+        /// <summary>World height of the bare ground at an engine position.</summary>
+        public float GroundY(Vector3 p) => Origin.y + Field.Height(p.x - Origin.x, p.z - Origin.z);
 
         // ---------------------------------------------------------------- player
 
@@ -334,16 +414,18 @@ namespace Zeldexile.Gameplay
                     // A vertical offset barely seats a block on a high cliff.
                     // Sink the mesh and its collider into the same rock face.
                     var face = GroundNormal(inst.U, inst.V);
+                    // On a wall nothing holds a loose block.
+                    if (face.y < 0.5f) continue;
                     position -= face * (inst.Scale * 0.4f * Mathf.InverseLerp(0.69f, 0.22f, face.y));
                 }
                 var rotation = Orientation(layer, inst);
                 var id = Scatterer.IdOf(inst);
                 var hash = RegionMath.Hash01(Data.seed, RegionMath.HashString(layer), inst.CellU, inst.CellV);
 
-                // Some branches lie loose: those are firewood to pick up instead of scenery.
-                if (layer == ScatterCatalog.Branch && hash < 0.12f && wood != null)
+                // Nothing lies about without a use: a few of these places hold firewood to gather, the others stay clean.
+                if (layer == ScatterCatalog.Branch)
                 {
-                    SpawnPickup(pickups, id, wood, "galho_" + inst.Variant, position + Vector3.up * 0.05f, rotation, inst.Scale);
+                    if (hash < 0.12f && wood != null) SpawnPickup(pickups, id, wood, position + Vector3.up * 0.02f, rotation);
                     continue;
                 }
 
@@ -369,8 +451,8 @@ namespace Zeldexile.Gameplay
                         var u = inst.U + Mathf.Cos(a) * r;
                         var v = inst.V + Mathf.Sin(a) * r;
                         var isOrange = layer == ScatterCatalog.OrangeTree;
-                        SpawnPickup(pickups, $"{id}/fruta{k}", isOrange ? orange : pear, isOrange ? "fruta_laranja" : "fruta_pera",
-                            WorldAt(u, v, -0.02f), Quaternion.Euler(0f, a * 57f, 0f), 1f);
+                        SpawnPickup(pickups, $"{id}/fruta{k}", isOrange ? orange : pear,
+                            WorldAt(u, v, -0.012f), Quaternion.Euler(0f, a * 57f, 0f));
                     }
                 }
             }
@@ -394,9 +476,18 @@ namespace Zeldexile.Gameplay
             return yaw;
         }
 
-        public Vector3 GroundNormal(float u, float v)
+        /// <summary>Ground worn by whoever lives there: darker earth and short grass. Only before the terrain is shaded.</summary>
+        internal void AddContact(float u, float v, float radius, float strength) =>
+            _contacts.Add(new RegionTerrainBuilder.ContactSpot { U = u, V = v, Radius = radius, Strength = strength });
+
+        internal CaveWorld Cave { get; private set; }
+        internal List<House> Houses { get; private set; }
+        internal SevenBells Ruins { get; private set; }
+        /// <summary>The people of the valley; null in regions without villagers.</summary>
+        internal World.Village.VillageLife Village { get; private set; }
+
+        public Vector3 GroundNormal(float u, float v, float e = 0.8f)
         {
-            const float e = 0.8f;
             var dx = (Field.Height(u + e, v) - Field.Height(u - e, v)) / (2f * e);
             var dz = (Field.Height(u, v + e) - Field.Height(u, v - e)) / (2f * e);
             return new Vector3(-dx, 1f, -dz).normalized;
@@ -489,22 +580,12 @@ namespace Zeldexile.Gameplay
         }
 
         /// <summary>A collectable with a Blender model as its look. Far ones stop drawing (LOD cull).</summary>
-        private void SpawnPickup(Transform parent, string id, MaterialDefinition material, string model, Vector3 position, Quaternion rotation, float scale)
+        internal void SpawnPickup(Transform parent, string id, MaterialDefinition material, Vector3 position, Quaternion rotation)
         {
             if (material == null) return;
-            var pickup = MaterialPickup.Create(material, position);
-            pickup.name = id;
-            pickup.transform.SetParent(parent, true);
-            var look = ModelLibrary.Spawn(NatureMeshes.Folder + model, pickup.transform, NaturePalette.Slot);
-            if (look != null)
-            {
-                look.transform.localRotation = rotation;
-                look.transform.localScale = Vector3.one * scale;
-                var lod = pickup.gameObject.AddComponent<LODGroup>();
-                lod.SetLODs(new[] { new LOD(0.02f, look.GetComponentsInChildren<Renderer>()) });
-                lod.size = 2f;
-            }
-            else GatheredGoods.Build(pickup.transform, material);
+            var harvest = new Harvest { Id = id, Parent = parent, Material = material, Position = position, Rotation = rotation };
+            _harvest.Add(harvest);
+            if (!_picked.Contains(id)) Ripen(harvest);
 
             // Short grass and a patch of earth under the harvest. Keep the
             // original scatter and the orchard's saved object identities.
@@ -515,6 +596,52 @@ namespace Zeldexile.Gameplay
                 Strength = 0.06f
             });
             PickupCount++;
+        }
+
+        /// <summary>A fruit or a branch the valley itself puts on the ground, always in the same place.</summary>
+        private sealed class Harvest
+        {
+            public string Id;
+            public Transform Parent;
+            public MaterialDefinition Material;
+            public Vector3 Position;
+            public Quaternion Rotation;
+            public MaterialPickup Pickup;
+            public bool Picked => Pickup == null || Pickup.Taken;
+        }
+
+        private readonly List<Harvest> _harvest = new List<Harvest>();
+        /// <summary>Taken before the journey was saved: these are not born with the region.</summary>
+        private readonly HashSet<string> _picked = new HashSet<string>();
+        private World.Atmosphere.AtmosphereController _sky;
+
+        /// <summary>Fruit and firewood the hero already took.</summary>
+        internal IEnumerable<string> Gathered()
+        {
+            foreach (var h in _harvest) if (h.Picked) yield return h.Id;
+        }
+
+        internal bool IsHarvest(MaterialPickup pickup) => _grown.Contains(pickup);
+        private readonly HashSet<MaterialPickup> _grown = new HashSet<MaterialPickup>();
+
+        /// <summary>The Blood Moon brings everything back, also what the valley gives.</summary>
+        private void Regrow()
+        {
+            _grown.RemoveWhere(p => p == null);
+            foreach (var h in _harvest) if (h.Picked) Ripen(h);
+        }
+
+        private void Ripen(Harvest h)
+        {
+            var pickup = h.Pickup = MaterialPickup.Create(h.Material, h.Position);
+            _grown.Add(pickup);
+            pickup.name = h.Id;
+            pickup.transform.SetParent(h.Parent, true);
+            var look = GatheredGoods.Build(pickup.transform, h.Material);
+            look.localRotation = h.Rotation;
+            var lod = pickup.gameObject.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(0.02f, look.GetComponentsInChildren<Renderer>()) });
+            lod.size = 2f;
         }
 
         // ---------------------------------------------------------------- landmarks and camp
@@ -545,7 +672,7 @@ namespace Zeldexile.Gameplay
                 {
                     var a = k * 1.3f + 0.4f;
                     var r = 13f + k * 2.3f;
-                    SpawnPickup(_root, $"{Data.id}/{poi.id}/galho{k}", wood, "galho_" + k % 2, WorldAt(poi.u + Mathf.Cos(a) * r, poi.v + Mathf.Sin(a) * r, 0.05f), Quaternion.Euler(0f, k * 77f, 0f), 1f);
+                    SpawnPickup(_root, $"{Data.id}/{poi.id}/galho{k}", wood, WorldAt(poi.u + Mathf.Cos(a) * r, poi.v + Mathf.Sin(a) * r, 0.02f), Quaternion.Euler(0f, k * 77f, 0f));
                 }
             }
         }
@@ -606,12 +733,6 @@ namespace Zeldexile.Gameplay
             go.transform.position = Origin + center + Vector3.up * (size.y / 2f - 120f);
             go.AddComponent<BoxCollider>().size = size;
             ColliderCount++;
-        }
-
-        private void BuildFallSpray()
-        {
-            if (Water == null) return;
-            foreach (var p in Water.FallBases) WaterSpray.Create(_root, p);
         }
 
         /// <summary>Renders a capture camera with the instanced props and grass included.</summary>

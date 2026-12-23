@@ -30,6 +30,7 @@ Shader "Zeldexile/Rain"
                 float dist = distance(_WorldSpaceCameraPos,i.world);
                 float fade = smoothstep(0.67,2.43,dist) * (1-smoothstep(14,25,dist));
                 fade *= 1 - ZxUnderCanvas(i.world,_ZxRainSlant.xy);
+                if (fade > 0.0) fade *= 1 - ZxInRoom(i.world);
                 float shape = 1 - smoothstep(0.0,1.0,r);
                 // Silvery core and a soft, short tail. Fade the drops nearest
                 // the lens to keep the hero readable in close-ups.

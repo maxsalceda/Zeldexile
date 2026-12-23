@@ -35,6 +35,7 @@ namespace Zeldexile.World.Region
 
         private HeightField _field;
         private TrailWear _wear;
+        private readonly Dictionary<(int, int), List<Vector3>> _sprigs = new Dictionary<(int, int), List<Vector3>>();
         private Vector3 _origin;
         private int _seed;
         private const float NearWidth = 0.0105f, FarWidth = 0.022f;
@@ -59,6 +60,7 @@ namespace Zeldexile.World.Region
         private const float ContactBucket = 8f;
         private readonly Dictionary<(int, int), List<RegionTerrainBuilder.ContactSpot>> _contacts = new Dictionary<(int, int), List<RegionTerrainBuilder.ContactSpot>>();
         private readonly List<(P2 center, P2 axis, float halfLength, float halfWidth)> _decks = new();
+        private readonly List<GroundPad> _yards = new List<GroundPad>();
 
         /// <summary>
         /// Trunks, boulders and bushes: grass thins out and stays short around their base, so the baked contact
@@ -96,6 +98,14 @@ namespace Zeldexile.World.Region
         {
             _field = field;
             _wear = transform.parent != null ? transform.parent.GetComponentInChildren<TrailWear>() : null;
+            _sprigs.Clear();
+            if (_wear != null)
+                foreach (var tuft in _wear.Sprigs)
+                {
+                    var home = (Mathf.FloorToInt((tuft.x + field.Data.originX) / cellSize), Mathf.FloorToInt((tuft.y + field.Data.originZ) / cellSize));
+                    if (!_sprigs.TryGetValue(home, out var list)) _sprigs[home] = list = new List<Vector3>();
+                    list.Add(tuft);
+                }
             _seed = seed;
             _origin = new Vector3(field.Data.originX, field.Data.lakeLevel, field.Data.originZ);
             _clump = GrassField.BuildClump(bladesPerClump, seed, NearWidth, 3);
@@ -321,6 +331,7 @@ namespace Zeldexile.World.Region
             }
         }
 
+        private List<GroundPad> _pads;
         private readonly List<(float d2, int x, int z)> _wanted = new List<(float, int, int)>();
 
         private void Grow(Cell cell, int cx, int cz)
@@ -342,6 +353,17 @@ namespace Zeldexile.World.Region
                 if (RegionMath.SegmentDistance(center, a, b, out _) <= reach)
                     _decks.Add(((a + b) * 0.5f, (b - a).Normalized, P2.Distance(a, b) * 0.5f + BridgeBuilder.Overlap, span.width * 0.5f));
             }
+            // Not a blade comes through a floor, nor hangs over the mouths of the cave.
+            foreach (var house in BuildingSites.Of(_field.Data.id))
+            {
+                var reach = cellSize * 0.71f + (house.Width + house.Depth) * 0.5f + 1.6f;
+                if (P2.Distance(center, new P2(house.U, house.V)) > reach) continue;
+                _decks.Add((new P2(house.U, house.V), (house.At(1f, 0f) - new P2(house.U, house.V)).Normalized, house.Width * 0.5f + 0.1f, house.Depth * 0.5f + 0.1f));
+            }
+            // Around houses and in old courts the turf is kept low by feet and goats.
+            _yards.Clear();
+            foreach (var pad in _pads ??= GroundPad.Of(_field.Data.id))
+                if (P2.Distance(center, new P2(pad.U, pad.V)) < cellSize * 0.71f + pad.HalfX + pad.HalfZ + pad.Blend) _yards.Add(pad);
             var candidates = Mathf.RoundToInt(cellSize * cellSize * clumpsPerSquareMeter);
             var hasWear = _wear != null;
             for (var i = 0; i < candidates; i++)
@@ -350,7 +372,7 @@ namespace Zeldexile.World.Region
                 var wz = (cz + RegionMath.Hash01(_seed, cx, cz, i * 4 + 1)) * cellSize;
                 var u = wx - _origin.x;
                 var v = wz - _origin.z;
-                if (!_field.Contains(u, v)) continue;
+                if (!_field.Contains(u, v) || _field.IsHole(u, v)) continue;
                 ref var s = ref _field.Nearest(u, v);
                 var wear = hasWear ? _wear.Coverage(_field, u, v) : s.Path;
                 var density = Density(s, wear);
@@ -368,6 +390,10 @@ namespace Zeldexile.World.Region
                 }
                 if (density <= 0f) continue;
                 var stand = Stand(s, u, v, wear, out var growth);
+                var mown = 0f;
+                foreach (var pad in _yards) mown = Mathf.Max(mown, pad.Weight(u, v));
+                growth *= 1f - mown * 0.52f;
+                stand *= 1f - mown * 0.22f;
                 // Hillsides keep their turf: it thins and shortens as the slope steepens and only gives way
                 // where the stone breaks through (the terrain turns to bare rock between 0.8 and 0.62).
                 var normalY = _field.NormalY(u, v);
@@ -400,7 +426,7 @@ namespace Zeldexile.World.Region
                         cell.Blooms.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(spread, size, spread)));
                     }
                     // Low pockets of the same noise field leave space between flowers and ripe grass.
-                    else if (colony < -0.18f && s.PathDistance > 2.5f && wear < 0.08f && bank < 0.8f)
+                    else if (colony < -0.18f && mown < 0.3f && s.PathDistance > 2.5f && wear < 0.08f && bank < 0.8f)
                     {
                         var sun = 1f - s.Forest * (1f - s.Clearing);
                         var ripe = RegionMath.SmoothStep(0.18f, 0.69f, -colony) * sun * (1f - bank);
@@ -415,6 +441,20 @@ namespace Zeldexile.World.Region
                 minY = Mathf.Min(minY, y);
                 maxY = Mathf.Max(maxY, y);
             }
+
+            // The grass between the wheels and on the banks of a road: low, for every axle brushes over it, and in tight tufts.
+            if (_sprigs.TryGetValue((cx, cz), out var sprigs))
+                foreach (var tuft in sprigs)
+                {
+                    float u = tuft.x, v = tuft.y, size = tuft.z;
+                    var turn = RegionMath.Hash01(_seed + 851, (int)(u * 50f), (int)(v * 50f));
+                    var y = _origin.y + _field.Height(u, v) - 0.03f;
+                    var spread = 0.34f + 0.26f * size;
+                    cell.Instances.Add(Matrix4x4.TRS(new Vector3(u + _origin.x, y, v + _origin.z), Quaternion.Euler(0f, turn * 360f, 0f),
+                        new Vector3(spread, 0.15f + 0.27f * size * (0.6f + 0.4f * turn), spread)));
+                    minY = Mathf.Min(minY, y);
+                    maxY = Mathf.Max(maxY, y);
+                }
 
             var c = new Vector3((cx + 0.5f) * cellSize, (minY + maxY) * 0.5f, (cz + 0.5f) * cellSize);
             // Include outward leaves and wind displacement at the edge of the camera frustum.

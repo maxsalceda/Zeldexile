@@ -15,7 +15,7 @@ namespace Zeldexile.World
         {
             if (!Meshes.TryGetValue(material.Id, out var mesh) || mesh == null)
             {
-                mesh = new Carver().Make(material);
+                mesh = OfTheValley(material.Id, out var pear) ? Region.StylizedTree.LooseFruit(pear) : new Carver().Make(material);
                 Meshes[material.Id] = mesh;
             }
             if (_surface == null)
@@ -26,10 +26,18 @@ namespace Zeldexile.World
 
             var look = new GameObject(material.Name);
             look.transform.SetParent(parent, false);
-            look.transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.78f, Mathf.InverseLerp(0.18f, 0.29f, mesh.bounds.size.y));
+            var picked = OfTheValley(material.Id, out _) ? Region.InstancedNature.Fruit : null;
+            if (picked == null) look.transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.78f, Mathf.InverseLerp(0.18f, 0.29f, mesh.bounds.size.y));
             look.AddComponent<MeshFilter>().sharedMesh = mesh;
-            look.AddComponent<MeshRenderer>().sharedMaterial = _surface;
+            look.AddComponent<MeshRenderer>().sharedMaterial = picked != null ? picked : _surface;
             return look.transform;
+        }
+
+        /// <summary>The fruit of the orchards is the same thing on the branch, on the grass and in the crates.</summary>
+        private static bool OfTheValley(string id, out bool pear)
+        {
+            pear = id == "pera_dourada";
+            return pear || id == "laranja_vale";
         }
 
         private static readonly Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
@@ -620,6 +628,56 @@ namespace Zeldexile.World
                             var p = P(r.x * 13, 10, r.z * 11) + X * 1.3f;
                             Stem(p - r, p + r * 1.3f, 2, 1.3f, OldGold);
                         }
+                        return;
+                    case "ourico_castanha":
+                        // Half of a Brazil-nut pod, with the nuts still inside and a sprout.
+                        Sweep(12, X, H(0, 7, Ink), H(2, 14, Bark), H(8, 18, Bronze), H(15, 18.5f, Bark), H(17, 17, OldGold), H(16, 14, Ink));
+                        for (int i = 0; i < 5; i++)
+                        {
+                            var r = Radial(i * Tau / 5);
+                            Oval(P(r.x * 8, 16, r.z * 8), P(5, 4.2f, 3.6f), i % 2 == 0 ? Bronze : C(0xa5714a));
+                        }
+                        Stem(P(2, 16), P(4, 29), 1.5f, 1f, Green, 5);
+                        Leaf(P(4, 28), P(16, 33, 2), Z, 4.5f, Lime);
+                        Leaf(P(4, 28), P(-7, 34, -2), Z, 4f, Green);
+                        return;
+                    case "pinha_araucaria":
+                        // An araucaria cone: a fat body of overlapping scales and a short stalk.
+                        Sweep(10, X, 0.35f, 0f, H(2, 4, Ink), H(5, 12, Bark), H(12, 16, Bronze), H(19, 14, Bark), H(25, 8, Bronze), H(28, 2, Bark));
+                        Stem(P(0, 27), P(2, 33), 1.6f, 1.1f, Bark, 5);
+                        return;
+                    case "barba_de_velho":
+                        // A hank of Spanish moss, tied at the top.
+                        for (int i = 0; i < 7; i++)
+                        {
+                            var r = Radial(i * Tau / 7);
+                            Stem(P(r.x * 2, 30, r.z * 2), P(r.x * (7 + i % 3 * 2), 3 + i % 2 * 5, r.z * (7 + i % 2 * 3)), 2.6f, 0.8f, i % 2 == 0 ? C(0x8fa39a) : C(0x6f867c), 5);
+                        }
+                        Sweep(6, X, H(28, 3, Bark), H(31, 3.6f, Bark), H(33, 2, Bark));
+                        return;
+                    case "gota_de_geleca":
+                        // A drop of gel that kept its shape: fat below, a soft point above.
+                        Sweep(12, X, H(1, 0, C(0x1f8f96, 0.7f)), H(3, 9, C(0x1f8f96, 0.7f)), H(9, 14, Sky), H(16, 12.5f, Sky),
+                            H(23, 7, C(0x8ff0e0, 0.7f)), H(28, 3, C(0x8ff0e0, 0.7f)), H(31, 0, Pearl));
+                        Oval(P(-5, 17, 9), P(3, 4.5f, 2), Pearl);
+                        return;
+                    case "flor_de_aguape":
+                        // A water hyacinth: the swollen stalk that floats, two round leaves and the lilac spike.
+                        Sweep(8, X, H(1, 2, Pine), H(5, 6.5f, Green), H(10, 6, Lime), H(15, 2.5f, Green));
+                        Leaf(P(0, 13), P(13, 21, 3), Z, 7f, Green);
+                        Leaf(P(0, 13), P(-12, 19, -3), Z, 6.5f, Lime);
+                        Stem(P(0, 14), P(1, 25), 1.4f, 1f, Green, 5);
+                        for (int i = 0; i < 6; i++)
+                        {
+                            var r = Radial(i * Tau / 6);
+                            Leaf(P(1, 25 + i % 2 * 3), P(1 + r.x * 8, 30 + i % 2 * 3, r.z * 8), Y, 3.6f, i % 2 == 0 ? C(0xa68ce0) : C(0xc4b2f0));
+                        }
+                        Oval(P(1, 30, 0), P(2.2f, 2.2f, 2.2f), OldGold);
+                        return;
+                    case "lasca_ferrugem":
+                        Crystal(P(0, 2), 8, 27, C(0x9c2f20, 0.45f), 5);
+                        Crystal(P(-8, 2, 3), 5, 15, C(0xc4552c, 0.4f), 5);
+                        Crystal(P(8, 2, -3), 4.5f, 18, Pearl, 5);
                         return;
                     case "presa_cascudo":
                         Sweep(8, Z, R(P(-13, 9), 6, C(0xaa5c46)), R(P(-8, 9), 8, Bone),

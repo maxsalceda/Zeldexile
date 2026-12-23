@@ -40,6 +40,7 @@ namespace Zeldexile.EditorTools
         {
             if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null) Build();
             EnsureMaterials();
+            WindowsBuild.UseDirect3D11();
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
@@ -67,6 +68,8 @@ namespace Zeldexile.EditorTools
             Ensure("Assets/Zeldexile/Resources/Materials/Folhagem.mat", "Zeldexile/Foliage", true);
             Ensure("Assets/Zeldexile/Resources/Materials/FolhagemContorno.mat", "Zeldexile/FoliageOutline", true);
             Ensure("Assets/Zeldexile/Resources/Materials/Riacho.mat", "Zeldexile/Stream", false);
+            Ensure("Assets/Zeldexile/Resources/Materials/Peixe.mat", "Zeldexile/Fish", true);
+            Ensure("Assets/Zeldexile/Resources/Materials/Andira.mat", "Zeldexile/Andira", true);
         }
 
         private static void Ensure(string path, string shaderName, bool instanced)

@@ -62,6 +62,7 @@ namespace Zeldexile.UI
             Clip("Chute", r => r.Kick),
 
             Action("Golpe leve (combo)", ActionKind.SlashLight),
+            Action("Soco", ActionKind.Punch),
             Action("Golpe pesado", ActionKind.SlashHeavy),
             Action("Estocada", ActionKind.Thrust),
             Action("Arremessar", ActionKind.Throw),
@@ -126,7 +127,7 @@ namespace Zeldexile.UI
         private void Update()
         {
             var kb = Keyboard.current;
-            if (kb != null && (kb.backquoteKey.wasPressedThisFrame || kb.quoteKey.wasPressedThisFrame)) Toggle();
+            if (kb != null && !DevConsole.IsOpen && (kb.backquoteKey.wasPressedThisFrame || kb.quoteKey.wasPressedThisFrame)) Toggle();
             if (_playing == null || _animator == null) return;
             // HeroPresenter sets crouching every frame from the motor; the menu's crouched walk wins afterwards.
             if (_playing.Kind == Kind.State && _playing.Crouch) _animator.Crouching = true;

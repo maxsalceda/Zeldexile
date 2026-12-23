@@ -59,7 +59,7 @@ namespace Zeldexile.Domain
         public static SkillStats Build(RuneDefinition rune, StatBlock character)
         {
             var stats = rune.Base;
-            if (character != null) stats.Damage *= character.Multiplier(StatId.AttackPercent);
+            if (character != null) stats.Damage *= character.Multiplier(StatId.AttackPercent) * character.Multiplier(StatId.RuneDamagePercent);
             stats.SneakMultiplier = DamageRules.SneakMultiplier;
             stats.Projectiles = Math.Max(1, stats.Projectiles);
             stats.Chains = Math.Max(0, stats.Chains);

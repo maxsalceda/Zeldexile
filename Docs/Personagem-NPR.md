@@ -1,5 +1,7 @@
 # Herói em alta (NPR / cel shading) — Blender + EEVEE
 
+> **Herói anterior.** Desde 22/12/2026 o herói do jogo é o Kaya: ver [Personagem-Kaya.md](Personagem-Kaya.md).
+
 Versão de alta resolução do aventureiro, em estilo anime (cel shading de dois tons, contorno preto, rosto
 com sombra lisa). É **arte para render, concept ou fonte de baking**; o jogo usa uma exportação suave dele
 (`heroi_anime`, ver [Versão do jogo em uso](#versão-do-jogo-em-uso-modo-suave-heroi_anime)) com o shader

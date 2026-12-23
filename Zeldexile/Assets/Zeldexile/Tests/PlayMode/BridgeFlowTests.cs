@@ -130,7 +130,7 @@ namespace Zeldexile.Tests
                     var hit = hits[j];
                     top = Mathf.Max(top, hit.point.y);
                     if (hit.collider.gameObject == bridge.Root) deck = Mathf.Max(deck, hit.point.y);
-                    if (hit.collider is MeshCollider && hit.collider.name.StartsWith("Setor ")) soil = Mathf.Max(soil, hit.point.y);
+                    if (IsGround(hit.collider)) soil = Mathf.Max(soil, hit.point.y);
                 }
                 if (count == hits.Length || Mathf.Abs(deck - bridge.DeckY) > 0.003f || top > deck + 0.003f || float.IsInfinity(soil))
                     Assert.Fail($"{bridge.Name}: invalid floor at {p}, deck {deck}, ground {soil}, top {top}");
@@ -145,6 +145,9 @@ namespace Zeldexile.Tests
             Assert.That(maxStep, Is.LessThan(0.20f), bridge.Name + ": excessive last step");
         }
 
+        /// <summary>The terrain, or the earth of a road over it.</summary>
+        private static bool IsGround(Collider c) => c is MeshCollider && (c.name.StartsWith("Setor ") || c.name == "Terra da estrada");
+
         private static int Cross(CharacterController capsule, Bridge bridge, Vector3 a, Vector3 b, float speed)
         {
             var forward = (b - a).normalized;
@@ -152,7 +155,7 @@ namespace Zeldexile.Tests
             var start = a - forward * 1.5f;
             Assert.That(Physics.Raycast(start + Vector3.up * 3f, Vector3.down, out var floor, 6f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore), Is.True, bridge.Name);
-            Assert.That(floor.collider.name, Does.StartWith("Setor "), bridge.Name);
+            Assert.That(IsGround(floor.collider), Is.True, bridge.Name + ": " + floor.collider.name);
             capsule.enabled = false;
             capsule.transform.position = floor.point + Vector3.up * 0.15f;
             capsule.enabled = true;
@@ -190,7 +193,7 @@ namespace Zeldexile.Tests
                     Assert.That(highest - lowest, Is.LessThan(0.02f), bridge.Name + ": vertical jitter on deck");
                     Assert.That(Physics.Raycast(p + Vector3.up, Vector3.down, out var landing, 2f,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore), Is.True, bridge.Name);
-                    Assert.That(landing.collider.name, Does.StartWith("Setor "), bridge.Name + ": did not exit onto the bank");
+                    Assert.That(IsGround(landing.collider), Is.True, bridge.Name + ": did not exit onto the bank");
                     return samples;
                 }
             }

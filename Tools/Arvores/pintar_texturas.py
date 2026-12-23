@@ -158,7 +158,7 @@ def spray(seed, leaf, width, blunt, gloss, veins, droop=0.0):
         near = np.clip((d - low) / (high - low), 0, 1)
         out = np.clip(np.hypot(*(p - root)) / (N * 0.95), 0, 1)
         # As de tras ficam na sombra das da frente; as pontas do ramo pegam luz.
-        tone = 0.30 + 0.17 * near + 0.11 * out + 0.045 * np.sin(ang) + rng.uniform(-0.075, 0.075)
+        tone = 0.31 + 0.17 * near + 0.11 * out + 0.03 * np.sin(ang) + rng.uniform(-0.04, 0.04)
         v = np.array([np.cos(ang), np.sin(ang)])
         c.shade(p + v * size * 0.45 - np.array([0, size * 0.16]), size * 0.62, 0.24)
         c.leaf(p, ang, size, width * N * rng.uniform(0.82, 1.18), tone, rng.uniform(), rng.uniform(-0.18, 0.18), blunt, veins, gloss)
@@ -316,10 +316,10 @@ def save(a, name):
 
 
 JOBS = {
-    "broad0": (spray, 3, 0.072, 0.0190, 0.15, 0.22, 4), "broad1": (spray, 31, 0.072, 0.0190, 0.15, 0.22, 4, 0.25),
-    "citrus0": (spray, 11, 0.088, 0.0205, 0.0, 0.75, 6), "citrus1": (spray, 43, 0.088, 0.0205, 0.0, 0.75, 6, 0.25),
-    "pear0": (spray, 23, 0.078, 0.0255, 0.45, 0.35, 4), "pear1": (spray, 57, 0.078, 0.0255, 0.45, 0.35, 4, 0.25),
-    "pine0": (bough, 7), "pine1": (bough, 19), "carpet": (carpet, 5, 0.085, 0.0235, 0.15, 1500), "bark": (bark,),
+    "broad0": (spray, 3, 0.106, 0.0310, 0.25, 0.16, 3), "broad1": (spray, 31, 0.106, 0.0310, 0.25, 0.16, 3, 0.25),
+    "citrus0": (spray, 11, 0.118, 0.0310, 0.05, 0.42, 4), "citrus1": (spray, 43, 0.118, 0.0310, 0.05, 0.42, 4, 0.25),
+    "pear0": (spray, 23, 0.108, 0.0360, 0.45, 0.24, 3), "pear1": (spray, 57, 0.108, 0.0360, 0.45, 0.24, 3, 0.25),
+    "pine0": (bough, 7), "pine1": (bough, 19), "carpet": (carpet, 5, 0.120, 0.0350, 0.25, 780), "bark": (bark,),
 }
 
 

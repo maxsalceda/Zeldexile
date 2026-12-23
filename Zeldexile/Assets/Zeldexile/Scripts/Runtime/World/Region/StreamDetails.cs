@@ -75,9 +75,9 @@ namespace Zeldexile.World.Region
                 // Surface is interpolated between samples every two metres. Find
                 // the downstream end of the drop rather than emitting halfway up it.
                 var foot = Mathf.Ceil(s * 0.5f) * 2f;
-                var p = line.At(foot + 0.24f, out var dir);
-                var y = terrain.StreamSurface(index, foot + 0.24f, out var width, out _);
-                Droplets(parent, new Vector3(p.u, y + 0.055f, p.v), new Vector3(dir.u, 0, dir.v), width);
+                // Shoulders that hold the lip, then stones around the landing.
+                Cluster(foot - 2.3f, -0.56f, 0.72f);
+                Cluster(foot - 2.1f, 0.57f, 0.62f);
                 Cluster(foot + 0.75f, -0.37f, 0.53f);
                 Cluster(foot + 1.8f, 0.41f, 0.43f);
                 Cluster(foot + 5.4f, -0.39f, 0.36f);
@@ -87,13 +87,16 @@ namespace Zeldexile.World.Region
             var go = new GameObject("Seixos molhados");
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = StylizedTree.Finish(stones, "Seixos do " + data.name);
-            if (_stone == null)
-            {
-                _stone = new Material(Palette.Solid(Color.white)) { name = "Ardósia molhada" };
-                _stone.SetFloat("_Specular", 0.22f);
-                _stone.SetFloat("_BandSoftness", 0.17f);
-            }
-            go.AddComponent<MeshRenderer>().sharedMaterial = _stone;
+            go.AddComponent<MeshRenderer>().sharedMaterial = StoneMaterial();
+        }
+
+        internal static Material StoneMaterial()
+        {
+            if (_stone != null) return _stone;
+            _stone = new Material(Palette.Solid(Color.white)) { name = "Ardósia molhada" };
+            _stone.SetFloat("_Specular", 0.22f);
+            _stone.SetFloat("_BandSoftness", 0.17f);
+            return _stone;
         }
 
         private static void Stone(StylizedTree.Builder b, Vector3 at, Vector3 radii, float level, float yaw)
@@ -117,41 +120,6 @@ namespace Zeldexile.World.Region
             var tris = sphere.Triangles;
             for (var i = 0; i < tris.Count; i += 3)
                 b.Tri(start + tris[i], start + tris[i + 1], start + tris[i + 2], at);
-        }
-
-        private static void Droplets(Transform parent, Vector3 at, Vector3 current, float width)
-        {
-            // The existing WaterSpray supplies soft mist. These are smaller,
-            // shorter ballistic droplets thrown downstream across the landing zone.
-            var go = new GameObject("Gotas da queda");
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = at;
-            go.transform.localRotation = Quaternion.LookRotation(Vector3.up + current * 0.62f, Vector3.up);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = ps.main;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.loop = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.78f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 4.7f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.092f);
-            main.startColor = new Color(0.83f, 0.98f, 1f, 0.79f);
-            main.maxParticles = 104;
-            main.gravityModifier = 1f;
-            var emission = ps.emission;
-            emission.rateOverTime = 118f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.radius = 1f;
-            shape.scale = new Vector3(width * 0.32f, 0.19f, 1f);
-            shape.angle = 28f;
-            var size = ps.sizeOverLifetime;
-            size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
-            var renderer = go.GetComponent<ParticleSystemRenderer>();
-            renderer.sharedMaterial = WaterSpray.SoftMaterial(Color.white);
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            ps.Play();
         }
     }
 }

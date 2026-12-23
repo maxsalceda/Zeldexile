@@ -24,7 +24,7 @@ namespace Zeldexile.Tests
         private static Quaternion Z(float degrees) => Quaternion.AngleAxis(degrees, Vector3.forward);
 
         /// <summary>The body bench's standing pose (-zxcorpo), mirrored side to side.</summary>
-        private static Pose Neutral() => new Pose
+        internal static Pose Neutral() => new Pose
         {
             Hips = Quaternion.identity, Torso = Quaternion.identity, Head = Quaternion.identity, Jaw = Quaternion.identity,
             ArmL = Z(-8f), ArmR = Z(8f), ElbowL = X(-10f), ElbowR = X(-10f),
@@ -35,9 +35,9 @@ namespace Zeldexile.Tests
 
         [UnityTest]
         public IEnumerator ThighsKeepToTheirSideAndMirrorEachOther() =>
-            HeroRunway.Run(0f, false, (motor, rig) => Flatten(Check(motor, rig)), maxFrames: 500);
+            HeroRunway.Run(0f, false, (motor, rig) => Flatten(Check(motor, rig)), maxFrames: 500, model: HeroRunway.Meshy);
 
-        private static IEnumerator Flatten(IEnumerator root)
+        internal static IEnumerator Flatten(IEnumerator root)
         {
             var stack = new Stack<IEnumerator>();
             stack.Push(root);
@@ -348,7 +348,7 @@ namespace Zeldexile.Tests
         }
 
         /// <summary>Pairs of vertices on the same point (the copies a UV seam splits).</summary>
-        private static List<(int a, int b)> Coincident(Vector3[] points)
+        internal static List<(int a, int b)> Coincident(Vector3[] points)
         {
             var cells = new Dictionary<Vector3Int, List<int>>();
             Vector3Int Cell(Vector3 p) => Vector3Int.FloorToInt(p / 0.0001f);

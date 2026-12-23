@@ -6,7 +6,7 @@ Use V + WASD para caminhar, WASD para correr e Shift + WASD para o sprint. Com o
 
 | Tecla | Função do painel |
 | --- | --- |
-| F8 | Abre ou fecha o diagnóstico |
+| F3 | Abre ou fecha o diagnóstico |
 | F7 | Alterna entre jogo, lateral, frente, costas e oblíqua |
 | F6 | Alterna entre tempo normal e 25% |
 | F5 e F4 | Pausa ou retoma e avança um quadro |

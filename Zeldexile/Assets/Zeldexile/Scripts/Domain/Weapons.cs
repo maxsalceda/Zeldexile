@@ -63,6 +63,12 @@ namespace Zeldexile.Domain
         public bool IsMetal => Material == WeaponMaterial.Metal || Material == WeaponMaterial.Ancient;
         public bool IsWood => Material == WeaponMaterial.Wood;
 
+        /// <summary>
+        /// Hands it takes to wield: one for a one-handed weapon or a shield, two for the rest. The bow is drawn from the
+        /// back for each shot and put back, so it takes none of the two places.
+        /// </summary>
+        public int Hands => Class == WeaponClass.OneHanded || Class == WeaponClass.Shield ? 1 : Class == WeaponClass.Bow ? 0 : 2;
+
         public GearKind Kind => Class == WeaponClass.Bow ? GearKind.Bow : Class == WeaponClass.Shield ? GearKind.Shield : GearKind.Weapon;
 
         public int ComboHits => Class == WeaponClass.TwoHanded ? 3 : Class == WeaponClass.Spear ? 5 : 4;
@@ -98,9 +104,25 @@ namespace Zeldexile.Domain
             Durability = MaxDurability;
         }
 
-        public string Name => Definition.Name;
+        /// <summary>Attributes rolled for this item alone; null on common ones.</summary>
+        public ItemTraits Traits;
+        /// <summary>The anchors are the only ones of their kind; a bonus from the hardened world is a modifier, so it makes a weapon magic.</summary>
+        public ItemRarity Rarity => Definition.Anchor ? ItemRarity.Unique
+            : Traits?.Rarity ?? (Modifier != WeaponModifier.None ? ItemRarity.Magic : ItemRarity.Common);
+        /// <summary>There is no second copy, so it never breaks: worn out, it rests like the anchors.</summary>
+        public bool Unbreakable => Definition.Anchor || Traits?.Unique != null;
+        private float WearFactor => Traits == null ? 1f : Math.Max(0.2f, 1f - Traits.Of(StatId.WearReduction) / 100f);
+        public StatModifier Inherent => InherentTraits.Of(Definition);
+
+        public string Name => Traits == null ? Definition.Name : Traits.Named(Definition.Name);
         public WeaponClass Class => Definition.Class;
         public GearKind Kind => Definition.Kind;
+
+        public int Hands => Definition.Hands;
+
+        /// <summary>Both weapon places hold something only when each of the two needs a single hand.</summary>
+        public static bool Pair(WeaponInstance main, WeaponInstance second) =>
+            main == null || second == null || (main.Hands == 1 && second.Hands == 1);
 
         public int Attack => Definition.Attack + (Modifier == WeaponModifier.AttackUp ? ModifierValue : 0);
         public int Guard => Definition.Class == WeaponClass.Shield
@@ -108,10 +130,10 @@ namespace Zeldexile.Domain
             : 0;
         public int MaxDurability => Definition.Durability + (Modifier == WeaponModifier.DurabilityUp ? ModifierValue : 0);
         public float DurabilityNormalized => Durability / MaxDurability;
-        public bool IsBroken => !Definition.Anchor && Durability <= 0f;
-        public bool IsResting => Definition.Anchor && RechargeRemaining > 0f;
+        public bool IsBroken => !Unbreakable && Durability <= 0f;
+        public bool IsResting => Unbreakable && RechargeRemaining > 0f;
         public bool IsUsable => !IsBroken && !IsResting;
-        public bool BadlyDamaged => !Definition.Anchor && Durability <= MaxDurability * BadlyDamagedFraction;
+        public bool BadlyDamaged => !Unbreakable && Durability <= MaxDurability * BadlyDamagedFraction;
         public int Projectiles => Modifier == WeaponModifier.MultiShot ? 3 : 1;
         public float ThrowRangeMultiplier => Modifier == WeaponModifier.LongThrow ? 1.5f : 1f;
 
@@ -148,13 +170,13 @@ namespace Zeldexile.Domain
                 result.Critical = true;
             }
 
-            Durability -= 1f;
+            Durability -= WearFactor;
             if (Durability <= 0f)
             {
                 Durability = 0f;
                 m *= DamageRules.LastHitMultiplier;
                 result.Critical = true;
-                if (Definition.Anchor) RechargeRemaining = AnchorRechargeSeconds;
+                if (Unbreakable) RechargeRemaining = AnchorRechargeSeconds;
                 else result.Broke = true;
             }
 
@@ -166,7 +188,7 @@ namespace Zeldexile.Domain
         public HitResult Throw(float attackPercent = 0f)
         {
             var result = new HitResult();
-            if (Definition.Anchor || IsBroken) return result;
+            if (Unbreakable || IsBroken) return result;
             var m = BadlyDamaged ? DamageRules.ThrowDamagedMultiplier : 1f;
             result.Critical = BadlyDamaged;
             result.Damage = DamageRules.Dealt(Attack, m, attackPercent);
@@ -184,11 +206,11 @@ namespace Zeldexile.Domain
             broke = false;
             if (!IsUsable) return incomingAttack;
             var through = Math.Max(0, incomingAttack - Guard);
-            Durability -= through > 0 ? 2f : 1f;
+            Durability -= (through > 0 ? 2f : 1f) * WearFactor;
             if (Durability <= 0f)
             {
                 Durability = 0f;
-                if (Definition.Anchor) RechargeRemaining = AnchorRechargeSeconds;
+                if (Unbreakable) RechargeRemaining = AnchorRechargeSeconds;
                 else broke = true;
             }
 
@@ -199,8 +221,15 @@ namespace Zeldexile.Domain
         public void Wear(float amount)
         {
             if (!IsUsable) return;
-            Durability = Math.Max(0f, Durability - amount);
-            if (Durability <= 0f && Definition.Anchor) RechargeRemaining = AnchorRechargeSeconds;
+            Durability = Math.Max(0f, Durability - amount * WearFactor);
+            if (Durability <= 0f && Unbreakable) RechargeRemaining = AnchorRechargeSeconds;
+        }
+
+        /// <summary>A saved weapon comes back as worn as it was.</summary>
+        public void Worn(float durability, float recharge)
+        {
+            Durability = Math.Max(0f, Math.Min(MaxDurability, durability));
+            RechargeRemaining = Unbreakable ? Math.Max(0f, Math.Min(AnchorRechargeSeconds, recharge)) : 0f;
         }
 
         public void TickRecharge(float dt)

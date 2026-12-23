@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Zeldexile.Domain
 {
@@ -135,6 +136,13 @@ namespace Zeldexile.Domain
 
         /// <summary>Current and the next two slots (call At first).</summary>
         public WeatherKind Forecast(int ahead) => _slots[Math.Max(0, Math.Min(2, ahead))];
+
+        /// <summary>A saved sky: the slot of this time and the ones already promised by the forecast. Missing ones are rolled.</summary>
+        public void Restore(double totalHours, IReadOnlyList<WeatherKind> slots)
+        {
+            _slotIndex = (int)(totalHours / HoursPerSlot);
+            for (var i = 0; i < _slots.Length; i++) _slots[i] = i < slots.Count ? slots[i] : Roll();
+        }
 
         /// <summary>Forces the current slot (debug and tests).</summary>
         public void Force(WeatherKind kind) => _slots[0] = kind;

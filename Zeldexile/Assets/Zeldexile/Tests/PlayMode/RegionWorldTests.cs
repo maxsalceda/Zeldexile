@@ -47,6 +47,48 @@ namespace Zeldexile.Tests
             foreach (var (stage, ms) in _world.Timings) TestContext.WriteLine($"{stage}: {ms} ms");
         }
 
+        /// <summary>The cave opens only at its mouth and at the well of light in the roof.</summary>
+        [Test]
+        public void TheHillIsOpenOnlyAtTheCaveMouthAndWell()
+        {
+            var field = _world.Field;
+            Assert.That(field.IsHole(LapaSite.MouthU, LapaSite.MouthV), "The mouth is closed.");
+            Assert.That(field.IsHole(LapaSite.WellU, LapaSite.WellV), "The well is closed.");
+            var open = 0;
+            for (var j = 0; j < field.CountV - 1; j++)
+            for (var i = 0; i < field.CountU - 1; i++)
+            {
+                float u = (i + 0.5f) * field.Cell, v = (j + 0.5f) * field.Cell;
+                if (!field.IsHole(u, v)) continue;
+                open++;
+                var nearest = Mathf.Min(P2.Distance(new P2(u, v), new P2(LapaSite.MouthU, LapaSite.MouthV + 4f)), P2.Distance(new P2(u, v), new P2(LapaSite.WellU, LapaSite.WellV)));
+                Assert.That(nearest, Is.LessThan(14f), $"There is a hole in the ground at {u}, {v}");
+            }
+            Assert.That(open, Is.InRange(8, 60));
+        }
+
+        /// <summary>Every house keeps its door, beds and hearth; the ruins and the cave keep what they guard.</summary>
+        [Test]
+        public void HousesRuinsAndCaveAreFurnished()
+        {
+            var chests = 0;
+            foreach (var site in BuildingSites.Of(_world.Data.id))
+            {
+                var house = GameObject.Find(site.Name);
+                Assert.That(house, Is.Not.Null, site.Name + " was not built.");
+                var floor = _world.WorldAt(site.U, site.V, 1.2f);
+                Assert.That(Physics.Raycast(floor, Vector3.down, 2f), site.Name + " has no floor.");
+                Assert.That(Physics.Raycast(floor, Vector3.up, 20f), site.Name + " has no roof.");
+                chests += house.GetComponentsInChildren<TrialChest>(true).Length;
+                if (site.Kind != BuildingKind.Barn) Assert.That(house.GetComponentsInChildren<Zeldexile.World.RestSpot>(true).Length, Is.GreaterThan(0), site.Name + " has no bed.");
+            }
+            Assert.That(chests, Is.GreaterThanOrEqualTo(3), "The houses keep too few chests.");
+            var ruins = GameObject.Find(RuinSites.Name);
+            Assert.That(ruins, Is.Not.Null);
+            Assert.That(ruins.GetComponentsInChildren<TrialChest>(true).Length, Is.EqualTo(2));
+            Assert.That(GameObject.Find(LapaSite.Name), Is.Not.Null);
+        }
+
         [UnityTest]
         public IEnumerator MapShowsEveryRegionAndPutsWorldPointsWhereTheyArePainted()
         {
@@ -85,7 +127,7 @@ namespace Zeldexile.Tests
                 // original sector mesh on the collider belongs to the region.
                 GameObject.Find("Terreno").GetComponentInChildren<MeshCollider>().sharedMesh,
                 GameObject.Find("Trilhas").GetComponentInChildren<MeshFilter>().sharedMesh,
-                GameObject.Find("Observatório do Sol").GetComponent<MeshCollider>().sharedMesh,
+                GameObject.Find("Astrolábio do Vigia").GetComponent<MeshCollider>().sharedMesh,
                 GameObject.Find("Nenúfares").GetComponent<MeshFilter>().sharedMesh
             };
             var labels = privateArt.ConvertAll(asset => asset.name);
@@ -105,7 +147,7 @@ namespace Zeldexile.Tests
         [Test]
         public void TravellerReachesPotAndCanCrossShelter()
         {
-            var pot = Object.FindAnyObjectByType<Zeldexile.World.CookingPot>();
+            var pot = Zeldexile.World.CookingPot.AtEntrance;
             Assert.That(pot, Is.Not.Null);
             var fire = pot.transform.position;
             var walker = new GameObject("Camp visitor") { layer = 2 };
@@ -415,21 +457,26 @@ namespace Zeldexile.Tests
                 var hits = Physics.RaycastAll(new Vector3(o.x + u, o.y + 400f, o.z + v), Vector3.down, 800f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                 var ground = false;
                 foreach (var h in hits) ground |= h.collider.name.StartsWith("Setor ");
+                // Over the mouth and the well of the cave, its floor is the ground.
+                ground |= hits.Length > 0 && _world.Field.IsHole(u, v);
                 if (!ground) misses.Add($"({u:0},{v:0})");
             }
 
             Assert.That(misses, Is.Empty, string.Join(" ", misses));
         }
 
+        /// <summary>The terrain, or the earth of a road over it.</summary>
+        private static bool IsGround(Collider c) => c.name.StartsWith("Setor ") || c.name == "Terra da estrada";
+
         [Test]
         public void EntranceIsSafe()
         {
             var spawn = _world.SpawnPoint;
             Assert.That(Physics.Raycast(spawn + Vector3.up, Vector3.down, out var hit, 5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore), Is.True);
-            Assert.That(hit.collider.name, Does.StartWith("Setor "));
+            Assert.That(IsGround(hit.collider), Is.True, hit.collider.name);
             var blockers = Physics.OverlapCapsule(spawn + Vector3.up * 0.5f, spawn + Vector3.up * 1.6f, 0.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             foreach (var c in blockers)
-                Assert.That(c.name.StartsWith("Setor ") || c.GetComponentInParent<CharacterController>() != null, Is.True, "Spawn blocked by " + c.name);
+                Assert.That(IsGround(c) || c.GetComponentInParent<CharacterController>() != null, Is.True, "Spawn blocked by " + c.name);
         }
 
         [Test]

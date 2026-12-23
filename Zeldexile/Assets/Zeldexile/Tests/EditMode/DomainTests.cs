@@ -49,13 +49,13 @@ namespace Zeldexile.Tests
     public sealed class HeartTests
     {
         [Test]
-        public void StartsWithThreeHeartsAndGrowsToTwenty()
+        public void StartsWithFortyPointsAndGrowsToOneHundredAndEight()
         {
             var life = new LifeModel();
-            Assert.That(life.Max, Is.EqualTo(12));
+            Assert.That(life.Max, Is.EqualTo(40));
             for (var i = 0; i < 40; i++) life.AddContainer();
             Assert.That(life.Containers, Is.EqualTo(LifeModel.MaxHearts));
-            Assert.That(life.Max, Is.EqualTo(80));
+            Assert.That(life.Max, Is.EqualTo(108));
         }
 
         [Test]
@@ -65,9 +65,9 @@ namespace Zeldexile.Tests
             life.AddTemporary(8);
             life.Damage(10);
             Assert.That(life.Temporary, Is.EqualTo(0));
-            Assert.That(life.Current, Is.EqualTo(10));
+            Assert.That(life.Current, Is.EqualTo(38));
             life.Heal(100);
-            Assert.That(life.Current, Is.EqualTo(12));
+            Assert.That(life.Current, Is.EqualTo(40));
         }
     }
 
@@ -251,6 +251,72 @@ namespace Zeldexile.Tests
         }
 
         [Test]
+        public void GoblinIsTheGentleFirstCreature()
+        {
+            Assert.That(EnemyStats.FamilyName(EnemyFamily.Goblin), Is.EqualTo("Goblin do Mato"));
+            foreach (EnemyTier tier in System.Enum.GetValues(typeof(EnemyTier)))
+            {
+                Assert.That(EnemyStats.HealthOf(EnemyFamily.Goblin, tier), Is.LessThanOrEqualTo(EnemyStats.HealthOf(EnemyFamily.Brute, tier)));
+                if (tier > EnemyTier.Red)
+                    Assert.That(EnemyStats.HealthOf(EnemyFamily.Goblin, tier), Is.GreaterThan(EnemyStats.HealthOf(EnemyFamily.Goblin, tier - 1)));
+            }
+
+            Assert.That(MaterialCatalog.Find("ourico_castanha"), Is.Not.Null);
+            Assert.That(MaterialCatalog.Find("lasca_ferrugem"), Is.Not.Null);
+        }
+
+        [Test]
+        public void BugioSitsBetweenTheGoblinAndTheBrute()
+        {
+            Assert.That(EnemyStats.FamilyName(EnemyFamily.Bugio), Is.EqualTo("Bugio Ruivo"));
+            foreach (EnemyTier tier in System.Enum.GetValues(typeof(EnemyTier)))
+            {
+                Assert.That(EnemyStats.HealthOf(EnemyFamily.Bugio, tier), Is.GreaterThan(EnemyStats.HealthOf(EnemyFamily.Goblin, tier)));
+                Assert.That(EnemyStats.HealthOf(EnemyFamily.Bugio, tier), Is.LessThan(EnemyStats.HealthOf(EnemyFamily.Brute, tier)));
+                Assert.That(EnemyStats.AttackOf(EnemyFamily.Bugio, tier), Is.GreaterThan(EnemyStats.AttackOf(EnemyFamily.Goblin, tier)));
+            }
+
+            Assert.That(MaterialCatalog.Find("pinha_araucaria"), Is.Not.Null);
+            Assert.That(MaterialCatalog.Find("barba_de_velho"), Is.Not.Null);
+            // The lookout band must be within a howl of the goblin camp of the woods.
+            var camp = System.Linq.Enumerable.First(GoblinCampSites.Of("vale_inicial"), c => c.Id == "acampamento_do_bosque");
+            var band = System.Linq.Enumerable.First(BugioSites.Of("vale_inicial"), b => b.Id == "vigias_do_acampamento");
+            var du = camp.U - band.U;
+            var dv = camp.V - band.V;
+            Assert.That(System.Math.Sqrt(du * du + dv * dv), Is.LessThan(BugioSites.Howl - 3f));
+        }
+
+        [Test]
+        public void GelecaIsTheWeakestCreatureAndLivesOnTheShoreByDay()
+        {
+            Assert.That(EnemyStats.FamilyName(EnemyFamily.Slime), Is.EqualTo("Geleca do Aguapé"));
+            foreach (EnemyTier tier in System.Enum.GetValues(typeof(EnemyTier)))
+            {
+                Assert.That(EnemyStats.HealthOf(EnemyFamily.Slime, tier), Is.LessThan(EnemyStats.HealthOf(EnemyFamily.Goblin, tier)));
+                Assert.That(EnemyStats.AttackOf(EnemyFamily.Slime, tier), Is.LessThan(EnemyStats.AttackOf(EnemyFamily.Goblin, tier)));
+            }
+
+            Assert.That(MaterialCatalog.Find("gota_de_geleca"), Is.Not.Null);
+            Assert.That(MaterialCatalog.Find("flor_de_aguape"), Is.Not.Null);
+            Assert.That(GelecaSites.IsOut(new GameClock(12.0)), Is.True);
+            Assert.That(GelecaSites.IsOut(new GameClock(17.9)), Is.True);
+            Assert.That(GelecaSites.IsOut(new GameClock(18.5)), Is.False);
+            Assert.That(GelecaSites.IsOut(new GameClock(2.0)), Is.False);
+
+            Assert.That(GelecaSites.IsShore(new Zeldexile.Domain.Regions.TerrainSample { LakeDistance = 3f, StreamDistance = 999f }), Is.True);
+            Assert.That(GelecaSites.IsShore(new Zeldexile.Domain.Regions.TerrainSample { LakeDistance = 30f, StreamDistance = 2f }), Is.True);
+            Assert.That(GelecaSites.IsShore(new Zeldexile.Domain.Regions.TerrainSample { LakeDistance = 30f, StreamDistance = 999f }), Is.False);
+            Assert.That(GelecaSites.IsShore(new Zeldexile.Domain.Regions.TerrainSample { LakeDistance = -2f, StreamDistance = 999f, Water = Zeldexile.Domain.Regions.WaterKind.Lake }), Is.False);
+            Assert.That(GelecaSites.IsShore(new Zeldexile.Domain.Regions.TerrainSample { LakeDistance = 3f, StreamDistance = 999f, Falls = 0.8f }), Is.False);
+            Assert.That(GelecaSites.Of("vale_inicial").Count, Is.GreaterThanOrEqualTo(6));
+
+            // It drinks five points of life, one a second.
+            Assert.That(GelecaSites.DrainTotal, Is.EqualTo(5f));
+            Assert.That(GelecaSites.DrainPerSecond, Is.EqualTo(1f));
+            Assert.That(GelecaSites.MaxClinging, Is.EqualTo(2));
+        }
+
+        [Test]
         public void HitsToKillStayInTheIntendedRange()
         {
             // Phase-matched weapon vs the grunt of the same phase: 2 to 12 hits.
@@ -347,6 +413,34 @@ namespace Zeldexile.Tests
             Assert.That(stats.Get(StatId.Unfreezable), Is.EqualTo(1f));
             Assert.That(Armor.TotalDefense(head, body, legs), Is.EqualTo(24));
         }
+
+        [Test]
+        public void AnyThreePiecesOfASetGiveItsBonus()
+        {
+            var set = ArmorCatalog.Cold;
+            ArmorPiece Of(ArmorSetDefinition from, ArmorSlot slot) => new ArmorPiece(from, slot, 2);
+            Assert.That(Armor.Slots, Is.EquivalentTo(System.Enum.GetValues(typeof(ArmorSlot))));
+            Assert.That(Armor.ActiveSet(Of(set, ArmorSlot.Body), Of(set, ArmorSlot.Hands), Of(set, ArmorSlot.Feet)), Is.SameAs(set));
+            Assert.That(Armor.ActiveSet(Of(set, ArmorSlot.Body), Of(set, ArmorSlot.Hands), Of(ArmorCatalog.Fire, ArmorSlot.Feet)), Is.Null);
+            Assert.That(Armor.ActiveSet(null, Of(set, ArmorSlot.Body), null, Of(set, ArmorSlot.Hands), null), Is.Null);
+            foreach (var one in ArmorCatalog.All)
+                Assert.That(one.PieceNames.Distinct().Count(), Is.EqualTo(5), one.Id + " needs a name for each piece.");
+        }
+
+        [Test]
+        public void OnlyOneHandedWeaponsArePaired()
+        {
+            WeaponInstance Of(WeaponClass cls) => new WeaponInstance(WeaponCatalog.ForTier(cls, 1));
+            Assert.That(WeaponInstance.Pair(Of(WeaponClass.OneHanded), Of(WeaponClass.OneHanded)), Is.True);
+            Assert.That(WeaponInstance.Pair(Of(WeaponClass.OneHanded), Of(WeaponClass.Shield)), Is.True);
+            Assert.That(WeaponInstance.Pair(null, Of(WeaponClass.Shield)), Is.True);
+            foreach (var heavy in new[] { WeaponClass.TwoHanded, WeaponClass.Spear })
+            {
+                Assert.That(WeaponInstance.Pair(Of(heavy), Of(WeaponClass.OneHanded)), Is.False);
+                Assert.That(WeaponInstance.Pair(Of(WeaponClass.OneHanded), Of(heavy)), Is.False);
+                Assert.That(WeaponInstance.Pair(Of(heavy), Of(WeaponClass.Shield)), Is.False);
+            }
+        }
     }
 
     public sealed class VitalsAndSkillBarTests
@@ -420,6 +514,196 @@ namespace Zeldexile.Tests
             for (var i = 0; i < SkillBar.Slots; i++) Assert.That(copy[i], Is.EqualTo(bar[i]));
             copy.Load("lixo");
             Assert.That(copy[0].Id, Is.EqualTo("lufada"), "A damaged save changes nothing.");
+        }
+    }
+
+    public sealed class ItemTests
+    {
+        private static int Explicit(DroppedItem item) =>
+            (item.Traits?.Rolled.Count ?? 0) + (item.Weapon != null && item.Weapon.Modifier != WeaponModifier.None ? 1 : 0);
+
+        private static void Fits(DroppedItem item)
+        {
+            var many = Explicit(item);
+            var prefixes = item.Traits?.Count(AffixSide.Prefix) ?? 0;
+            var suffixes = item.Traits?.Count(AffixSide.Suffix) ?? 0;
+            switch (item.Rarity)
+            {
+                case ItemRarity.Common: Assert.That(many, Is.Zero, "A common item is a clean base."); break;
+                case ItemRarity.Magic:
+                    Assert.That(many, Is.InRange(1, 2));
+                    Assert.That((prefixes <= 1, suffixes <= 1), Is.EqualTo((true, true)));
+                    break;
+                case ItemRarity.Rare:
+                    Assert.That(many, Is.InRange(ItemForge.FewestInRare, 6));
+                    Assert.That((prefixes <= 3, suffixes <= 3), Is.EqualTo((true, true)));
+                    break;
+            }
+
+            if (item.Traits == null || item.Rarity == ItemRarity.Unique) return;
+            Assert.That(item.Traits.Rolled.Select(m => m.Stat).Distinct().Count(), Is.EqualTo(item.Traits.Rolled.Count), "No modifier twice.");
+            foreach (var m in item.Traits.Rolled)
+            {
+                Assert.That(m.Value, Is.GreaterThan(0f));
+                Assert.That(m.Stat, Is.Not.EqualTo(StatId.EnergyShield), "Nothing gives energy shield for now.");
+            }
+        }
+
+        [Test]
+        public void RarityDecidesHowManyModifiers()
+        {
+            var table = new ItemDropTable(new System.Random(3));
+            var most = new int[4];
+            for (var i = 0; i < 6000; i++)
+            {
+                var item = table.Create(i % 4, i % ItemDropTable.Places, (ItemRarity)(i / 8 % 3));
+                Assert.That(item.Rarity, Is.EqualTo((ItemRarity)(i / 8 % 3)));
+                Fits(item);
+                most[(int)item.Rarity] = System.Math.Max(most[(int)item.Rarity], Explicit(item));
+            }
+
+            Assert.That((most[0], most[1], most[2]), Is.EqualTo((0, 2, 6)));
+        }
+
+        [Test]
+        public void EveryRarityDropsAndUniquesOnlyOnce()
+        {
+            var table = new ItemDropTable(new System.Random(11));
+            var count = new int[4];
+            var names = new List<string>();
+            for (var i = 0; i < 4000; i++)
+            {
+                var item = table.Create(i % 4);
+                count[(int)item.Rarity]++;
+                if (item.Rarity == ItemRarity.Unique) names.Add(item.Name);
+            }
+
+            Assert.That(names, Is.Unique);
+            Assert.That(names.Count, Is.EqualTo(Uniques.All.Count), "In the end each one comes, once.");
+            Assert.That(count[0], Is.GreaterThan(count[1]));
+            Assert.That(count[1], Is.GreaterThan(count[2]));
+            Assert.That(count[2], Is.GreaterThan(count[3]));
+            Assert.That(table.Create(2, 3, ItemRarity.Unique).Rarity, Is.EqualTo(ItemRarity.Rare), "None left: a rare one instead.");
+        }
+
+        [Test]
+        public void ItemsRiseFromCommonToMagicToRareAndKeepWhatTheyHave()
+        {
+            var dice = new System.Random(4);
+            for (var i = 0; i < 600; i++)
+            {
+                var weapon = new WeaponInstance(WeaponCatalog.ForTier((WeaponClass)(i % 5), i % 6));
+                // Some come out of the hardened world with a bonus: one modifier already.
+                if (i % 3 == 0) WeaponCatalog.RollModifier(weapon, dice, i % 2 == 0);
+                var item = new DroppedItem { Weapon = weapon };
+                Fits(item);
+                if (weapon.Rarity == ItemRarity.Common) Assert.That(ItemForge.Raise(weapon, ItemCraft.Next(weapon.Rarity).Value, dice, 1), Is.True);
+                Assert.That(weapon.Rarity, Is.EqualTo(ItemRarity.Magic));
+                Fits(item);
+                var had = weapon.Traits?.Rolled.ToArray() ?? new StatModifier[0];
+                Assert.That(ItemForge.Raise(weapon, ItemCraft.Next(weapon.Rarity).Value, dice, 1), Is.True);
+                Assert.That(weapon.Rarity, Is.EqualTo(ItemRarity.Rare));
+                Fits(item);
+                Assert.That(had, Is.SubsetOf(weapon.Traits.Rolled), "Raising never takes anything away.");
+                Assert.That(ItemCraft.Next(weapon.Rarity), Is.Null);
+                Assert.That(ItemForge.Raise(weapon, ItemRarity.Unique, dice, 3), Is.False, "Nobody makes a unique item.");
+            }
+
+            for (var power = 0; power < 4; power++)
+                foreach (var to in new[] { ItemRarity.Magic, ItemRarity.Rare })
+                    foreach (var (id, count) in ItemCraft.Cost(to, power))
+                    {
+                        Assert.That(MaterialCatalog.Find(id), Is.Not.Null, id);
+                        Assert.That(count, Is.GreaterThan(0));
+                    }
+        }
+
+        [Test]
+        public void UniqueItemsAreFixedAndNeverChange()
+        {
+            Assert.That(Uniques.All.Select(u => u.Id), Is.Unique);
+            Assert.That(Uniques.All.Select(u => u.Place).Distinct().Count(), Is.EqualTo(ItemDropTable.Places), "One for each place at least.");
+            foreach (var one in Uniques.All)
+            {
+                Assert.That(one.Gives.Count, Is.GreaterThan(1), one.Id);
+                Assert.That(one.Gives.Any(m => m.Value < 0f), Is.True, one.Id + " asks for nothing in return.");
+                foreach (var m in one.Gives) Assert.That(StatBlock.Describe(m.Stat, m.Value), Does.Not.StartWith(m.Stat.ToString()));
+                var item = one.Forge();
+                Assert.That((item.Rarity, item.Name), Is.EqualTo((ItemRarity.Unique, one.Name)));
+                Assert.That(ItemCraft.Next(item.Rarity), Is.Null);
+                var dice = new System.Random(1);
+                Assert.That(item.Weapon != null ? ItemForge.Raise(item.Weapon, ItemRarity.Rare, dice, 3) : ItemForge.Raise(item.Armor, ItemRarity.Rare, dice, 3), Is.False);
+            }
+
+            var axe = Uniques.Find("fome_do_corpo_seco").Forge().Weapon;
+            for (var i = 0; i < axe.MaxDurability; i++) axe.Strike();
+            Assert.That((axe.IsBroken, axe.IsResting), Is.EqualTo((false, true)), "There is no second one: it rests instead of breaking.");
+        }
+
+        [Test]
+        public void NamesAgreeWithTheItem()
+        {
+            string Named(StatId stat, string type) => new ItemTraits(ItemRarity.Magic, "", new[] { new StatModifier(StatId.CriticalChance, 3f), new StatModifier(stat, 5f) }).Named(type);
+            Assert.That(Named(StatId.ArrowDamagePercent, "Arco real"), Is.EqualTo("Arco real certeiro do Gavião"));
+            Assert.That(Named(StatId.LifeBonus, "Túnica do campo"), Is.EqualTo("Túnica do campo robusta do Gavião"));
+            Assert.That(Named(StatId.ManaBonus, "Luvas de couro"), Is.EqualTo("Luvas de couro enluaradas do Gavião"));
+        }
+
+        [Test]
+        public void LowLifeAndSlowWearCount()
+        {
+            var stats = new StatBlock();
+            stats.Add(Uniques.Find("gibao_do_misterioso").Forge().Armor.Traits);
+            Assert.That((stats.AttackPercent(true, 1f), stats.AttackPercent(true, 0.5f), stats.AttackPercent(false, 0f)), Is.EqualTo((0f, 30f, 60f)));
+            var bow = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.Bow, 1)) { Traits = new ItemTraits(ItemRarity.Magic, "", new[] { new StatModifier(StatId.WearReduction, 20f) }) };
+            bow.Wear(1f);
+            Assert.That(bow.Durability, Is.EqualTo(bow.MaxDurability - 0.8f).Within(0.001f));
+            stats.Clear();
+            stats.Add(bow.Traits);
+            Assert.That(stats.Get(StatId.WearReduction), Is.Zero, "It is about that bow alone.");
+        }
+
+        [Test]
+        public void EvenPlainItemsGiveSomething()
+        {
+            foreach (WeaponClass cls in System.Enum.GetValues(typeof(WeaponClass)))
+                for (var tier = 0; tier < 6; tier++)
+                    Assert.That(InherentTraits.Of(WeaponCatalog.ForTier(cls, tier)).Value, Is.GreaterThan(0f));
+            foreach (var set in ArmorCatalog.All)
+                foreach (ArmorSlot slot in System.Enum.GetValues(typeof(ArmorSlot)))
+                    Assert.That(new ArmorPiece(set, slot).Inherent.Value, Is.GreaterThan(0f), set.Id);
+        }
+
+        [Test]
+        public void DropsAreRareButAlwaysComeInTheEnd()
+        {
+            foreach (EnemyFamily family in System.Enum.GetValues(typeof(EnemyFamily)))
+                Assert.That(ItemDropTable.BaseChance(family, EnemyTier.Red), Is.InRange(0.05, 0.3), "Any creature can drop an item.");
+            var table = new ItemDropTable(new System.Random(11));
+            int items = 0, dry = 0, longest = 0;
+            for (var i = 0; i < 5000; i++)
+            {
+                if (table.Roll(EnemyFamily.Goblin, EnemyTier.Red) != null) { items++; dry = 0; }
+                else longest = System.Math.Max(longest, ++dry);
+            }
+
+            Assert.That(items / 5000.0, Is.InRange(0.08, 0.20));
+            Assert.That(longest, Is.LessThan(60));
+        }
+    }
+
+    public sealed class CampTests
+    {
+        [Test]
+        public void CampsHaveFiveGoblinsOrMoreAndAnArcher()
+        {
+            var sites = GoblinCampSites.Of("vale_inicial");
+            Assert.That(sites.Count, Is.GreaterThan(0));
+            foreach (var site in sites)
+            {
+                Assert.That(site.Members.Length, Is.GreaterThanOrEqualTo(5), site.Id);
+                Assert.That(site.Members.Count(m => m.Weapon == WeaponClass.Bow), Is.GreaterThanOrEqualTo(1), site.Id);
+            }
         }
     }
 }

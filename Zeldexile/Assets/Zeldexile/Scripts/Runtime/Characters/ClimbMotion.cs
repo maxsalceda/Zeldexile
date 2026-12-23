@@ -19,7 +19,7 @@ namespace Zeldexile.Characters
         // Going up, a boot lands just after the opposite hand. Sideways it follows
         // the hand of its own side by a quarter of the cycle: hand, boot, hand, boot.
         private const float BootLag = 0.055f;
-        // Middle of each sweep above the base of the capsule.
+        // Middle of each sweep above the base of the capsule, for a body with Kaya's reach.
         private const float HandHeight = 1.51f, BootHeight = 0.135f;
         private const float KneeRoom = 0.10f;
 
@@ -391,7 +391,7 @@ namespace Zeldexile.Characters
             {
                 // The capsule must clear the lip before moving over it. The
                 // pelvis is still low here, balancing on the palms and lead knee.
-                var rise = 0.36f * Ease(0f, 0.58f, t) + 0.61f * Ease(0.49f, 1f, t);
+                var rise = 0.36f * r.Body.Leg * Ease(0f, 0.58f, t) + 0.61f * r.Body.Leg * Ease(0.49f, 1f, t);
                 var advance = -0.36f + 0.85f * Ease(0.22f, 0.96f, t);
                 body = Vector3.Lerp(body, tip + front * advance + Vector3.up * rise,
                     Ease(0f, 0.18f, t) * (1f - Ease(0.82f, 1f, t)));
@@ -406,6 +406,7 @@ namespace Zeldexile.Characters
             if (r.Chest != null) r.Chest.localRotation = counter * r.Chest.localRotation;
             if (r.Neck != null) r.Neck.localRotation = Quaternion.Euler(0f, 0f, -5f * turn) * r.Neck.localRotation;
 
+            var size = r.Body;
             var floor = float.NegativeInfinity;
             if (Physics.Raycast(rock + Vector3.up * 0.3f, Vector3.down, out var ground, 0.5f, mask, QueryTriggerInteraction.Ignore) &&
                 ground.normal.y > 0.6f) floor = ground.point.y + 0.04f;
@@ -414,9 +415,9 @@ namespace Zeldexile.Characters
             {
                 var air = step.Air;
                 // Sideways the arms hang long from high holds instead of folding beside the head.
-                var across = side * (0.215f + 0.035f * _sideways + air * 0.06f) + step.Offset.x;
-                var reach = Face(across, HandHeight + step.Offset.y + (0.14f + 0.04f * air) * _sideways);
-                if (lift > 0f) reach = Vector3.Lerp(reach, Face(across, motor.Slipping ? 1.76f : 1.80f), lift);
+                var across = side * ((0.215f + 0.035f * _sideways) * size.Shoulders + air * 0.06f) + step.Offset.x;
+                var reach = Face(across, HandHeight * size.Overhead + step.Offset.y + (0.14f + 0.04f * air) * _sideways);
+                if (lift > 0f) reach = Vector3.Lerp(reach, Face(across, (motor.Slipping ? 1.76f : 1.80f) * size.Overhead), lift);
                 var release = side < 0 ? Ease(0.46f, 0.66f, t) : Ease(0.54f, 0.73f, t);
                 var w = weight * (1f - release);
                 if (clavicle != null)
@@ -450,7 +451,7 @@ namespace Zeldexile.Characters
                              mask, QueryTriggerInteraction.Ignore) && top.normal.y > 0.55f)
                 {
                     palm = 1f;
-                    target = top.point - front * 0.119f + Vector3.up * 0.046f;
+                    target = top.point - front * (0.119f * size.Hand) + Vector3.up * 0.046f;
                 }
                 // The lift between holds (gap) is the limb's own and stays out of the lag.
                 var lifted = into * gap;
@@ -459,7 +460,7 @@ namespace Zeldexile.Characters
                 var grip = t >= 0f ? Ease(0f, 0.14f, t) : 0f;
                 if (grip > 0f)
                 {
-                    target = Vector3.Lerp(target, tip + right * (side * 0.272f) + front * 0.045f + Vector3.up * 0.042f, grip);
+                    target = Vector3.Lerp(target, tip + right * (side * (0.272f * size.Shoulders)) + front * 0.045f + Vector3.up * 0.042f, grip);
                     palm = Mathf.Lerp(palm, 1f, grip);
                 }
                 // Elbows work in the plane of the wall, down and out as in a pull-up. The palm then
@@ -482,8 +483,8 @@ namespace Zeldexile.Characters
             {
                 var air = step.Air;
                 // Sideways the boots stay low and apart: legs nearly straight, and no crossing under the body.
-                var reach = Face(side * (0.165f + 0.095f * _sideways + air * 0.05f) + step.Offset.x,
-                    Mathf.Lerp(BootHeight, -0.04f, _sideways) + step.Offset.y + 0.05f * air * _sideways);
+                var reach = Face(side * ((0.165f + 0.095f * _sideways) * size.Hips + air * 0.05f) + step.Offset.x,
+                    Mathf.Lerp(BootHeight * size.Leg, -0.04f, _sideways) + step.Offset.y + 0.05f * air * _sideways);
                 var target = reach + into * 0.43f;
                 var normal = -into;
                 if (Physics.Raycast(reach, into, out var hit, 0.95f, mask, QueryTriggerInteraction.Ignore))

@@ -13,7 +13,7 @@ namespace Zeldexile.Characters
         private Vector3 _velocity;
 
         public void Apply(CharacterRig rig, ref Pose pose, Vector3 local, bool active, bool guard, bool aim,
-            float crouch, float dt)
+            float crouch, Vector2 slope, Vector2 rises, float dt)
         {
             if (!active && Weight <= 0f) return;
             if (rig.KneeL == null || rig.KneeR == null || rig.AnkleL == null || rig.AnkleR == null) return;
@@ -42,6 +42,8 @@ namespace Zeldexile.Characters
             float run = Mathf.InverseLerp(1.4f, 4.4f, pace);
             float move = Mathf.SmoothStep(0f, 1f, pace / 1.1f);
             float cadence = Mathf.Lerp(0.76f, 2.08f, Mathf.Clamp01(pace / 4.1f)) + Mathf.Max(0f, pace - 4.1f) * 0.1f;
+            // Crouched he does not bound: short steps, one boot always on the ground.
+            cadence *= 1f + 0.35f * crouch;
             _phase = Mathf.Repeat(_phase + cadence * dt * Mathf.Clamp01(pace / 0.36f), 1f);
             var stride = _velocity / cadence;
             var side = Mathf.Clamp(_velocity.x / 3.5f, -1f, 1f);
@@ -70,14 +72,25 @@ namespace Zeldexile.Characters
                 stance.ElbowL = Quaternion.Euler(-48f - 4f * transfer, 0f, 0f);
                 stance.ElbowR = Quaternion.Euler(-59f + 5f * transfer, 0f, 0f);
                 stance.WristR = Quaternion.Euler(-8f + 4f * transfer, 24f - 5f * twist, -5f);
+                if (crouch > 0f)
+                {
+                    // The same arms as in the quiet walk, on the beat of these steps.
+                    var low = stance;
+                    SneakMotion.Arms(ref low, twist, 0f, 1f - move, 0f);
+                    stance.ArmL = Quaternion.Slerp(stance.ArmL, low.ArmL, crouch);
+                    stance.ArmR = Quaternion.Slerp(stance.ArmR, low.ArmR, crouch);
+                    stance.ElbowL = Quaternion.Slerp(stance.ElbowL, low.ElbowL, crouch);
+                    stance.ElbowR = Quaternion.Slerp(stance.ElbowR, low.ElbowR, crouch);
+                }
             }
 
             // Wait for the final step to settle. The bow keeps its exact line of aim.
             _still = active && !aim && speed < 0.06f && pace < 0.06f ? _still + dt : 0f;
             var rise = _still > 0f ? Breathe(ref stance, guard) : 0f;
-            var left = Step(_phase, -1f, stride, move, run, out stance.AnkleL, out LoadLeft);
-            var right = Step(Mathf.Repeat(_phase + 0.5f, 1f), 1f, stride, move, run, out stance.AnkleR, out LoadRight);
+            var left = Step(_phase, -1f, stride, move, run, crouch, out stance.AnkleL, out LoadLeft);
+            var right = Step(Mathf.Repeat(_phase + 0.5f, 1f), 1f, stride, move, run, crouch, out stance.AnkleR, out LoadRight);
             Flight = Mathf.Min(left.y, right.y) * 0.68f;
+            float airL = left.y, airR = right.y;
             left -= stance.Hips * rig.LegL.localPosition;
             right -= stance.Hips * rig.LegR.localPosition;
             left.x -= Sway;
@@ -94,8 +107,27 @@ namespace Zeldexile.Characters
             Solve(stance.Hips, rig.KneeL, rig.AnkleL, left, -14f + 13f * side, out stance.LegL, out stance.KneeL);
             Solve(stance.Hips, rig.KneeR, rig.AnkleR, right, 19f + 13f * side, out stance.LegR, out stance.KneeR);
             stance.ToesL = stance.ToesR = Quaternion.identity;
+            if (crouch > 0.001f)
+            {
+                // Crouched, the heel of the boot behind comes up as it does in the quiet walk (SneakMotion).
+                Lower(stance.Hips, rig.KneeL, rig.AnkleL, rig.ToesL, left, rises.x, -14f + 13f * side, slope.x, airL, crouch,
+                    ref stance.AnkleL, ref stance.ToesL, ref stance.LegL, ref stance.KneeL);
+                Lower(stance.Hips, rig.KneeR, rig.AnkleR, rig.ToesR, right, rises.y, 19f + 13f * side, slope.y, airR, crouch,
+                    ref stance.AnkleR, ref stance.ToesR, ref stance.LegR, ref stance.KneeR);
+            }
             stance.FootFreeL = stance.FootFreeR = 0f;
             pose = CharacterAnimator.Mix(pose, stance, Mathf.SmoothStep(0f, 1f, Weight));
+        }
+
+        private static void Lower(Quaternion hips, Transform knee, Transform ankle, Transform toes, Vector3 foot, float rise,
+            float yaw, float slope, float air, float crouch, ref Quaternion sole, ref Quaternion toe, ref Quaternion thigh, ref Quaternion shin)
+        {
+            Quaternion lowSole = sole, lowToe = toe;
+            SneakMotion.Stand(hips, knee, ankle, toes, foot, rise, yaw, slope, air, ref lowSole, ref lowToe, out var lowThigh, out var lowShin);
+            sole = Quaternion.Slerp(sole, lowSole, crouch);
+            toe = Quaternion.Slerp(toe, lowToe, crouch);
+            thigh = Quaternion.Slerp(thigh, lowThigh, crouch);
+            shin = Quaternion.Slerp(shin, lowShin, crouch);
         }
 
         // Move the pelvis before solving both legs, keeping the boot targets fixed.
@@ -119,14 +151,15 @@ namespace Zeldexile.Characters
 
         // The sole travels against the measured local velocity at mid-stance. Its
         // lateral arc is shorter than the fore-aft arc so the boots never cross.
-        private static Vector3 Step(float t, float side, Vector3 stride, float move, float run, out Quaternion foot, out float load)
+        private static Vector3 Step(float t, float side, Vector3 stride, float move, float run, float crouch, out Quaternion foot, out float load)
         {
             // Land the leading boot a little earlier. Push off the rear boot
             // before the feet gather for the next sideways bound.
             var lateral = Mathf.Clamp(stride.x / 1.6f, -1f, 1f);
-            t = Mathf.Repeat(t + side * lateral * 0.042f, 1f);
+            t = Mathf.Repeat(t + side * lateral * 0.042f * (1f - crouch), 1f);
             float radius = Mathf.Lerp(0.145f, 0.168f, run);
             float support = Mathf.Min(Mathf.Lerp(0.176f, 0.11f, run), radius * 0.87f / Mathf.Max(0.1f, Mathf.Abs(stride.x)));
+            support = Mathf.Lerp(support, 0.255f, crouch);
             float time = Mathf.Min(t, 1f - t);
             load = 1f - Mathf.SmoothStep(0f, 1f, (time - support) * 29f);
             float swing = Mathf.InverseLerp(support, 1f - support, t);
@@ -146,10 +179,13 @@ namespace Zeldexile.Characters
             else arc = peak * Mathf.Cos(Mathf.InverseLerp(support + ease, 0.5f, time) * Mathf.PI * 0.5f);
             var width = Mathf.Max(0.165f, peak * Mathf.Abs(stride.x) + 0.096f);
             var across = side * width - Mathf.Sign(wave) * stride.x * arc;
-            var along = -side * (0.084f - run * 0.04f) - wave * Mathf.Clamp(stride.z / (2f * Mathf.PI), -0.36f, 0.36f);
+            var fore = wave * Mathf.Clamp(stride.z / (2f * Mathf.PI), -0.36f, 0.36f);
+            // The long support of the crouched step keeps pace with the ground all the way, or the heel rises for the wrong spot.
+            fore = Mathf.Lerp(fore, Mathf.Sign(wave) * Mathf.Clamp(stride.z, -1.2f, 1.2f) * arc, crouch);
+            var along = -side * (0.084f - run * 0.04f) - fore;
             var roll = lift * (11f + 9f * run) * Mathf.Cos(swing * Mathf.PI);
             foot = Quaternion.Euler(roll, side * 12f + stride.x * 6f, 0f);
-            return new Vector3(across, lift * Mathf.Lerp(0.097f, 0.165f, run), along);
+            return new Vector3(across, lift * Mathf.Lerp(0.097f, 0.165f, run) * (1f - 0.3f * crouch), along);
         }
 
         internal static float Reach(Vector3 foot, Transform knee, Transform ankle)

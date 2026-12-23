@@ -23,6 +23,155 @@ namespace Zeldexile.Tests
             return JsonUtility.FromJson<RegionData>(File.ReadAllText(path));
         }
 
+        [Test]
+        public void SitesStandOnOpenFirmGroundOffTheRoads()
+        {
+            var sites = ValleySites.Of(_data.id);
+            Assert.That(sites.Count, Is.GreaterThan(40));
+            foreach (var site in sites)
+            {
+                var name = $"{site.Kind} ({site.U}, {site.V})";
+                var s = _terrain.Sample(site.U, site.V);
+                Assert.That(s.PathDistance, Is.GreaterThan(2.9f), name + " blocks a road");
+                if (!site.Shore)
+                {
+                    Assert.That(s.Water, Is.EqualTo(WaterKind.None), name + " is in the water");
+                    Assert.That(_field.NormalY(site.U, site.V), Is.GreaterThan(0.94f), name + " is on a slope");
+                }
+                foreach (var camp in Zeldexile.Domain.GoblinCampSites.Of(_data.id))
+                    Assert.That(P2.Distance(new P2(site.U, site.V), new P2(camp.U, camp.V)), Is.GreaterThan(site.Clearing + 12f), name + " is inside a goblin camp");
+                foreach (var other in sites)
+                    if (other != site && other.Kind != ValleySiteKind.Jaguar)
+                        Assert.That(P2.Distance(new P2(site.U, site.V), new P2(other.U, other.V)), Is.GreaterThan(Math.Max(site.Clearing, other.Clearing)), name + " overlaps " + other.Kind);
+            }
+        }
+
+        /// <summary>Under every wall the ground is level: no gap below the stones, no hill inside the parlour.</summary>
+        [Test]
+        public void HousesStandOnLevelDryGroundClearOfEverything()
+        {
+            var houses = BuildingSites.Of(_data.id);
+            int taverns = 0, manors = 0;
+            foreach (var house in houses)
+            {
+                if (house.Kind == BuildingKind.Tavern) taverns++;
+                if (house.Kind == BuildingKind.Manor) manors++;
+                var middle = _field.Height(house.U, house.V);
+                for (var x = -1f; x <= 1f; x += 0.25f)
+                for (var z = -1f; z <= 1f; z += 0.25f)
+                {
+                    var p = house.At(x * house.Width * 0.5f, z * house.Depth * 0.5f);
+                    Assert.That(_terrain.Sample(p.u, p.v).Water, Is.EqualTo(WaterKind.None), house.Name + " is in the water");
+                    Assert.That(_field.Height(p.u, p.v), Is.EqualTo(middle).Within(0.06f), $"{house.Name} stands on a slope at {x}, {z}");
+                }
+                foreach (var other in houses)
+                    if (other != house) Assert.That(P2.Distance(new P2(house.U, house.V), new P2(other.U, other.V)), Is.GreaterThan(house.Clearing + other.Clearing - 4f), house.Name + " touches " + other.Name);
+                foreach (var site in ValleySites.Of(_data.id))
+                {
+                    house.Local(site.U, site.V, out var x, out var z);
+                    Assert.That(Math.Abs(x) < house.Width * 0.5f + 1.5f && Math.Abs(z) < house.Depth * 0.5f + 1.5f, Is.False, $"{site.Kind} ({site.U}, {site.V}) is in the way of {house.Name}");
+                }
+                foreach (var camp in Zeldexile.Domain.GoblinCampSites.Of(_data.id))
+                    Assert.That(P2.Distance(new P2(house.U, house.V), new P2(camp.U, camp.V)), Is.GreaterThan(house.Clearing + 25f), house.Name + " has goblins for neighbours");
+            }
+            Assert.That(taverns, Is.GreaterThanOrEqualTo(3));
+            Assert.That(manors, Is.GreaterThanOrEqualTo(4));
+        }
+
+        [Test]
+        public void NothingGrowsThroughAFloorNorInTheCourtOfTheRuins()
+        {
+            var layers = ScatterCatalog.Default();
+            foreach (var i in new Scatterer(_terrain, _field, layers, Scatterer.ReservesOf(_data)).Run())
+            {
+                foreach (var house in BuildingSites.Of(_data.id))
+                {
+                    house.Local(i.U, i.V, out var x, out var z);
+                    Assert.That(Math.Abs(x) < house.Width * 0.5f && Math.Abs(z) < house.Depth * 0.5f, Is.False, $"{layers[i.Layer].Id} grows inside {house.Name}");
+                }
+                if (layers[i.Layer].Radius > 0f)
+                    Assert.That(P2.Distance(new P2(i.U, i.V), new P2(RuinSites.U, RuinSites.V)), Is.GreaterThan(15f), $"{layers[i.Layer].Id} stands in the ruins");
+            }
+        }
+
+        /// <summary>Every place has a drawing on the map and every plank points to a place that is really there.</summary>
+        [Test]
+        public void SignpostsPointToRealPlaces()
+        {
+            foreach (var house in BuildingSites.Of(_data.id))
+                Assert.That(Array.Exists(_data.landmarks, l => l.name == house.Name && P2.Distance(new P2(l.u, l.v), new P2(house.U, house.V)) < 1f), house.Name + " is not on the map");
+            foreach (var name in new[] { LapaSite.Name, RuinSites.Name })
+                Assert.That(Array.Exists(_data.landmarks, l => l.name == name), name + " is not on the map");
+
+            var posts = 0;
+            foreach (var site in ValleySites.Of(_data.id))
+            {
+                if (site.Kind != ValleySiteKind.Signpost) continue;
+                posts++;
+                var planks = Signage.At(_data, site.U, site.V);
+                Assert.That(planks.Count, Is.InRange(3, 4), $"Signpost at {site.U}, {site.V}");
+                foreach (var plank in planks)
+                {
+                    double a = plank.Bearing * Math.PI / 180.0;
+                    float u = site.U + (float)Math.Sin(a) * plank.Distance, v = site.V + (float)Math.Cos(a) * plank.Distance;
+                    var there = Array.Exists(_data.landmarks, l => l.name == plank.Name && P2.Distance(new P2(l.u, l.v), new P2(u, v)) < 1f)
+                        || Array.Exists(_data.pois, l => l.name == plank.Name && P2.Distance(new P2(l.u, l.v), new P2(u, v)) < 1f);
+                    Assert.That(there, plank + " leads nowhere");
+                }
+            }
+            Assert.That(posts, Is.GreaterThan(9));
+            Assert.That(new Signage.Plank { Name = "X", Bearing = 359f, Distance = 94f }.ToString(), Is.EqualTo("Norte: X, 90 m"));
+        }
+
+        /// <summary>The owner asked for a few gatherings of fireflies, not a valley full of them.</summary>
+        [Test]
+        public void FirefliesKeepToAFewGatherings()
+        {
+            var foci = FireflyFoci.Find(_field);
+            Assert.That(foci.Count, Is.InRange(5, 16));
+            for (var i = 0; i < foci.Count; i++)
+            {
+                Assert.That(foci[i].Count, Is.LessThanOrEqualTo(30));
+                for (var j = 0; j < i; j++)
+                    Assert.That(P2.Distance(new P2(foci[i].U, foci[i].V), new P2(foci[j].U, foci[j].V)), Is.GreaterThanOrEqualTo(FireflyFoci.Apart - 0.1f));
+            }
+        }
+
+        /// <summary>One can still wade in from the beach; past the shelf the lake is truly deep.</summary>
+        [Test]
+        public void TheLakeIsDeepBehindAShelfToWadeOn()
+        {
+            float deepest = 0f, shelf = 0f;
+            for (var j = 0; j < _field.CountV; j++)
+            for (var i = 0; i < _field.CountU; i++)
+            {
+                ref var s = ref _field.At(i, j);
+                if (s.Water != WaterKind.Lake) continue;
+                deepest = Math.Max(deepest, -s.H);
+                if (s.Beach > 0.6f && s.LakeDistance > -7f) shelf = Math.Max(shelf, -s.H);
+            }
+            TestContext.WriteLine($"deepest {deepest:F1} m, beach shelf {shelf:F1} m");
+            Assert.That(deepest, Is.InRange(36f, 42f));
+            Assert.That(shelf, Is.LessThan(1.6f), "The beach drops off right at the shore.");
+        }
+
+        [Test]
+        public void LakeSitesRestOnTheBedAndStayUnderwater()
+        {
+            var sites = LakeSites.For(_data.id);
+            Assert.That(sites.Count, Is.GreaterThan(50));
+            foreach (var site in sites)
+            {
+                var name = $"{site.Kind} ({site.U}, {site.V})";
+                Assert.That(_terrain.Sample(site.U, site.V).Water, Is.EqualTo(WaterKind.Lake), name + " is out of the lake");
+                var tall = site.Kind == LakeSiteKind.BellTower ? 14.7f : site.Kind == LakeSiteKind.Needle ? 9f : site.Kind == LakeSiteKind.RockArch ? 8f : site.Kind == LakeSiteKind.Guardian ? 4f : 1.8f;
+                Assert.That(-_field.Height(site.U, site.V) - tall * site.Scale, Is.GreaterThan(0.4f), name + " breaks the surface");
+                foreach (var other in sites)
+                    if (other != site && site.Footprint > 2f && other.Footprint > 2f && !(site.Kind == LakeSiteKind.Wall || other.Kind == LakeSiteKind.Wall))
+                        Assert.That(P2.Distance(new P2(site.U, site.V), new P2(other.U, other.V)), Is.GreaterThan(Math.Max(site.Footprint, other.Footprint)), name + " stands inside " + other.Kind);
+            }
+        }
+
         [OneTimeSetUp]
         public void Bake()
         {
@@ -249,6 +398,49 @@ namespace Zeldexile.Tests
             Assert.That(s.Water, Is.EqualTo(WaterKind.None));
             Assert.That(_field.NormalY(_data.spawn.u, _data.spawn.v), Is.GreaterThan(0.95f));
             Assert.That(s.PathDistance, Is.LessThan(6f));
+        }
+
+        /// <summary>Every coordinate ever written depends on this: the Central Bridge is 0, 0, 100.</summary>
+        [Test]
+        public void MilestoneZeroIsTheMiddleOfTheCentralBridge()
+        {
+            foreach (var b in _terrain.Bridges)
+            {
+                if (b.Data.id != "ponte_central") continue;
+                var mid = P2.Lerp(b.A, b.B, 0.5f);
+                var up = _data.lakeLevel + b.Deck;
+                var cds = WorldCoords.FromEngine(_data.originX + mid.u, up, _data.originZ + mid.v, 0f);
+                Assert.That(cds.X, Is.EqualTo(0f).Within(0.01f));
+                Assert.That(cds.Y, Is.EqualTo(0f).Within(0.01f));
+                Assert.That(cds.Z.Value, Is.EqualTo(100f).Within(0.01f), $"deck at engine height {up:F4}");
+                return;
+            }
+            Assert.Fail("The Central Bridge is gone.");
+        }
+
+        [Test]
+        public void CoordinatesReadAndWrite()
+        {
+            string Read(string text) => Cds.TryParse(text, out var c) ? c.ToString() : null;
+            Assert.That(Read("10,15,8,35"), Is.EqualTo("10.00, 15.00, 8.00, 35.0"));
+            Assert.That(Read(" -10.5, 15 , 8 "), Is.EqualTo("-10.50, 15.00, 8.00"));
+            Assert.That(Read("10 -15"), Is.EqualTo("10.00, -15.00"));
+            Assert.That(Read("vector4(1.5, 2.0, 103.25, -90)"), Is.EqualTo("1.50, 2.00, 103.25, 270.0"));
+            Assert.That(Read("vec3(1, 2, 3)"), Is.EqualTo("1.00, 2.00, 3.00"));
+            Assert.That(Read("0,0,100,360"), Is.EqualTo("0.00, 0.00, 100.00, 0.0"));
+            foreach (var wrong in new[] { "", "10", "1,2,3,4,5", "a,b", "1,,2", "1,2,x", "1e9,0" }) Assert.That(Read(wrong), Is.Null, wrong);
+
+            var c = WorldCoords.FromEngine(500f, 60f, 400f, -1f);
+            Assert.That(c.Y, Is.LessThan(0f), "South of the bridge");
+            Assert.That(c.X, Is.GreaterThan(0f), "East of the bridge");
+            Assert.That(WorldCoords.EngineX(c), Is.EqualTo(500f).Within(1e-3f));
+            Assert.That(WorldCoords.EngineZ(c), Is.EqualTo(400f).Within(1e-3f));
+            Assert.That(WorldCoords.EngineY(c.Z.Value), Is.EqualTo(60f).Within(1e-3f));
+            Assert.That(c.H.Value, Is.EqualTo(1f).Within(1e-3f));
+            // As in FiveM, headings turn counterclockwise: the engine's east (yaw 90) is written 270.
+            Assert.That(WorldCoords.FromEngine(0f, 0f, 0f, 90f).H.Value, Is.EqualTo(270f).Within(1e-3f));
+            Assert.That(WorldCoords.EngineYaw(270f), Is.EqualTo(90f).Within(1e-3f));
+            Assert.That(WorldCoords.EngineYaw(0f), Is.EqualTo(0f).Within(1e-3f));
         }
 
         private static bool OnBridge(P2 p)

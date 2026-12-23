@@ -7,6 +7,8 @@ Shader "Zeldexile/Camp"
         _RimColor ("Rim", Color) = (1,0.86,0.51,0.07)
         _BandSoftness ("Band Softness", Range(0.001,0.3)) = 0.115
         _Specular ("Specular", Range(0,1)) = 0.015
+        // 1 around a fire at the origin of the mesh; 0 for what stands elsewhere.
+        _Hearth ("Hearth Warmth", Range(0,1)) = 1
     }
 
     SubShader
@@ -14,38 +16,63 @@ Shader "Zeldexile/Camp"
         Tags { "RenderType"="Opaque" "Queue"="Geometry" }
         CGPROGRAM
         #pragma surface CampSurf Toon fullforwardshadows addshadow noambient nofog finalcolor:ToonFinal vertex:CampVert
-        #pragma target 3.0
+        #pragma target 4.0
         #define ZX_FOLIAGE_SURFACE
+        #define ZX_MATTER
         #include "ToonLighting.cginc"
+
+        half _Hearth;
 
         void CampVert(inout appdata_full v, out Input o)
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
             o.color = v.color;
             o.foliage = float4(v.texcoord.xy, v.vertex.xz);
+            o.paint = float4(v.vertex.xyz, 0.0);
             float id = v.color.a;
             float time = _Time.y;
-            if (id > 0.85)
-            {
-                // Hot gases accelerate upwards. The base stays attached to
-                // the coals and the wind displaces the crest more than the root.
-                float t = v.texcoord.y;
-                float phase = v.texcoord1.x;
-                float lick = time * (7.1 + 0.49 * phase) + phase * 3.4;
-                float bend = t * t;
-                float2 drift = _ZxWind.xy * (0.042 + _ZxWind.z * 0.079);
-                float2 curl = float2(sin(lick - t * 6.1), cos(lick * 0.83 - t * 5.6));
-                v.vertex.xz += drift * bend + curl * (t * 0.086);
-                v.vertex.y += v.texcoord1.y * bend * (0.29 * sin(lick) + 0.10 * cos(lick * 2.8));
-                o.foliage.z = phase;
-            }
-            else if (id > 0.47 && id < 0.65)
+            if (id > 0.47 && id < 0.65)
             {
                 float weight = v.texcoord1.x * (0.38 + 0.64 * _ZxWind.z);
                 float wave = time * 2.35 + v.vertex.x * 2.5 + v.vertex.z * 3.4 - v.texcoord.y * 4.4;
                 v.vertex.xz += weight * (_ZxWind.xy * 0.054 + float2(sin(wave), cos(wave * 1.32)) * 0.043);
                 v.vertex.y += weight * (sin(wave * 0.87) + 0.37 * sin(wave * 2.51)) * 0.052;
             }
+        }
+
+        // Finishes of Furniture and Wayside: wood, cloth and rope, metal, wicker, hay, clay and leather, stone.
+        void Clothe(Input IN, inout SurfaceOutput o, float id, float range)
+        {
+            float reach = 1.0 - smoothstep(44.0, 62.0, range);
+            UNITY_BRANCH
+            if (reach <= 0.0) return;
+            float3 w = IN.worldPos, n = normalize(IN.worldNormal), p = IN.paint.xyz;
+            float3 on = normalize(mul((float3x3)unity_WorldToObject, n));
+            ZxSkin skin;
+            float soft = 0.75, deep = 0.9;
+            if (id < 0.05)
+            {
+                skin = ZxSkinAlong(IN.foliage.xy, ZX_WOOD, 0.95, w, n);
+                float cloud = ZxNoise(p.xz * 1.7 + p.y * 1.3);
+                o.Albedo *= 0.90 + 0.20 * cloud;
+                soft = 0.62;
+            }
+            else
+            {
+                bool cloth = id < 0.15 || id > 0.47;
+                float slice = cloth ? ZX_CLOTH : id < 0.25 ? ZX_IRON : id < 0.2725 ? ZX_WICKER : id < 0.29 ? ZX_STRAW : id < 0.32 ? ZX_TILE : ZX_STONE;
+                float side = cloth ? 0.42 : id < 0.25 ? 0.55 : id < 0.2725 ? 0.62 : id < 0.29 ? 0.75 : id < 0.32 ? 0.70 : 1.15;
+                skin = ZxSkinAround(p, on, slice, side);
+                skin.lean = normalize(mul((float3x3)unity_ObjectToWorld, float3(1, 0, 0))) * skin.lean.x + normalize(mul((float3x3)unity_ObjectToWorld, float3(0, 1, 0))) * skin.lean.y
+                          + normalize(mul((float3x3)unity_ObjectToWorld, float3(0, 0, 1))) * skin.lean.z;
+                if (id > 0.15 && id < 0.25) skin = ZxFaint(skin, max(o.Albedo.r, o.Albedo.b) > 0.38 ? 0.30 : 0.62);
+                else if (id > 0.29 && id < 0.32) skin = ZxFaint(skin, 0.42);
+                else if (id > 0.32 && id < 0.47) o.Albedo = lerp(o.Albedo, float3(0.62, 0.62, 0.48), skin.mark * 0.30);
+                if (id > 0.32 && id < 0.35) { soft = 0.30; deep = 1.1; }
+            }
+            skin = ZxFaint(skin, reach);
+            o.Alpha = lerp(1.0, soft, reach);
+            ZxDress(skin, deep, o.Albedo);
         }
 
         float stitch(float d, float w)
@@ -123,19 +150,6 @@ Shader "Zeldexile/Camp"
             float range = distance(IN.worldPos, _WorldSpaceCameraPos);
             float detail = 1.0 - smoothstep(6.0, 27.0, range);
             float night = 1.0 - smoothstep(-0.08, 0.26, _ZxSunDir.y);
-            if (id > 0.85)
-            {
-                float t = uv.y;
-                float3 view = normalize(_WorldSpaceCameraPos - IN.worldPos);
-                float edge = 1.0 - abs(dot(normalize(IN.worldNormal), view));
-                float blaze = t + 0.088 * sin(uv.x * 18.85 - t * 4.5 + xz.x + time * 6.0)
-                              + edge * 0.28 + 0.06 * sin(time * 8.45 - t * 12.1 + xz.x);
-                float3 c = lerp(float3(1.12,0.96,0.53), float3(1.06,0.49,0.037), smoothstep(0.15,0.60,blaze));
-                o.Emission = lerp(c, float3(0.93,0.09,0.006), smoothstep(0.61,1.07,blaze));
-                o.Albedo = 0;
-                o.Specular = 0;
-                return;
-            }
             if (id > 0.65)
             {
                 float pulse = 0.92 + 0.09 * sin(time * 8.5 + xz.x * 14.0);
@@ -146,17 +160,28 @@ Shader "Zeldexile/Camp"
                     float3 warmth = lerp(float3(0.8,0.22,0.014),float3(1.32,1.06,0.62),wick);
                     o.Emission = warmth * pulse * (0.58 + 0.53 * night);
                 }
-                else o.Emission = IN.color.rgb * pulse * 0.86;
+                else
+                {
+                    // Coals: a grey crust that cracks over the heat, and a glow that wanders among them.
+                    float3 p = IN.paint.xyz;
+                    float2 q = float2(p.x + p.z * 0.7, p.y * 1.3 + p.z - p.x * 0.4);
+                    float crust = ZxNoise(q * 31.0) * 0.62 + ZxNoise(q * 73.0 + 5.0) * 0.38;
+                    float breath = ZxNoise(q * 4.2 + float2(time * 0.22, time * 0.35));
+                    float hot = smoothstep(0.38, 0.84, breath * 0.75 + (1.0 - abs(crust - 0.5) * 2.0) * 0.42 - 0.10);
+                    o.Emission = lerp(float3(0.115,0.022,0.010), lerp(IN.color.rgb, float3(1.0,0.46,0.10), hot * hot * 0.55), hot) * (0.68 + 0.05 * pulse);
+                    o.Albedo = lerp(float3(0.15,0.135,0.13), 0.03, hot) * (0.6 + 0.8 * crust);
+                    return;
+                }
                 o.Albedo *= 0.36;
                 return;
             }
             float3 n = normalize(IN.worldNormal);
             if (id > 0.47)
             {
-                IN.color.rgb = weave(IN.color.rgb, id, uv);
+                // Above 0.615 the cloth is plain dyed: awnings, tents, flags.
+                if (id < 0.615) IN.color.rgb = weave(IN.color.rgb, id, uv);
                 ToonSurf(IN, o);
-                float thread = 1.0 - smoothstep(0.001,0.008,fwidth(uv.y));
-                o.Albedo *= 0.96 + 0.054 * thread * sin(uv.x * 523.0) * sin(uv.y * 434.0);
+                Clothe(IN, o, id, range);
                 o.Emission = o.Albedo * 0.105 * ZxAmbientFor(n);
             }
             else if (id > 0.43)
@@ -179,9 +204,13 @@ Shader "Zeldexile/Camp"
                 o.Specular += 0.19;
             }
             else if (id > 0.25)
-                o.Albedo *= 0.92 + 0.16 * ZxNoise(IN.worldPos.xz * 18.3 + IN.worldPos.y * 9.1);
+            {
+                o.Albedo *= 0.94 + 0.12 * ZxNoise(IN.paint.xz * 18.3 + IN.paint.y * 9.1);
+                Clothe(IN, o, id, range);
+            }
             else if (id > 0.15)
             {
+                Clothe(IN, o, id, range);
                 float3 eye = normalize(_WorldSpaceCameraPos - IN.worldPos);
                 float sky = reflect(-eye,n).y;
                 float glint = 1.0 - smoothstep(0.037,0.15,abs(sky - 0.46));
@@ -211,15 +240,11 @@ Shader "Zeldexile/Camp"
                     }
                 }
             }
-            else if (detail > 0.0)
-            {
-                float fibre = ZxNoise(uv * float2(44.0,3.2) + 0.32 * ZxNoise(uv * float2(8.0,4.4)));
-                o.Albedo *= 1.0 + detail * (fibre - 0.5) * (id < 0.05 ? 0.34 : 0.15);
-            }
+            else Clothe(IN, o, id, range);
 
             // Radiant warmth on the shaded side of the stones and iron,
             // including the underside of the pot even at noon.
-            float hearth = 1.0 - smoothstep(0.34, 1.21, length(xz));
+            float hearth = _Hearth * (1.0 - smoothstep(0.34, 1.21, length(xz)));
             float glow = hearth * (0.73 - 0.31 * n.y) * (0.90 + 0.10 * sin(time * 8.1 + xz.y * 6.0));
             o.Emission += float3(0.31,0.089,0.018) * glow * (0.63 + night * 0.43);
         }

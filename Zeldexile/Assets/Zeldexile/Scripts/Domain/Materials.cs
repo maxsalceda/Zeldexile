@@ -109,6 +109,12 @@ namespace Zeldexile.Domain
             new MaterialDefinition("besouro", "Besouro vigoroso", MaterialCategory.Critter, 0, 6, FoodEffect.Mighty, 1),
             new MaterialDefinition("lagarto_veloz", "Lagarto veloz", MaterialCategory.Critter, 0, 4, FoodEffect.Hasty, 1),
             // Monster parts (elixirs, armor upgrades, trade).
+            new MaterialDefinition("ourico_castanha", "Ouriço de castanha", MaterialCategory.MonsterPart, 0, 4, durationBonusSeconds: 30),
+            new MaterialDefinition("lasca_ferrugem", "Lasca de ferrugem lunar", MaterialCategory.MonsterPart, 0, 14, durationBonusSeconds: 60),
+            new MaterialDefinition("pinha_araucaria", "Pinha de araucária", MaterialCategory.MonsterPart, 0, 5, durationBonusSeconds: 30),
+            new MaterialDefinition("barba_de_velho", "Barba-de-velho", MaterialCategory.MonsterPart, 0, 9, durationBonusSeconds: 60),
+            new MaterialDefinition("gota_de_geleca", "Gota de geleca", MaterialCategory.MonsterPart, 0, 3, durationBonusSeconds: 30),
+            new MaterialDefinition("flor_de_aguape", "Flor de aguapé", MaterialCategory.MonsterPart, 0, 8, durationBonusSeconds: 60),
             new MaterialDefinition("chifre_cascudo", "Chifre de Cascudo", MaterialCategory.MonsterPart, 0, 5, durationBonusSeconds: 30),
             new MaterialDefinition("presa_cascudo", "Presa de Cascudo", MaterialCategory.MonsterPart, 0, 15, durationBonusSeconds: 60),
             new MaterialDefinition("visceras_cascudo", "Vísceras de Cascudo", MaterialCategory.MonsterPart, 0, 40, durationBonusSeconds: 120),

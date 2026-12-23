@@ -8,10 +8,12 @@ namespace Zeldexile.Characters
     internal sealed class SwimMotion
     {
         private float _cycle, _pace, _entry, _dash;
+        // Underwater: how much of the dive pose shows, the slope of the path, speed and hurry, and the lean into a turn.
+        private float _dive, _slope, _glide, _rush, _bank, _pull;
         private bool _posing;
         private Quaternion _upperL, _upperR, _lowerL, _lowerR, _handL, _handR;
 
-        // Wrist path in metres from the shoulder, in the swimmer's heading frame.
+        // Wrist path in metres from the shoulder, in the swimmer's heading frame, for an arm as long as Kaya's.
         // Fingertips enter, catch, pull below the ribs, push to the hip, then recover
         // with the elbow leading. The other arm is half a cycle ahead.
         private static readonly Vector3[] Stroke =
@@ -24,15 +26,28 @@ namespace Zeldexile.Characters
             new(0.241f, 0.182f, 0.336f), new(0.087f, 0.125f, 0.450f)
         };
 
-        private static Vector3 Curve(float phase)
+        // Breaststroke of a diver, both arms together: a long glide with the hands ahead, a wide pull back
+        // to the ribs and a narrow recovery under the chin.
+        private static readonly Vector3[] Breast =
         {
-            var f = Mathf.Repeat(phase, 1f) * Stroke.Length;
+            new(-0.055f, 0.030f, 0.545f), new(-0.050f, 0.028f, 0.548f),
+            new(-0.030f, 0.020f, 0.545f), new( 0.130f, 0.000f, 0.500f),
+            new( 0.345f,-0.030f, 0.340f), new( 0.420f,-0.090f, 0.070f),
+            new( 0.300f,-0.190f,-0.110f), new( 0.090f,-0.235f, 0.020f),
+            new(-0.030f,-0.150f, 0.235f), new(-0.055f,-0.030f, 0.430f)
+        };
+
+        private static Vector3 Curve(float phase) => Curve(Stroke, phase);
+
+        private static Vector3 Curve(Vector3[] path, float phase)
+        {
+            var f = Mathf.Repeat(phase, 1f) * path.Length;
             var i = Mathf.FloorToInt(f);
             var t = f - i;
-            var a = Stroke[(i + Stroke.Length - 1) % Stroke.Length];
-            var b = Stroke[i % Stroke.Length];
-            var c = Stroke[(i + 1) % Stroke.Length];
-            var d = Stroke[(i + 2) % Stroke.Length];
+            var a = path[(i + path.Length - 1) % path.Length];
+            var b = path[i % path.Length];
+            var c = path[(i + 1) % path.Length];
+            var d = path[(i + 2) % path.Length];
             return b + 0.5f * t * (c - a + t * (2f*a - 5f*b + 4f*c - d + t*(3f*(b-c) + d-a)));
         }
 
@@ -42,7 +57,7 @@ namespace Zeldexile.Characters
         {
             if (!swimming)
             {
-                _entry = _pace = _dash = 0f;
+                _entry = _pace = _dash = _dive = 0f;
                 _posing = false;
                 return;
             }
@@ -56,7 +71,62 @@ namespace Zeldexile.Characters
             _posing = false;
         }
 
+        /// <summary>Follows the motor underwater; call before <see cref="Pose"/> every frame.</summary>
+        public void Dive(bool under, Vector3 velocity, float slope, bool hurry, float yawRate, float dt)
+        {
+            float Ease(float rate) => 1f - Mathf.Exp(-rate * dt);
+            _dive = Mathf.MoveTowards(_dive, under ? 1f : 0f, dt * 2.9f);
+            if (_dive <= 0f)
+            {
+                _slope = _glide = _rush = _bank = _pull = 0f;
+                return;
+            }
+            var speed = under ? velocity.magnitude : 0f;
+            _slope = Mathf.Lerp(_slope, under ? slope : -20f, Ease(7f));
+            _glide = Mathf.Lerp(_glide, Mathf.SmoothStep(0f, 1f, speed / 2.4f), Ease(4.6f));
+            _rush = Mathf.Lerp(_rush, hurry ? 1f : 0f, Ease(4f));
+            _bank = Mathf.Lerp(_bank, Mathf.Clamp(yawRate * 0.17f, -38f, 38f) * _glide, Ease(4f));
+            _pull = Mathf.Repeat(_pull + dt * Mathf.Lerp(0.30f, 0.56f, _glide), 1f);
+        }
+
+        /// <summary>A diver: flat along his path, wide arm pulls, slow long kicks; hurrying, arms back and the whole body waves.</summary>
+        private CharacterAnimator.Pose DivePose()
+        {
+            var a = _cycle * 2f * Mathf.PI;
+            var wave = Mathf.Sin(a * 2f);
+            var kick = Mathf.Sin(a * Mathf.Lerp(1f, 2f, _glide)) * Mathf.Lerp(0.55f, 1f, _glide) * (1f - _rush * 0.6f);
+            var back = Mathf.Sin(a * Mathf.Lerp(1f, 2f, _glide) - 1.2f) * (1f - _rush * 0.6f);
+            var whip = Mathf.Max(0f, Mathf.Sin(a * 2f - 1.1f)) * _rush;
+            // Hanging in place the body stands leaning; swimming it lies along the path.
+            var forward = Mathf.Lerp(16f + 3f * Mathf.Sin(a), 84f + _slope + 5f * wave * _rush, _glide);
+            return new CharacterAnimator.Pose
+            {
+                Hips = Quaternion.Euler(forward, _bank, 2f * Mathf.Sin(a) * (1f - _glide)),
+                Torso = Quaternion.Euler(Mathf.Lerp(5f, -6f, _glide) - 9f * wave * _rush, _bank * 0.35f, 0f),
+                Head = Quaternion.Euler(Mathf.Lerp(-8f, -46f, _glide) + 6f * wave * _rush, 0f, 0f),
+                ArmL = Quaternion.Euler(-82f, 0f, -48f),
+                ArmR = Quaternion.Euler(-82f, 0f, 48f),
+                ElbowL = Quaternion.Euler(-26f, 0f, 0f),
+                ElbowR = Quaternion.Euler(-26f, 0f, 0f),
+                FingersL = Quaternion.Euler(-9f, 0f, 0f),
+                FingersR = Quaternion.Euler(-9f, 0f, 0f),
+                LegL = Quaternion.Euler(Mathf.Lerp(-24f, -3f, _glide) + kick * 21f + 13f * wave * _rush, 0f, Mathf.Lerp(-11f, -3f, _glide)),
+                LegR = Quaternion.Euler(Mathf.Lerp(-24f, -3f, _glide) - kick * 21f + 13f * wave * _rush, 0f, Mathf.Lerp(11f, 3f, _glide)),
+                KneeL = Quaternion.Euler(Mathf.Lerp(34f, 8f, _glide) + Mathf.Max(0f, back) * 27f + whip * 34f, 0f, 0f),
+                KneeR = Quaternion.Euler(Mathf.Lerp(34f, 8f, _glide) + Mathf.Max(0f, -back) * 27f + whip * 34f, 0f, 0f),
+                AnkleL = Quaternion.Euler(46f + 8f * kick, 0f, 0f),
+                AnkleR = Quaternion.Euler(46f - 8f * kick, 0f, 0f),
+                HipsOffsetY = Mathf.Lerp(0.02f, 0.06f, _glide) + 0.03f * Mathf.Sin(a) * (1f - _glide)
+            };
+        }
+
         public CharacterAnimator.Pose Pose(float speed, float dt, float dash)
+        {
+            var pose = Surface(speed, dt, dash);
+            return _dive <= 0f ? pose : CharacterAnimator.Mix(pose, DivePose(), Mathf.SmoothStep(0f, 1f, _dive));
+        }
+
+        private CharacterAnimator.Pose Surface(float speed, float dt, float dash)
         {
             _entry = Mathf.Min(1f, _entry + dt * 4.5f);
             _pace = Mathf.Lerp(_pace, Mathf.SmoothStep(0f, 1f, speed / 1.85f), 1f - Mathf.Exp(-6.4f * dt));
@@ -96,8 +166,9 @@ namespace Zeldexile.Characters
             var a = _cycle * 2f * Mathf.PI;
             var waterY = water != null ? water.HeightAt(rig.Head.position) : root.position.y + 1.4f;
             var chin = Mathf.Lerp(0.098f + Mathf.Sin(a) * 0.023f, 0.068f + Mathf.Cos(2f * a) * 0.018f, _pace);
-            var lift = waterY + chin - _dash * 0.047f - rig.Head.position.y;
-            rig.Hips.position += Vector3.up * lift * depthWeight * Mathf.SmoothStep(0f, 1f, _entry * 1.7f);
+            var lift = waterY + chin * rig.Body.Head - _dash * 0.047f - rig.Head.position.y;
+            var under = Mathf.SmoothStep(0f, 1f, _dive);
+            rig.Hips.position += Vector3.up * lift * depthWeight * (1f - under) * Mathf.SmoothStep(0f, 1f, _entry * 1.7f);
             if (rig.ArmL == null || rig.ArmR == null || rig.ElbowL == null || rig.ElbowR == null ||
                 rig.WristL == null || rig.WristR == null) return;
             _upperL = rig.ArmL.localRotation;
@@ -108,11 +179,11 @@ namespace Zeldexile.Characters
             _handR = rig.WristR.localRotation;
             _posing = true;
             var weight = Mathf.SmoothStep(0f, 1f, _entry) * depthWeight;
-            StrokeArm(root, rig.ArmL, rig.ElbowL, rig.WristL, -1f, _cycle, weight);
-            StrokeArm(root, rig.ArmR, rig.ElbowR, rig.WristR, 1f, _cycle + 0.5f, weight);
+            StrokeArm(root, rig.ArmL, rig.ElbowL, rig.WristL, -1f, _cycle, weight, rig.Body.Arm);
+            StrokeArm(root, rig.ArmR, rig.ElbowR, rig.WristR, 1f, _cycle + 0.5f, weight, rig.Body.Arm);
         }
 
-        private void StrokeArm(Transform root, Transform arm, Transform elbow, Transform wrist, float side, float phase, float weight)
+        private void StrokeArm(Transform root, Transform arm, Transform elbow, Transform wrist, float side, float phase, float weight, float size)
         {
             var a = phase * 2f * Mathf.PI;
             var scull = new Vector3(0.33f + Mathf.Cos(a) * 0.11f, -0.105f + Mathf.Sin(a * 2f) * 0.046f,
@@ -120,11 +191,28 @@ namespace Zeldexile.Characters
             var reach = Vector3.Lerp(scull, Curve(phase), _pace);
             reach = Vector3.Lerp(reach, new Vector3(-0.072f, -0.026f, 0.60f), _dash);
             reach.x *= side;
-            var goal = arm.position + root.TransformDirection(reach);
+            var goal = arm.position + root.TransformDirection(reach * size);
             var pole = root.TransformDirection(new Vector3(side * 0.78f, Mathf.Lerp(-0.52f, 0.83f, _pace), -0.33f));
-            LimbReach.Solve(arm, elbow, wrist, goal, pole, weight);
             var pitch = Mathf.Lerp(-69f, -26f - 47f * Mathf.Cos(a), _pace);
             var hand = root.rotation * Quaternion.Euler(Mathf.Lerp(pitch, -86f, _dash), side * (1f - _dash) * 14f, side * 10f);
+            if (_dive > 0f)
+            {
+                // Both arms pull together, along the body rather than along the horizon.
+                var under = Mathf.SmoothStep(0f, 1f, _dive);
+                var body = root.rotation * Quaternion.Euler(_slope * _glide, 0f, -_bank * 0.6f);
+                var b = _pull * 2f * Mathf.PI;
+                var hover = new Vector3(0.36f + Mathf.Cos(b) * 0.10f, -0.16f + Mathf.Sin(b * 2f) * 0.05f, 0.17f + Mathf.Sin(b) * 0.12f);
+                var path = Vector3.Lerp(hover, Curve(Breast, _pull), _glide);
+                path = Vector3.Lerp(path, new Vector3(0.055f, -0.075f + 0.02f * Mathf.Sin(2f * a), -0.52f), _rush);
+                path.x *= side;
+                goal = Vector3.Lerp(goal, arm.position + body * (path * size), under);
+                pole = Vector3.Lerp(pole, body * new Vector3(side * 0.85f, Mathf.Lerp(-0.4f, 0.42f, _glide), -0.35f), under);
+                // Palms sweep outwards on the pull and turn in on the recovery.
+                var open = Mathf.Sin(_pull * 2f * Mathf.PI) * 48f * _glide * (1f - _rush);
+                var palm = body * Quaternion.Euler(Mathf.Lerp(-84f, 84f, _rush), side * open, side * Mathf.Lerp(8f, -4f, _rush));
+                hand = Quaternion.Slerp(hand, palm, under);
+            }
+            LimbReach.Solve(arm, elbow, wrist, goal, pole, weight);
             wrist.rotation = Quaternion.Slerp(wrist.rotation, hand, weight);
         }
     }

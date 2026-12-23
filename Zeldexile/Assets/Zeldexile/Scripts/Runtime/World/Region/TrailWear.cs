@@ -14,7 +14,7 @@ namespace Zeldexile.World.Region
         private const float Cell = 4f;
         private const float Fringe = 0.73f;
 
-        private readonly struct Row
+        internal readonly struct Row
         {
             public readonly P2 Center, Left;
             public readonly float RightWidth, LeftWidth;
@@ -28,19 +28,32 @@ namespace Zeldexile.World.Region
             }
         }
 
-        private readonly Dictionary<(int, int), List<Row>> _rows = new();
-
-        internal void Add(P2 center, P2 left, P2 right)
+        /// <summary>What the roads tell about their edges, before there is a scene to hold it.</summary>
+        internal sealed class Ledger
         {
-            var row = new Row(center, left, right);
-            var reach = Mathf.Max(row.LeftWidth, row.RightWidth) + Fringe;
-            for (var v = Bucket(center.v - reach); v <= Bucket(center.v + reach); v++)
-            for (var u = Bucket(center.u - reach); u <= Bucket(center.u + reach); u++)
+            private readonly Dictionary<(int, int), List<Row>> _rows = new();
+            /// <summary>Tufts that hold the crown and the banks of the roads: region position and size (0.5..1).</summary>
+            internal readonly List<Vector3> Sprigs = new List<Vector3>();
+
+            internal bool Near(float u, float v, out List<Row> rows) => _rows.TryGetValue((Bucket(u), Bucket(v)), out rows);
+
+            internal void Add(P2 center, P2 left, P2 right)
             {
-                if (!_rows.TryGetValue((u, v), out var rows)) _rows.Add((u, v), rows = new List<Row>());
-                rows.Add(row);
+                var row = new Row(center, left, right);
+                var reach = Mathf.Max(row.LeftWidth, row.RightWidth) + Fringe;
+                for (var v = Bucket(center.v - reach); v <= Bucket(center.v + reach); v++)
+                for (var u = Bucket(center.u - reach); u <= Bucket(center.u + reach); u++)
+                {
+                    if (!_rows.TryGetValue((u, v), out var rows)) _rows.Add((u, v), rows = new List<Row>());
+                    rows.Add(row);
+                }
             }
         }
+
+        internal Ledger Edges = new Ledger();
+        /// <summary>The joined earth of all the paths: the rows alone do not know the corners where two of them meet.</summary>
+        internal RoadMap Map;
+        internal List<Vector3> Sprigs => Edges.Sprigs;
 
         private static int Bucket(float x) => Mathf.FloorToInt(x / Cell);
 
@@ -48,7 +61,7 @@ namespace Zeldexile.World.Region
         {
             var p = new P2(u, v);
             var edge = CampEdge(field, p);
-            if (_rows.TryGetValue((Bucket(u), Bucket(v)), out var rows))
+            if (Edges.Near(u, v, out var rows))
             {
                 foreach (var row in rows)
                 {
@@ -59,6 +72,12 @@ namespace Zeldexile.World.Region
                     if (sq < (radius + Fringe) * (radius + Fringe))
                         edge = Mathf.Min(edge, Mathf.Sqrt(sq) - radius);
                 }
+            }
+
+            if (Map != null)
+            {
+                var across = Map.At(u, v, out var meet);
+                if (across < 1.6f && meet > 0.02f) edge = Mathf.Min(edge, (across - 1f) * 1.35f);
             }
 
             if (edge >= Fringe) return 0f;

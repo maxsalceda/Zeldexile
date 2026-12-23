@@ -61,6 +61,8 @@ namespace Zeldexile.Characters
             public string parent;
             public float[] rot;
             public float[] pos;
+            /// <summary>Optional: where the bone points at rest, in its own space, when its child's offset does not say.</summary>
+            public float[] aim;
         }
 
         [System.Serializable]
@@ -72,11 +74,14 @@ namespace Zeldexile.Characters
         public readonly List<string> Order = new List<string>();
         private readonly Dictionary<string, (string parent, Quaternion rot, Vector3 pos)> _bones =
             new Dictionary<string, (string, Quaternion, Vector3)>();
+        private readonly Dictionary<string, Vector3> _aims = new Dictionary<string, Vector3>();
 
         public bool Has(string name) => _bones.ContainsKey(name);
         public string Parent(string name) => _bones[name].parent;
         public Quaternion Rotation(string name) => _bones[name].rot;
         public Vector3 Offset(string name) => _bones[name].pos;
+        /// <summary>The file gives this bone a line of its own, apart from its child's offset.</summary>
+        internal bool OwnLine(string name) => _aims.ContainsKey(name);
 
         // A fitted socket can have a different axis from the FBX. Take its
         // direction from the new local offset, retaining the file's units.
@@ -105,6 +110,7 @@ namespace Zeldexile.Characters
                 pose.Order.Add(b.name);
                 pose._bones[b.name] = (b.parent, new Quaternion(b.rot[0], b.rot[1], b.rot[2], b.rot[3]).normalized,
                     new Vector3(b.pos[0], b.pos[1], b.pos[2]));
+                if (b.aim != null && b.aim.Length == 3) pose._aims[b.name] = new Vector3(b.aim[0], b.aim[1], b.aim[2]);
             }
 
             return pose;
@@ -131,6 +137,8 @@ namespace Zeldexile.Characters
         public Vector3? Aim(string name)
         {
             if (name == "Hips") return null;
+            // Kaya's foot bone runs along the sole's own line, not at the toe joint (which sits lower): the file says so.
+            if (_aims.TryGetValue(name, out var given)) return given;
             if (name == "Spine2" && Has("Neck")) return Offset("Neck");
             if (name.EndsWith("Hand") && !name.Contains("Hand" + "Thumb"))
             {
@@ -359,6 +367,7 @@ namespace Zeldexile.Characters
             if (_cut == null)
             {
                 SampleSource(time, loop, rotations, out hips);
+                Refine?.Invoke(rotations);
                 return;
             }
 
@@ -366,6 +375,9 @@ namespace Zeldexile.Characters
             SampleSource(_cut.Source(time), false, rotations, out hips);
             hips -= PathAt(time);
         }
+
+        /// <summary>What the body that plays the clip needs changed in it, a function of the pose alone.</summary>
+        internal System.Action<Quaternion[]> Refine;
 
         private ClipCut _cut;
         private Vector3[] _path;

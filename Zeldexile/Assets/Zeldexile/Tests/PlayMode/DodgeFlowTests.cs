@@ -103,6 +103,7 @@ namespace Zeldexile.Tests
             var combat = motor.GetComponent<PlayerCombat>();
             var body = motor.transform;
             var hero = motor.Character;
+            hero.TakeUpArms();
             var locked = trial != Trial.Free;
             var enemy = locked ? Opponent(motor, combat) : null;
             for (var i = 0; i < 24; i++) yield return null;

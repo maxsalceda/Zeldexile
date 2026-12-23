@@ -42,20 +42,49 @@ namespace Zeldexile.Characters
 
         private Quaternion[] _pose, _fromPose, _procedural;
         internal float LowStance;
+        /// <summary>
+        /// How much of each arm stays with the stance while he is crouched (0..1). Clips recorded on his feet bring the hands
+        /// back past the hips, where the thighs are down there.
+        /// </summary>
+        internal float LowArmL, LowArmR;
         internal ImpactMotion Impacts;
+        /// <summary>
+        /// How far the left hand holds the shield's handle (0..1). The clips were recorded with that hand empty: while
+        /// it holds, the fingers are the procedural fist and not the recorded ones.
+        /// </summary>
+        internal float ShieldGrip;
+        private int[] _shieldFingers;
         private float[] _lowerBody;
+        private int[] _armSide;
+
+        private void HoldShield()
+        {
+            if (ShieldGrip <= 0f) return;
+            if (_shieldFingers == null)
+            {
+                var fingers = new List<int>();
+                for (var i = 0; i < Skeleton.Names.Count; i++)
+                    if (Skeleton.Names[i].StartsWith("LeftHand") && Skeleton.Names[i] != "LeftHand") fingers.Add(i);
+                _shieldFingers = fingers.ToArray();
+            }
+
+            var grip = Mathf.SmoothStep(0f, 1f, ShieldGrip);
+            foreach (var i in _shieldFingers) _pose[i] = Quaternion.Slerp(_pose[i], _procedural[i], grip);
+        }
 
         // A sword can be drawn, swung or stowed under a beam. Keep the
         // procedural support through the hips. Ease in the swing up the spine.
         private void MapLegs()
         {
             _lowerBody = new float[Skeleton.Bones.Count];
+            _armSide = new int[_lowerBody.Length];
             for (int i = 0; i < _lowerBody.Length; i++)
             {
                 int parent = Skeleton.Parents[i];
                 _lowerBody[i] = i == Skeleton.Hips || parent < 0 ? 1f :
                     Skeleton.Names[i] == "Spine" ? 0.38f :
                     Skeleton.Names[i] == "Spine1" ? 0f : _lowerBody[parent];
+                _armSide[i] = Skeleton.Names[i] == "LeftArm" ? -1 : Skeleton.Names[i] == "RightArm" ? 1 : parent < 0 ? 0 : _armSide[parent];
             }
         }
         private readonly List<DirectClip> _owned = new List<DirectClip>();
@@ -390,6 +419,7 @@ namespace Zeldexile.Characters
                 }
             }
 
+            HoldShield();
             var w = Mathf.SmoothStep(0f, 1f, _weight);
             var entering = steps && !leaving && (_from != null || _weight < 1f);
             if (entering)
@@ -405,7 +435,8 @@ namespace Zeldexile.Characters
             if (LowStance > 0f && (_lowerBody == null || _lowerBody.Length != n)) MapLegs();
             for (var i = 0; i < n; i++)
             {
-                float blend = LowStance > 0f ? w * (1f - LowStance * _lowerBody[i]) : w;
+                float blend = LowStance <= 0f ? w : w * (1f - LowStance * Mathf.Max(_lowerBody[i],
+                    _armSide[i] < 0 ? LowArmL : _armSide[i] > 0 ? LowArmR : 0f));
                 bones[i].localRotation = blend >= 1f ? _pose[i] : Quaternion.Slerp(_procedural[i], _pose[i], blend);
             }
             var rootWeight = w * (1f - LowStance);

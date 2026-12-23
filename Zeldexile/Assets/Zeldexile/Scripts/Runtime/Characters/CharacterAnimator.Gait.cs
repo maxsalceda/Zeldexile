@@ -41,8 +41,8 @@ namespace Zeldexile.Characters
         private void JogBoot(Transform ankle, Transform toes, float side, float weight)
         {
             float phase = StepPhase(side > 0f ? 0.5f : 0f);
-            float pitch = JogPitch.Evaluate(phase);
-            var facing = transform.rotation * E(0f, side * 5f);
+            float pitch = HeelLift(JogPitch.Evaluate(phase));
+            var facing = transform.rotation * Outward(side);
             ankle.rotation = S(ankle.rotation, facing * E(pitch), weight);
             float curl = -Mathf.Max(0f, pitch) * ToeFlex * Mathf.SmoothStep(0f, 1f, (0.41f - phase) / 0.14f);
             toes.localRotation = S(toes.localRotation, E(curl), weight);
@@ -199,7 +199,7 @@ namespace Zeldexile.Characters
         // right, opens at the end of the backswing and folds again coming forward.
         private void JogArms(ref Pose pose, float rate, float dt)
         {
-            float w = JogShare * (1f - _duel.Weight) * (1f - Mathf.Abs(_pivot)) * (1f - _turnWeight * 0.6f);
+            float w = JogShare * (1f - _crouchWeight) * (1f - _duel.Weight) * (1f - Mathf.Abs(_pivot)) * (1f - _turnWeight * 0.6f);
             if (w <= 0f || Tracking) return;
             float clock = JogClock(rate, dt, out float lead, out float reach);
             float pace = _jogPace;
@@ -261,7 +261,7 @@ namespace Zeldexile.Characters
             // A slow jog opens it less than a run: its short backswing meets the
             // pommel nearer the pulse.
             float Elbow(float phase) => Mathf.Lerp(Mathf.Lerp(90.5f, 97f, pace) + Mathf.Lerp(6.5f, 8f, pace) * Mathf.Cos(phase),
-                Paced(74f, 62f, 70f), Pulse(phase));
+                Paced(74f, 60f, 64f), Pulse(phase));
             float Raise(float phase) => 3f * Mathf.Cos(2f * phase) - Mathf.Cos(phase);
             if (!Armed) Swing(1f, ref pose.ArmR, ref pose.ElbowR, ref pose.WristR);
             if (!ShieldInHand) Swing(-1f, ref pose.ArmL, ref pose.ElbowL, ref pose.WristL);

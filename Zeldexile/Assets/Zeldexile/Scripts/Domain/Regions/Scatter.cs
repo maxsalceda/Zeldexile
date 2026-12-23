@@ -204,6 +204,8 @@ namespace Zeldexile.Domain.Regions
         {
             public P2 Center;
             public float Radius;
+            /// <summary>Not even small plants grow here (the sheet of a waterfall).</summary>
+            public bool Bare;
         }
 
         private readonly HeightField _field;
@@ -232,6 +234,49 @@ namespace Zeldexile.Domain.Regions
             {
                 var radius = poi.kind == "arvore_ancia" ? 36f : poi.kind == "mirante" ? 9f : poi.kind == "clareira" ? 10f : 0f;
                 if (radius > 0f) reserved.Add(new Reserve { Center = new P2(poi.u, poi.v), Radius = radius });
+            }
+
+            // Nothing big stands between a waterfall and whoever arrives at its pool.
+            foreach (var stream in data.streams)
+                for (var i = 0; i + 1 < stream.points.Length; i++)
+                {
+                    var at = stream.points[i];
+                    if (at.fall <= 0f) continue;
+                    var lip = new P2(at.u, at.v);
+                    var down = (new P2(stream.points[i + 1].u, stream.points[i + 1].v) - lip).Normalized;
+                    reserved.Add(new Reserve { Center = lip + down * 1.6f, Radius = at.width * 0.5f, Bare = true });
+                    foreach (var d in new[] { 2.5f, 8f })
+                        reserved.Add(new Reserve { Center = lip + down * d, Radius = at.width * 0.5f + 0.5f });
+                }
+
+            foreach (var camp in GoblinCampSites.Of(data.id))
+                reserved.Add(new Reserve { Center = new P2(camp.U, camp.V), Radius = CampSite.Clearing });
+            foreach (var troop in BugioSites.Of(data.id))
+                reserved.Add(new Reserve { Center = new P2(troop.U, troop.V), Radius = BugioTroopSite.Clearing });
+            foreach (var site in ValleySites.Of(data.id))
+                reserved.Add(new Reserve { Center = new P2(site.U, site.V), Radius = site.Clearing });
+            if (data.id == "vale_inicial")
+                reserved.Add(new Reserve { Center = new P2(MapinguariFight.HomeU, MapinguariFight.HomeV), Radius = MapinguariFight.Clearing });
+            foreach (var building in BuildingSites.Of(data.id))
+            {
+                reserved.Add(new Reserve { Center = new P2(building.U, building.V), Radius = building.Clearing });
+                // Not a flower comes through the floor.
+                var half = 0.5f * Math.Min(building.Width, building.Depth);
+                foreach (var side in new[] { -1f, 0f, 1f })
+                    reserved.Add(new Reserve
+                    {
+                        Center = building.At(side * Math.Max(0f, building.Width * 0.5f - half), side * Math.Max(0f, building.Depth * 0.5f - half)),
+                        // Out to the corners of the walls.
+                        Radius = half * 1.45f, Bare = true
+                    });
+            }
+
+            if (data.id == "vale_inicial")
+            {
+                reserved.Add(new Reserve { Center = new P2(RuinSites.U, RuinSites.V), Radius = RuinSites.Clearing });
+                reserved.Add(new Reserve { Center = new P2(354f, 212f), Radius = 14f });
+                reserved.Add(new Reserve { Center = new P2(LapaSite.MouthU, LapaSite.MouthV - 5f), Radius = 12f });
+                reserved.Add(new Reserve { Center = new P2(LapaSite.WellU, LapaSite.WellV), Radius = 9f, Bare = true });
             }
 
             return reserved;
@@ -272,6 +317,7 @@ namespace Zeldexile.Domain.Regions
                     if (RegionMath.Hash01(data.seed, salt + 2, cu, cv) >= density) continue;
 
                     var p = new P2(u, v);
+                    if (Bare(p)) continue;
                     if (layer.Radius > 0f)
                     {
                         if (Reserved(p, footprint) || !FreeOfSolids(p, footprint)) continue;
@@ -319,6 +365,14 @@ namespace Zeldexile.Domain.Regions
             var p = new P2(u, v);
             foreach (var b in _terrain.Bridges)
                 if (RegionMath.SegmentDistance(p, b.A, b.B, out _) < b.Data.width * 0.5f + clearance)
+                    return true;
+            return false;
+        }
+
+        private bool Bare(P2 p)
+        {
+            foreach (var r in _reserved)
+                if (r.Bare && P2.Distance(p, r.Center) < r.Radius)
                     return true;
             return false;
         }

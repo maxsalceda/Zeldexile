@@ -33,6 +33,42 @@ namespace Zeldexile.Domain.Regions
             return P2.Lerp(Points[i], Points[i + 1], RegionMath.Clamp01(t));
         }
 
+        /// <summary>
+        /// The point and direction at s with the corners rounded off: quadratic joins on short stretches around each one. The
+        /// signed return value is the distance to the angle bisector along this row: stop the inside edge there to avoid
+        /// folded triangles on the switchbacks. Zero means no restriction.
+        /// </summary>
+        public float Round(float s, ref P2 p, ref P2 direction, out bool tight)
+        {
+            tight = false;
+            var i = SegmentAt(s);
+            if (Distance[i + 1] - s < s - Distance[i]) i++;
+            if (!Closed && (i == 0 || i == SegmentCount)) return 0f;
+            var delta = s - Distance[i];
+            if (Math.Abs(delta) >= 20f) return 0f;
+            var pivot = Points[i];
+            var arrive = pivot - Points[i == 0 ? SegmentCount - 1 : i - 1];
+            var depart = Points[i == SegmentCount ? 1 : i + 1] - pivot;
+            var reach = Math.Min(5.6f, Math.Min(arrive.Length, depart.Length) * 0.45f);
+            arrive = arrive.Normalized;
+            depart = depart.Normalized;
+            var dot = P2.Dot(arrive, depart);
+            if (dot < -0.15f) reach = Math.Min(3.1f, reach);
+            var tangent = direction;
+            if (Math.Abs(delta) < reach)
+            {
+                tight = dot < -0.45f && Math.Abs(delta) < 1.1f;
+                var t = 0.5f + delta / (reach * 2f);
+                p = pivot + depart * (reach * t * t) - arrive * (reach * (1f - t) * (1f - t));
+                tangent = P2.Lerp(arrive, depart, t);
+                direction = tangent.Normalized;
+            }
+            if (dot > 0.2f) return 0f;
+            var cotangent = (float)Math.Sqrt(Math.Max(0.001f, (1f + dot) / (1f - dot)));
+            return (P2.Cross(arrive, depart) >= 0f ? 1f : -1f) * Math.Max(Math.Abs(delta), reach)
+                   * tangent.Length * cotangent * 0.965f;
+        }
+
         public int SegmentAt(float s)
         {
             if (s <= 0f) return 0;

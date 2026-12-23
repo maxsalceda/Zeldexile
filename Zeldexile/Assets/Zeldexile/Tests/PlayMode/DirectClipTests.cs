@@ -51,6 +51,9 @@ namespace Zeldexile.Tests
             Assert.That(rig.Direct, Is.Not.Null, "the skinned hero has no bone-for-bone layer");
             var skeleton = rig.Direct.Skeleton;
             var log = new StringBuilder();
+            // This measures the transfer from clip to bones. What Kaya then changes on purpose (his gaze and the room for
+            // his fists, see SprintRefinement) comes after it.
+            rig.Sprint.Refine = null;
             var clips = new[] { rig.Sprint, rig.BasicAttack1, rig.BasicAttack2, rig.DrawSword, rig.SheatheSword };
             var names = new[] { "correr_rapido", "ataque_basico_1", "ataque_basico_2", "sacar_espada", "guardar_espada" };
             var worstDirection = 0f;
@@ -90,6 +93,10 @@ namespace Zeldexile.Tests
                                 h += root.InverseTransformPoint(skeleton.Bones[k].position) - root.InverseTransformPoint(skeleton.Bones[i].position);
                                 s += clip.SourcePosition(skeleton.Names[k], t) - clip.SourcePosition(name, t);
                             }
+
+                            // Kaya's foot runs along its sole, and his toe joint sits below that line: proportion again.
+                            if (skeleton.Rest.OwnLine(name))
+                                h = root.InverseTransformDirection(skeleton.Bones[i].rotation * skeleton.Rest.Aim(name).Value);
 
                             if (h.sqrMagnitude > 1e-14f && s.sqrMagnitude > 1e-14f) dir = Vector3.Angle(h, s);
                         }

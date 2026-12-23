@@ -21,6 +21,8 @@ namespace Zeldexile.Player
         public event Action Casted;
         /// <summary>Raised with the rune that was asked for without the mana to pay it.</summary>
         public event Action<int> LackedMana;
+        /// <summary>The bracelet of Maren is still in the bundle by the fire (Story): the runes do not answer.</summary>
+        internal bool Sealed;
 
         public int Selected { get; private set; }
 
@@ -32,6 +34,7 @@ namespace Zeldexile.Player
         public SkillStats StatsFor(int slot)
         {
             var stats = SkillBuilder.Build(Character.Runes[slot], Character.Stats);
+            stats.Cooldown *= Character.Stats.CostFactor(StatId.RuneCooldownReduction);
             if (Character.CounterActive) stats.Cooldown *= 0.3f;
             return stats;
         }
@@ -51,8 +54,13 @@ namespace Zeldexile.Player
             var slot = Input.RuneCastPressed >= 0 && Input.RuneCastPressed < runes.Count ? Input.RuneCastPressed
                 : Input.RunePressed ? Selected : -1;
             // No casting while hanging on a wall or with the shield up.
-            if (slot < 0 || Motor.Current == PlayerMotor.State.Climbing || Input.GuardHeld) return;
+            if (slot < 0 || Motor.Current == PlayerMotor.State.Climbing || Motor.ShieldUp) return;
             Selected = slot;
+            if (Sealed)
+            {
+                Character.Announce("O bracelete das runas ainda está no embrulho de Bastião");
+                return;
+            }
             if (Time.time < _readyAt[slot]) return;
 
             var stats = StatsFor(slot);
@@ -97,12 +105,15 @@ namespace Zeldexile.Player
             }
         }
 
-        public Vector3 AimPoint(float range)
+        /// <summary>The locked creature, or what the middle of the view touches. A bow already on the target goes by the view (<paramref name="sighted"/>).</summary>
+        public Vector3 AimPoint(float range, bool sighted = false)
         {
-            if (Targeting != null && Targeting.Target != null)
-                return Targeting.Target.transform.position + Vector3.up * 1f;
+            if (!sighted && Targeting != null && Targeting.Faced)
+                return PlayerTargeting.Chest(Targeting.Target);
 
             var ray = ViewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            // What stands between the lens and the hero (a trunk the view looks past) is not in front of him.
+            ray.origin += ray.direction * Mathf.Max(0f, Vector3.Dot(transform.position + Vector3.up * 1.4f - ray.origin, ray.direction));
             // The player is on the Ignore Raycast layer, so the aim ray never stops on the character.
             if (Physics.Raycast(ray, out var hit, range + 10f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
                 return hit.point;

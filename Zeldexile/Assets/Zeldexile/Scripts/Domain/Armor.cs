@@ -7,7 +7,9 @@ namespace Zeldexile.Domain
     {
         Head,
         Body,
-        Legs
+        Legs,
+        Hands,
+        Feet
     }
 
     /// <summary>Each set solves one pressure of the world; its set bonus deepens the same pressure.</summary>
@@ -54,14 +56,28 @@ namespace Zeldexile.Domain
             Level = level;
         }
 
-        public string Name => Set.PieceNames[(int)Slot];
-        public int Defense => Armor.DefenseFor(Set.BaseDefense, Level);
+        /// <summary>Attributes rolled for this piece alone; null on common pieces.</summary>
+        public ItemTraits Traits;
+        public ItemRarity Rarity => Traits?.Rarity ?? ItemRarity.Common;
+        public StatModifier Inherent => InherentTraits.Of(Set, Slot);
+
+        public string Name => Traits == null ? Set.PieceNames[(int)Slot] : Traits.Named(Set.PieceNames[(int)Slot]);
+        public int Defense => Armor.DefenseFor(Armor.BaseOf(Set, Slot), Level);
         public string Stars => Level == 0 ? "" : new string('★', Level);
     }
 
     public static class Armor
     {
         public const int SetBonusLevel = 2;
+        /// <summary>Pieces of one set, at that level or more, that wake its bonus; any of the five places counts.</summary>
+        public const int SetBonusPieces = 3;
+
+        /// <summary>From head to foot, the order they are shown in.</summary>
+        public static readonly IReadOnlyList<ArmorSlot> Slots = new[] { ArmorSlot.Head, ArmorSlot.Body, ArmorSlot.Hands, ArmorSlot.Legs, ArmorSlot.Feet };
+
+        /// <summary>Gloves and boots cover little: they protect far less than the rest of their set.</summary>
+        public static int BaseOf(ArmorSetDefinition set, ArmorSlot slot) =>
+            slot == ArmorSlot.Hands || slot == ArmorSlot.Feet ? Math.Max(1, set.BaseDefense / 2) : set.BaseDefense;
 
         /// <summary>Defense per piece and level, from the reference curve (3 → 5 → 8 → 12 → 20).</summary>
         public static int DefenseFor(int baseDefense, int level)
@@ -90,24 +106,38 @@ namespace Zeldexile.Domain
             }
         }
 
-        /// <summary>Set bonus active with all three pieces of one set at level 2 or more.</summary>
-        public static bool SetBonusActive(ArmorPiece head, ArmorPiece body, ArmorPiece legs)
+        /// <summary>The set whose bonus is awake: three of its pieces worn at level 2 or more. Null with none.</summary>
+        public static ArmorSetDefinition ActiveSet(params ArmorPiece[] worn)
         {
-            if (head == null || body == null || legs == null) return false;
-            if (head.Set != body.Set || body.Set != legs.Set || !head.Set.HasSetBonus) return false;
-            return head.Level >= SetBonusLevel && body.Level >= SetBonusLevel && legs.Level >= SetBonusLevel;
+            foreach (var first in worn)
+            {
+                if (first == null || !first.Set.HasSetBonus) continue;
+                var pieces = 0;
+                foreach (var piece in worn)
+                    if (piece != null && piece.Set == first.Set && piece.Level >= SetBonusLevel) pieces++;
+                if (pieces >= SetBonusPieces) return first.Set;
+            }
+
+            return null;
         }
 
-        public static int TotalDefense(ArmorPiece head, ArmorPiece body, ArmorPiece legs) =>
-            (head?.Defense ?? 0) + (body?.Defense ?? 0) + (legs?.Defense ?? 0);
+        public static bool SetBonusActive(params ArmorPiece[] worn) => ActiveSet(worn) != null;
 
-        /// <summary>Stats from the worn pieces: each piece adds its set's effect, the full set its bonus.</summary>
-        public static void AddStats(StatBlock block, ArmorPiece head, ArmorPiece body, ArmorPiece legs)
+        public static int TotalDefense(params ArmorPiece[] worn)
         {
-            foreach (var piece in new[] { head, body, legs })
+            var total = 0;
+            foreach (var piece in worn) total += piece?.Defense ?? 0;
+            return total;
+        }
+
+        /// <summary>Stats from the worn pieces: each adds its own effect and its rolled attributes, the full set its bonus.</summary>
+        public static void AddStats(StatBlock block, params ArmorPiece[] worn)
+        {
+            foreach (var piece in worn)
             {
-                if (piece == null || piece.Set.Effect.Value == 0f) continue;
-                block.Add(piece.Set.Effect.Stat, piece.Set.Effect.Value);
+                if (piece == null) continue;
+                block.Add(piece.Inherent);
+                block.Add(piece.Traits);
             }
 
             // Resistances cap at level 2; three pieces of the same cold set still give level 2.
@@ -115,16 +145,19 @@ namespace Zeldexile.Domain
                 if (block.Get(id) > 2f)
                     block.Add(id, 2f - block.Get(id));
 
-            if (SetBonusActive(head, body, legs)) block.Add(head.Set.SetBonus.Stat, head.Set.SetBonus.Value);
+            var set = ActiveSet(worn);
+            if (set != null) block.Add(set.SetBonus.Stat, set.SetBonus.Value);
         }
 
         public static string SlotName(ArmorSlot slot)
         {
             switch (slot)
             {
-                case ArmorSlot.Head: return "Cabeça";
-                case ArmorSlot.Body: return "Corpo";
-                default: return "Pernas";
+                case ArmorSlot.Head: return "Elmo";
+                case ArmorSlot.Body: return "Peitoral";
+                case ArmorSlot.Hands: return "Luvas";
+                case ArmorSlot.Feet: return "Botas";
+                default: return "Calça";
             }
         }
     }
@@ -135,41 +168,45 @@ namespace Zeldexile.Domain
         private static readonly StatModifier None = new StatModifier(StatId.DefenseBonus, 0f);
 
         public static readonly ArmorSetDefinition OldClothes = new ArmorSetDefinition("velha", "Roupa velha", 1, None, None,
-            new[] { "Gorro velho", "Camisa velha", "Calça surrada" }, new[] { 0, 0, 0 });
+            new[] { "Gorro velho", "Camisa velha", "Calça surrada", "Luvas remendadas", "Botinas gastas" }, new[] { 0, 0, 0, 0, 0 });
 
         public static readonly ArmorSetDefinition Basic = new ArmorSetDefinition("basico", "Traje do campo", 3, None, None,
-            new[] { "Capuz do campo", "Túnica do campo", "Calça do campo" }, new[] { 60, 120, 90 });
+            new[] { "Capuz do campo", "Túnica do campo", "Calça do campo", "Luvas do campo", "Botas do campo" }, new[] { 60, 120, 90, 45, 55 });
+
+        /// <summary>What creatures drop: the leather of the cowhands of the caatinga.</summary>
+        public static readonly ArmorSetDefinition Cowhand = new ArmorSetDefinition("vaqueiro", "Couro de vaqueiro", 2, None, None,
+            new[] { "Chapéu de couro", "Gibão de couro", "Perneira de couro", "Luvas de couro", "Botinas de couro" }, new[] { 0, 0, 0, 0, 0 });
 
         public static readonly ArmorSetDefinition Stealth = new ArmorSetDefinition("furtivo", "Traje furtivo", 2,
             S(StatId.NoiseReduction, 30f), S(StatId.NightSpeedPercent, 20f),
-            new[] { "Máscara furtiva", "Peitoral furtivo", "Meias furtivas" }, new[] { 300, 400, 300 });
+            new[] { "Máscara furtiva", "Peitoral furtivo", "Calça furtiva", "Luvas furtivas", "Meias furtivas" }, new[] { 300, 400, 300, 200, 220 });
 
         public static readonly ArmorSetDefinition Cold = new ArmorSetDefinition("frio", "Traje de penas", 3,
             S(StatId.ColdResistance, 1f), S(StatId.Unfreezable, 1f),
-            new[] { "Cocar de penas", "Túnica de penas", "Calça de penas" }, new[] { 400, 420, 330 });
+            new[] { "Cocar de penas", "Túnica de penas", "Calça de penas", "Luvas de penas", "Botas de penas" }, new[] { 400, 420, 330, 220, 240 });
 
         public static readonly ArmorSetDefinition Desert = new ArmorSetDefinition("deserto", "Traje do deserto", 3,
             S(StatId.HeatResistance, 1f), S(StatId.ShockResistance, 1f),
-            new[] { "Faixa do deserto", "Ombreira do deserto", "Calça do deserto" }, new[] { 400, 800, 600 });
+            new[] { "Faixa do deserto", "Ombreira do deserto", "Calça do deserto", "Luvas do deserto", "Botas do deserto" }, new[] { 400, 800, 600, 300, 350 });
 
         public static readonly ArmorSetDefinition Fire = new ArmorSetDefinition("fogo", "Traje ígneo", 3,
             S(StatId.FlameGuard, 1f), S(StatId.Fireproof, 1f),
-            new[] { "Elmo ígneo", "Couraça ígnea", "Botas ígneas" }, new[] { 400, 360, 500 }, isMetal: true);
+            new[] { "Elmo ígneo", "Couraça ígnea", "Grevas ígneas", "Manoplas ígneas", "Botas ígneas" }, new[] { 400, 360, 500, 280, 300 }, isMetal: true);
 
         public static readonly ArmorSetDefinition Swim = new ArmorSetDefinition("nado", "Traje das águas", 3,
             S(StatId.SwimSpeedPercent, 30f), S(StatId.SwimCostReduction, 50f),
-            new[] { "Elmo das águas", "Couraça das águas", "Grevas das águas" }, new[] { 0, 0, 0 }, isMetal: true);
+            new[] { "Elmo das águas", "Couraça das águas", "Grevas das águas", "Manoplas das águas", "Botas das águas" }, new[] { 0, 0, 0, 0, 0 }, isMetal: true);
 
         public static readonly ArmorSetDefinition Climb = new ArmorSetDefinition("escalada", "Traje do escalador", 3,
             S(StatId.ClimbSpeedPercent, 20f), S(StatId.ClimbCostReduction, 30f),
-            new[] { "Bandana do escalador", "Colete do escalador", "Botas do escalador" }, new[] { 0, 0, 0 });
+            new[] { "Bandana do escalador", "Colete do escalador", "Calça do escalador", "Luvas do escalador", "Botas do escalador" }, new[] { 0, 0, 0, 0, 0 });
 
         public static readonly ArmorSetDefinition Ancient = new ArmorSetDefinition("ancestral", "Traje ancestral", 4,
             S(StatId.SentinelDamageReduction, 20f), S(StatId.AncientProficiency, 1f),
-            new[] { "Elmo ancestral", "Couraça ancestral", "Grevas ancestrais" }, new[] { 1000, 1200, 1000 }, isMetal: true);
+            new[] { "Elmo ancestral", "Couraça ancestral", "Grevas ancestrais", "Manoplas ancestrais", "Botas ancestrais" }, new[] { 1000, 1200, 1000, 700, 800 }, isMetal: true);
 
         public static readonly IReadOnlyList<ArmorSetDefinition> All = new[]
-            { OldClothes, Basic, Stealth, Cold, Desert, Fire, Swim, Climb, Ancient };
+            { OldClothes, Basic, Cowhand, Stealth, Cold, Desert, Fire, Swim, Climb, Ancient };
 
         public static ArmorSetDefinition Find(string id)
         {

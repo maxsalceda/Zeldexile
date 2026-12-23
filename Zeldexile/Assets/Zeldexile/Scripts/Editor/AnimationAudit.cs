@@ -5,17 +5,17 @@ using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using Zeldexile.Characters;
 
 namespace Zeldexile.EditorTools
 {
     /// <summary>
-    /// Writes, for the hero model and every clip under Animacoes, its skeleton (path and rest local transform of each
+    /// Writes, for a hero's model (Kaya's, or "-zxmodelo anahi") and every clip under Animacoes, its skeleton (path and rest local transform of each
     /// bone) and what its clips animate, to Logs/animacoes/&lt;name&gt;.txt, plus a comparison of each clip's skeleton
     /// with the hero's. Command line: -executeMethod Zeldexile.EditorTools.AnimationAudit.Run
     /// </summary>
     public static class AnimationAudit
     {
-        private const string Hero = ModelImportSettings.SkinnedFolder + "/heroi_meshy.fbx";
         private const string Clips = ModelImportSettings.SkinnedFolder + "/Animacoes";
 
         [MenuItem("Exzel/Auditar esqueletos das animações")]
@@ -24,8 +24,18 @@ namespace Zeldexile.EditorTools
             AssetDatabase.Refresh();
             var dir = Path.Combine(Application.dataPath, "..", "Logs", "animacoes");
             Directory.CreateDirectory(dir);
-            var hero = Skeleton(Hero);
-            File.WriteAllText(Path.Combine(dir, "heroi_meshy.txt"), Describe(Hero, hero));
+            var arguments = System.Environment.GetCommandLineArgs();
+            var at = System.Array.IndexOf(arguments, "-zxmodelo");
+            var id = at >= 0 && at + 1 < arguments.Length ? arguments[at + 1] : HeroModel.Kaya.Id;
+            var model = ModelImportSettings.SkinnedFolder + "/" + id + ".fbx";
+            var hero = Skeleton(model);
+            if (hero.Count == 0)
+            {
+                Debug.LogError("Exzel: não achei o modelo " + model + "; nada foi comparado.");
+                return;
+            }
+
+            File.WriteAllText(Path.Combine(dir, id + ".txt"), Describe(model, hero));
             var summary = new StringBuilder();
             foreach (var guid in AssetDatabase.FindAssets("t:Model", new[] { Clips }))
             {

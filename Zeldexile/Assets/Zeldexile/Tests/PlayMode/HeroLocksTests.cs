@@ -22,7 +22,7 @@ namespace Zeldexile.Tests
             var root = new GameObject("Hair fit");
             try
             {
-                var rig = CharacterRig.Build(root.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(root.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var locks = rig.GetComponentInChildren<HeroLocks>();
                 Assert.That(locks, Is.Not.Null);
                 var mesh = locks.GetComponent<SkinnedMeshRenderer>().sharedMesh;
@@ -77,7 +77,7 @@ namespace Zeldexile.Tests
                 var actor = root.AddComponent<CharacterAnimator>();
                 actor.enabled = false; // Hold the head still to isolate the water response.
                 actor.Source = motion;
-                actor.Rig = CharacterRig.Build(root.transform, RigStyle.Hero);
+                actor.Rig = CharacterRig.Build(root.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skin = actor.Rig.GetComponentInChildren<HeroLocks>().GetComponent<SkinnedMeshRenderer>();
                 int lift = skin.sharedMesh.GetBlendShapeIndex("LocksLift");
                 for (int i = 0; i < 15; i++) yield return null;
@@ -111,7 +111,7 @@ namespace Zeldexile.Tests
             try
             {
                 Time.captureFramerate = 60;
-                var rig = CharacterRig.Build(root.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(root.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skin = rig.GetComponentInChildren<HeroLocks>().GetComponent<SkinnedMeshRenderer>();
                 int front = skin.sharedMesh.GetBlendShapeIndex("FringeSide");
                 int back = skin.sharedMesh.GetBlendShapeIndex("LocksSide");

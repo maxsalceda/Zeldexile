@@ -45,7 +45,7 @@ namespace Zeldexile.Gameplay
             yield return Shot("inteiro");
             if (ok)
             {
-                var ruin = hud.Map.ToScreen(new Vector2(550.6f, 906.7f));
+                var ruin = hud.Map.ToScreen(new Vector2(574.6f, 699.8f));
                 var at = new Vector2(ruin.x, Screen.height - ruin.y);
                 Point(at);
                 yield return new WaitForSecondsRealtime(0.3f);

@@ -26,8 +26,16 @@ namespace Zeldexile.Characters
 
         public static CharacterRig Build(Transform parent, RigStyle style)
         {
+            // The heroes are authored for the game (size, stance, bind pose, clothes as separate meshes): none of the
+            // repairs below apply to them.
+            var hero = HeroModel.Of(style.SkinnedModel);
+            if (hero != null) return KayaBody.Build(hero, parent, style);
             var prefab = ModelLibrary.Load("Skinned/" + style.SkinnedModel);
-            if (prefab == null) return null;
+            if (prefab == null)
+            {
+                Debug.LogError("Exzel: não achei o modelo Models/Skinned/" + style.SkinnedModel + ".");
+                return null;
+            }
 
             var root = new GameObject("Visual");
             root.transform.SetParent(parent, false);
@@ -48,6 +56,7 @@ namespace Zeldexile.Characters
             var skins = model.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             if (skins.Length == 0 || !bones.ContainsKey("Hips") || !bones.ContainsKey("LeftArm") || !bones.ContainsKey("Head"))
             {
+                Debug.LogError("Exzel: o modelo Models/Skinned/" + style.SkinnedModel + " não tem malha com pele ou faltam os ossos Hips, LeftArm ou Head.");
                 Object.Destroy(root);
                 return null;
             }
@@ -96,6 +105,31 @@ namespace Zeldexile.Characters
             var rig = root.AddComponent<CharacterRig>();
             rig.StrideScale = strideScale;
             var driver = root.AddComponent<SkinnedRigDriver>();
+            BuildJoints(rig, driver, bones, r);
+            BuildHands(rig, driver, hands);
+
+            rig.Wing = WindGlider.Build(r);
+            rig.Glider = rig.Wing.transform;
+            BorrowGear(rig, style);
+            if (style.SkinnedModel == "heroi_meshy")
+            {
+                HeroSatchel.Attach(rig);
+                foreach (var skin in skins)
+                {
+                    HeroExpression.Fit(rig, skin);
+                    HeroLocks.Fit(rig, skin);
+                    HeroInk.Bake(skin);
+                }
+            }
+            rig.HipsHeight = rig.Hips.localPosition.y;
+            rig.FindContacts(0f);
+            LoadClips(root, rig, style, skeleton, driver);
+            return rig;
+        }
+
+        /// <summary>The rig's identity-rest joints at the bone positions, each driving its bone (see <see cref="Map"/>).</summary>
+        internal static void BuildJoints(CharacterRig rig, SkinnedRigDriver driver, Dictionary<string, Transform> bones, Transform r)
+        {
             if (bones.TryGetValue("Spine1", out var midSpine)) driver.SetIntermediateSpine(midSpine);
             Transform Joint(string name, Transform jointParent)
             {
@@ -131,7 +165,11 @@ namespace Zeldexile.Characters
             rig.AnkleR = Joint("Tornozelo D", rig.KneeR);
             rig.ToesL = Joint("Ponta do pé E", rig.AnkleL);
             rig.ToesR = Joint("Ponta do pé D", rig.AnkleR);
+        }
 
+        /// <summary>One "Dedos" joint a hand: the animator's finger pose folds every finger of it.</summary>
+        internal static void BuildHands(CharacterRig rig, SkinnedRigDriver driver, List<(string side, List<FingerChain> fingers)> hands)
+        {
             foreach (var (side, fingers) in hands)
             {
                 if (fingers.Count == 0) continue;
@@ -143,22 +181,11 @@ namespace Zeldexile.Characters
                 else rig.FingersR = curl;
                 driver.AddHand(curl, fingers);
             }
+        }
 
-            rig.Wing = WindGlider.Build(r);
-            rig.Glider = rig.Wing.transform;
-            BorrowGear(rig, style);
-            if (style.SkinnedModel == "heroi_meshy")
-            {
-                HeroSatchel.Attach(rig);
-                foreach (var skin in skins)
-                {
-                    HeroExpression.Fit(rig, skin);
-                    HeroLocks.Fit(rig, skin);
-                    HeroInk.Bake(skin);
-                }
-            }
-            rig.HipsHeight = rig.Hips.localPosition.y;
-            rig.FindContacts(0f);
+        /// <summary>The captured clips: the ones turned into poses and, with a skeleton, the bone-for-bone ones.</summary>
+        internal static void LoadClips(GameObject root, CharacterRig rig, RigStyle style, HeroSkeleton skeleton, SkinnedRigDriver driver)
+        {
             rig.Idle = MotionClip.Load(style.IdleClip);
             rig.Walk = MotionClip.Load(style.WalkClip);
             rig.Run = MotionClip.Load(style.RunClip);
@@ -171,24 +198,20 @@ namespace Zeldexile.Characters
             rig.Jump = MotionClip.Load(style.JumpClip);
             rig.RunningJump = MotionClip.Load(style.RunningJumpClip);
             rig.Vault = MotionClip.Load(style.VaultClip);
-            rig.Kick = MotionClip.Load(style.KickClip, 0.35f);
+            rig.Kick = MotionClip.Load(style.KickClip, kick: true);
             rig.Climb = MotionClip.Load(style.ClimbClip);
-            if (skeleton != null)
-            {
-                var direct = root.AddComponent<DirectLayer>();
-                direct.Skeleton = skeleton;
-                direct.Driver = driver;
-                direct.Body = rig;
-                rig.Direct = direct;
-                rig.Sprint = direct.Load(style.SprintClip);
-                rig.BasicAttack1 = direct.Load(style.BasicAttack1Clip);
-                rig.BasicAttack2 = direct.Load(style.BasicAttack2Clip);
-                rig.HeavyAttack = direct.Load(style.SlashClip, ClipCut.Heavy);
-                rig.DrawSword = direct.Load(style.DrawSwordClip);
-                rig.SheatheSword = direct.Load(style.SheatheSwordClip);
-            }
-
-            return rig;
+            if (skeleton == null) return;
+            var direct = root.AddComponent<DirectLayer>();
+            direct.Skeleton = skeleton;
+            direct.Driver = driver;
+            direct.Body = rig;
+            rig.Direct = direct;
+            rig.Sprint = direct.Load(style.SprintClip);
+            rig.BasicAttack1 = direct.Load(style.BasicAttack1Clip);
+            rig.BasicAttack2 = direct.Load(style.BasicAttack2Clip);
+            rig.HeavyAttack = direct.Load(style.SlashClip, ClipCut.Heavy);
+            rig.DrawSword = direct.Load(style.DrawSwordClip);
+            rig.SheatheSword = direct.Load(style.SheatheSwordClip);
         }
 
         /// <summary>The bone names the rest of this class uses (Mixamo's), each with the spellings other exports use.</summary>
@@ -228,6 +251,22 @@ namespace Zeldexile.Characters
             public float[] Angles, Progress;
             /// <summary>The finger's own share of its fold at each joint (see HeroHands.Shares), or null for the driver's.</summary>
             public float[] Share;
+            /// <summary>
+            /// Kaya's fingers: each bone's turn from rest at every <see cref="KeyStep"/> degrees of the hand's fold, from
+            /// 0 on (Tools/Kaya/kaya_punho.py finds them on the sculpted hand, where no finger may enter another or the
+            /// palm). When given, nothing else above is used.
+            /// </summary>
+            public Quaternion[][] Keys;
+            public float KeyStep = 5f;
+
+            /// <summary>A bone's turn at this fold; below 0 (fingers stretched back) it goes on the way it came.</summary>
+            public Quaternion KeyAt(int bone, float fold)
+            {
+                var keys = Keys[bone];
+                var x = fold / KeyStep;
+                var i = Mathf.Clamp((int)x, 0, keys.Length - 2);
+                return Quaternion.SlerpUnclamped(keys[i], keys[i + 1], Mathf.Min(x - i, 1f));
+            }
         }
 
         /// <summary>A relaxed hand curls more towards the little finger, in degrees added at a light fold.</summary>
@@ -240,7 +279,7 @@ namespace Zeldexile.Characters
         /// fingertip stays in that plane; the thumb folds across the palm toward the little finger's knuckle, or as
         /// HeroHands found for the hero.
         /// </summary>
-        private static List<FingerChain> FingerChains(Dictionary<string, Transform> bones, string side)
+        internal static List<FingerChain> FingerChains(Dictionary<string, Transform> bones, string side)
         {
             var chains = new List<FingerChain>();
             if (!bones.TryGetValue(side + "Hand", out var hand) || !bones.TryGetValue(side + "HandIndex1", out var index) ||
@@ -537,7 +576,7 @@ namespace Zeldexile.Characters
         /// Blender hero (<see cref="RigStyle.Model"/>) and hangs each on the same joint here, at the same offset from
         /// it; HeroPresenter then shows and hides them as usual.
         /// </summary>
-        private static void BorrowGear(CharacterRig rig, RigStyle style)
+        internal static void BorrowGear(CharacterRig rig, RigStyle style)
         {
             if (string.IsNullOrEmpty(style.Model)) return;
             // Before spawning the source: its joint empties carry the same names.
@@ -609,7 +648,7 @@ namespace Zeldexile.Characters
             }
         }
 
-        private static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();
+        internal static readonly Dictionary<string, Material> Materials = new Dictionary<string, Material>();
 
         private static Material TexturedMaterial(string model)
         {
@@ -729,6 +768,14 @@ namespace Zeldexile.Characters
                     bone.rotation = joint.rotation * offset;
         }
 
+        /// <summary>Turns one joint's bone to it after a late correction on the joint.</summary>
+        public void Apply(Transform moved)
+        {
+            foreach (var (joint, bone, offset) in _pairs)
+                if (joint == moved)
+                    bone.rotation = joint.rotation * offset;
+        }
+
         // Restore immediately before the next animation pass, not in Update. Gameplay
         // and contact measurements must see the actual last rendered pose, including hips.
         public void RestoreJointOffsets()
@@ -753,6 +800,13 @@ namespace Zeldexile.Characters
                 var fold = Mathf.Clamp(Mathf.Atan2(ahead.y, ahead.z) * Mathf.Rad2Deg, -10f, 95f);
                 foreach (var finger in fingers)
                 {
+                    if (finger.Keys != null)
+                    {
+                        for (var i = 0; i < finger.Bones.Length; i++)
+                            finger.Bones[i].localRotation = finger.Rest[i] * finger.KeyAt(i, fold);
+                        continue;
+                    }
+
                     if (finger.Angles != null)
                     {
                         // The hero's thumb: its own pose, as far along as the hand's fold allows (see HeroHands).

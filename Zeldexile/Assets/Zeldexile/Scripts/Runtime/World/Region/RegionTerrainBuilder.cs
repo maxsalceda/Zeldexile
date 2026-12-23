@@ -117,6 +117,15 @@ namespace Zeldexile.World.Region
                 var b = Index(i, j + 1);
                 var c = Index(i + 1, j + 1);
                 var d = Index(i + 1, j);
+                if (field.IsCut(i, j))
+                {
+                    var main = field.MainDiagonal(i, j);
+                    foreach (var piece in field.RemnantsOf(i, j))
+                        if (piece.Half == 0) Trimmed(vertices, normals, colors, triangles, piece, a, b, main ? c : d);
+                        else Trimmed(vertices, normals, colors, triangles, piece, main ? a : b, c, d);
+                    continue;
+                }
+
                 if (field.MainDiagonal(i, j))
                 {
                     Triangle(vertices, normals, colors, triangles, a, b, c);
@@ -216,6 +225,52 @@ namespace Zeldexile.World.Region
                 normals.Add(Vector3.Lerp(n, face, facet * Mathf.Clamp01((0.68f - n.y) * 2f)).normalized);
                 colors.Add(colors[k]);
             }
+        }
+
+        /// <summary>The part of a triangle that survives beside an opening, dressed exactly like the whole one.</summary>
+        private static void Trimmed(List<Vector3> vertices, List<Vector3> normals, List<Color> colors, List<int> triangles, HeightField.Remnant piece, int a, int b, int c)
+        {
+            var whole = new List<int>(3);
+            Triangle(vertices, normals, colors, whole, a, b, c);
+            (a, b, c) = (whole[0], whole[1], whole[2]);
+            var first = vertices.Count;
+            for (var k = 0; k < piece.Weights.Length; k += 3)
+            {
+                float x = piece.Weights[k], y = piece.Weights[k + 1], z = piece.Weights[k + 2];
+                vertices.Add(vertices[a] * x + vertices[b] * y + vertices[c] * z);
+                normals.Add((normals[a] * x + normals[b] * y + normals[c] * z).normalized);
+                colors.Add(colors[a] * x + colors[b] * y + colors[c] * z);
+            }
+
+            foreach (var t in piece.Triangles) triangles.Add(first + t);
+        }
+
+        /// <summary>The colour of the soil at a point, leaving out the bare stone around it (alpha 0 when there is no soil
+        /// near), and which way the grassy ground faces.</summary>
+        internal static (Color colour, Vector3 normal) Turf(HeightField field, float u, float v)
+        {
+            int i0 = Mathf.FloorToInt(u / field.Cell), j0 = Mathf.FloorToInt(v / field.Cell);
+            var sum = Color.clear;
+            var facing = Vector3.zero;
+            var total = 0f;
+            for (var j = j0 - 1; j <= j0 + 2; j++)
+            for (var i = i0 - 1; i <= i0 + 2; i++)
+            {
+                if (i < 1 || j < 1 || i >= field.CountU - 1 || j >= field.CountV - 1) continue;
+                var p = Corner(field, i, j);
+                var n = SmoothNormal(field, i, j);
+                var c = NaturePalette.Ground(field.At(i, j), p.y, n.y, Mathf.Abs(Mathf.Sin(p.x * 12.9898f + p.z * 78.233f) * 43758.5453f) % 1f);
+                var near = Mathf.Max(0f, 1f - new Vector2(p.x - u, p.z - v).magnitude / (2.2f * field.Cell));
+                var w = near * near * Mathf.Max(0f, 1f - 1.6f * c.a);
+                sum += c * w;
+                facing += n * w;
+                total += w;
+            }
+
+            if (total < 0.004f) return (Color.clear, Vector3.up);
+            sum /= total;
+            sum.a = 1f;
+            return (sum, facing.normalized);
         }
 
         /// <summary>Ground normal at a grid corner from its neighbors, the same on both sides of a sector edge.</summary>

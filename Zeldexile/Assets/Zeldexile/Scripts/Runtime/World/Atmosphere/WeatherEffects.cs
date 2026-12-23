@@ -125,11 +125,15 @@ namespace Zeldexile.World.Atmosphere
                 return;
             }
             _wasRaining = true;
+            // Drops end at the surface: nothing falls around a camera that is under it.
+            var dry = !Underwater.UnderwaterView.Submerged;
+            _rain.GetComponent<ParticleSystemRenderer>().enabled = dry;
+            _spray.GetComponent<ParticleSystemRenderer>().enabled = dry;
             var velocity = new Vector2(wind.x, wind.y) * (1.1f + 4.75f * wind.z * wind.z);
             var slant = velocity / FallSpeed;
             var cam = Camera.main;
             var anchor = Target != null ? Target.position : cam != null ? cam.transform.position : transform.position;
-            Sheltered = Region.CampfireLook.Shelter(anchor + Vector3.up * 1.47f, slant);
+            Sheltered = Mathf.Max(Region.CampfireLook.Shelter(anchor + Vector3.up * 1.47f, slant), Region.Indoors.Cover(anchor + Vector3.up));
             Shader.SetGlobalVector(RainSlant, new Vector4(slant.x, slant.y, 0f, 0f));
             Shader.SetGlobalFloat(Exposure, rain * (1f - Sheltered));
             _sound.Tick(rain, wind, Sheltered, dt);
@@ -154,7 +158,7 @@ namespace Zeldexile.World.Atmosphere
                 var origin = Vector3.Lerp(anchor, focus, Next()) + radial * (0.45f + 6.2f * Next()) + Vector3.up * 4f;
                 if (!Physics.Raycast(origin, Vector3.down, out var hit, 12f, Physics.DefaultRaycastLayers,
                     QueryTriggerInteraction.Ignore) || hit.normal.y < 0.4f || hit.collider is CharacterController) continue;
-                if (Region.CampfireLook.Shelter(hit.point, slant) > 0.71f) continue;
+                if (Region.CampfireLook.Shelter(hit.point, slant) > 0.71f || Region.Indoors.Around(hit.point + Vector3.up * 0.1f) != null) continue;
                 float speed = 0.52f + Next() * 0.71f;
                 Drop(hit.point + 0.025f * hit.normal, (radial * 0.64f + hit.normal) * speed, speed * 0.20f, 0.026f);
                 Drop(hit.point + 0.018f * hit.normal, (hit.normal * 0.73f - radial * 0.57f) * speed, speed * 0.15f, 0.018f);

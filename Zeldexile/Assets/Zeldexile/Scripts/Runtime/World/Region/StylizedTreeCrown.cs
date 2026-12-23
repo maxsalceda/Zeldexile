@@ -296,7 +296,7 @@ namespace Zeldexile.World.Region
                     var facing = Vector3.ProjectOnPlane(own + jitter * 0.30f, grow).normalized;
                     sprays.Add(new Spray
                     {
-                        At = p, Facing = facing, Grow = grow, Normal = (Vector3.Lerp(own, whole, 0.45f) + jitter * 0.10f).normalized,
+                        At = p, Facing = facing, Grow = grow, Normal = (Vector3.Lerp(own, whole, 0.45f) + jitter * 0.04f).normalized,
                         Size = size * Range(rng, 0.80f, 1.2f), Light = light, Roll = (float)rng.NextDouble(),
                         Order = (p + grow * size * 0.3f - plan.Crown).sqrMagnitude
                     });
@@ -336,7 +336,7 @@ namespace Zeldexile.World.Region
                 var bulge = near ? (j == 1 ? 0.07f : j == 2 ? -0.06f : -0.04f) : 0f;
                 var offset = (across * (u - 0.5f) + s.Grow * (v - 0.42f) + s.Facing * bulge) * s.Size;
                 var exposure = Mathf.Clamp01(s.Light + (v - 0.5f) * 0.26f);
-                b.Add(s.At + offset, (s.Normal + offset / s.Size * 0.35f).normalized, Shade(spec.Dark, spec.Mid, spec.Light, exposure), center,
+                b.Add(s.At + offset, (s.Normal + offset / s.Size * 0.18f).normalized, Shade(spec.Dark, spec.Mid, spec.Light, exposure), center,
                     new Vector2(exposure, -1f), new Vector4((spec.Tuft.x * 2f + painting + Mathf.Lerp(margin, 1f - margin, u)) * spec.Cells.x,
                         (spec.Tuft.y + Mathf.Lerp(margin, 1f - margin, v)) * spec.Cells.y, 0.25f + 0.75f * v, 1f + s.Roll * 0.99f));
             }

@@ -11,8 +11,8 @@ namespace Zeldexile.Domain
     }
 
     /// <summary>
-    /// Weapon, bow and shield pouches with a fixed number of slots, expanded with Korok seeds:
-    /// weapons 6 → 16, bows 4 → 10, shields 3 → 14 (170 seeds in total).
+    /// Weapon, bow and shield pouches with a fixed number of slots, expanded with guizos, the little bells of Tico:
+    /// weapons 6 → 16, bows 4 → 10, shields 3 → 14 (170 guizos in total).
     /// </summary>
     public sealed class GearInventory
     {
@@ -49,7 +49,7 @@ namespace Zeldexile.Domain
 
         public bool Contains(WeaponInstance weapon) => _items[(int)weapon.Kind].Contains(weapon);
 
-        /// <summary>Seeds for the next slot of a kind, or -1 at the maximum.</summary>
+        /// <summary>Guizos for the next slot of a kind, or -1 at the maximum.</summary>
         public int NextUpgradeCost(GearKind kind)
         {
             var bought = _slots[(int)kind] - StartSlots[(int)kind];
@@ -57,7 +57,7 @@ namespace Zeldexile.Domain
             return bought < costs.Length ? costs[bought] : -1;
         }
 
-        /// <summary>Buys one slot if there are enough seeds; deducts them.</summary>
+        /// <summary>Buys one slot if there are enough guizos; deducts them.</summary>
         public bool Upgrade(GearKind kind, ref int seeds)
         {
             var cost = NextUpgradeCost(kind);
@@ -65,6 +65,13 @@ namespace Zeldexile.Domain
             seeds -= cost;
             _slots[(int)kind]++;
             return true;
+        }
+
+        /// <summary>Empties a pouch and gives it the room it had in a saved journey.</summary>
+        public void Reset(GearKind kind, int slots)
+        {
+            _items[(int)kind].Clear();
+            _slots[(int)kind] = Math.Max(StartSlots[(int)kind], Math.Min(MaxSlots[(int)kind], slots));
         }
 
         public static string KindName(GearKind kind)

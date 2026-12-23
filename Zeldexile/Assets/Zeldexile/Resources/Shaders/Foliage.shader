@@ -9,7 +9,7 @@ Shader "Zeldexile/Foliage"
         _RimColor ("Rim (alpha = strength)", Color) = (1,1,1,0)
         _BandSoftness ("Band Softness", Range(0.001,0.3)) = 0.08
         _Specular ("Specular", Range(0,1)) = 0
-        _WindStrength ("Wind Strength", Range(0,2)) = 1
+        _WindStrength ("Wind Strength (negative = current)", Range(-1,2)) = 1
         [NoScaleOffset] _LeafTex ("Leaf tufts (trees)", 2D) = "white" {}
         [NoScaleOffset] _HeartTex ("Leafy heart (trees)", 2D) = "gray" {}
         [NoScaleOffset] _BarkTex ("Bark (trees)", 2D) = "gray" {}
@@ -26,9 +26,9 @@ Shader "Zeldexile/Foliage"
 
         CGPROGRAM
         #pragma surface FoliageSurf Toon fullforwardshadows addshadow noambient nofog keepalpha finalcolor:FoliageFinal vertex:FoliageVert
-        #pragma target 3.0
+        #pragma target 3.5
         #pragma multi_compile_instancing
-        #pragma multi_compile_local _ ZX_TREE_TEXTURES
+        #pragma multi_compile_local _ ZX_TREE_TEXTURES ZX_STONES
         #include "FoliageSurface.cginc"
         ENDCG
     }

@@ -3,15 +3,15 @@ using System;
 namespace Zeldexile.Domain
 {
     /// <summary>
-    /// Life in quarter-heart points. The character starts with 3 hearts and can reach 20 through
+    /// Life in quarter-heart points. The character starts with 40 points (ten hearts) and grows 4 points at a time through
     /// Heart Containers (4 Spirit Orbs each). Temporary (yellow) hearts from Hearty food sit on top
     /// of the maximum, are lost first and never regenerate.
     /// </summary>
     public sealed class LifeModel
     {
         public const int PointsPerHeart = 4;
-        public const int StartHearts = 3;
-        public const int MaxHearts = 20;
+        public const int StartHearts = 10;
+        public const int MaxHearts = 27;
         public const int MaxTemporaryHearts = 20;
         public const int OrbsPerUpgrade = 4;
 
@@ -38,7 +38,7 @@ namespace Zeldexile.Domain
             return true;
         }
 
-        /// <summary>Removes one container (the Horned Statue trade). Keeps at least 3 hearts.</summary>
+        /// <summary>Removes one container (the Horned Statue trade). Never below the starting life.</summary>
         public bool RemoveContainer()
         {
             if (Containers <= StartHearts) return false;

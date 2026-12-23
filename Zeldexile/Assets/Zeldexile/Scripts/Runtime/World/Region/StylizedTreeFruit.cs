@@ -80,6 +80,34 @@ namespace Zeldexile.World.Region
             }
         }
 
+        /// <summary>The same fruit off the tree: what lies on the grass is what hung above it.</summary>
+        internal static Mesh LooseFruit(bool pear)
+        {
+            var b = new Builder();
+            LayFruit(b, Vector3.zero, pear, Quaternion.identity, 0f);
+            return Finish(b, pear ? "Pera caída" : "Laranja caída");
+        }
+
+        /// <summary>Lays a fruit on a surface at a point: an orange sits, a pear lies on its belly.</summary>
+        internal static void LayFruit(Builder b, Vector3 foot, bool pear, Quaternion turn, float roll)
+        {
+            var spec = Orchard(pear, 1);
+            var size = spec.FruitSize * Mathf.Clamp(spec.CrownRadius / 2.2f, 1f, 1.2f);
+            var mark = new Vector2(0f, 1f);
+            var start = b.Vertices.Count;
+            Body(b, UnitSphere(2), Vector3.zero, size, Vector3.up, mark, spec, pear ? Pear : Rind, false);
+            Stalk(b, Vector3.up * size * (pear ? 1.62f : 0.98f), size, Vector3.right, mark);
+            var lie = turn * Quaternion.Euler(0f, 0f, pear ? -78f : -24f + roll * 40f);
+            var low = float.MaxValue;
+            for (var i = start; i < b.Vertices.Count; i++) low = Mathf.Min(low, (lie * b.Vertices[i]).y);
+            for (var i = start; i < b.Vertices.Count; i++)
+            {
+                b.Vertices[i] = foot + lie * b.Vertices[i] - Vector3.up * low;
+                b.Normals[i] = lie * b.Normals[i];
+                b.Centers[i] = new Vector4(foot.x, foot.y, foot.z, b.Centers[i].w);
+            }
+        }
+
         private static void Body(Builder b, Sphere sphere, Vector3 at, float size, Vector3 outward, Vector2 mark, CrownSpec spec, float skin, bool speck)
         {
             var color = NaturePalette.Slot(spec.Fruit);

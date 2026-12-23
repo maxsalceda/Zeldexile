@@ -215,7 +215,8 @@ namespace Zeldexile.Tests
             var before = hero.Count(fruit);
             MaterialPickup.CollectAround(hero, 1.3f);
             for (int i = 0; i < 19; i++) yield return null;
-            Assert.That(rig.Hips.position.y - motor.transform.position.y, Is.LessThan(0.83f));
+            // Shares of the standing hips: 0.83 and 0.85 m on the older hero, whose hips stood at 0.955 m.
+            Assert.That((rig.Hips.position.y - motor.transform.position.y) / rig.HipsHeight, Is.LessThan(0.869f));
             PlayerInputReader.ScriptedJump = true;
             for (int i = 0; i < 8; i++) yield return null;
             Assert.That(motor.IsGrounded, Is.False);
@@ -223,7 +224,7 @@ namespace Zeldexile.Tests
             Assert.That(motor.IsGrounded, Is.True);
             Assert.That(hero.Count(fruit), Is.EqualTo(before + 1));
             Assert.That(Gone(apple), Is.True);
-            Assert.That(rig.Hips.position.y - motor.transform.position.y, Is.GreaterThan(0.85f));
+            Assert.That((rig.Hips.position.y - motor.transform.position.y) / rig.HipsHeight, Is.GreaterThan(0.885f));
         }
 
         [UnityTest] public IEnumerator SeveralStacksTransferOnceInTheSameFrame() => HeroRunway.Run(0f, false, Stacks);
@@ -260,7 +261,7 @@ namespace Zeldexile.Tests
             Assert.That(_uses, Is.Zero);
         }
 
-        [UnityTest] public IEnumerator WalkThroughFruitAndPressEForNearestBow() => HeroRunway.Run(0f, false, Walk);
+        [UnityTest] public IEnumerator WalkThroughFruitAndPressFForNearest() => HeroRunway.Run(0f, false, Walk);
 
         private IEnumerator Walk(PlayerMotor motor, CharacterRig rig)
         {
@@ -284,9 +285,9 @@ namespace Zeldexile.Tests
             var observed = false;
             for (int i = 0; i < 112; i++)
             {
-                // Crossing into range with E already held is not a new press.
-                if (i == 0 || i == 36) InputSystem.QueueStateEvent(_keyboard, collect);
-                if (i == 30 || i == 51) InputSystem.QueueStateEvent(_keyboard, walk);
+                // Crossing into range with F already held is not a new press.
+                if (i == 0 || i == 36 || i == 46) InputSystem.QueueStateEvent(_keyboard, collect);
+                if (i == 30 || i == 41 || i == 61) InputSystem.QueueStateEvent(_keyboard, walk);
                 yield return null;
                 var p = motor.transform.position;
                 Assert.That(p.z - last.z, Is.EqualTo(pace * Time.deltaTime).Within(0.005f), $"Stride at frame {i}");
@@ -295,14 +296,16 @@ namespace Zeldexile.Tests
                 if (i == 34)
                 {
                     Assert.That(interactor.Current, Is.SameAs(first));
-                    Assert.That(hero.Count(fruit), Is.EqualTo(before + 1));
+                    Assert.That(interactor.Goods, Is.SameAs(apple));
+                    Assert.That(hero.Count(fruit), Is.EqualTo(before), "Walking over fruit takes nothing.");
                     Assert.That(hero.Gear.Contains(bow), Is.False);
                     Assert.That(_uses, Is.Zero);
                 }
                 if (!observed && hero.Gear.Contains(bow))
                 {
                     observed = true;
-                    Assert.That(i, Is.InRange(36, 38));
+                    Assert.That(i, Is.InRange(46, 48));
+                    Assert.That(hero.Count(fruit), Is.EqualTo(before + 1));
                     Assert.That(hero.Bow, Is.SameAs(bow));
                     Assert.That(first.Taken, Is.True);
                     Assert.That(Interactable.Active.Contains(first), Is.False);
@@ -320,12 +323,47 @@ namespace Zeldexile.Tests
             Assert.That(interactor.Current, Is.SameAs(other));
         }
 
+        [UnityTest] public IEnumerator OnlyTheUseKeyTakesItems() => HeroRunway.Run(0f, false, Shared);
+
+        private IEnumerator Shared(PlayerMotor motor, CharacterRig rig)
+        {
+            var interactor = Connect(motor);
+            var input = motor.Input;
+            var hero = motor.Character;
+            var fruit = MaterialCatalog.Find("maca");
+            var before = hero.Count(fruit);
+            var apple = OnRunway(motor, MaterialPickup.Spawn(fruit, motor.transform.position + Vector3.forward));
+            int drinks = 0;
+            IEnumerator Press(Key key)
+            {
+                InputSystem.QueueStateEvent(_keyboard, new KeyboardState(key));
+                for (int i = 0; i < 10; i++)
+                {
+                    yield return null;
+                    if (input.ManaFlaskPressed) drinks++;
+                }
+                InputSystem.QueueStateEvent(_keyboard, default(KeyboardState));
+                for (int i = 0; i < 4; i++) yield return null;
+            }
+
+            for (int i = 0; i < 12; i++) yield return null;
+            Assert.That(interactor.Prompt, Is.EqualTo("Pegar " + fruit.Name));
+            for (var step = Press(Key.E); step.MoveNext();) yield return null;
+            Assert.That(apple.Taken || hero.Count(fruit) != before, Is.False, "The mana flask key takes nothing.");
+            Assert.That(drinks, Is.EqualTo(1), "An item in reach does not get in the way of the mana flask.");
+            for (var step = Press(PlayerInputReader.InteractKey); step.MoveNext();) yield return null;
+            Assert.That(hero.Count(fruit), Is.EqualTo(before + 1));
+            Assert.That(drinks, Is.EqualTo(1));
+            Assert.That(interactor.Prompt, Is.Null);
+        }
+
         [UnityTest] public IEnumerator SouthButtonRetriesAfterFreeingAPouchSlot() => HeroRunway.Run(0f, false, Full);
 
         private IEnumerator Full(PlayerMotor motor, CharacterRig rig)
         {
             var interactor = Connect(motor);
             var hero = motor.Character;
+            hero.TakeUpArms();
             var original = hero.Weapon;
             var capacity = hero.Gear.Slots(GearKind.Weapon);
             var items = hero.Gear.Items(GearKind.Weapon);

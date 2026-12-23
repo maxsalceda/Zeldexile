@@ -3,6 +3,10 @@
 
 #include "Foliage.cginc"
 #define ZX_FOLIAGE_SURFACE
+#ifdef ZX_STONES
+// Loose blocks near the eye wear the broken rock of the cliffs they fell from.
+#define ZX_MATTER
+#endif
 #include "ToonLighting.cginc"
 
 // Leaf edges are handed to the multisampling as coverage (AlphaToMask), so they slide between pixels instead of
@@ -164,6 +168,28 @@ void ZxWeatheredBlock(Input IN, float pixel, inout SurfaceOutput o)
     float3 rock = lerp(float3(0.85, 0.89, 0.96), float3(1.13, 1.05, 0.95), stain);
     rock *= (1.0 + (mottling - 0.5) * 0.46) * pat.z;
 
+    // Every block came off the cliffs of the valley: their pale limestone, in a tone of its own.
+    float tone = dot(o.Albedo, float3(0.32, 0.55, 0.13)) * 2.1;
+    float own = ZxHash(floor(ZxFoliageRoot().xz * 0.7) + 3.1);
+    o.Albedo = lerp(o.Albedo, lerp(float3(0.56, 0.57, 0.59), float3(0.75, 0.71, 0.64), own) * tone, 0.78);
+    float3 bite = 1.0;
+#ifdef ZX_MATTER
+    float away = distance(w, _WorldSpaceCameraPos);
+    float handy = 1.0 - smoothstep(34.0, 70.0, away);
+    zxCornered = 1.0 - smoothstep(30.0, 44.0, away);
+    UNITY_BRANCH
+    if (handy > 0.0)
+    {
+        ZxSkin skin = ZxFaint(ZxSkinAround(w + own * 5.0, n, ZX_ROCK, 2.7), handy);
+        bite = skin.tint * lerp(1.0, skin.cleft, 0.5);
+        rock = lerp(rock, lerp(1.0, rock, 0.35) * bite, handy);
+        zxLean = skin.lean * 1.2;
+        zxCleft = skin.cleft;
+        grain = lerp(grain, skin.high, 0.6 * handy);
+        mottling += (0.5 - skin.high) * 0.34 * handy;
+    }
+#endif
+
     float cover = IN.color.a;
     float damp = 1.0 - smoothstep(0.05, 1.3, w.y - ZxFoliageRoot().y);
     // Moss settles on the shelves and the damp foot, in crumbling patches rather than painted blots.
@@ -171,7 +197,7 @@ void ZxWeatheredBlock(Input IN, float pixel, inout SurfaceOutput o)
     float3 green = lerp(float3(0.30, 0.41, 0.22), float3(0.57, 0.63, 0.31), grain);
     float wet = lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
     float3 stone = o.Albedo * rock;
-    float3 near = lerp(stone, green * wet, moss * 0.62);
+    float3 near = lerp(stone, green * wet * lerp(1.0, bite, 0.6), moss * 0.62);
     float3 distant = o.Albedo * lerp(float3(1.0, 0.99, 0.96), float3(0.93, 1.22, 0.74), cover * 0.55);
     o.Albedo = lerp(distant, near, fade);
     // A little warm light bounced from the ground keeps shaded faces grey instead of violet.
@@ -248,7 +274,7 @@ bool ZxTreePaint(Input IN, inout SurfaceOutput o)
         float3 side = abs(IN.worldNormal);
         half4 h = side.y > side.x && side.y > side.z ? tex2Dgrad(_HeartTex, place.xz, px.xz, py.xz)
             : side.x > side.z ? tex2Dgrad(_HeartTex, place.zy, px.zy, py.zy) : tex2Dgrad(_HeartTex, place.xy, px.xy, py.xy);
-        o.Albedo *= lerp(float3(0.80,0.95,1.10), float3(1.08,1.02,0.90), h.b) * (0.10 + h.r * 2.1 + h.g * 0.35);
+        o.Albedo *= lerp(float3(0.88,0.97,1.02), float3(1.06,1.02,0.90), h.b) * (0.22 + h.r * 1.75 + h.g * 0.2);
         o.Specular *= 0.1;
 #endif
         return true;
@@ -284,16 +310,22 @@ bool ZxTreePaint(Input IN, inout SurfaceOutput o)
         ToonSurf(IN, o);
         float exposure = IN.color.a;
         float roll = frac(kind);
-        // Every leaf turns its own way: the roll stands for its tilt, so light breaks leaf by leaf, not card by card.
-        float light = saturate(0.74 * exposure + 0.30 * t.b - 0.02);
-        // Deep leaves lean to blue, sunlit ones to yellow; a few turn on their own.
-        float3 hue = lerp(float3(0.68,0.88,1.16), float3(1.02,1.02,0.94), light);
-        hue *= lerp(float3(0.94,1.0,1.07), float3(1.08,1.0,0.88), t.b * 0.6 + roll * 0.4);
-        float tone = (0.16 + t.r * 1.72) * (0.86 + 0.28 * t.b);
-        o.Albedo = o.Albedo * hue * tone + o.Albedo * float3(0.75,0.62,0.30) * t.g * (0.35 + 0.65 * exposure);
+        // A crown is painted like the rest of the valley: a few flat masses, sunlit, plain and deep, whose edges run along
+        // the leaves. The modelling of each leaf only shows at arm's length; further off it would read as fur.
+        float calm = smoothstep(3.0, 20.0, distance(IN.worldPos, _WorldSpaceCameraPos));
+        float turn = (t.b - 0.5) * 0.20 + (t.r - 0.45) * 0.62;
+        float light = exposure * 0.86 + 0.07 + turn * (1.0 - 0.45 * calm);
+        float sunlit = smoothstep(0.55, 0.65, light), deep = 1.0 - smoothstep(0.25, 0.37, light);
+        float3 hue = lerp(float3(0.95,0.99,0.95), float3(1.10,1.03,0.80), sunlit);
+        hue = lerp(hue, float3(0.62,0.79,0.88), deep);
+        hue *= lerp(float3(0.97,1.0,1.02), float3(1.04,1.0,0.94), t.b * 0.6 + roll * 0.4);
+        float tone = lerp(0.24 + t.r * 1.62, 0.97, 0.18 + 0.52 * calm);
+        o.Albedo = o.Albedo * hue * tone + o.Albedo * float3(0.60,0.52,0.26) * t.g * (0.25 + 0.75 * sunlit) * (1.0 - 0.6 * calm);
+        o.Albedo = lerp(dot(o.Albedo, float3(0.30,0.59,0.11)), o.Albedo, 0.84) * 0.94;
+        zxTurn = turn * 0.85;
         float back = saturate(dot(normalize(IN.worldPos - _WorldSpaceCameraPos), _ZxSunDir.xyz));
         float sun = saturate(_ZxSunDir.y * 4.0) * o.Gloss;
-        o.Emission = sun * o.Albedo * (float3(0.05,0.085,0.07) + float3(0.30,0.24,0.05) * back * back * (0.25 + 0.75 * light));
+        o.Emission = sun * o.Albedo * (float3(0.05,0.085,0.055) + float3(0.30,0.24,0.05) * back * back * (0.25 + 0.75 * saturate(light)));
         o.Specular = o.Specular * 0.14 + _ZxWetness * 0.08;
 #endif
         return true;
@@ -379,7 +411,7 @@ void FoliageSurf(Input IN, inout SurfaceOutput o)
               + ZxLeafMarks(float2(p.z + p.x * 0.3, p.y - p.x * 0.46) * 5.8, soft) * 0.65;
     }
     float light = saturate(0.74 * exposure + 0.26 * leafy);
-    float3 hue = lerp(float3(0.55,0.83,1.29), float3(1.11,1.05,0.94), light);
+    float3 hue = lerp(float3(0.60,0.82,0.98), float3(1.14,1.06,0.86), light);
     float3 pigment = hue + float3(0.50,0.31,0.11) * brush * detail;
     o.Albedo *= pigment * lerp(0.9, 1.05, leafy);
     // Filtered skylight keeps the shaded underside legible at midday. Use the

@@ -14,6 +14,10 @@ namespace Zeldexile.World.Region
         internal readonly Builder Haze = new Builder();
         internal Vector3 LampPosition { get; private set; }
         private readonly RegionWorld _world;
+        /// <summary>The region under a bare hearth, one without the travellers' shelter and seats.</summary>
+        internal RegionWorld Wild;
+        /// <summary>The floor under a point of the piece, for hearths and furniture under a roof.</summary>
+        internal Func<Vector3, float> Floor;
         private readonly Vector3 _origin;
         private readonly System.Random _rng;
 
@@ -31,7 +35,7 @@ namespace Zeldexile.World.Region
         private static readonly Color Copper = new Color(0.69f, 0.29f, 0.125f, 0.2f);
         private static readonly Color Leather = new Color(0.42f, 0.19f, 0.09f, 0.3f);
         private static readonly Color Clay = new Color(0.70f, 0.31f, 0.16f, 0.3f);
-        private static readonly Color Hearthstone = new Color(0.44f, 0.42f, 0.38f, 0.3f);
+        private static readonly Color Hearthstone = new Color(0.44f, 0.42f, 0.38f, 0.335f);
         private static readonly Color Char = new Color(0.145f, 0.12f, 0.13f, 0.3f);
         private static Vector3 X => Vector3.right;
         private static Vector3 Y => Vector3.up;
@@ -42,18 +46,24 @@ namespace Zeldexile.World.Region
         private static Vector3 Radial(float angle) => V(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
         private float Roll(float a, float b) => Mathf.Lerp(a, b, (float)_rng.NextDouble());
 
-        internal CampCraft(RegionWorld world, Vector3 fire)
+        internal CampCraft(RegionWorld world, Vector3 fire, int salt = 0)
         {
             _world = world;
             _origin = world != null ? fire - world.Origin : fire;
-            _rng = new System.Random(world != null ? world.Data.seed + 113 : 113);
+            _rng = new System.Random((world != null ? world.Data.seed + 113 : 113) + salt);
         }
 
         // The trampled earth at the entrance is 16 mm above the heightfield.
         private Vector3 Ground(Vector3 p, float rise = 0f)
         {
+            if (Floor != null)
+            {
+                p.y = Floor(p) + rise;
+                return p;
+            }
             float x = _origin.x + p.x, z = _origin.z + p.z;
-            float surface = _world != null ? _world.Field.Height(x,z) + 0.016f : IslandGround.At(x,z);
+            float surface = _world != null ? _world.Field.Height(x,z) + 0.016f
+                : Wild != null ? Wild.Origin.y + Wild.Field.Height(x - Wild.Origin.x, z - Wild.Origin.z) + 0.016f : IslandGround.At(x,z);
             p.y = surface - _origin.y + rise;
             return p;
         }
@@ -70,6 +80,9 @@ namespace Zeldexile.World.Region
         // vessels. The radius derivative gives the lip, belly and foot their normals.
         private void Vessel(Vector3 origin, int count, params (float height, float radius, Color finish)[] rows)
         {
+            var wide = 0f;
+            foreach (var (_, reach, _) in rows) wide = Mathf.Max(wide, reach);
+            count = Mathf.Max(count, wide > 0.15f ? 26 : wide > 0.07f ? 18 : 12);
             for (int j = 0; j < rows.Length - 1; j++)
             {
                 var (h, r, c) = rows[j];
@@ -142,14 +155,31 @@ namespace Zeldexile.World.Region
             var z = Vector3.Cross(x, axis);
             float length = (b - a).magnitude;
             float drift = Roll(0f, 30f);
-            for (int i = 0; i <= sides; i++)
+            // Thick wood was a branch once: it swells, thins and wanders a little between its ends.
+            var grown = r > 0.027f && colour.a < 0.05f && length > 0.42f;
+            if (r > 0.027f) sides = Mathf.Max(sides, 12);
+            int steps = grown ? Mathf.Clamp(Mathf.RoundToInt(length / 0.30f), 2, 8) : 1;
+            Vector3 wander = Vector3.zero;
+            float swell = 1f, phase = Roll(0f, Tau);
+            for (int k = 0; k <= steps; k++)
             {
-                float angle = i * Tau / sides;
-                var n = x * Mathf.Cos(angle) + z * Mathf.Sin(angle);
-                float u = angle * r + drift;
-                int p = Solid.Add(a + n * r, n, colour, default, new Vector2(u, 0f));
-                Solid.Add(b + n * tip, n, colour, default, new Vector2(u, length));
-                if (i > 0) Quad(Solid, p - 2, p - 1, p + 1, p);
+                float t = (float)k / steps;
+                if (grown)
+                {
+                    var free = k > 0 && k < steps;
+                    wander = free ? (x * Roll(-1f, 1f) + z * Roll(-1f, 1f)) * (r * 0.13f) : Vector3.zero;
+                    swell = free ? Roll(0.94f, 1.07f) : 1f;
+                }
+
+                float wide = Mathf.Lerp(r, tip, t) * swell;
+                for (int i = 0; i <= sides; i++)
+                {
+                    float angle = i * Tau / sides;
+                    var n = x * Mathf.Cos(angle) + z * Mathf.Sin(angle);
+                    float own = grown ? wide * (1f + 0.035f * Mathf.Sin(angle * 2f + phase) + 0.03f * Mathf.Sin(angle * 3f - phase + t * 2f)) : wide;
+                    int p = Solid.Add(Vector3.Lerp(a, b, t) + wander + n * own, n, colour, default, new Vector2(angle * r + drift, length * t));
+                    if (i > 0 && k > 0) Quad(Solid, p - sides - 2, p - 1, p, p - sides - 1);
+                }
             }
             for (int sign = -1; sign <= 1; sign += 2)
             {
@@ -160,6 +190,7 @@ namespace Zeldexile.World.Region
                 {
                     float angle = i * Tau / sides;
                     var uv = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (sign > 0 ? tip : r);
+                    if (grown) uv *= 1f + 0.035f * Mathf.Sin(angle * 2f + phase) + 0.03f * Mathf.Sin(angle * 3f - phase + (sign > 0 ? 2f : 0f));
                     int p = Solid.Add(end + x * uv.x + z * uv.y, normal, colour, default, uv);
                     if (i > 1) Solid.Tri(first, p - 1, p, end - normal);
                 }
@@ -170,6 +201,7 @@ namespace Zeldexile.World.Region
         // from both neighbouring points so closed loops also meet at the seam.
         private void Bend(Func<float, Vector3> path, Vector3 reference, float radius, Color colour, int steps = 12, int sides = 5)
         {
+            if (radius > 0.015f) sides = Mathf.Max(sides, 8);
             for (int i = 0; i <= steps; i++)
             {
                 float t = (float)i / steps;
@@ -189,6 +221,7 @@ namespace Zeldexile.World.Region
 
         private void Ring(Vector3 p, Vector3 axis, float radius, float cord, Color colour, int steps = 12)
         {
+            steps = Mathf.Max(steps, radius > 0.15f ? 28 : radius > 0.07f ? 20 : 10);
             var q = Quaternion.FromToRotation(Y, axis);
             Bend(t => p + q * Radial(t * Tau) * radius, axis, cord, colour, steps);
         }
@@ -200,30 +233,41 @@ namespace Zeldexile.World.Region
                 axis, cord, Rope, turns * 9);
         }
 
-        // Ellipsoids with irregular shoulders. The same seed deforms all the
-        // vertices of a meridian together, keeping the seam closed.
+        // Rounded stones, sacks, fruit and knobs: a full ellipsoid with square shoulders, more finely cut the larger it is.
+        // Irregular ones take their light from their own dents.
         private void Lump(Vector3 center, Vector3 extents, Color colour, float yaw = 0f, float irregular = 0f, int sides = 8)
         {
             var rotation = Quaternion.Euler(0f, yaw, 0f);
-            float phase = Roll(0f, Tau);
-            int start = Solid.Vertices.Count;
-            for (int j = 0; j < 4; j++)
+            float phase = Roll(0f, Tau), big = Mathf.Max(extents.x, Mathf.Max(extents.y, extents.z));
+            int rings = big > 0.12f ? 9 : big > 0.045f ? 7 : 4;
+            sides = big > 0.12f ? Mathf.Max(sides, 18) : big > 0.045f ? Mathf.Max(sides, 12) : sides;
+            int start = Solid.Vertices.Count, row = sides + 1;
+            for (int j = 0; j <= rings; j++)
             {
-                float h = j == 0 ? -0.94f : j == 1 ? -0.43f : j == 2 ? 0.36f : 0.93f;
-                for (int i = 0; i < sides; i++)
+                float a = ((float)j / rings - 0.5f) * Mathf.PI, h = Mathf.Sin(a), wide = Mathf.Pow(Mathf.Max(0f, Mathf.Cos(a)), 0.66f);
+                if (j == 0 || j == rings) wide = 0f;
+                for (int i = 0; i <= sides; i++)
                 {
                     float angle = i * Tau / sides;
-                    float warp = Mathf.Cos(angle * 3f + phase + j * 0.66f) * irregular;
+                    float warp = (Mathf.Cos(angle * 3f + phase + h * 1.4f) + 0.55f * Mathf.Cos(angle * 5f - phase * 2f + h * 3.1f)) * irregular * wide;
                     var radial = Radial(angle);
-                    var offset = radial * ((j == 0 || j == 3 ? 0.54f : 1f) + warp) + Y * (h + warp);
-                    var n = (radial * (1f - Mathf.Abs(h) * 0.72f) + Y * h).normalized;
-                    var p = center + rotation * Vector3.Scale(offset, extents);
-                    int a = Solid.Add(p, rotation * n, Tint(colour, 0.89f + 0.12f * h + 0.42f * warp), default, new Vector2(angle, h));
-                    int prev = i > 0 ? a - 1 : a + sides - 1;
-                    if (i > 0 && j > 0) Quad(Solid, prev - sides, a - sides, a, prev);
-                    if (i == sides - 1 && j > 0) Quad(Solid, a - sides, a + 1 - 2 * sides, a + 1 - sides, a);
-                    if (i > 1 && (j == 0 || j == 3)) Solid.Tri(start + j * sides, a - 1, a, center);
+                    var offset = radial * (wide + warp) + Y * (h + warp * 0.6f);
+                    var n = (V(radial.x * wide / extents.x, h / extents.y, radial.z * wide / extents.z)).normalized;
+                    int p = Solid.Add(center + rotation * Vector3.Scale(offset, extents), rotation * n, Tint(colour, 0.90f + 0.10f * h + 0.40f * warp), default, new Vector2(angle * extents.x, h * extents.y));
+                    if (i > 0 && j > 0) Quad(Solid, p - row - 1, p - 1, p, p - row);
                 }
+            }
+
+            if (irregular < 0.03f || big < 0.045f) return;
+            // The dents of the shape itself, blended over the seam.
+            Vector3 At(int j, int i) => Solid.Vertices[start + j * row + (i + sides) % sides];
+            for (int j = 1; j < rings; j++)
+            for (int i = 0; i <= sides; i++)
+            {
+                int p = start + j * row + i;
+                var n = Vector3.Cross(At(j + 1, i) - At(j - 1, i), At(j, i + 1) - At(j, i - 1)).normalized;
+                if (n == Vector3.zero) continue;
+                Solid.Normals[p] = Vector3.Dot(n, Solid.Normals[p]) < 0f ? -n : n;
             }
         }
 

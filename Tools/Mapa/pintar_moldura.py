@@ -175,6 +175,27 @@ def icons():
         l([(64, 40), (60, 30)], 3)
         l([(64, 40), (68, 30)], 3)
 
+    def tavern(d, p, l, o):
+        p([(43, 46), (77, 46), (75, 92), (45, 92)])
+        d.arc([v * k for v in (68, 54, 96, 84)], -82, 82, fill=CREAM, width=6 * k)
+        for x in (52, 60, 68):
+            l([(x, 56), (x, 86)], 3, TEAL)
+        for x, y, r in ((46, 44, 8), (57, 39, 10), (69, 42, 9)):
+            o(x, y, r, GOLD)
+
+    def house(d, p, l, o):
+        p([(64, 32), (99, 62), (92, 68), (64, 44), (36, 68), (29, 62)], GOLD)
+        p([(64, 48), (88, 69), (88, 93), (40, 93), (40, 69)])
+        p([(57, 74), (71, 74), (71, 93), (57, 93)], TEAL)
+        p([(82, 36), (89, 36), (89, 52), (82, 46)])
+
+    def cave(d, p, l, o):
+        p([(30, 93), (36, 62), (50, 40), (70, 34), (88, 48), (98, 93)])
+        p([(47, 93), (50, 72), (64, 58), (79, 72), (82, 93)], TEAL)
+        for x, y in ((56, 74), (64, 80), (72, 73)):
+            p([(x - 3.5, y - 12), (x + 3.5, y - 12), (x, y)])
+        o(64, 91, 4, GOLD)
+
     for draw in (lookout, tree, falls, bridge, ruins, camp):
         seal(draw)
 
@@ -200,7 +221,9 @@ def icons():
     cone = np.dstack([np.full_like(x, v) for v in (255, 250, 226)] + [fan * 235]).astype('uint8')
     cells.append(Image.fromarray(cone, 'RGBA').resize((128 * k, 128 * k)))
 
-    sheet = Image.new('RGBA', (512, 256))
+    for draw in (tavern, house, cave):
+        seal(draw)
+    sheet = Image.new('RGBA', (512, 512))
     for i, cell in enumerate(cells):
         sheet.paste(cell.resize((128, 128), Image.Resampling.LANCZOS), (i % 4 * 128, i // 4 * 128))
     sheet.save(OUT / 'icones.png')

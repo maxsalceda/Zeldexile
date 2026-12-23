@@ -13,11 +13,12 @@ using Zeldexile.Combat;
 namespace Zeldexile.Tests
 {
     /// <summary>Real input and capsule collisions on the same runway as the jump and dodge tests.</summary>
-    public sealed class CrouchFlowTests
+    public sealed partial class CrouchFlowTests
     {
-        private enum Trial { Toggle, Passage, Sprint, Jump, Sword, Short, Full, Uphill, Downhill }
+        private enum Trial { Toggle, Passage, Sprint, Jump, Sword, Short, Full, Uphill, Downhill, Creep, Stalk, Climb, Descend, Locked, Guarded }
         private Keyboard _keyboard, _previousKeyboard;
         private Gamepad _pad, _previousPad;
+        private readonly List<InputDevice> _silenced = new List<InputDevice>();
 #if UNITY_EDITOR
         private InputSettings.EditorInputBehaviorInPlayMode _routing;
         private InputSettings.BackgroundBehavior _background;
@@ -34,7 +35,160 @@ namespace Zeldexile.Tests
         [UnityTest] public IEnumerator ClimbGradeInLowStance() => Run(Trial.Uphill);
         [UnityTest] public IEnumerator DescendGradeInLowStance() => Run(Trial.Downhill);
 
-        private IEnumerator Run(Trial trial)
+        /// <summary>
+        /// This low, a flat sole left behind folded the ankle 65 degrees. It closes to about 35 on a person: past that the heel
+        /// comes up over the ball of the foot, which stays where it was planted.
+        /// </summary>
+        [UnityTest] public IEnumerator HeelRisesBeforeTheAnkleFoldsTooFarCreeping() => Run(Trial.Creep, HeroRunway.Kaya);
+        [UnityTest] public IEnumerator HeelRisesBeforeTheAnkleFoldsTooFarStalking() => Run(Trial.Stalk, HeroRunway.Kaya);
+        [UnityTest] public IEnumerator HeelRisesBeforeTheAnkleFoldsTooFarUphill() => Run(Trial.Climb, HeroRunway.Kaya);
+        [UnityTest] public IEnumerator HeelRisesBeforeTheAnkleFoldsTooFarDownhill() => Run(Trial.Descend, HeroRunway.Kaya);
+
+        [UnityTest] public IEnumerator HeelRisesTooWithATargetLocked() => Run(Trial.Locked, HeroRunway.Kaya);
+        [UnityTest] public IEnumerator HeelRisesTooBehindTheShield() => Run(Trial.Guarded, HeroRunway.Kaya);
+
+        private static PlayerTargeting Oppose(PlayerMotor motor, out EnemyBrain enemy)
+        {
+            var target = new GameObject("Passive opponent");
+            target.transform.SetParent(motor.transform.parent, false);
+            target.transform.localPosition = new Vector3(0f, 1f, 16f);
+            enemy = target.AddComponent<EnemyBrain>();
+            enemy.Setup(EnemyFamily.Sentinel, EnemyTier.Red, null);
+            var tracker = motor.gameObject.AddComponent<PlayerTargeting>();
+            tracker.Input = motor.Input;
+            motor.Targeting = motor.GetComponent<PlayerCombat>().Targeting = tracker;
+            return tracker;
+        }
+
+        // The duel has its own footwork: forward, back and to both sides, always facing the target.
+        private IEnumerable Facing(PlayerMotor motor, CharacterRig rig, bool guard)
+        {
+            var tracker = Oppose(motor, out var enemy);
+            InputSystem.QueueStateEvent(_pad, new GamepadState(GamepadButton.LeftShoulder));
+            for (var i = 0; i < 3; i++) yield return null;
+            if (!guard) InputSystem.QueueStateEvent(_pad, default(GamepadState));
+            for (var i = 0; i < 60; i++) yield return null;
+            Assert.That(tracker.Target, Is.SameAs(enemy));
+            Assert.That(motor.Input.GuardHeld, Is.EqualTo(guard));
+
+            var floor = motor.transform.parent.position.y;
+            var worst = 0f;
+            foreach (var way in new[] { Vector2.zero, Vector2.up, Vector2.right, Vector2.left, Vector2.down })
+            {
+                float closed = 0f, low = 1f, high = -1f, pace = 0f;
+                PlayerInputReader.ScriptedMove = way;
+                for (var i = 0; i < 80; i++)
+                {
+                    yield return null;
+                    Assert.That(motor.Crouching && motor.IsGrounded, Is.True);
+                    if (i < 25) continue;
+                    pace = Mathf.Max(pace, new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude);
+                    foreach (var (knee, ankle) in new[] { (rig.KneeL, rig.AnkleL), (rig.KneeR, rig.AnkleR) })
+                    {
+                        var up = Quaternion.Inverse(ankle.rotation) * (knee.position - ankle.position);
+                        closed = Mathf.Max(closed, Mathf.Atan2(up.z, up.y) * Mathf.Rad2Deg);
+                    }
+
+                    low = Mathf.Min(low, rig.LowestContactHeight());
+                    high = Mathf.Max(high, rig.LowestContactHeight());
+                }
+
+                worst = Mathf.Max(worst, closed);
+                Debug.Log($"Low duel guard={guard} way={way}: ankle closes to {closed:F1} degrees, soles {low * 1000f:F1}..{high * 1000f:F1} mm at {pace:F2} m/s, floor {floor:F0}.");
+                Assert.That(low, Is.GreaterThan(-0.02f), "The boots sink.");
+                Assert.That(high, Is.LessThan(0.012f), "The boots leave the ground.");
+            }
+
+            PlayerInputReader.ScriptedMove = null;
+            Assert.That(worst, Is.LessThan(40f), "The rear ankle with a target to face.");
+        }
+
+        private static void Ramp(Transform floor, float degrees)
+        {
+            var flat = floor.GetComponent<BoxCollider>();
+            flat.enabled = false;
+            var ramp = new GameObject("Grade");
+            ramp.transform.SetParent(floor, false);
+            ramp.transform.localRotation = Quaternion.Euler(-degrees, 0f, 0f);
+            var box = ramp.AddComponent<BoxCollider>();
+            box.center = flat.center;
+            box.size = flat.size;
+            Physics.SyncTransforms();
+        }
+
+        private static IEnumerable Ankles(PlayerMotor motor, CharacterRig rig, float tilt, float degrees)
+        {
+            if (degrees != 0f) Ramp(motor.transform.parent, degrees);
+            for (var i = 0; i < 30; i++) yield return null;
+            float closed = 0f, still = 0f, after = 0f, raised = 0f, afloat = 0f, buried = 0f;
+            var slip = new List<float>();
+            var origin = motor.transform.parent.position;
+            var slope = Mathf.Tan(degrees * Mathf.Deg2Rad);
+            var ball = new[] { rig.ToesL.position, rig.ToesR.position };
+            var feet = new[] { (rig.KneeL, rig.AnkleL, rig.ToesL), (rig.KneeR, rig.AnkleR, rig.ToesR) };
+            float Lean(Transform knee, Transform ankle)
+            {
+                var up = Quaternion.Inverse(ankle.rotation) * (knee.position - ankle.position);
+                return Mathf.Atan2(up.z, up.y) * Mathf.Rad2Deg;
+            }
+
+            var flat = new[] { rig.ToesL.position.y - rig.AnkleL.position.y, rig.ToesR.position.y - rig.AnkleR.position.y };
+            foreach (var (knee, ankle, _) in feet) still = Mathf.Max(still, Lean(knee, ankle));
+            PlayerInputReader.ScriptedMove = Vector2.up * tilt;
+            for (var i = 0; i < 300; i++)
+            {
+                if (i == 240) PlayerInputReader.ScriptedMove = Vector2.zero;
+                yield return null;
+                Assert.That(motor.Crouching && motor.IsGrounded, Is.True);
+                var drift = Vector2.zero;
+                for (var k = 0; k < 2; k++)
+                {
+                    var moved = feet[k].Item3.position - ball[k];
+                    ball[k] = feet[k].Item3.position;
+                    drift[k] = new Vector2(moved.x, moved.z).magnitude / Time.deltaTime;
+                    var lean = Lean(feet[k].Item1, feet[k].Item2);
+                    if (i < 240) closed = Mathf.Max(closed, lean);
+                    else if (i > 285) after = Mathf.Max(after, lean);
+                }
+
+                // The boot that carries the weight is the one whose ball stays where it was planted.
+                if (i < 60 || i >= 240 || Mathf.Abs(drift.x - drift.y) < 0.3f) continue;
+                var support = drift.x < drift.y ? 0 : 1;
+                slip.Add(drift[support]);
+                raised = Mathf.Max(raised, flat[support] - (feet[support].Item3.position.y - feet[support].Item2.position.y));
+                var height = float.MaxValue;
+                foreach (var (bone, contact) in rig.Contacts)
+                {
+                    if (bone != feet[support].Item2 && bone != feet[support].Item3) continue;
+                    var point = bone.TransformPoint(contact) - origin;
+                    height = Mathf.Min(height, point.y - slope * point.z);
+                }
+                afloat = Mathf.Max(afloat, height);
+                buried = Mathf.Min(buried, height);
+            }
+
+            slip.Sort();
+            var steady = slip[slip.Count * 9 / 10];
+
+            Debug.Log($"Low gait tilt {tilt:F2} up {degrees:F0}: ankle closes to {closed:F1} degrees ({still:F1} before, {after:F1} after), heel up to {raised * 1000f:F0} mm, support {buried * 1000f:F1}..{afloat * 1000f:F1} mm, ball p90 {steady:F3} m/s over {slip.Count} frames.");
+            Assert.That(still, Is.LessThan(degrees == 0f ? 38f : 44f), "The rear ankle, waiting.");
+            // Joints trail the pose a little, and more where the hips follow the ground down.
+            Assert.That(closed, Is.LessThan(degrees < 0f ? 48f : 44f), "The rear ankle, walking.");
+            Assert.That(raised, Is.InRange(0.02f, 0.11f), "The heel comes up.");
+            Assert.That(after, Is.LessThan(degrees == 0f ? 38f : 44f), "The rear ankle, stopped.");
+            Assert.That(slip.Count, Is.GreaterThan(80));
+            Assert.That(afloat, Is.LessThan(0.012f), "The boot with the weight on it leaves the ground.");
+            Assert.That(buried, Is.GreaterThan(-0.015f), "The boot with the weight on it sinks.");
+            Assert.That(steady, Is.LessThan(0.08f), "The ball of the foot stays where it was planted.");
+        }
+
+        private IEnumerator Run(Trial trial, string model = null)
+        {
+            Connect();
+            return HeroRunway.Run(0f, false, (motor, rig) => Drive(motor, rig, trial), maxFrames: 600, model: model);
+        }
+
+        private void Connect()
         {
 #if UNITY_EDITOR
             var settings = InputSystem.settings;
@@ -46,9 +200,12 @@ namespace Zeldexile.Tests
 #endif
             _previousKeyboard = Keyboard.current;
             _previousPad = Gamepad.current;
+            // Whoever is at the machine meanwhile would press the hero's buttons too.
+            foreach (var device in InputSystem.devices)
+                if (device.enabled && device is Keyboard or Mouse or Gamepad) _silenced.Add(device);
+            foreach (var device in _silenced) InputSystem.DisableDevice(device);
             _keyboard = InputSystem.AddDevice<Keyboard>();
             _pad = InputSystem.AddDevice<Gamepad>();
-            return HeroRunway.Run(0f, false, (motor, rig) => Drive(motor, rig, trial), maxFrames: 600);
         }
 
         [TearDown]
@@ -56,6 +213,9 @@ namespace Zeldexile.Tests
         {
             if (_pad != null && _pad.added) InputSystem.RemoveDevice(_pad);
             if (_keyboard != null && _keyboard.added) InputSystem.RemoveDevice(_keyboard);
+            foreach (var device in _silenced)
+                if (device.added) InputSystem.EnableDevice(device);
+            _silenced.Clear();
             if (_previousPad != null && _previousPad.added) _previousPad.MakeCurrent();
             if (_previousKeyboard != null && _previousKeyboard.added) _previousKeyboard.MakeCurrent();
 #if UNITY_EDITOR
@@ -71,15 +231,7 @@ namespace Zeldexile.Tests
             var slope = Mathf.Tan(degrees * Mathf.Deg2Rad);
             if (degrees != 0f)
             {
-                var flat = body.parent.GetComponent<BoxCollider>();
-                flat.enabled = false;
-                var ramp = new GameObject("Grade");
-                ramp.transform.SetParent(body.parent, false);
-                ramp.transform.localRotation = Quaternion.Euler(-degrees, 0f, 0f);
-                var box = ramp.AddComponent<BoxCollider>();
-                box.center = flat.center;
-                box.size = flat.size;
-                Physics.SyncTransforms();
+                Ramp(body.parent, degrees);
             }
             PlayerInputReader.ScriptedMove = Vector2.up * tilt;
             var last = new Vector3[rig.Contacts.Count];
@@ -208,6 +360,18 @@ namespace Zeldexile.Tests
             Assert.That(drop, Is.GreaterThan(0.16f));
             Assert.That(maxHeadStep, Is.LessThan(0.105f));
             Assert.That(Mathf.Abs(rig.LowestContactHeight()), Is.LessThan(0.045f));
+
+            if (trial == Trial.Locked || trial == Trial.Guarded)
+            {
+                foreach (var frame in Facing(motor, rig, trial == Trial.Guarded)) yield return frame;
+                yield break;
+            }
+
+            if (trial == Trial.Creep || trial == Trial.Stalk || trial == Trial.Climb || trial == Trial.Descend)
+            {
+                foreach (var frame in Ankles(motor, rig, trial == Trial.Creep ? 0.44f : 1f, trial == Trial.Climb ? 12f : trial == Trial.Descend ? -12f : 0f)) yield return frame;
+                yield break;
+            }
 
             if (trial == Trial.Short || trial == Trial.Full || trial == Trial.Uphill || trial == Trial.Downhill)
             {

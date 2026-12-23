@@ -8,28 +8,52 @@ Shader "Zeldexile/Trail"
         _BandSoftness ("Band Softness", Range(0.001,0.6)) = 0.32
         _Specular ("Specular", Range(0,1)) = 0
         [HideInInspector] _Hearth ("Hearth XZ", Vector) = (0,0,0,0)
+        [HideInInspector] [NoScaleOffset] _Roads ("Joined Paths", 2D) = "white" {}
+        [HideInInspector] _RoadsFrame ("Corner, One over Size", Vector) = (0,0,1,1)
     }
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" }
+        // The strip lies a few millimetres over the terrain. A bias of one pixel keeps it on top from afar.
+        Offset -1, -1
         CGPROGRAM
-        #pragma surface TrailSurf Toon fullforwardshadows noambient nofog finalcolor:ToonFinal vertex:TrailVert
+        #pragma surface TrailSurf Earth fullforwardshadows noambient nofog finalcolor:ToonFinal vertex:TrailVert
         #pragma target 3.0
         #define ZX_FOLIAGE_SURFACE
         #include "ToonLighting.cginc"
         float4 _Hearth;
+        // The earth of all the paths in one drawing (RoadMap.cs): x how far its edge is, y how much two paths share the place.
+        sampler2D _Roads;
+        float4 _RoadsFrame;
 
-        // RGB is the meadow below, A the baked shade on the soil. Reuse the extra
-        // interpolator for distance across, lane drift, camp edge and traffic.
+        // RGB is the meadow below, A the baked shade on the soil. foliage: across the road, metres along it, camp edge and
+        // wheels. paint: how the relief leans (world x, z), wheel bed and turf (RoadStrip.Settle).
         void TrailVert(inout appdata_full v, out Input o)
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
             o.color = v.color;
             o.foliage = v.texcoord;
-            // The broad drift needs only one sample per vertex. Preserve the radial
-            // coordinate for the fire apron and leave the stones alone.
-            if (v.texcoord.w >= 0)
-                o.foliage.y = ZxNoise(v.vertex.xz * 0.18 + 52.1);
+            o.paint = v.texcoord1;
+        }
+
+        static float3 zxSlope = 0;
+
+        // The same light as every other surface, but the relief also reads in the flat of the light and in the shade: a wheel
+        // bed has a dark wall and a bright one at noon, under a cloud and by moonlight, not only when the sun is low.
+        half4 LightingEarth(SurfaceOutput s, half3 lightDir, half3 viewDir, half atten)
+        {
+            half3 face = s.Normal;
+            s.Normal = normalize(face + zxSlope);
+            half3 carve = s.Normal - face;
+            half4 c = LightingToon(s, lightDir, viewDir, atten);
+            half sun = clamp(dot(carve, lightDir), -0.42, 0.42);
+        #ifdef UNITY_PASS_FORWARDADD
+            c.rgb *= 1.0 + 0.9 * sun;
+        #else
+            half sky = clamp(dot(carve, half3(0.36, 0.80, 0.48)), -0.42, 0.42);
+            c.rgb *= 1.0 + lerp(0.95 * sky, 1.05 * sun, smoothstep(0.35, 0.65, atten) * s.Gloss);
+        #endif
+            return c;
         }
 
         // Fine strokes on a triangular lattice. Small hash multipliers preserve the
@@ -83,6 +107,7 @@ Shader "Zeldexile/Trail"
         {
             float3 w = IN.worldPos;
             float4 road = IN.foliage;
+            float4 relief = IN.paint;
             float3 albedo = IN.color.rgb;
             float pond = 0.0;
             float wet = _ZxWetness * (1.0 - 0.91 * ZxUnderCanvas(w,0));
@@ -110,43 +135,73 @@ Shader "Zeldexile/Trail"
                 float brush = ClayNoise(uv * float2(2.82, 5.81) + clay * float2(0.78, -0.93));
                 float close = 1.0 - smoothstep(0.035, 0.15, pixel);
                 float fine = 1.0 - smoothstep(0.007, 0.037, pixel);
+                // From afar a bed is thinner than a pixel: its walls fade before they can shimmer.
+                float shape = 1.0 - smoothstep(0.10, 0.42, pixel);
                 float stroke = (smoothstep(0.35, 0.68, brush) - 0.5) * close;
                 meadow *= 1.0 + stroke * 0.085;
                 float grit = 0.0;
+                float2 crumb = 0.0;
                 UNITY_BRANCH
                 if (fine > 0.0)
+                {
                     grit = (ClayNoise(float2(uv.x + 0.67 * uv.y, uv.y - 0.74 * uv.x) *
                                     float2(14.6, 19.8) + brush * float2(1.18, -1.26)) - 0.5) * fine;
+                    // Clods the size of a fist: which way each one slopes, from its height at three points.
+                    float2 heap = w.xz * 6.3;
+                    float here = ClayNoise(heap);
+                    crumb = (float2(ClayNoise(heap + float2(0.24, 0)), ClayNoise(heap + float2(0, 0.24))) - here) * fine;
+                    grit += (here - 0.5) * 0.30 * fine;
+                }
                 float mottling = (clay - 0.5) * 0.79 + stroke * 0.21 + grit * 0.24;
                 float camp = 1.0 - step(-0.5, road.w);
                 float traffic = saturate(road.w);
                 float crossroad = lerp(road.x, 2.0, camp);
-                float width = min(abs(crossroad), 1.0 + road.z * 0.55);
+                // Every strip reads its edge from the same drawing, so where two of them overlap they paint the same earth.
+                float2 net = tex2Dlod(_Roads, float4((w.xz - _RoadsFrame.xy) * _RoadsFrame.zw, 0, 0)).rg;
+                float apart = net.x * 4.0;
+                float yard = 1.0 + road.z * 0.55;
+                float merge = max(0.0, 0.9 - abs(apart - yard)) / 0.9;
+                float width = min(apart, yard) - merge * merge * 0.225;
                 float cut = width + mottling * 0.40 + (brush - 0.5) * close * 0.22;
                 float foot = 1.0 - smoothstep(0.77, 1.26, cut);
                 float border = smoothstep(0.53, 1.08, cut);
                 float sod = smoothstep(0.58, 0.92, cut + grit * 0.34) * (1.0 - smoothstep(0.89, 1.30, cut));
 
-                // Broad wheel beds on the old cart road. Uneven use exposes pale clay,
-                // leaving intermittent grass down the crown and darker, damp troughs.
-                float widthNoise = saturate(road.y);
-                float track = abs(crossroad + (widthNoise - 0.5) * 0.19 + mottling * 0.085);
-                float lane = track - (0.38 + (clay - 0.5) * 0.12);
-                float carts = smoothstep(0.36, 1.0, traffic) * smoothstep(-0.5, 0.8, road.z);
-                carts *= 0.38 + 0.62 * smoothstep(0.18, 0.61, widthNoise + 0.43 * mottling);
-                float polish = 1.0 - smoothstep(0.074, 0.29, abs(lane));
-                float trail = 1.0 - smoothstep(0.09, 0.82, abs(crossroad) + mottling * 0.17);
-                float worn = lerp(trail, polish, carts);
-                float rim = 1.0 - smoothstep(0.013, 0.064 + pixel, abs(lane + 0.156));
-                float groove = 1.0 - smoothstep(0.012, 0.070 + pixel, abs(lane - 0.106));
-                float rut = smoothstep(0.22, 0.66, clay + stroke * 0.48) * carts * close;
-                float crown = (1.0 - smoothstep(0.028, 0.203, track)) * carts;
-                float sprout = crown * smoothstep(0.025, 0.26, mottling + (widthNoise - 0.47) * 0.41);
-                float3 soil = lerp(float3(0.530, 0.369, 0.264), float3(0.787, 0.603, 0.414),
-                                   saturate(0.45 + mottling * 0.72 + worn * 0.43 - border * 0.37));
-                soil *= 1.0 + (0.092 * rim - 0.154 * groove) * rut - 0.05 * crown;
+                // The wheels wear the floor of each bed pale and smooth. What they never touch stays dark and loose: the crown
+                // between them and the banks outside. Where roads meet, the same happens along every course a cart takes (RoadJunction).
+                float carts = saturate(traffic);
+                float bed = saturate(relief.z);
+                float pit = saturate(relief.z * 2.6 - 2.6);
+                float trodden = 1.0 - smoothstep(0.09, 0.82, max(0.0, apart) + mottling * 0.17);
+                // Some stretches are ground to dust, others the last rain left dark; the walls crumble into the floor.
+                float season = ZxNoise(w.xz * 0.19 + 7.7) * 0.72 + clay * 0.28;
+                float crumble = bed * (1.0 - bed) * 4.0;
+                // Crumbs are dragged along by the rims: the edge of a bed frays the way the wheels go.
+                float drag = lerp(ClayNoise(float2(road.x * 6.1 + mottling * 0.5, road.y * 0.83 + 11.3)) - 0.5, brush - 0.5, net.y);
+                float ragged = smoothstep(0.30, 0.72, bed + ((drag * 0.60 + (brush - 0.5) * 0.24) * close + mottling * 0.24) * crumble * (1.0 - 0.62 * net.y));
+                ragged *= lerp(1.0, 0.42 + 0.72 * smoothstep(0.26, 0.60, season + mottling * 0.30), carts);
+                float worn = lerp(max(trodden * 0.72, bed), ragged, carts);
+                float loose = 1.0 - worn;
+                float3 soil = lerp(float3(0.462, 0.318, 0.226), float3(0.800, 0.624, 0.440),
+                                   saturate(0.30 + mottling * 0.66 + worn * 0.56 - border * 0.24 - carts * loose * 0.16));
+                // Dust, ground to flour on the floor of the beds.
+                soil = lerp(soil, float3(0.815, 0.660, 0.482), ragged * ragged * carts * (0.10 + 0.46 * clay) * (1.0 - 0.6 * pit));
+                // Lines left by the iron rims, running with the road.
+                float rim = 0.0;
+                UNITY_BRANCH
+                if (carts > 0.05 && fine > 0.0)
+                    rim = (ClayNoise(float2(road.x * 27.0 + mottling * 0.8, road.y * 0.62)) - 0.5) * fine * ragged * carts * (1.0 - net.y);
+                soil *= 1.0 + 0.19 * rim;
+                // The foot of each wall keeps its own shade.
+                soil *= 1.0 - 0.52 * carts * shape * bed * (1.0 - bed);
                 soil *= 1.0 + 0.069 * stroke + 0.125 * grit;
-                soil = lerp(soil, float3(0.48, 0.51, 0.23), sprout * 0.69);
+
+                // Low turf holds the crown and climbs over the banks: the meadow itself, broken up by the bare earth.
+                float sprout = smoothstep(0.34, 0.70, relief.w + mottling * 0.62 + (tussock - 0.5) * 0.42) * step(0.001, relief.w);
+                sprout *= 1.0 - bed;
+                float3 crownTurf = lerp(meadow * float3(0.80, 0.86, 0.78), float3(0.36, 0.43, 0.17) * patch, 0.36) * (0.70 + 0.52 * tussock + 0.30 * grit);
+                float2 slope = relief.xy * shape - crumb * lerp(0.95, 0.14, worn) * (1.0 - 0.6 * sprout) * foot;
+                zxSlope = float3(slope.x, 0.0, slope.y);
 
                 // Small dry fissures and chips collect off the polished beds. All narrow
                 // edges disappear as their width approaches one screen pixel.
@@ -158,9 +213,10 @@ Shader "Zeldexile/Trail"
                     float lip = 1.0 - smoothstep(0.009, 0.026 + pixel, abs(split - 0.045));
                     float dry = smoothstep(0.046, 0.24, mottling) * (1.0 - 0.77 * worn);
                     soil *= 1.0 + (0.073 * lip - 0.20 * fissure) * dry * fine;
-                    float clump = saturate(border + 0.16 + mottling * 0.64 - worn * 0.44);
+                    float clump = saturate(border + 0.16 + mottling * 0.64 - worn * 0.62);
                     soil = Flint(uv, soil, clump, pixel);
                 }
+                soil = lerp(soil, crownTurf, sprout * 0.88);
 
                 // Singed soil under the hearth, going back to the shared road colour
                 // where the short footpath rejoins the worn cart track.
@@ -173,7 +229,8 @@ Shader "Zeldexile/Trail"
                                       saturate(0.36 + grit * 0.76 + brush * 0.49));
                     soil = lerp(soil, ash, charred);
                 }
-                pond = smoothstep(0.52, 0.86, clay - 0.18 * stroke + 0.16 * groove * carts) * foot;
+                // Rain runs down the beds and stays in their pits; the crown is the first to dry.
+                pond = lerp(smoothstep(0.52, 0.86, clay - 0.18 * stroke), smoothstep(0.47, 0.92, bed * 0.46 + pit * 0.62 + (clay - 0.5) * 0.66), carts) * foot;
                 soil *= lerp(1.0, patch, 0.72) * IN.color.a;
                 soil *= lerp(1.0, 0.75, pond * wet);
                 float3 straw = lerp(float3(0.51, 0.48, 0.24), float3(0.66, 0.66, 0.31),
@@ -203,6 +260,7 @@ Shader "Zeldexile/Trail"
                 float r = length(frac(cell)-0.34-center*0.32);
                 float ring = 1-smoothstep(0.005,0.039+pixel,abs(r-phase*0.38));
                 ring *= _ZxSkyTime.z * (1-phase) * (1-smoothstep(0.009,0.041,pixel));
+                zxSlope *= 1.0 - saturate(pool * 1.4); // still water lies level
                 float3 reflection = lerp(_ZxSkyZenith.rgb,_ZxSkyHorizon.rgb,low);
                 float shine = 0.76 + 0.24*ZxNoise(w.xz * float2(7.1,15.2) - _ZxAirTravel.xy);
                 o.Emission = pool * wet * (reflection * shine * (0.041 + 0.36*low*low) +

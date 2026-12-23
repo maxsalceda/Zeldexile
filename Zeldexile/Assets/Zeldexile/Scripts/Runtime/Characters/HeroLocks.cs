@@ -14,7 +14,7 @@ namespace Zeldexile.Characters
         // fringe and nape move in opposite directions when the hero turns his head.
         private enum Patch { Nape, Fringe, Crown, Left, Right }
 
-        private struct Strand
+        internal struct Strand
         {
             public Vector3 Arm;
             public float Frequency;
@@ -260,6 +260,9 @@ namespace Zeldexile.Characters
             // Swimming saturates the locks quickly. Water still weighs them
             // down on the bank, even on a dry day.
             bool immersed = _actor != null && _actor.Source?.Locomotion == Locomotion.Swimming;
+            // Under the surface there is no wind: the hair drifts up and sways with the water.
+            if (immersed && _actor.Source is Player.PlayerMotor { Diving: true })
+                air = new Vector3(Mathf.Sin(Time.time * 0.7f) * 0.9f, 9f, Mathf.Cos(Time.time * 0.53f) * 0.4f);
             _immersion = Mathf.MoveTowards(_immersion, immersed ? 1f : 0f, dt * (immersed ? 3.6f : 0.08f));
             float wet = Mathf.Max(_immersion, Mathf.Clamp01(Shader.GetGlobalFloat(Wet)));
             var inverse = Quaternion.Inverse(rotation);

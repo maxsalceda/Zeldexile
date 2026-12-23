@@ -9,11 +9,41 @@ namespace Zeldexile.World.Region
     /// Each rosette roots on a terrain triangle and grows along its plane.</summary>
     internal static class CliffGarden
     {
+        private static InstancedNature.Kind[] _kinds;
+
+        /// <summary>Creepers over the upright faces of a ruin, in clumps. Call after <see cref="Build"/>, before the plants are sorted.</summary>
+        internal static void Drape(RegionWorld world, Transform piece, Mesh mesh, float amount)
+        {
+            var points = mesh.vertices;
+            var corners = mesh.triangles;
+            var turn = piece.localToWorldMatrix;
+            var salt = Mathf.RoundToInt(piece.position.x * 13f) * 31 + Mathf.RoundToInt(piece.position.z * 7f);
+            var seed = world.Field.Data.seed + 911;
+            for (var t = 0; t < corners.Length; t += 3)
+            {
+                Vector3 a = turn.MultiplyPoint3x4(points[corners[t]]), b = turn.MultiplyPoint3x4(points[corners[t + 1]]), c = turn.MultiplyPoint3x4(points[corners[t + 2]]);
+                var n = Vector3.Cross(b - a, c - a);
+                var area = n.magnitude * 0.5f;
+                if (area < 1e-5f) continue;
+                n.Normalize();
+                if (n.y > 0.45f || n.y < -0.25f) continue;
+                float Roll(int k) => RegionMath.Hash01(seed, salt, t, k);
+                var middle = (a + b + c) / 3f;
+                var groups = RegionMath.Fbm((middle.x + middle.z) * 0.21f, middle.y * 0.19f + middle.z * 0.11f, seed + salt, 2) * 0.5f + 0.5f;
+                if (Roll(0) > area * amount * 1.7f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.46f, 0.72f, groups))) continue;
+                var size = 0.40f + 0.62f * Roll(2);
+                if (middle.y - piece.position.y < size * 1.1f) continue;
+                var variant = Roll(3) < 0.2f ? 2 : Roll(4) < 0.5f ? 0 : 1;
+                var rotation = Quaternion.LookRotation(n, Vector3.up) * Quaternion.Euler(0f, 0f, 36f * Roll(5) - 18f);
+                world.Nature.Add(_kinds[variant], Matrix4x4.TRS(middle - rotation * Vector3.up * (1.25f * size) + n * 0.01f, rotation, Vector3.one * size), size * 1.08f);
+            }
+        }
+
         public static void Build(RegionWorld world)
         {
             var field = world.Field;
             var nature = world.Nature;
-            var kinds = new InstancedNature.Kind[3];
+            var kinds = _kinds = new InstancedNature.Kind[3];
             for (int i = 0; i < kinds.Length; i++)
                 kinds[i] = nature.AddKind(new InstancedNature.Kind
                 {

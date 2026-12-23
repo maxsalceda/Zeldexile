@@ -11,6 +11,10 @@ namespace Zeldexile.Domain
         public const float SneakMultiplier = 8f;
         public const float FrozenMultiplier = 3f;
         public const float LastHitMultiplier = 2f;
+        /// <summary>A lucky blow or arrow (critical chance of the gear).</summary>
+        public const float CriticalMultiplier = 1.5f;
+        /// <summary>The weapon in the left hand follows each blow of the right one with this share of its strength.</summary>
+        public const float SecondWeaponMultiplier = 0.5f;
         public const float HeadshotMultiplier = 2f;
         public const float ThrowDamagedMultiplier = 2f;
         public const float FallSafeMeters = 6f;

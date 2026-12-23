@@ -184,12 +184,13 @@ namespace Zeldexile.Tests
         [UnityTest]
         public IEnumerator FingersFoldInTheirOwnPlanesAndCloseOnThePalm()
         {
+            // The old hero: the fitted hands of HeroHands. Kaya's sculpted hands are measured by KayaHandTests.
             var holder = new GameObject("Mãos do herói");
             try
             {
                 // Built at the origin, where the game's hero is built: 600 m up, the fitted hand came out different
                 // (finger joints up to 3 mm off before HeroHands even ran), and so did its mirror.
-                var rig = CharacterRig.Build(holder.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(holder.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var (skin, hands) = Read(rig);
                 var mesh = skin.sharedMesh;
                 var weights = mesh.boneWeights;
@@ -476,12 +477,12 @@ namespace Zeldexile.Tests
         /// at least 240 degrees around it.
         /// </summary>
         [Test]
-        public void FingerSkinBendsAtItsJoints()
+        public void FingerSkinBendsAtItsJoints([Values(HeroRunway.Kaya, HeroRunway.Meshy)] string model)
         {
             var holder = new GameObject("Mãos do herói");
             try
             {
-                var rig = CharacterRig.Build(holder.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(holder.transform, HeroRunway.Style(model));
                 var (skin, hands) = Read(rig);
                 var mesh = skin.sharedMesh;
                 var weights = mesh.boneWeights;

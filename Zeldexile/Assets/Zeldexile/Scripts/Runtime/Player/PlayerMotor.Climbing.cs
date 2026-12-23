@@ -55,6 +55,9 @@ namespace Zeldexile.Player
             var speed = climbSpeed * Stats.Multiplier(StatId.ClimbSpeedPercent);
             var moving = move.sqrMagnitude > 0.01f;
             var costFactor = Stats.CostFactor(StatId.ClimbCostReduction);
+            // Hands stop at the frame of a door, from the side or from above.
+            if (Mathf.Abs(move.x) > 0.01f && World.Region.Doorways.Bars(p + right * (Mathf.Sign(move.x) * 0.12f))) move.x = 0f;
+            if (move.y < 0f && World.Region.Doorways.Bars(p + Vector3.down * 0.12f)) move.y = 0f;
             var raining = AtmosphereController.Current != null && AtmosphereController.Current.IsRaining;
             var cost = (moving ? climbCost * (move.y > 0.1f ? 1f : 0.5f) : climbIdleCost)
                        * costFactor * (raining ? rainClimbFactor : 1f);

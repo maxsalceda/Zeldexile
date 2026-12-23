@@ -5,8 +5,8 @@ using Builder = Zeldexile.World.Region.StylizedTree.Builder;
 
 namespace Zeldexile.World.Region
 {
-    /// <summary>Two surviving instruments of the same observatory. One still
-    /// frames the sun, the other lost a segment of its graduated bronze rim.</summary>
+    /// <summary>The instrument on the Watcher's Rock, without a segment of its graduated bronze rim. Its whole twin on the
+    /// northern mesa was taken away at the owner's request: nothing there gives the Mapinguari away.</summary>
     public static class SundialRuins
     {
         public static void Build(RegionWorld world, Transform parent)
@@ -14,7 +14,6 @@ namespace Zeldexile.World.Region
             if (world.Data.id != "vale_inicial") return;
             var material = RegionAssets.Own(parent.gameObject,
                 new Material(Shader.Find("Zeldexile/Sundial")) { name = "Calcário e bronze" });
-            new Site(world, parent, material, false).Build();
             new Site(world, parent, material, true).Build();
         }
 

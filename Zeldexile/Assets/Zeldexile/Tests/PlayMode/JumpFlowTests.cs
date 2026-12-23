@@ -12,8 +12,22 @@ namespace Zeldexile.Tests
 {
     internal static class HeroRunway
     {
+        /// <summary>The hero in the game, and the first, test version, whose code still ships with it.</summary>
+        internal const string Kaya = KayaBody.Model, Meshy = "heroi_meshy";
+
+        /// <summary>
+        /// The hero's style with another skinned model. The tests of what only the old body has (HeroAnatomy, HeroInk,
+        /// HeroLocks, the sculpted portrait) build <see cref="Meshy"/> by name, so they go on guarding that code.
+        /// </summary>
+        internal static RigStyle Style(string model)
+        {
+            var style = RigStyle.Hero;
+            style.SkinnedModel = model;
+            return style;
+        }
+
         internal static IEnumerator Run(float tilt, bool sprint, System.Func<PlayerMotor, CharacterRig, IEnumerator> drive,
-            int maxFrames = 240)
+            int maxFrames = 240, string model = null)
         {
             var fps = Time.captureFramerate;
             var move = PlayerInputReader.ScriptedMove;
@@ -36,7 +50,7 @@ namespace Zeldexile.Tests
                 var box = floor.AddComponent<BoxCollider>();
                 box.center = new Vector3(0f, -0.5f, 10f);
                 box.size = new Vector3(8f, 1f, 30f);
-                var motor = BuildHero(floor.transform, out var rig);
+                var motor = BuildHero(floor.transform, model, out var rig);
                 Physics.SyncTransforms();
                 var sampler = floor.AddComponent<MovementPoseSampler>();
                 sampler.Frames = drive(motor, rig);
@@ -61,7 +75,7 @@ namespace Zeldexile.Tests
             yield return null;
         }
 
-        private static PlayerMotor BuildHero(Transform parent, out CharacterRig rig)
+        private static PlayerMotor BuildHero(Transform parent, string model, out CharacterRig rig)
         {
             var hero = new GameObject("Movement test hero") { layer = 2 };
             hero.transform.SetParent(parent, false);
@@ -72,7 +86,7 @@ namespace Zeldexile.Tests
             controller.center = Vector3.up * 0.9f;
             controller.slopeLimit = 50f;
             controller.stepOffset = 0.4f;
-            rig = CharacterRig.Build(hero.transform, RigStyle.Hero);
+            rig = CharacterRig.Build(hero.transform, model == null ? RigStyle.Hero : Style(model));
             hero.AddComponent<Health>();
             var input = hero.AddComponent<PlayerInputReader>();
             var character = hero.AddComponent<PlayerCharacter>();

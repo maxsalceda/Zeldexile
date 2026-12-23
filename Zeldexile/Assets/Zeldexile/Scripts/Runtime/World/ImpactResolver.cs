@@ -128,6 +128,7 @@ namespace Zeldexile.World
                 }
             }
 
+            if (!impact.SkipSurfaces && col.attachedRigidbody != null && col.attachedRigidbody.TryGetComponent<Region.LooseProp>(out var loose)) loose.Blast(impact);
             if (impact.SkipSurfaces || impact.Element == Element.None) return hitCreature;
             var surface = col.GetComponentInParent<ElementalSurface>();
             if (surface != null && hitSurfaces.Add(surface))

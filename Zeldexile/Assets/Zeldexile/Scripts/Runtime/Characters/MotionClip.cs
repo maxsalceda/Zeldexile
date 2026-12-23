@@ -47,6 +47,9 @@ namespace Zeldexile.Characters
         /// </summary>
         public readonly List<(float start, float peak, float end)> Strikes = new List<(float, float, float)>();
 
+        /// <summary>Clip progress (0..1) at which a kick's foot is furthest out. Only for clips loaded as a kick.</summary>
+        public float Blow { get; private set; }
+
         /// <summary>How far the clip turns, in degrees (positive = to the right). Removed from the poses.</summary>
         public float TurnDegrees { get; private set; }
 
@@ -145,9 +148,11 @@ namespace Zeldexile.Characters
         /// The clip "Resources/Models/Skinned/Animacoes/&lt;name&gt;", sampled once; null when missing.
         /// <paramref name="keepHeading"/> is how much of the clip's own body turning (beyond its overall drift) is kept
         /// as pelvis rotation: 1 for gaits, which sway naturally; less for strikes, whose lunges and turns were
-        /// captured with the whole body moving and would spin a hero who stands facing his target.
+        /// captured with the whole body moving and would spin a hero who stands facing his target. A
+        /// <paramref name="kick"/> keeps all of it: the pelvis turns side on to send the leg out, and without that turn
+        /// the leg goes out behind him. Its clip is only aimed, so that the foot strikes straight ahead.
         /// </summary>
-        public static MotionClip Load(string name, float keepHeading = 1f)
+        public static MotionClip Load(string name, float keepHeading = 1f, bool kick = false)
         {
             if (string.IsNullOrEmpty(name)) return null;
             if (Cache.TryGetValue(name, out var cached)) return cached;
@@ -157,7 +162,7 @@ namespace Zeldexile.Characters
             AnimationClip clip = null;
             foreach (var c in Resources.LoadAll<AnimationClip>(path))
                 if (!c.name.StartsWith("__preview__") && (clip == null || c.length > clip.length)) clip = c;
-            if (prefab != null && clip != null && clip.length > 0.1f) result = Sample(prefab, clip, keepHeading);
+            if (prefab != null && clip != null && clip.length > 0.1f) result = Sample(prefab, clip, keepHeading, kick);
             Cache[name] = result;
             return result;
         }
@@ -178,7 +183,7 @@ namespace Zeldexile.Characters
         public static MotionClip Still(CharacterAnimator.Pose pose) =>
             new MotionClip { Duration = 1f, _frames = new[] { pose } };
 
-        private static MotionClip Sample(GameObject prefab, AnimationClip clip, float keepHeading)
+        private static MotionClip Sample(GameObject prefab, AnimationClip clip, float keepHeading, bool kick)
         {
             var go = Object.Instantiate(prefab);
             go.name = "Amostra de " + clip.name;
@@ -287,9 +292,26 @@ namespace Zeldexile.Characters
             }
 
             var slope = varT > 0f ? cov / varT : 0f;
+            float aim = 0f, blow = 0f;
+            if (kick)
+            {
+                var furthest = 0f;
+                for (var i = 0; i < count; i++)
+                    foreach (var foot in new[] { "LeftFoot", "RightFoot" })
+                    {
+                        var reach = Vector3.ProjectOnPlane(positions[i][foot] - positions[i]["Hips"], Vector3.up);
+                        if (reach.magnitude <= furthest) continue;
+                        furthest = reach.magnitude;
+                        aim = Mathf.Atan2(reach.x, reach.z) * Mathf.Rad2Deg;
+                        blow = (float)i / count;
+                    }
+
+                keepHeading = 1f;
+            }
+
             for (var i = 0; i < count; i++)
             {
-                var drift = meanH + slope * (i - meanT);
+                var drift = kick ? aim : meanH + slope * (i - meanT);
                 var sway = Mathf.DeltaAngle(drift, headings[i]);
                 var trend = Quaternion.AngleAxis(-(drift + sway * (1f - Mathf.Clamp01(keepHeading))), Vector3.up);
                 var pivot = positions[i]["Hips"];
@@ -299,6 +321,7 @@ namespace Zeldexile.Characters
 
             var motion = new MotionClip { Duration = clip.length, _frames = new CharacterAnimator.Pose[count] };
             motion.TurnDegrees = slope * count;
+            motion.Blow = blow;
             for (var i = 0; i < count; i++) motion._frames[i] = Rebuild(positions[i], bones.ContainsKey("HeadTop_End"));
 
             // Size: the standing height from the bone lengths (the same whatever the pose: a climb or a crouch never

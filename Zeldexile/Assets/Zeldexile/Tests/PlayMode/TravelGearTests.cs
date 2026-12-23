@@ -11,14 +11,14 @@ namespace Zeldexile.Tests
     public sealed class TravelGearTests
     {
         [UnityTest]
-        public IEnumerator TravelKitFollowsWalkSprintDrawAndReturn()
+        public IEnumerator TravelKitFollowsWalkSprintDrawAndReturn([Values(HeroRunway.Kaya, HeroRunway.Meshy)] string model)
         {
             var attack = PlayerInputReader.ScriptedAttackPress;
             var sheathe = PlayerInputReader.ScriptedSheathePress;
             try
             {
                 PlayerInputReader.ScriptedAttackPress = PlayerInputReader.ScriptedSheathePress = false;
-                yield return HeroRunway.Run(0.5f, false, Drive, maxFrames: 900);
+                yield return HeroRunway.Run(0.5f, false, (motor, rig) => Drive(motor, rig, model == HeroRunway.Meshy), maxFrames: 900, model: model);
             }
             finally
             {
@@ -28,16 +28,18 @@ namespace Zeldexile.Tests
         }
 
         // HeroRunway samples after the final skeleton, presenter and secondary motion at 60 Hz.
-        private static IEnumerator Drive(PlayerMotor motor, CharacterRig rig)
+        private static IEnumerator Drive(PlayerMotor motor, CharacterRig rig, bool satchel)
         {
             var presenter = motor.GetComponent<HeroPresenter>();
             var combat = presenter.Combat;
             combat.DrawGrabTime = () => presenter.DrawGrab;
             combat.SheatheReleaseTime = () => presenter.SheatheRelease;
+            motor.Character.TakeUpArms();
             for (var i = 0; i < 45; i++) yield return null;
             Assert.That(combat.UsesSheath, Is.True);
-            Assert.That(rig.Bag, Is.Not.Null, "The skinned hero has no satchel.");
-            var pouch = rig.Bag.GetComponentInChildren<MeshRenderer>();
+            // The old body always has its satchel; Kaya starts without accessories, with only the arms he takes up.
+            Assert.That(rig.Bag != null, Is.EqualTo(satchel), "Satchel on the body.");
+            var pouch = satchel ? rig.Bag.GetComponentInChildren<MeshRenderer>() : null;
             var grip = rig.GetComponentsInChildren<Transform>().Single(t => t.name == "Empunhadura");
             var socket = grip.parent;
             var sheath = socket.Find("Bainha");
@@ -45,9 +47,12 @@ namespace Zeldexile.Tests
             var leather = sheath.GetComponentInChildren<MeshRenderer>();
             var rim = rig.GetComponentsInChildren<Renderer>().Single(r =>
                 CharacterRig.Classify(r.name) == GearPart.ShieldBack && r.name.Contains("Aro"));
-            Assert.That(pouch, Is.Not.Null);
             Assert.That(leather, Is.Not.Null);
-            Assert.That(pouch.bounds.size.magnitude, Is.InRange(0.12f, 0.45f));
+            if (satchel)
+            {
+                Assert.That(pouch, Is.Not.Null);
+                Assert.That(pouch.bounds.size.magnitude, Is.InRange(0.12f, 0.45f));
+            }
             var assembly = leather.bounds;
             foreach (var part in sheath.GetComponentsInChildren<MeshRenderer>()) assembly.Encapsulate(part.bounds);
             Assert.That(assembly.size.magnitude, Is.GreaterThan(0.35f));
@@ -55,34 +60,51 @@ namespace Zeldexile.Tests
             // The hips translate, pitch and twist in the sprint clip. Measure attachment drift
             // in their moving frame, including the frames where the hand changes parents.
             var belt = rig.Hips;
-            var pin = belt.InverseTransformPoint(rig.Bag.position);
+            var pin = satchel ? belt.InverseTransformPoint(rig.Bag.position) : Vector3.zero;
             var mount = belt.InverseTransformPoint(sheath.position);
             var direction = belt.InverseTransformDirection(sheath.forward);
-            Assert.That(pin.x, Is.InRange(0.05f, 0.26f));
+            if (satchel) Assert.That(pin.x, Is.InRange(0.05f, 0.26f));
             Assert.That(mount.x, Is.InRange(-0.35f, -0.06f));
-            var previous = rig.Bag.localRotation;
+            var previous = satchel ? rig.Bag.localRotation : Quaternion.identity;
             var bagStep = 0f;
             var shieldGap = float.MaxValue;
             var beltGap = float.MaxValue;
             var seatError = 0f;
             var drift = 0f;
+            var met = 0f;
             Vector3 Center(Renderer part) => part.transform.TransformPoint(part.localBounds.center);
             void Sample()
             {
-                Assert.That(pouch.enabled && pouch.gameObject.activeInHierarchy, Is.True, "Satchel disappeared.");
                 Assert.That(leather.enabled && leather.gameObject.activeInHierarchy, Is.True, "Scabbard disappeared.");
                 Assert.That(sheath.parent, Is.SameAs(socket));
-                drift = Mathf.Max(drift, Vector3.Distance(belt.TransformPoint(pin), rig.Bag.position));
-                drift = Mathf.Max(drift, Vector3.Distance(belt.TransformPoint(mount), sheath.position));
-                Assert.That(Vector3.Angle(belt.TransformDirection(direction), sheath.forward), Is.LessThan(2f));
-                bagStep = Mathf.Max(bagStep, Quaternion.Angle(previous, rig.Bag.localRotation));
-                previous = rig.Bag.localRotation;
+                var off = Vector3.Distance(belt.TransformPoint(mount), sheath.position);
+                var lean = Vector3.Angle(belt.TransformDirection(direction), sheath.forward);
+                // Kaya's swings out from the hip to the hand that draws or sheathes (HeroPresenter.FollowSheath), and only then.
+                if (!satchel && combat.ClipRunning && combat.CurrentClip is PlayerCombat.ClipAction.Draw or PlayerCombat.ClipAction.Sheathe)
+                {
+                    met = Mathf.Max(met, off);
+                    Assert.That(off, Is.LessThan(0.12f), "The scabbard leaves the belt.");
+                    Assert.That(lean, Is.LessThan(35f), "The scabbard turns off the belt.");
+                }
+                else
+                {
+                    drift = Mathf.Max(drift, off);
+                    Assert.That(lean, Is.LessThan(2f));
+                }
+                if (satchel)
+                {
+                    Assert.That(pouch.enabled && pouch.gameObject.activeInHierarchy, Is.True, "Satchel disappeared.");
+                    drift = Mathf.Max(drift, Vector3.Distance(belt.TransformPoint(pin), rig.Bag.position));
+                    bagStep = Mathf.Max(bagStep, Quaternion.Angle(previous, rig.Bag.localRotation));
+                    previous = rig.Bag.localRotation;
+                }
                 Assert.That(grip.parent == socket, Is.EqualTo(!combat.SwordInHand), "Wrong grip parent.");
                 if (combat.SwordInHand) return;
                 seatError = Mathf.Max(seatError, Vector3.Distance(grip.position, sheath.position));
                 Assert.That(Quaternion.Angle(grip.rotation, socket.rotation), Is.LessThan(0.2f));
                 if (combat.Sword != PlayerCombat.SwordState.Sheathed) return;
                 Assert.That(rim.enabled && rim.gameObject.activeInHierarchy, Is.True);
+                if (!satchel) return;
                 // Distances between the visible pieces' centres, independent of character travel.
                 var bag = Center(pouch);
                 shieldGap = Mathf.Min(shieldGap, Vector3.Distance(rim.transform.position, bag));
@@ -100,12 +122,16 @@ namespace Zeldexile.Tests
                     yield return null;
                     Sample();
                     if (i < 42) continue;
-                    if (i == 42) start = rig.Bag.localRotation;
-                    swing = Mathf.Max(swing, Quaternion.Angle(start, rig.Bag.localRotation));
+                    if (satchel)
+                    {
+                        if (i == 42) start = rig.Bag.localRotation;
+                        swing = Mathf.Max(swing, Quaternion.Angle(start, rig.Bag.localRotation));
+                    }
                     Assert.That(motor.IsGrounded && motor.Sprinting == sprint, Is.True);
                     Assert.That(motor.Velocity.z, Is.EqualTo(sprint ? 7f : 1.6f).Within(0.15f));
                     if (sprint) Assert.That(rig.Direct.Current, Is.SameAs(rig.Sprint));
                 }
+                if (!satchel) continue;
                 Debug.Log($"Travel gear sprint={sprint} satchel swing={swing:F2} deg shield/bag={shieldGap:F3} m sheath/bag={beltGap:F3} m");
                 Assert.That(swing, Is.InRange(0.2f, 34f), "The satchel should swing relative to its loops at steady speed.");
             }
@@ -131,8 +157,15 @@ namespace Zeldexile.Tests
             while (combat.ClipRunning) { yield return null; Sample(); }
             Assert.That(combat.Sword, Is.EqualTo(PlayerCombat.SwordState.Sheathed));
             Assert.That(Vector3.Angle(grip.TransformVector(weapon), sheath.forward), Is.LessThan(8f), "Weapon misses the scabbard axis.");
+            Debug.Log($"Travel gear: hilt off its seat {seatError * 1000f:F2} mm, drift off the hips {drift * 1000f:F2} mm, out to the hand {met * 1000f:F0} mm, satchel {satchel}");
             Assert.That(seatError, Is.LessThan(0.005f), "Hilt does not seat at the mouth.");
             Assert.That(drift, Is.LessThan(0.01f), "A belt attachment slipped off the hips.");
+            if (!satchel)
+            {
+                Assert.That(met, Is.GreaterThan(0.02f), "The scabbard does not come out to the hand.");
+                yield break;
+            }
+
             Assert.That(bagStep, Is.LessThan(8f), "Satchel snapped between adjacent frames.");
             Assert.That(shieldGap, Is.GreaterThan(0.23f), "Shield centre too close to the pouch.");
             Assert.That(beltGap, Is.GreaterThan(0.21f), "Pouch and scabbard occupy the same hip.");

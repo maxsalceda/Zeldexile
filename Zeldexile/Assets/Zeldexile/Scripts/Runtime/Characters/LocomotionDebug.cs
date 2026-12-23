@@ -7,7 +7,7 @@ using Zeldexile.UI;
 namespace Zeldexile.Characters
 {
     /// <summary>
-    /// F8 or -zxlocdebug. Measures the rendered joints after DirectLayer and foot placement.
+    /// F3 or -zxlocdebug. Measures the rendered joints after DirectLayer and foot placement.
     /// It never feeds its measurements back into the motor or the pose.
     /// </summary>
     [DefaultExecutionOrder(1400)]
@@ -51,7 +51,7 @@ namespace Zeldexile.Characters
         {
             var kb = Keyboard.current;
             if (kb == null) return;
-            if (kb.f8Key.wasPressedThisFrame)
+            if (kb.f3Key.wasPressedThisFrame)
             {
                 _visible = !_visible;
                 if (!_visible) Release();
@@ -466,7 +466,7 @@ namespace Zeldexile.Characters
             float x = (_width - 710f) / 2;
             Box(x, _height - 44f, 710f, 32f, Panel);
             Text(x + 10, _height - 39f, "F4 +1 quadro   F5 Pausa   F6 0,25×   F7 Vista", Color.white, true);
-            Text(x + 380, _height - 39f, "F8  Sair    '  Estados e clipes    F10  HUD", Color.white, true);
+            Text(x + 380, _height - 39f, "F3  Sair    '  Estados e clipes    F10  HUD", Color.white, true);
         }
 
         private void FootPanel(Foot foot, string side, Color color, float phase, float y,

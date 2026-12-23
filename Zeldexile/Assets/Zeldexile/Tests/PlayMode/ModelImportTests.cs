@@ -47,14 +47,14 @@ namespace Zeldexile.Tests
         }
 
         [Test]
-        public void SkinnedHeroStandsOnTheRigConventions()
+        public void SkinnedHeroStandsOnTheRigConventions([Values(HeroRunway.Kaya, HeroRunway.Meshy)] string model)
         {
-            Assert.That(ModelLibrary.Has("Skinned/heroi_meshy"), Is.True, "Missing Resources/Models/Skinned/heroi_meshy.fbx.");
-            var holder = new GameObject("Teste herói Meshy");
-            var rig = CharacterRig.Build(holder.transform, RigStyle.Hero);
+            Assert.That(ModelLibrary.Has("Skinned/" + model), Is.True, $"Missing Resources/Models/Skinned/{model}.fbx.");
+            var holder = new GameObject("Teste herói com pele");
+            var rig = CharacterRig.Build(holder.transform, HeroRunway.Style(model));
             try
             {
-                Assert.That(rig.GetComponentInChildren<SkinnedMeshRenderer>(), Is.Not.Null, "The hero should be the skinned Meshy model.");
+                Assert.That(rig.GetComponentInChildren<SkinnedMeshRenderer>(), Is.Not.Null, "The hero should be the skinned model.");
                 Assert.That(rig.ArmR.position.x, Is.GreaterThan(rig.ArmL.position.x), "Right arm must be on +X.");
                 Assert.That(rig.LegR.position.x, Is.GreaterThan(rig.LegL.position.x), "Right leg must be on +X.");
                 Assert.That(rig.Head.position.y, Is.GreaterThan(rig.Chest.position.y));

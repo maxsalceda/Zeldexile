@@ -84,7 +84,9 @@ namespace Zeldexile.World.Region
         private static readonly Color Sand = new Color(0.90f, 0.83f, 0.60f);
         private static readonly Color SandWet = new Color(0.74f, 0.67f, 0.48f);
         private static readonly Color LakeBedShallow = new Color(0.78f, 0.72f, 0.52f);
-        private static readonly Color LakeBedDeep = new Color(0.36f, 0.42f, 0.32f);
+        private static readonly Color LakeBedDeep = new Color(0.46f, 0.50f, 0.36f);
+        private static readonly Color LakeSilt = new Color(0.66f, 0.63f, 0.49f);
+        private static readonly Color LakeAbyss = new Color(0.40f, 0.44f, 0.46f);
         private static readonly Color StreamBed = new Color(0.66f, 0.62f, 0.50f);
         private static readonly Color RockDark = new Color(0.58f, 0.60f, 0.62f);
         private static readonly Color Mud = new Color(0.48f, 0.44f, 0.30f);
@@ -101,7 +103,12 @@ namespace Zeldexile.World.Region
             {
                 var depth = Mathf.Clamp01(-h / 5f);
                 var bed = Color.Lerp(LakeBedShallow, LakeBedDeep, depth);
-                return WithRock(Vary(Color.Lerp(bed, RockDark, s.RockyShore * 0.5f), hash, 0.08f), 0f);
+                bed = Color.Lerp(bed, RockDark, s.RockyShore * 0.5f * (1f - Mathf.InverseLerp(4f, 12f, -h)));
+                // Pale silt settles on the open floor and turns grey in the chasms; the drop-offs are bare stone.
+                bed = Color.Lerp(bed, LakeSilt, Mathf.InverseLerp(12f, 21f, -h));
+                bed = Color.Lerp(bed, LakeAbyss, Mathf.InverseLerp(26f, 37f, -h));
+                var wall = Mathf.InverseLerp(0.87f, 0.72f, normalY + (hash - 0.5f) * 0.06f) * Mathf.InverseLerp(1.4f, 3f, -h);
+                return WithRock(Vary(bed, hash, 0.08f), wall);
             }
 
             if (s.Water == WaterKind.Stream) return WithRock(Vary(Color.Lerp(StreamBed, RockDark, hash * 0.5f), hash, 0.1f), 0f);

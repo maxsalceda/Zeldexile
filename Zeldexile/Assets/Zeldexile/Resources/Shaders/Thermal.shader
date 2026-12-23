@@ -20,6 +20,8 @@ Shader "Zeldexile/Thermal"
             #pragma multi_compile_instancing
             #include "UnityCG.cginc"
             #include "Atmosphere.cginc"
+            #include "Matter.cginc"
+            #include "Fire.cginc"
 
             UNITY_INSTANCING_BUFFER_START(Thermal)
                 UNITY_DEFINE_INSTANCED_PROP(float, _Birth)
@@ -85,13 +87,12 @@ Shader "Zeldexile/Thermal"
                     float rise = smoothstep(0.0, 0.19 + 0.17 * noise, time);
                     float neck = sin(wave - h * 7.0);
                     float2 curl = float2(neck, cos(wave * 0.78 - h * 6.2));
-                    float taper = (0.74 + 0.30 * sin(5.1 * h) - 0.56 * h * h) * (1.0 + 0.23 * neck);
                     p.y += span * sy * h * rise * (1.0 + h * pulse);
                     p.xz += (curl * 0.115 + breeze * h * (0.8 + gust) + spread * 0.29) * (h * rise * span * sx);
-                    p += right * side * (width * sx * max(0.018, taper));
+                    p += right * side * (width * sx * (1.85 + 0.25 * neck));
                     // Keep a sliver of the hot base visible to an overhead glider.
                     p += up * h * rise * (0.22 * sy * abs(UNITY_MATRIX_V[2].y));
-                    o.uv.w = neck + (fuel - 0.5) * 1.3;
+                    o.uv.w = phase * 6.28318 + fuel * 2.0;
                 }
                 else if (kind < 1.5)
                 {
@@ -169,20 +170,8 @@ Shader "Zeldexile/Thermal"
                 half opacity = 1.0;
                 if (kind < 0.5)
                 {
-                    // Painted bands of heat. A cut-in off the centerline splits
-                    // the lemon core and travels with the curling silhouette.
-                    half edge = abs(x);
-                    half notch = 1.0 - smoothstep(0.0, 0.32, abs(x + 0.27 + 0.20 * i.uv.w));
-                    half root = h - 0.135 * edge * edge + 0.047 * x * i.uv.w;
-                    half heat = 0.96 - h * 0.79 - edge * edge * 0.58 + 0.083 * i.uv.w;
-                    heat -= 0.20 * notch * smoothstep(0.16, 0.54, h);
-                    heat -= 0.56 * (1.0 - smoothstep(0.0,0.29,root));
-                    col = lerp(half3(0.96,0.135,0.009), half3(1.0,0.49,0.019), smoothstep(0.10,0.34,heat));
-                    col = lerp(col, half3(1.0,0.81,0.115), smoothstep(0.46,0.55,heat));
-                    col = lerp(col, half3(1.0,0.965,0.53), smoothstep(0.70,0.79,heat));
-                    alpha *= (1.0 - smoothstep(0.71,1.0,edge)) * (1.0 - smoothstep(0.74,1.0,h));
-                    alpha *= smoothstep(-0.018,0.19,root) * (0.65 + 0.31 * saturate(heat));
-                    opacity = 0.905;
+                    float4 fire = ZxFire(float2(x, h), i.uv.w, 1.0, _Time.y);
+                    return fire * (alpha * ZxSoftMeeting(i.pos, 0.12));
                 }
                 else if (kind > 3.5 && kind < 4.5)
                 {

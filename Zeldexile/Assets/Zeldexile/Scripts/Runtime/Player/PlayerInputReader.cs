@@ -17,7 +17,7 @@ namespace Zeldexile.Player
             Time.captureFramerate > 0 ? Time.captureDeltaTime : Time.unscaledDeltaTime;
 
         /// <summary>Fixed keys. The six skill keys and the two flask keys are the ones the player may change.</summary>
-        public const Key GuardKey = Key.R, InteractKey = Key.F, ThrowKey = Key.G, SkillsKey = Key.K;
+        public const Key GuardKey = Key.R, InteractKey = Key.F, ThrowKey = Key.G, SkillsKey = Key.K, GearKey = Key.I, JournalKey = Key.J;
 
         private static readonly int[] DefaultKeys =
         {
@@ -54,8 +54,8 @@ namespace Zeldexile.Player
             {
                 case Key.W: case Key.A: case Key.S: case Key.D: case Key.V: case Key.C: case Key.X: case Key.H:
                 case Key.M: case Key.Space: case Key.LeftShift: case Key.LeftCtrl: case Key.LeftAlt: case Key.Tab:
-                case Key.Escape: case Key.F10: case Key.Backquote: case Key.Quote:
-                case GuardKey: case InteractKey: case ThrowKey: case SkillsKey:
+                case Key.Escape: case Key.F3: case Key.F8: case Key.F10: case Key.Backquote: case Key.Quote:
+                case GuardKey: case InteractKey: case ThrowKey: case SkillsKey: case GearKey: case JournalKey:
                     return true;
                 default: return false;
             }
@@ -117,6 +117,10 @@ namespace Zeldexile.Player
         public bool ManaFlaskPressed { get; private set; }
         /// <summary>Opens or closes the skill screen; read even while a menu blocks the game.</summary>
         public bool SkillsPressed { get; private set; }
+        /// <summary>Opens and closes the equipment screen, also while it is open.</summary>
+        public bool GearPressed { get; private set; }
+        /// <summary>J: what the villagers asked.</summary>
+        public bool JournalPressed { get; private set; }
         /// <summary>Right button / right trigger held: bow aim (with a bow, after a short hold); in the air this also slows time.</summary>
         public bool BowAimHeld { get; private set; }
         /// <summary>Right button / right trigger pressed and released this frame: a tap is a sword attack.</summary>
@@ -131,7 +135,13 @@ namespace Zeldexile.Player
         private bool _loose;
         /// <summary>Shield up (and target lock while held).</summary>
         public bool GuardHeld { get; private set; }
+        /// <summary>The guard button went down this frame: the lock answers at once, before the shield.</summary>
         public bool LockPressed { get; private set; }
+        /// <summary>The guard button came up; <see cref="LockTapped"/> tells a tap from a hold.</summary>
+        public bool LockReleased { get; private set; }
+        public bool LockTapped { get; private set; }
+        /// <summary>A flick of the mouse or of the right stick to the left (-1) or to the right (+1).</summary>
+        public int LockShift { get; private set; }
         public bool DodgePressed { get; private set; }
         /// <summary>Crouch toggle: left Ctrl, or the left stick pressed in.</summary>
         public bool CrouchPressed { get; private set; }
@@ -147,6 +157,17 @@ namespace Zeldexile.Player
         /// <summary>While a menu is open, gameplay input is suppressed.</summary>
         public bool GameplayBlocked { get; set; }
 
+        /// <summary>The player is writing in the developer console: letters open no menu.</summary>
+        internal bool Typing { get; set; }
+
+        /// <summary>The free camera is on: only moving, looking and the run button are read, plus <see cref="Lift"/>.</summary>
+        public bool Flying { get; internal set; }
+        /// <summary>Free camera up (+1, Space) or down (-1, Ctrl).</summary>
+        internal float Lift { get; private set; }
+        /// <summary>In the water: up (+1, the jump button held) or down (-1, the crouch button held).</summary>
+        public float Rise { get; private set; }
+        public static float ScriptedLift;
+
         public bool FocusHeld => BowAimHeld;
 
         /// <summary>Build checks (BuildCapture "-zxwalk"): a stick held by script instead of the devices.</summary>
@@ -156,13 +177,19 @@ namespace Zeldexile.Player
         public static bool ScriptedHeavyPress;
         /// <summary>One-frame scripted basic swing and sheathe press (consumed when read).</summary>
         public static bool ScriptedAttackPress, ScriptedSheathePress;
+        /// <summary>One-frame scripted press of the use key (consumed when read).</summary>
+        public static bool ScriptedInteractPress;
         /// <summary>One-frame scripted rune cast (consumed when read), or -1.</summary>
         public static int ScriptedRune = -1;
         /// <summary>Scripted camera look, added every frame while set.</summary>
         public static Vector2 ScriptedLook;
 
-        private float _guardHeldSince = -1f;
-        private bool _guardTapConsumed;
+        private const float GuardTap = 0.22f;
+        /// <summary>Seconds the guard button has been down, or -1.</summary>
+        private float _guardHeld = -1f;
+        // Mouse travel of the last instants (counts), and whether each device settled since its last flick.
+        private float _sweep, _tilt, _calm;
+        private bool _sweepReady = true, _stickReady = true;
 
         private void Update()
         {
@@ -174,10 +201,10 @@ namespace Zeldexile.Player
             var look = Vector2.zero;
             var zoom = 0f;
             bool sprint = false, jump = false, attack = false, throwIt = false, interact = false, rune = false;
-            bool bowAim = false, guardDown = false, guardReleased = false, dodge = false, menu = false, crouch = false;
+            bool bowAim = false, guardDown = false, dodge = false, menu = false, crouch = false;
             bool heavy = false, aimDown = false, aimUp = false, sheathe = false, loose = false;
             bool lifeFlask = false, manaFlask = false, middleTaken = false;
-            int runeCast = -1, cycle = 0;
+            int runeCast = -1, cycle = 0, shift = 0;
 
             for (var i = 0; i < SkillBar.Slots; i++)
             {
@@ -225,8 +252,7 @@ namespace Zeldexile.Player
                 throwIt |= kb[ThrowKey].wasPressedThisFrame;
                 interact |= kb[InteractKey].wasPressedThisFrame;
                 menu |= kb.tabKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame;
-                guardDown |= kb[GuardKey].isPressed;
-                guardReleased |= kb[GuardKey].wasReleasedThisFrame;
+                guardDown |= kb[GuardKey].isPressed || kb[GuardKey].wasPressedThisFrame;
                 dodge |= kb.leftAltKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame;
                 crouch |= kb.leftCtrlKey.wasPressedThisFrame;
                 sheathe |= kb.xKey.wasPressedThisFrame;
@@ -234,7 +260,22 @@ namespace Zeldexile.Player
 
             if (mouse != null)
             {
-                look += mouse.delta.ReadValue() * 0.1f;
+                var travel = mouse.delta.ReadValue();
+                look += travel * 0.1f;
+                // A quick sweep to one side counts once; turning the view slowly never does.
+                var fade = Mathf.Exp(-9f * PresentationDelta);
+                _sweep = _sweep * fade + travel.x;
+                _tilt = _tilt * fade + travel.y;
+                // The next one has to wait for the hand to rest: on its way back it would undo the change.
+                _calm = Mathf.Abs(travel.x) < 300f * PresentationDelta ? _calm + PresentationDelta : 0f;
+                if (_calm > 0.05f) _sweepReady = true;
+                if (_sweepReady && Mathf.Abs(_sweep) > 150f && Mathf.Abs(_sweep) > 1.3f * Mathf.Abs(_tilt))
+                {
+                    _sweepReady = false;
+                    shift = _sweep > 0f ? 1 : -1;
+                    _sweep = _tilt = 0f;
+                }
+
                 // One notch = 1. The Input System normalises the wheel to [-1, 1] by default (Scroll Delta Behavior
                 // "Uniform Across All Platforms"); with the platform range instead, Windows reports 120 per notch.
                 var wheel = mouse.scroll.ReadValue().y;
@@ -242,8 +283,7 @@ namespace Zeldexile.Player
                 // The wheel button is a second guard, unless a skill or a flask took it.
                 if (!middleTaken)
                 {
-                    guardDown |= mouse.middleButton.isPressed;
-                    guardReleased |= mouse.middleButton.wasReleasedThisFrame;
+                    guardDown |= mouse.middleButton.isPressed || mouse.middleButton.wasPressedThisFrame;
                 }
             }
 
@@ -257,6 +297,12 @@ namespace Zeldexile.Player
                 {
                     zoom += stick.y * dt * 4f;
                     stick.y = 0f;
+                }
+                else if (Mathf.Abs(stick.x) < 0.35f) _stickReady = true;
+                else if (_stickReady && Mathf.Abs(stick.x) > 0.72f && Mathf.Abs(stick.x) > 1.3f * Mathf.Abs(stick.y))
+                {
+                    _stickReady = false;
+                    shift = stick.x > 0f ? 1 : -1;
                 }
 
                 // A stick gives a rate, unlike the mouse which gives a delta.
@@ -275,8 +321,7 @@ namespace Zeldexile.Player
                 }
                 aimUp |= pad.rightTrigger.wasReleasedThisFrame;
                 rune |= pad.leftTrigger.wasPressedThisFrame;
-                guardDown |= pad.leftShoulder.isPressed;
-                guardReleased |= pad.leftShoulder.wasReleasedThisFrame;
+                guardDown |= pad.leftShoulder.isPressed || pad.leftShoulder.wasPressedThisFrame;
                 menu |= pad.startButton.wasPressedThisFrame;
                 crouch |= pad.leftStickButton.wasPressedThisFrame;
                 sheathe |= pad.selectButton.wasPressedThisFrame;
@@ -286,42 +331,53 @@ namespace Zeldexile.Player
                 manaFlask |= pad.dpad.down.wasPressedThisFrame;
             }
 
-            // Guard button: a quick tap toggles the lock, holding it raises the shield (and locks on).
-            var lockOn = false;
-            if (guardDown)
-            {
-                if (_guardHeldSince < 0f)
-                {
-                    _guardHeldSince = Time.unscaledTime;
-                    _guardTapConsumed = false;
-                }
-            }
-
-            if (guardReleased)
-            {
-                if (_guardHeldSince >= 0f && Time.unscaledTime - _guardHeldSince < 0.22f && !_guardTapConsumed) lockOn = true;
-                _guardHeldSince = -1f;
-            }
-
-            var guardHeld = guardDown && _guardHeldSince >= 0f && Time.unscaledTime - _guardHeldSince >= 0.22f;
+            // Guard button: the press locks on at once, a tap keeps it or lets go of it, holding it raises the shield.
+            var lockOn = guardDown && _guardHeld < 0f;
+            if (lockOn) _guardHeld = 0f;
+            else if (_guardHeld >= 0f) _guardHeld += PresentationDelta;
+            var letGo = !guardDown && _guardHeld >= 0f;
+            var tapped = letGo && _guardHeld < GuardTap;
+            var guardHeld = guardDown && _guardHeld >= GuardTap;
+            if (letGo) _guardHeld = -1f;
 
             MenuPressed = menu;
             MapPressed = kb != null && kb.mKey.wasPressedThisFrame;
             SkillsPressed = kb != null && kb[SkillsKey].wasPressedThisFrame;
-            if (GameplayBlocked)
+            GearPressed = kb != null && kb[GearKey].wasPressedThisFrame;
+            JournalPressed = kb != null && kb[JournalKey].wasPressedThisFrame;
+            if (Typing) MenuPressed = MapPressed = SkillsPressed = GearPressed = JournalPressed = false;
+            Lift = Rise = 0f;
+            if (GameplayBlocked || Flying)
             {
                 Move = Vector2.zero;
                 Look = Vector2.zero;
                 Zoom = 0f;
                 Sprint = JumpPressed = AttackPressed = ThrowPressed = InteractPressed = RunePressed = false;
+                // With a screen open the button is as good as let go of; still down when it closes, it counts as pressed again.
+                LockReleased = letGo || _guardHeld >= 0f;
+                LockTapped = false;
+                _guardHeld = -1f;
+                LockShift = 0;
                 BowAimHeld = GuardHeld = LockPressed = DodgePressed = CrouchPressed = HeavyPressed = AimPressed = AimReleased = SheathePressed = false;
                 LifeFlaskPressed = ManaFlaskPressed = _loose = false;
                 RuneCastPressed = -1;
                 RuneCycle = 0;
+                if (GameplayBlocked) return;
+                Move = Vector2.ClampMagnitude(ScriptedMove ?? move, 1f);
+                Look = look + ScriptedLook;
+                Sprint = sprint || ScriptedSprint;
+                Lift = ScriptedLift;
+                if (kb != null) Lift += (kb.spaceKey.isPressed ? 1f : 0f) - (kb.leftCtrlKey.isPressed ? 1f : 0f);
+                if (pad != null) Lift += (pad.rightShoulder.isPressed ? 1f : 0f) - (pad.leftShoulder.isPressed ? 1f : 0f);
+                Lift = Mathf.Clamp(Lift, -1f, 1f);
                 return;
             }
 
             CrouchPressed = crouch;
+            var rise = ScriptedLift;
+            if (kb != null) rise += (kb.spaceKey.isPressed ? 1f : 0f) - (kb.leftCtrlKey.isPressed ? 1f : 0f);
+            if (pad != null) rise += (pad.buttonNorth.isPressed ? 1f : 0f) - (pad.leftStickButton.isPressed ? 1f : 0f);
+            Rise = Mathf.Clamp(rise, -1f, 1f);
             if (ScriptedMove.HasValue) move = ScriptedMove.Value;
             sprint |= ScriptedSprint;
             look += ScriptedLook;
@@ -339,7 +395,8 @@ namespace Zeldexile.Player
             ScriptedJump = false;
             AttackPressed = attack;
             ThrowPressed = throwIt;
-            InteractPressed = interact;
+            InteractPressed = interact || ScriptedInteractPress;
+            ScriptedInteractPress = false;
             RunePressed = rune;
             RuneCastPressed = ScriptedRune >= 0 ? ScriptedRune : runeCast;
             ScriptedRune = -1;
@@ -353,6 +410,9 @@ namespace Zeldexile.Player
             AimReleased = aimUp;
             GuardHeld = guardHeld;
             LockPressed = lockOn;
+            LockReleased = letGo;
+            LockTapped = tapped;
+            LockShift = shift;
             DodgePressed = dodge;
             SheathePressed = sheathe;
         }

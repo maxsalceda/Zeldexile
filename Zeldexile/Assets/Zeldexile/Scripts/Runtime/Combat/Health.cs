@@ -22,12 +22,16 @@ namespace Zeldexile.Combat
         public bool IsFrozen => Time.time < _frozenUntil;
         public bool IsBurning => Time.time < _burningUntil;
         public bool IsShocked => Time.time < _shockedUntil;
-        public bool IsInvulnerable => Time.time < _invulnerableUntil;
+        public bool IsInvulnerable => Untouchable || Time.time < _invulnerableUntil;
+        /// <summary>Hidden by the developer free camera: nothing harms it and creatures do not see it.</summary>
+        public bool Untouchable { get; set; }
 
         /// <summary>Armor points subtracted from every hit that is not fixed damage.</summary>
         public int Defense { get; set; }
         /// <summary>Fireproof armor or elixir: never catches fire.</summary>
         public bool Fireproof { get; set; }
+        /// <summary>How far its steps are heard: 1 as anybody, less with quiet clothes.</summary>
+        public float Loudness { get; set; } = 1f;
         /// <summary>Unfreezable set bonus.</summary>
         public bool Unfreezable { get; set; }
 
@@ -77,6 +81,21 @@ namespace Zeldexile.Combat
             _frozenUntil = _burningUntil = _shockedUntil = 0f;
         }
 
+        /// <summary>Life as it was in a saved journey, never empty.</summary>
+        internal void Restore(float current, float temporary)
+        {
+            Revive();
+            Current = Mathf.Clamp(current, 1f, max);
+            AddTemporary(temporary);
+        }
+
+        /// <summary>Already defeated when the journey was saved: nobody hears about it again.</summary>
+        internal void StayDead()
+        {
+            IsDead = true;
+            Current = Temporary = 0f;
+        }
+
         /// <summary>
         /// Applies a hit. Defense is subtracted unless <paramref name="fixedDamage"/> (fire, falls, cold,
         /// lasers). Elements add their status: ice freezes, fire burns, lightning shocks.
@@ -105,9 +124,29 @@ namespace Zeldexile.Combat
             }
         }
 
+        /// <summary>
+        /// Life drunk by a creature that clings: no armor, no flinch and no status, only the loss (temporary points
+        /// first, then the energy shield, then life). Returns what was taken.
+        /// </summary>
+        public float Drain(float amount)
+        {
+            if (IsDead || amount <= 0f || IsInvulnerable) return 0f;
+            var before = Temporary + Ward.Current + Current;
+            var fromTemporary = Mathf.Min(Temporary, amount);
+            Temporary -= fromTemporary;
+            Current = Mathf.Max(0f, Current - Ward.Absorb(amount - fromTemporary));
+            if (Current <= 0f && Temporary <= 0f)
+            {
+                IsDead = true;
+                Died?.Invoke(this);
+            }
+
+            return before - (Temporary + Ward.Current + Current);
+        }
+
         private void Update()
         {
-            if (IsDead) return;
+            if (IsDead || Untouchable) return;
             Ward.Tick(Time.deltaTime);
             if (!IsBurning) return;
             // Burning: one quarter heart every half second, ignoring armor.

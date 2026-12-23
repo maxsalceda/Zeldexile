@@ -13,7 +13,15 @@ namespace Zeldexile.Domain
         Elite,
         Giant,
         Golem,
-        Sentinel
+        Sentinel,
+        /// <summary>Goblin do Mato: the first creature of the entrance valley.</summary>
+        Goblin,
+        /// <summary>Bugio Ruivo: the howler of the woods. It calls every creature around and throws pine cones.</summary>
+        Bugio,
+        /// <summary>Geleca do Aguapé: the slime of the shores. Water held together by daylight; gone at night.</summary>
+        Slime,
+        /// <summary>Mapinguari: the one-eyed stone knight that guards the top of the northern mesa. The great boss of the valley.</summary>
+        Mapinguari
     }
 
     /// <summary>Red → blue → black → silver: HP ×3 per step; the tier also sets the weapon carried.</summary>
@@ -36,7 +44,11 @@ namespace Zeldexile.Domain
             { EnemyFamily.Elite, new[] { 1500, 2250, 3000, 3000 } },
             { EnemyFamily.Giant, new[] { 500, 700, 900, 900 } },
             { EnemyFamily.Golem, new[] { 250, 600, 750, 750 } },
-            { EnemyFamily.Sentinel, new[] { 1200, 1200, 1200, 1200 } }
+            { EnemyFamily.Sentinel, new[] { 1200, 1200, 1200, 1200 } },
+            { EnemyFamily.Goblin, new[] { 14, 42, 120, 360 } },
+            { EnemyFamily.Bugio, new[] { 30, 90, 270, 810 } },
+            { EnemyFamily.Slime, new[] { 9, 27, 81, 243 } },
+            { EnemyFamily.Mapinguari, new[] { 12000, 18000, 24000, 30000 } }
         };
 
         private static readonly Dictionary<EnemyFamily, int[]> Attack = new Dictionary<EnemyFamily, int[]>
@@ -48,7 +60,11 @@ namespace Zeldexile.Domain
             { EnemyFamily.Elite, new[] { 24, 36, 48, 48 } },
             { EnemyFamily.Giant, new[] { 20, 26, 32, 32 } },
             { EnemyFamily.Golem, new[] { 16, 24, 24, 24 } },
-            { EnemyFamily.Sentinel, new[] { 60, 60, 60, 60 } }
+            { EnemyFamily.Sentinel, new[] { 60, 60, 60, 60 } },
+            { EnemyFamily.Goblin, new[] { 3, 8, 16, 30 } },
+            { EnemyFamily.Bugio, new[] { 5, 12, 22, 38 } },
+            { EnemyFamily.Slime, new[] { 2, 6, 12, 22 } },
+            { EnemyFamily.Mapinguari, new[] { 340, 380, 420, 460 } }
         };
 
         public static int HealthOf(EnemyFamily family, EnemyTier tier) => Health[family][(int)tier];
@@ -63,9 +79,12 @@ namespace Zeldexile.Domain
         {
             switch (family)
             {
+                case EnemyFamily.Goblin:
+                case EnemyFamily.Slime:
                 case EnemyFamily.Grunt: return 1;
                 case EnemyFamily.Brute:
                 case EnemyFamily.Agile:
+                case EnemyFamily.Bugio:
                 case EnemyFamily.Scout: return 2;
                 case EnemyFamily.Giant:
                 case EnemyFamily.Golem: return 6;
@@ -85,6 +104,10 @@ namespace Zeldexile.Domain
                 case EnemyFamily.Elite: return "Juba de Ferro";
                 case EnemyFamily.Giant: return "Gigante";
                 case EnemyFamily.Golem: return "Golem de pedra";
+                case EnemyFamily.Goblin: return "Goblin do Mato";
+                case EnemyFamily.Bugio: return "Bugio Ruivo";
+                case EnemyFamily.Slime: return "Geleca do Aguapé";
+                case EnemyFamily.Mapinguari: return "Mapinguari";
                 default: return "Sentinela";
             }
         }
@@ -98,6 +121,13 @@ namespace Zeldexile.Domain
                 case EnemyTier.Silver: return "prateado";
                 default: return "vermelho";
             }
+        }
+
+        /// <summary>Archers read by their own name: "Goblin arqueiro".</summary>
+        public static string ArcherName(EnemyFamily family, EnemyTier tier)
+        {
+            var name = family == EnemyFamily.Goblin ? "Goblin arqueiro" : FamilyName(family) + " arqueiro";
+            return tier == EnemyTier.Red ? name : $"{name} {TierName(tier)}";
         }
 
         public static string DisplayName(EnemyFamily family, EnemyTier tier) =>
@@ -127,6 +157,23 @@ namespace Zeldexile.Domain
             if (count >= KillCap) return;
             _kills[family] = count + 1;
             Points += EnemyStats.ScalePoints(family);
+        }
+
+        /// <summary>Back to a saved journey: the points follow from the creatures defeated.</summary>
+        public void Restore(IEnumerable<SavedCount> kills)
+        {
+            _kills.Clear();
+            Points = 0;
+            foreach (var k in kills)
+                if (Saved.TryName(k.id, out EnemyFamily family))
+                    for (var i = 0; i < Math.Min(KillCap, k.count); i++) RegisterKill(family);
+        }
+
+        public List<SavedCount> Save()
+        {
+            var saved = new List<SavedCount>();
+            foreach (var pair in _kills) saved.Add(new SavedCount(pair.Key.ToString(), pair.Value));
+            return saved;
         }
 
         public int Kills(EnemyFamily family) => _kills.TryGetValue(family, out var c) ? c : 0;

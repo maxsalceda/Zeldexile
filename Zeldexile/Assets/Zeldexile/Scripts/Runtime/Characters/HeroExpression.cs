@@ -3,8 +3,8 @@ using Zeldexile.Player;
 
 namespace Zeldexile.Characters
 {
-    /// <summary>Facial acting on the Meshy hero. The jaw has its own deformation, while
-    /// the eyelids, brows, irises and lips follow the face in bind space.</summary>
+    /// <summary>Facial acting of the hero. The jaw has its own deformation (a shape or a bone), while the eyelids,
+    /// brows, irises and lips are drawn by the face's shader (HeroExpression.cginc, KayaFace.cginc).</summary>
     [DefaultExecutionOrder(1210)]
     public sealed class HeroExpression : MonoBehaviour
     {
@@ -14,6 +14,11 @@ namespace Zeldexile.Characters
         private static readonly int Exposure = Shader.PropertyToID("_ZxExposure");
         private const string JawShape = "JawOpen";
         private int _jaw = -1;
+        /// <summary>The jaw as a bone (Kaya), when the mesh has no jaw shape: where it rests and what it turns about.</summary>
+        private Transform _jawBone;
+        private Quaternion _jawRest;
+        private Vector3 _jawAxis;
+        private const float JawTurn = 5.3f;
         private float _breath, _flush, _opening, _squeeze, _arch;
         private MaterialPropertyBlock _properties;
         private SkinnedMeshRenderer _skin;
@@ -26,12 +31,47 @@ namespace Zeldexile.Characters
         private bool _flinching;
         private float _prayer;
 
+        /// <summary>An expression held still for a photograph (blink, look x, look y, effort) and (mouth, brow, squeeze, flush); null acts.</summary>
+        internal (Vector4 Face, Vector4 Acting)? Held;
+
+        /// <summary>The other output: a face with shapes and eyeballs of its own. Null where the shader draws it.</summary>
+        private ModelledFace _modelled;
+        internal ModelledFace Modelled => _modelled;
+        /// <summary>A modelled face held still for a photograph, shape by shape; null acts.</summary>
+        internal FaceHold HeldFace;
+
+        /// <summary>A mood that crosses a modelled face and passes, half a smile at 0.5. A drawn face has none.</summary>
+        public void Feel(Domain.Mood mood, float seconds, float share = 1f) => _modelled?.Feel(mood, seconds, share);
+
         public static void Fit(CharacterRig rig, SkinnedMeshRenderer skin)
         {
             if (rig.Head == null) return;
             var face = skin.gameObject.AddComponent<HeroExpression>();
             face._head = rig.Head;
             face._skin = skin;
+        }
+
+        /// <summary>A face whose jaw is a bone. Call at the bind pose, with the visual standing at the origin.</summary>
+        internal static void Fit(CharacterRig rig, SkinnedMeshRenderer skin, Transform jaw)
+        {
+            Fit(rig, skin);
+            var face = skin.GetComponent<HeroExpression>();
+            if (face == null || jaw == null) return;
+            face._jawBone = jaw;
+            face._jawRest = jaw.localRotation;
+            face._jawAxis = jaw.parent.InverseTransformDirection(rig.transform.right).normalized;
+        }
+
+        /// <summary>A modelled face: shapes for the lids, the brows and the mouth, bones for the eyeballs. Call at the bind pose, with the visual standing at the origin.</summary>
+        internal static void FitModelled(CharacterRig rig, SkinnedMeshRenderer skin, KayaRig bones, EyeData[] eyes)
+        {
+            Fit(rig, skin);
+            var face = skin.GetComponent<HeroExpression>();
+            if (face == null) return;
+            face._modelled = ModelledFace.Fit(rig.transform, skin, bones.Renderer(KayaBody.Eyes), bones.Bones, eyes);
+            if (face._modelled == null) Debug.LogError("Rosto: a malha " + skin.name + " veio sem o osso Head; ele fica parado.");
+            else if (!face._modelled.HasEyes) Debug.LogError("Rosto: faltam os ossos LeftEye e RightEye; os olhos ficam parados.");
+            else if (face._modelled.Missing.Count > 0) Debug.LogWarning("Rosto: a malha " + skin.name + " veio sem as formas " + string.Join(", ", face._modelled.Missing) + ".");
         }
 
         // Called on the per-actor copy while its bind-space portrait is available.
@@ -69,6 +109,19 @@ namespace Zeldexile.Characters
         private void LateUpdate()
         {
             if (_head == null || _skin == null) return;
+            if (_modelled != null && (HeldFace != null || Held.HasValue))
+            {
+                _modelled.Hold(HeldFace ?? Translate(Held.Value.Face, Held.Value.Acting));
+                return;
+            }
+
+            if (Held.HasValue)
+            {
+                Open(Held.Value.Acting.x);
+                Show(Held.Value.Face, Held.Value.Acting);
+                return;
+            }
+
             var dt = Mathf.Min(0.1f, Time.deltaTime);
             _t += dt;
             var rain = Shader.GetGlobalFloat(Exposure);
@@ -99,7 +152,7 @@ namespace Zeldexile.Characters
             if (active) goal += _actor.EyeLead;
             if (_targeting != null && _targeting.Target != null)
             {
-                var delta = _targeting.Target.transform.position + Vector3.up * 1.18f - _head.position;
+                var delta = PlayerTargeting.Chest(_targeting.Target) + Vector3.up * 0.18f - _head.position;
                 var dir = _head.InverseTransformDirection(delta.normalized);
                 goal = new Vector2(dir.x * 3.25f, dir.y * 3.2f);
             }
@@ -148,7 +201,7 @@ namespace Zeldexile.Characters
             var inhale = 0.5f - 0.5f * Mathf.Cos(_breath);
             float opening = _flush * (0.20f + 0.48f * inhale);
             if (active && _actor.ActionPlaying && _actor.CurrentAction is ActionKind.SlashHeavy
-                or ActionKind.SlashLight or ActionKind.Thrust or ActionKind.Kick or ActionKind.ClimbJump)
+                or ActionKind.SlashLight or ActionKind.Punch or ActionKind.Thrust or ActionKind.Kick or ActionKind.ClimbJump)
             {
                 float progress = _actor.ActionProgress;
                 opening = Mathf.Max(opening, 0.84f * Smooth(0.18f, 0.47f, progress) * Smooth(0.87f, 0.49f, progress));
@@ -156,7 +209,27 @@ namespace Zeldexile.Characters
             if (aiming || state == Locomotion.Swimming) opening *= 0.20f;
             if (hurt) opening = Mathf.Max(opening, 0.67f);
             _opening = Mathf.Lerp(_opening, opening * (1f - _prayer), 1f - Mathf.Exp(-18f * dt));
-            if (_jaw >= 0) _skin.SetBlendShapeWeight(_jaw, 100f * _opening);
+            if (_modelled != null)
+            {
+                var acting = active && _actor.ActionPlaying && !hurt;
+                var cue = new FaceCue
+                {
+                    Dt = dt, Time = _t, BlinkAge = age, Hurt = hurt, Aiming = aiming, Guarding = active && _actor.Guarding, Intent = intent,
+                    Diving = motion is PlayerMotor { Diving: true }, Acting = acting, Action = acting ? _actor.CurrentAction : ActionKind.None,
+                    Progress = acting ? _actor.ActionProgress : 0f, State = state, Rise = velocity.y, Effort = _effort, Flush = _flush, Inhale = inhale,
+                    Opening = _opening, Rain = rain, Prayer = Mathf.SmoothStep(0f, 1f, _prayer),
+                    Flash = rain > 0.3f && Shader.GetGlobalFloat(Flash) > 0.58f,
+                    Restful = !hurt && !intent && !acting && speed < 0.3f && rain < 0.25f && state == Locomotion.Grounded,
+                    Cosy = active && !intent && (_actor.WarmingHands || _actor.Kneeling && !_actor.Praying),
+                    Glance = _focus, Stray = intent ? 0.08f : Mathf.Lerp(1f, 0.23f, speed / 4f), Lead = active ? _actor.EyeLead : Vector2.zero,
+                };
+                Attend(ref cue);
+                _modelled.Act(cue);
+                if (_modelled.Leapt && !aiming && age > 1.2f) _nextBlink = _t;
+                return;
+            }
+
+            Open(_opening);
 
             float tension = hurt ? 1f : Mathf.Max(aiming ? 0.44f : 0f, rain * 0.78f);
             _squeeze = Mathf.Lerp(_squeeze, tension, 1f - Mathf.Exp(-14f * dt));
@@ -164,9 +237,50 @@ namespace Zeldexile.Characters
             // during prayer and while concentrating on the bow's sightline.
             float lift = (_look.x * 0.91f + 0.16f * Mathf.Sin(_t * 1.41f)) * (1f - _prayer);
             _arch = Mathf.Lerp(_arch, aiming ? 0.16f : lift, 1f - Mathf.Exp(-6.3f * dt));
+            Show(new Vector4(blink, _look.x, _look.y, _effort), new Vector4(_opening, _arch, _squeeze, _flush));
+        }
+
+        /// <summary>What the eyes of a modelled face hold on to, in the order the drawn one looks: who she is locked on, the arrow's aim, what she picks up; then who is talking to her.</summary>
+        private void Attend(ref FaceCue cue)
+        {
+            if (_targeting != null && _targeting.Target != null) cue.Point = PlayerTargeting.Chest(_targeting.Target) + Vector3.up * 0.18f;
+            else if (cue.Aiming) cue.Point = _head.position + _actor.transform.TransformDirection(Quaternion.Euler(_actor.AimPitch, 0f, 0f) * Vector3.forward) * 20f;
+            else if (_actor != null && _actor.Gathering.Active) cue.Point = _actor.Gathering.Focus;
+            else
+            {
+                var village = _targeting != null ? World.Village.VillageLife.Current : null;
+                var other = village != null && village.Talk != null ? village.Talk.Who : null;
+                if (other == null || other.Head == null) return;
+                cue.Point = other.Head.position + Vector3.up * 0.07f;
+                cue.Listening = true;
+                cue.Heard = other.Face != null ? other.Face.Showing : Domain.Mood.Calm;
+            }
+
+            cue.Fixed = true;
+        }
+
+        /// <summary>The nearest a modelled face comes to a drawn one held still.</summary>
+        private static FaceHold Translate(Vector4 face, Vector4 acting)
+        {
+            float effort = Mathf.Max(0f, face.w), ease = Mathf.Max(0f, -face.w);
+            var hold = new FaceHold { Look = new Vector2(18f * face.y, 14f * face.z), Flush = acting.w };
+            foreach (var side in new[] { "Left", "Right" })
+                hold.With("eyeBlink" + side, face.x).With("eyeSquint" + side, Mathf.Clamp01(0.75f * acting.z + 0.15f * effort)).With("browDown" + side, Mathf.Clamp01(0.45f * effort + 0.35f * acting.z))
+                    .With("mouthSmile" + side, 0.2f * ease).With("browOuterUp" + side, Mathf.Clamp01(side == "Left" ? -acting.y : acting.y) * 0.5f);
+            return hold.With("jawOpen", 0.42f * acting.x);
+        }
+
+        private void Open(float mouth)
+        {
+            if (_jaw >= 0) _skin.SetBlendShapeWeight(_jaw, 100f * mouth);
+            else if (_jawBone != null) _jawBone.localRotation = Quaternion.AngleAxis(JawTurn * mouth, _jawAxis) * _jawRest;
+        }
+
+        private void Show(Vector4 face, Vector4 acting)
+        {
             _skin.GetPropertyBlock(_properties);
-            _properties.SetVector(Face, new Vector4(blink, _look.x, _look.y, _effort));
-            _properties.SetVector(Acting, new Vector4(_opening, _arch, _squeeze, _flush));
+            _properties.SetVector(Face, face);
+            _properties.SetVector(Acting, acting);
             _skin.SetPropertyBlock(_properties);
         }
     }

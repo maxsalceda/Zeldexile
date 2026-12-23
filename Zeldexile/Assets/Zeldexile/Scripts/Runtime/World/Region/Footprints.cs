@@ -389,7 +389,7 @@ namespace Zeldexile.World.Region
             _steps.PlayOneShot(Sound(kind), strength * 0.43f);
             if (!wet && AtmosphereController.Current != null)
             {
-                float damp = AtmosphereController.Current.Wetness * (1f - CampfireLook.Shelter(p, Vector2.zero));
+                float damp = AtmosphereController.Current.Wetness * (1f - Mathf.Max(CampfireLook.Shelter(p, Vector2.zero), Indoors.Cover(p + Vector3.up * 0.5f)));
                 if (damp > 0.15f)
                 {
                     // A damp shoe peels off the soil with a short trickle,
@@ -503,7 +503,8 @@ namespace Zeldexile.World.Region
                     Footfall(dodge ? previous : p, dodge ? 0.53f : 0.69f, !dodge);
                 }
             }
-            var swimming = _motor != null && _motor.Current == PlayerMotor.State.Swimming;
+            // A diver leaves no wake: going under and coming back up each count as one splash.
+            var swimming = _motor != null && _motor.Current == PlayerMotor.State.Swimming && !_motor.Diving;
             if (swimming) SwimWake(p);
             else if (_swimming) Shader.SetGlobalVector(Swimmer, Vector4.zero);
             _swimming = swimming;

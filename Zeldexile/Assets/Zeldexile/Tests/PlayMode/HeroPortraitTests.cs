@@ -13,7 +13,7 @@ namespace Zeldexile.Tests
             var root = new GameObject("Hair contours");
             try
             {
-                var rig = CharacterRig.Build(root.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(root.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skin = rig.GetComponentInChildren<HeroLocks>().GetComponent<SkinnedMeshRenderer>();
                 var mesh = skin.sharedMesh;
                 var uv = mesh.uv;
@@ -65,7 +65,7 @@ namespace Zeldexile.Tests
                 var bounds = source.bounds;
                 float mm = 1640f / bounds.size.y;
                 var origin = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z);
-                var rig = CharacterRig.Build(root.transform, RigStyle.Hero);
+                var rig = CharacterRig.Build(root.transform, HeroRunway.Style(HeroRunway.Meshy));
                 var skin = rig.GetComponentInChildren<HeroLocks>().GetComponent<SkinnedMeshRenderer>();
                 var mesh = skin.sharedMesh;
                 Assert.That(mesh, Is.Not.SameAs(source));

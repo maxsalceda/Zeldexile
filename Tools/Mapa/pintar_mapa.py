@@ -398,6 +398,53 @@ def stamp(kind, size, seed):
         d.arc((52, 30, 268, 246), 128, 235, fill=c('fbf4df'), width=13)
         d.ellipse((144, 122, 176, 154), fill=ink)
         d.ellipse((150, 128, 170, 148), fill=c('58cfc6'))
+    elif kind in ('taberna', 'casarao', 'paiol'):
+        roof, lit = {'taberna': ('b8552c', 'e08243'), 'casarao': ('8e3b2c', 'c25a3e'), 'paiol': ('6d5138', '94704b')}[kind]
+        wall, shade = {'taberna': ('cfc6b2', '9c9484'), 'casarao': ('ecc45c', 'b98f3a'), 'paiol': ('a97c50', '7c5836')}[kind]
+        front = [(52, 176), (150, 176), (150, 286), (52, 286)]
+        side = [(150, 176), (276, 160), (276, 262), (150, 286)]
+        d.polygon([(34, 184), (100, 66), (228, 50), (296, 158), (286, 274), (150, 298), (42, 296)], fill=ink)
+        d.polygon(side, fill=c(wall))
+        d.polygon([(52, 176), (101, 88), (150, 176)], fill=c(shade))
+        d.polygon(front, fill=c(shade))
+        d.polygon([(101, 74), (226, 60), (286, 158), (156, 178)], fill=c(roof))
+        d.polygon([(101, 74), (226, 60), (240, 84), (116, 100)], fill=c(lit))
+        d.line([(101, 74), (46, 180)], fill=c(lit), width=12)
+        for i in range(1, 5):
+            a = i / 5
+            d.line([(101 + 125 * a, 74 - 14 * a), (156 + 130 * a, 178 - 20 * a)], fill=ink[:3] + (90,), width=4)
+        d.polygon([(196, 208), (224, 204), (224, 270), (196, 275)], fill=c('2c6f78' if kind != 'paiol' else '3b2a1d'))
+        for x in (166, 240):
+            d.polygon([(x, 206), (x + 20, 203), (x + 20, 230), (x, 233)], fill=c('ffe9a8'))
+        d.ellipse((88, 196, 114, 226), fill=c('ffe9a8'))
+        if kind != 'paiol':
+            d.rectangle((196, 22, 224, 74), fill=ink)
+            d.rectangle((201, 28, 219, 74), fill=c('b9ad93'))
+    elif kind == 'gruta':
+        d.polygon([(22, 292), (40, 168), (96, 84), (176, 54), (250, 104), (296, 212), (304, 292)], fill=ink)
+        d.polygon([(34, 284), (50, 172), (102, 94), (176, 66), (242, 112), (286, 214), (292, 284)], fill=c('b9ad93'))
+        d.polygon([(50, 172), (102, 94), (176, 66), (170, 118), (112, 156), (84, 240)], fill=c('ece0c4'))
+        d.polygon([(96, 288), (104, 208), (148, 152), (204, 162), (236, 220), (240, 288)], fill=ink)
+        d.polygon([(112, 288), (120, 214), (154, 170), (198, 178), (222, 226), (226, 288)], fill=c('17363d'))
+        for x, y in ((140, 214), (166, 232), (194, 216)):
+            d.polygon([(x - 11, 176), (x + 11, 176), (x, y)], fill=c('ece0c4'))
+        d.ellipse((150, 252, 190, 286), fill=c('e9973a'))
+        d.ellipse((160, 262, 180, 284), fill=c('ffe9a8'))
+    elif kind == 'sete_sinos':
+        body = [(38, 292), (38, 176), (70, 170), (76, 112), (112, 106), (120, 60), (160, 28), (200, 62), (208, 108), (240, 126), (246, 190), (272, 214), (284, 292)]
+        d.polygon([(160 + (x - 160) * 1.09, 164 + (y - 164) * 1.06) for x, y in body], fill=ink)
+        d.polygon(body, fill=c('dcd0b4'))
+        d.polygon([(38, 292), (38, 176), (70, 170), (76, 112), (112, 106), (120, 60), (160, 28), (160, 52), (134, 74), (128, 120), (92, 128), (86, 184), (56, 190), (56, 292)], fill=c('fbf4df'))
+        d.rectangle((44, 168, 262, 178), fill=c('a99c80'))
+        d.rectangle((78, 106, 240, 114), fill=c('a99c80'))
+        for x, w, y in ((160, 26, 206), (88, 17, 226), (232, 17, 232)):
+            d.pieslice((x - w, y - w, x + w, y + w), 180, 360, fill=ink)
+            d.rectangle((x - w, y, x + w, 292), fill=ink)
+        for x, y in ((104, 144), (142, 142), (180, 142), (218, 146), (144, 90), (178, 90), (160, 58)):
+            d.pieslice((x - 11, y - 14, x + 11, y + 8), 180, 360, fill=ink)
+            d.rectangle((x - 11, y - 3, x + 11, y + 14), fill=ink)
+        for x, y in ((104, 146), (178, 92)):
+            d.ellipse((x - 7, y - 9, x + 7, y + 9), fill=c('e0a63f'))
     elif kind == 'acampamento':
         d.polygon([(mid, 62), (26, 262), (294, 262)], fill=ink)
         d.polygon([(mid, 84), (44, 252), (112, 252)], fill=c('2c8f93'))
@@ -419,7 +466,7 @@ def plant(g, art_img, light):
     taken, chosen = {}, []
     ancient = [(p['u'], p['v']) for p in g.data['pois'] if p['kind'] == 'arvore_ancia']
     places = g.data.get('landmarks', [])
-    keep = [(u, v, 28) for u, v in ancient] + [(p['u'], p['v'] + 3, 14) for p in places]
+    keep = [(u, v, 28) for u, v in ancient] + [(p['u'], p['v'] + 3, 24 if p['kind'] == 'sete_sinos' else 14) for p in places]
     for p in sorted(g.plants, key=lambda p: -float(p['escala'])):
         if p['camada'] not in rule:
             continue
@@ -434,7 +481,7 @@ def plant(g, art_img, light):
             continue
         taken.setdefault(cell, []).append((u, v, gap))
         chosen.append((v, u, kind_of[p['camada']], size * rng.uniform(0.88, 1.14)))
-    chosen += [(v - 4, u, 'ancia', 66) for u, v in ancient] + [(p['v'] - 3, p['u'], p['kind'], 24) for p in places]
+    chosen += [(v - 4, u, 'ancia', 66) for u, v in ancient] + [(p['v'] - 3, p['u'], p['kind'], {'taberna': 25, 'casarao': 25, 'paiol': 24, 'gruta': 27, 'sete_sinos': 44}.get(p['kind'], 24)) for p in places]
     chosen.sort(reverse=True)
 
     shadows = Image.new('L', art_img.size)

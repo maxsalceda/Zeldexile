@@ -34,7 +34,8 @@ namespace Zeldexile.Gameplay
             root.transform.SetParent(chest.transform, false);
             root.transform.localPosition = box.center - Vector3.up * (box.size.y * 0.5f);
             var art = root.AddComponent<TrialCoffer>();
-            if (chest.MaterialId == "topazio") root.transform.localRotation = Quaternion.Euler(0, 180f, 0);
+            // On the island the topaz one stands with its back to the pillars.
+            if (chest.MaterialId == "topazio" && !chest.Faced) root.transform.localRotation = Quaternion.Euler(0, 180f, 0);
             art.Forge(chest.MaterialId);
             old.SetActive(false);
             Destroy(old);
@@ -193,12 +194,27 @@ namespace Zeldexile.Gameplay
 
         internal Vector3 Latch => transform.TransformPoint(P(0f, 0.53f, -0.42f));
 
+        /// <summary>Open since before the journey was saved: no light, no song.</summary>
+        internal void StandOpen(float squash)
+        {
+            Unsquash(squash);
+            _lid.localRotation = Quaternion.Euler(OpenAngle - Settle, 0, 0);
+            _metal.SetFloat("_Lit", Rest);
+        }
+
+        private const float OpenAngle = 108f, Settle = 7f, Rest = 0.09f;
+
+        // TrialChest retains its original collision change. Undo it only on the art.
+        private void Unsquash(float squash)
+        {
+            transform.localScale = P(1, 1f / squash, 1);
+            transform.localPosition /= squash;
+        }
+
         internal void Reveal(float squash, float delay)
         {
             _age = -delay;
-            // TrialChest retains its original collision change. Undo it only on the art.
-            transform.localScale = P(1, 1f / squash, 1);
-            transform.localPosition /= squash;
+            Unsquash(squash);
             var orb = new Parts();
             Seal(orb, Vector3.zero, 1f, Sun);
             _orbMesh = orb.Finish("Orbe de espírito");
@@ -248,7 +264,7 @@ namespace Zeldexile.Gameplay
             _age += Time.deltaTime;
             float swing = Mathf.SmoothStep(0f, 1f, (_age - 0.07f) / 0.47f);
             float settle = Mathf.SmoothStep(0f, 1f, (_age - 0.54f) / 0.22f);
-            _lid.localRotation = Quaternion.Euler(108f * swing - 7f * settle, 0, 0);
+            _lid.localRotation = Quaternion.Euler(OpenAngle * swing - Settle * settle, 0, 0);
             float peak = Mathf.SmoothStep(0f, 1f, (_age - 0.19f) / 0.29f);
             float fade = 1f - Mathf.SmoothStep(0f, 1f, (_age - 0.92f) / 0.52f);
             _light.intensity = peak * fade * 1.56f;
@@ -258,7 +274,7 @@ namespace Zeldexile.Gameplay
             _orb.localPosition = P(0, 0.43f + Mathf.SmoothStep(0, 0.92f, (_age - 0.19f) / 0.64f) + (1f - fade) * 0.49f, 0);
             _orb.localRotation = Quaternion.Euler(0, -62f * (1f - peak) + 23f * Mathf.Sin(_age * 4f), 0);
             if (_age < 1.45f) return;
-            _metal.SetFloat("_Lit", 0.09f);
+            _metal.SetFloat("_Lit", Rest);
             _light.enabled = false;
             _lightShafts.gameObject.SetActive(false);
             _orb.gameObject.SetActive(false);

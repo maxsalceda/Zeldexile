@@ -46,11 +46,17 @@ internal static class Exportar
             File.WriteAllBytes(Path.Combine(folder, field.name + ".f32"), bytes);
         });
 
+        // The corners of the game's own ground mesh, south to north, for Tools/Caverna.
+        var field = new HeightField(terrain);
+        var corners = new byte[field.Samples.Length * 4];
+        for (var k = 0; k < field.Samples.Length; k++) BitConverter.TryWriteBytes(corners.AsSpan(k * 4), field.Samples[k].H);
+        File.WriteAllBytes(Path.Combine(folder, "malha.f32"), corners);
+
         var layers = ScatterCatalog.Default();
         using (var plants = new StreamWriter(Path.Combine(folder, "plantas.csv")))
         {
             plants.WriteLine("camada,variante,u,v,escala");
-            foreach (var p in new Scatterer(terrain, new HeightField(terrain), layers, Scatterer.ReservesOf(data)).Run())
+            foreach (var p in new Scatterer(terrain, field, layers, Scatterer.ReservesOf(data)).Run())
             {
                 var layer = layers[p.Layer].Id;
                 if (layer == ScatterCatalog.BroadTree || layer == ScatterCatalog.Cypress || layer == ScatterCatalog.OrangeTree ||

@@ -1,0 +1,68 @@
+{
+ "arquivo": "D:\\19 - Zeldexile\\Art\\Kaya\\meshy\\teste1_traje.glb",
+ "malhas": [
+  {
+   "nome": "Mesh_0",
+   "vertices": 260236,
+   "triangulos": 433664,
+   "ilhas": 799,
+   "maiores_ilhas": [
+    6118,
+    4946,
+    3933,
+    3132,
+    2956,
+    2757,
+    2691,
+    2179
+   ],
+   "arestas_abertas": 85234,
+   "arestas_nao_manifold": 0,
+   "uv": [
+    "UVMap"
+   ],
+   "cores_de_vertice": [],
+   "materiais": [
+    {
+     "nome": "Material_0",
+     "texturas": [
+      {
+       "nome": "Image_0",
+       "tamanho": [
+        4096,
+        4096
+       ]
+      }
+     ]
+    }
+   ],
+   "grupos_de_vertice": 0,
+   "escala": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rotacao": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "limites_min": [
+  -0.516431987285614,
+  -0.16181600093841553,
+  -0.9535319805145264
+ ],
+ "limites_max": [
+  0.5164650082588196,
+  0.1702280044555664,
+  0.9498029947280884
+ ],
+ "tamanho": [
+  1.0328969955444336,
+  0.33204400539398193,
+  1.9033349752426147
+ ],
+ "esqueletos": []
+}

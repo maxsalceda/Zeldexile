@@ -48,6 +48,13 @@ namespace Zeldexile.Characters
             return prefab;
         }
 
+        /// <summary>Lets go of every model whose path starts like this: the next clean-up of unused assets takes them.</summary>
+        internal static void Forget(string start)
+        {
+            foreach (var path in new List<string>(Cache.Keys))
+                if (path.StartsWith(start, StringComparison.Ordinal)) Cache.Remove(path);
+        }
+
         /// <summary>Instantiates a model and assigns a material to every mesh from its slot.</summary>
         public static GameObject Spawn(string path, Transform parent, Func<string, Color> colorForSlot)
         {

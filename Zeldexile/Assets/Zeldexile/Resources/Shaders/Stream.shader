@@ -10,6 +10,7 @@ Shader "Zeldexile/Stream"
         _Foam ("Foam", Color) = (0.97,0.99,1,0.95)
         _DepthRange ("Depth Range (m)", Float) = 1.2
         _FoamWidth ("Bank Foam Width (m)", Float) = 0.06
+        _WaterTex ("Strands, foam lace, patches", 2D) = "gray" {}
         _FlowSpeed ("Flow Speed (m/s)", Float) = 1.4
         _WaveHeight ("Wave Height (m)", Float) = 0.04
         _ShadowTint ("Shadow Tint", Color) = (0.70,0.76,0.92,1)
@@ -39,6 +40,7 @@ Shader "Zeldexile/Stream"
             float _DepthRange, _FoamWidth, _FlowSpeed, _WaveHeight;
             float4 _Piers[8]; // xz position and downstream direction
             float _PierCount;
+            sampler2D _WaterTex;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
 
             struct appdata
@@ -148,9 +150,19 @@ Shader "Zeldexile/Stream"
                 float threads = smoothstep(0.72, 0.81, filaments + meander * 0.12);
                 float foam = threads * (0.34 + bank * 0.22) * detail;
                 foam = max(foam, fall * smoothstep(0.53, 0.70, filaments + bubbles * 0.09));
-                float churn = saturate(boil + lip * 0.78);
-                float froth = bubbles * 0.54 + jet * 0.29 + meander * 0.35;
-                foam = max(foam, churn * (0.34 + 0.66 * smoothstep(0.29, 0.53, froth)));
+                float churn = saturate(boil + lip * 0.5);
+                // Packed white where the water lands; carried away it opens into lace and then loose threads.
+                float2 carried = float2(across + meander * 0.5, run * 1.1);
+                float lace = tex2D(_WaterTex, carried * 0.34).b * 0.68
+                    + tex2D(_WaterTex, carried * float2(0.71, 0.55) + float2(0.37, t * 0.03)).b * 0.32;
+                float cover = churn * churn * (0.86 + meander * 0.9);
+                float froth = smoothstep(1.0 - cover - 0.05, 1.0 - cover + 0.07, lace * 0.9 + 0.05) * smoothstep(0.0, 0.05, churn);
+                // Aerated water under the foam is paler.
+                c.rgb = lerp(c.rgb, float3(0.50, 0.88, 0.88) * foamLight, churn * 0.42);
+                foam = max(foam, froth * lerp(0.72, 0.96, churn));
+                // The froth heaps up: cells stand out against a cool shade.
+                float heap = smoothstep(0.38, 0.92, lace + meander * 0.4);
+                foamLight *= lerp(1.0, lerp(float3(0.70, 0.84, 0.91), float3(1.04, 1.04, 1.04), heap), saturate(churn * 1.6));
                 float edgeWidth = _FoamWidth * (0.52 + 1.7 * jet + churn);
                 float border = 1.0 - smoothstep(edgeWidth * 0.35, edgeWidth, depth);
                 foam = max(foam, border * (0.36 + bubbles * 0.64));

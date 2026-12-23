@@ -103,7 +103,9 @@ namespace Zeldexile.Characters
             // Zeldexile/ToonOutlineSmooth. "heroi_npr" is its faceted low-poly export; "heroi" the build_models.py hero.
             Model = "heroi_anime",
             // heroi_meshy: the Meshy AI export of the same hero (sword and shield are part of its mesh).
-            SkinnedModel = "heroi_meshy",
+            // kaya, anahi: the heroes made for the game (HeroModel), 191 bones, clothes as separate meshes. "heroi_meshy"
+            // was the first, test version.
+            SkinnedModel = HeroModel.Current.Id,
             IdleClip = "heroi_parado",
             WalkClip = "heroi_andar",
             RunClip = "heroi_correr",
@@ -239,8 +241,60 @@ namespace Zeldexile.Characters
         // Ratio of the fitted leg reach to the gait capture's leg reach.
         internal float StrideScale { get; set; } = 1f;
 
+        /// <summary>How the lengths of this body compare with Kaya's, on whom the poses were measured: 1 on him and on the older bodies.</summary>
+        internal Proportions Body { get; set; } = Proportions.Same;
+
         /// <summary>Height of the soles at rest, in the rig's local space: where the ground is.</summary>
         public float GroundY { get; private set; }
+
+        /// <summary>
+        /// The sole as measured on the model: how far the heel reaches behind the ankle and the toes ahead of the toe
+        /// joint, in meters. Not a number: the distances of the older bodies are used.
+        /// </summary>
+        internal float HeelBack { get; set; } = float.NaN;
+        internal float ToeAhead { get; set; } = float.NaN;
+
+        /// <summary>
+        /// Every ground pose was authored on legs hung 4 mm behind the pelvis and on boots that reach 19.25 cm from the
+        /// ankle to the tip, pointing straight ahead. How this body differs: how far ahead its hip joints sit, how much
+        /// less a longer foot turns to lift its heel as high, and the degrees its feet already point outward.
+        /// </summary>
+        internal float HipAhead { get; private set; }
+        internal float FootRoll { get; private set; } = 1f;
+        internal float FootTurn { get; private set; }
+        /// <summary>Femur and tibia in metres, the mean of both legs. Zero on bodies nobody measured.</summary>
+        internal float Thigh { get; private set; }
+        internal float Shin { get; private set; }
+
+        /// <summary>Reads them from the standing pose. Only for a body whose feet were measured.</summary>
+        internal void MeasureStance()
+        {
+            if (LegL == null || LegR == null || Hips == null || ToesL == null || ToesR == null || float.IsNaN(ToeAhead)) return;
+            Thigh = (KneeL.localPosition.magnitude + KneeR.localPosition.magnitude) * 0.5f;
+            Shin = (AnkleL.localPosition.magnitude + AnkleR.localPosition.magnitude) * 0.5f;
+            HipAhead = (LegL.localPosition.z + LegR.localPosition.z) * 0.5f + 0.004f;
+            var toe = (ToesL.localPosition + ToesR.localPosition) * 0.5f;
+            FootRoll = Mathf.Min(1f, 0.1925f / (toe.z + ToeAhead));
+            FootTurn = Mathf.Atan2((ToesR.localPosition.x - ToesL.localPosition.x) * 0.5f, toe.z) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>
+        /// The middle of the channel a closed hand makes, in the wrist joint's space: Y runs along what it holds (a
+        /// blade, out by the thumb), Z points to the fingertips. Null on bodies whose hands were not measured; the
+        /// gear then keeps the place it had on the old model.
+        /// </summary>
+        /// <summary>Where the clasp that carries a shield sits on the strap across the back, in the torso's space, or null.</summary>
+        internal Pose? Clasp;
+        internal Pose? HoldL { get; set; }
+        internal Pose? HoldR { get; set; }
+
+        /// <summary>Where the bow's handle and its string meet the two hands, in each wrist's space, and how the bow hand turns to stand the bow upright.</summary>
+        internal Vector3 BowGrip { get; set; } = BowPose.Grip;
+        internal Vector3 BowHook { get; set; } = BowPose.Hook;
+        internal Quaternion BowHand { get; set; } = Quaternion.Euler(-90f, 13f, 0f);
+
+        /// <summary>The shield is strapped to the forearm and held by a handle: the wrist cannot turn on its own.</summary>
+        internal bool ShieldLocksWrist { get; set; }
 
         /// <summary>
         /// Points that can touch the ground, each in its bone's local space: heel and sole (ankle), ball and
@@ -254,6 +308,7 @@ namespace Zeldexile.Characters
             {
                 var skinned = SkinnedHero.Build(parent, style);
                 if (skinned != null) return skinned;
+                Debug.LogError("Exzel: o modelo com pele '" + style.SkinnedModel + "' não pôde ser montado; usando o boneco antigo no lugar.");
             }
 
             if (!string.IsNullOrEmpty(style.Model))
@@ -347,18 +402,20 @@ namespace Zeldexile.Characters
                 if (foot == null) continue;
                 var heel = transform.InverseTransformPoint(foot.position);
                 var fittedBoot = StrideScale != 1f;
-                AddContact(foot, new Vector3(heel.x, GroundY, heel.z - (fittedBoot ? 0.061f : 0.08f)));
-                AddContact(foot, new Vector3(heel.x, GroundY, heel.z + 0.08f));
+                var back = !float.IsNaN(HeelBack) ? HeelBack : fittedBoot ? 0.061f : 0.08f;
+                var ahead = !float.IsNaN(ToeAhead) ? ToeAhead : fittedBoot ? 0.048f : 0.09f;
+                AddContact(foot, new Vector3(heel.x, GroundY, heel.z - back));
+                AddContact(foot, new Vector3(heel.x, GroundY, heel.z + 0.08f * Body.Foot));
                 if (toes != null)
                 {
                     var ball = transform.InverseTransformPoint(toes.position);
-                    AddContact(toes, new Vector3(ball.x, GroundY, ball.z + (fittedBoot ? 0.048f : 0.09f)));
+                    AddContact(toes, new Vector3(ball.x, GroundY, ball.z + ahead));
                 }
 
                 if (knee != null && knee != foot)
                 {
                     var k = transform.InverseTransformPoint(knee.position);
-                    AddContact(knee, new Vector3(k.x, k.y - 0.03f, k.z + 0.1f));
+                    AddContact(knee, new Vector3(k.x, k.y - 0.03f * Body.Leg, k.z + 0.1f * Body.Leg));
                 }
             }
         }

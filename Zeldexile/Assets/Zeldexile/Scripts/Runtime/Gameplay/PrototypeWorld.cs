@@ -137,6 +137,20 @@ namespace Zeldexile.Gameplay
         private static Vector3 OnGround(float x, float z, float lift = 0f) =>
             new Vector3(x, IslandShape.Height(x, z) + lift, z);
 
+        /// <summary>
+        /// The hero being played. While the chosen one has no model in the game it is Kaya's body that walks, loudly in the
+        /// log; the journey goes on being of whoever was chosen.
+        /// </summary>
+        internal static RigStyle HeroStyle()
+        {
+            var style = RigStyle.Hero;
+            style.SkinnedModel = Heroes.Current.Id;
+            if (ModelLibrary.Has("Skinned/" + style.SkinnedModel)) return style;
+            Debug.LogError("Exzel: falta o modelo Models/Skinned/" + style.SkinnedModel + "; " + Heroes.Current.Name + " aparece com o corpo de " + Heroes.Kaya.Name + ".");
+            style.SkinnedModel = Heroes.Kaya.Id;
+            return style;
+        }
+
         private GameObject BuildPlayer(Vector3 position)
         {
             var go = new GameObject("Jogador") { layer = 2 }; // Ignore Raycast: aim and camera casts skip it.
@@ -149,7 +163,7 @@ namespace Zeldexile.Gameplay
             controller.slopeLimit = 50f;
             controller.stepOffset = 0.4f;
 
-            var visual = CharacterRig.Build(go.transform, RigStyle.Hero);
+            var visual = CharacterRig.Build(go.transform, HeroStyle());
 
             var health = go.AddComponent<Health>();
             var input = go.AddComponent<PlayerInputReader>();
@@ -171,6 +185,10 @@ namespace Zeldexile.Gameplay
             // The water shader reads scene depth for its shore foam and depth color.
             cam.depthTextureMode |= DepthTextureMode.Depth;
             if (!cam.TryGetComponent<SunShafts>(out _)) cam.gameObject.AddComponent<SunShafts>();
+            if (!cam.TryGetComponent<NookShade>(out _)) cam.gameObject.AddComponent<NookShade>();
+            if (!cam.TryGetComponent<World.Underwater.UnderwaterView>(out _)) cam.gameObject.AddComponent<World.Underwater.UnderwaterView>();
+            if (cam.TryGetComponent<AudioListener>(out _) && !cam.TryGetComponent<World.Underwater.UnderwaterSound>(out _))
+                cam.gameObject.AddComponent<World.Underwater.UnderwaterSound>();
             if (!cam.TryGetComponent<ThirdPersonCamera>(out var rig)) rig = cam.gameObject.AddComponent<ThirdPersonCamera>();
             rig.Target = go.transform;
             rig.Input = input;
@@ -184,6 +202,7 @@ namespace Zeldexile.Gameplay
             climate.Character = _player;
 
             var motor = go.AddComponent<PlayerMotor>();
+            go.AddComponent<World.Underwater.DiverEffects>();
             motor.Input = input;
             motor.CameraRig = rig;
             motor.Character = _player;
@@ -204,7 +223,7 @@ namespace Zeldexile.Gameplay
             combat.Caster = caster;
             combat.Targeting = targeting;
             combat.Rig = visual;
-            motor.Rooted = () => combat.ClipRunning;
+            motor.Rooted = () => combat.ClipRunning || combat.Kicking;
             motor.RootStep = combat.RootStep;
 
             var interactor = go.AddComponent<PlayerInteractor>();
@@ -216,6 +235,7 @@ namespace Zeldexile.Gameplay
             animator.Source = motor;
             animator.AdaptFeet = true;
             caster.Casted += animator.TriggerCast;
+            caster.Casted += combat.DropKick;
             combat.Acted += kind => animator.Play(kind);
             interactor.Interacted += () =>
             {
@@ -228,6 +248,7 @@ namespace Zeldexile.Gameplay
             combat.HeavyHitTimes = animator.HeavyStrikeTimes;
             combat.HeavyDuration = () => animator.HeavyDuration();
             combat.ActionSeconds = () => animator.ActionSeconds;
+            combat.KickHitTime = animator.KickStrikeTime;
             motor.SwimDashed += () => animator.Play(ActionKind.SwimDash);
 
             health.Damaged += (_, amount, _) => GameFeel.AddTrauma(Mathf.Clamp(amount / 12f, 0.15f, 0.6f));
@@ -236,6 +257,7 @@ namespace Zeldexile.Gameplay
             health.Died += _ =>
             {
                 _player.AddLog("Você caiu. Voltando ao início.");
+                combat.DropKick();
                 health.Revive();
                 _player.Mana.Refill();
                 _player.RefillFlasks();
@@ -248,6 +270,7 @@ namespace Zeldexile.Gameplay
             presenter.Combat = combat;
             presenter.Animator = animator;
             presenter.Rig = visual;
+            SecondBlade.Attach(presenter);
             BladeRibbon.Attach(visual, animator, combat);
             BootShade.Attach(visual, motor);
             presenter.Kneeling = () => hud.Kneeling;

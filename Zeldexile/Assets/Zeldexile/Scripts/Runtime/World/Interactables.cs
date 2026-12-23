@@ -70,6 +70,7 @@ namespace Zeldexile.World
                 if (pickup._sky != null) pickup._sky.BloodMoonRose += pickup.Respawn;
             }
             pickup.Range = 2.4f;
+            if (weapon.Rarity != ItemRarity.Common) LootBeam.Attach(go.transform, weapon.Rarity);
             GroundDrop.Settle(go.transform);
             return pickup;
         }
@@ -86,6 +87,8 @@ namespace Zeldexile.World
             Taken = true;
             enabled = false;
             if (_collider != null) _collider.enabled = false;
+            var beam = GetComponentInChildren<LootBeam>();
+            if (beam != null) Destroy(beam.gameObject);
             PickupFlight.Lift(transform, player, true, Respawns);
         }
 
@@ -93,7 +96,7 @@ namespace Zeldexile.World
         public void Respawn()
         {
             if (!Respawns || !Taken || _original == null) return;
-            Weapon = new WeaponInstance(_original.Definition) { Modifier = _original.Modifier, ModifierValue = _original.ModifierValue };
+            Weapon = new WeaponInstance(_original.Definition) { Modifier = _original.Modifier, ModifierValue = _original.ModifierValue, Traits = _original.Traits };
             Taken = false;
             if (TryGetComponent<PickupFlight>(out var flight)) flight.ReturnToGround();
             if (_collider != null) _collider.enabled = true;
@@ -101,13 +104,13 @@ namespace Zeldexile.World
         }
     }
 
-    /// <summary>A material on the ground. Picked up by walking over it.</summary>
+    /// <summary>A material on the ground. One press of the use key takes every one in reach.</summary>
     public sealed class MaterialPickup : MonoBehaviour
     {
         public MaterialDefinition Material;
         public int Amount = 1;
 
-        private static readonly List<MaterialPickup> Active = new List<MaterialPickup>();
+        internal static readonly List<MaterialPickup> Active = new List<MaterialPickup>();
 
         public static MaterialPickup Spawn(MaterialDefinition material, Vector3 position, int amount = 1)
         {
@@ -133,23 +136,36 @@ namespace Zeldexile.World
         private void OnEnable() => Active.Add(this);
         private void OnDisable() => Active.Remove(this);
 
-        /// <summary>Called by the player each frame: collects everything within reach.</summary>
-        public static void CollectAround(PlayerCharacter player, float radius) => CollectAround(player, radius, null);
+        /// <summary>The closest material within reach and how many there are. Those nearby glint.</summary>
+        internal static MaterialPickup Nearest(Vector3 at, float radius, PickupCue cue, out int count)
+        {
+            MaterialPickup best = null;
+            var bestDistance = radius * radius;
+            count = 0;
+            foreach (var p in Active)
+            {
+                if (p == null) continue;
+                var point = p.transform.position;
+                var distance = (point - at).sqrMagnitude;
+                if (distance < 256f && cue != null) cue.Glint(point, distance, false);
+                if (distance > radius * radius) continue;
+                count++;
+                if (distance > bestDistance) continue;
+                bestDistance = distance;
+                best = p;
+            }
+            return best;
+        }
 
-        internal static void CollectAround(PlayerCharacter player, float radius, PickupCue cue)
+        /// <summary>Called when the player presses the use key: collects everything within reach.</summary>
+        public static void CollectAround(PlayerCharacter player, float radius)
         {
             var at = player.transform.position;
             for (var i = Active.Count - 1; i >= 0; i--)
             {
                 var p = Active[i];
                 if (p == null) continue;
-                var point = p.transform.position;
-                var distance = (point - at).sqrMagnitude;
-                if (distance > radius * radius)
-                {
-                    if (distance < 256f && cue != null) cue.Glint(point, distance, false);
-                    continue;
-                }
+                if ((p.transform.position - at).sqrMagnitude > radius * radius) continue;
                 p.Taken = true;
                 p.enabled = false; // Removes just this entry before inventory callbacks.
                 player.AddMaterial(p.Material, p.Amount);
@@ -168,6 +184,16 @@ namespace Zeldexile.World
     /// <summary>Cooking pot over a fire. Opens the cooking screen.</summary>
     public sealed class CookingPot : Interactable
     {
+        /// <summary>The pot of the first camp, where the journey starts; other rests have their own.</summary>
+        public static CookingPot AtEntrance
+        {
+            get
+            {
+                var first = GameObject.Find("Fogueira da entrada");
+                return first != null && first.TryGetComponent<CookingPot>(out var pot) ? pot : FindAnyObjectByType<CookingPot>();
+            }
+        }
+
         public static event Action<CookingPot> Opened;
 
         public override string Prompt => "Cozinhar";
@@ -185,25 +211,62 @@ namespace Zeldexile.World
         public override void Interact(PlayerCharacter player) => Opened?.Invoke(this);
     }
 
-    /// <summary>A sleeping spot: skips to morning or night (and lets the clock pass).</summary>
+    /// <summary>A sleeping spot: skips to morning, noon or night and heals.</summary>
     public sealed class RestSpot : Interactable
     {
         public static event Action<RestSpot> Opened;
 
-        public override string Prompt => "Descansar";
+        /// <summary>The building the bed stands in, or null.</summary>
+        internal string House;
+        /// <summary>Name of the villager who is sleeping in it, or null.</summary>
+        internal string Sleeper;
 
-        public override void Interact(PlayerCharacter player) => Opened?.Invoke(this);
+        public override string Prompt => Sleeper != null ? "Cama ocupada" : "Descansar";
+
+        public override void Interact(PlayerCharacter player)
+        {
+            if (Sleeper != null) player.Tell(Sleeper, "Dorme pesado. Melhor procurar outra cama.");
+            else Opened?.Invoke(this);
+        }
     }
 
-    /// <summary>Finds the nearest interactable each frame, shows its prompt and uses it on the button.</summary>
+    /// <summary>Finds what is in reach each frame, shows its prompt and, only on the button, uses it or takes it.
+    /// Nothing is collected by walking over it; the closest thing is served first.</summary>
     public sealed class PlayerInteractor : MonoBehaviour
     {
         public PlayerInputReader Input;
         public PlayerCharacter Character;
 
-        public Interactable Current { get; private set; }
+        private const float MaterialReach = 1.8f;
 
-        /// <summary>Raised when the player uses something (drives the pick-up animation).</summary>
+        /// <summary>Nearest pot, statue, chest, weapon or piece of clothing.</summary>
+        public Interactable Current { get; private set; }
+        /// <summary>Nearest material on the ground.</summary>
+        public MaterialPickup Goods { get; private set; }
+
+        /// <summary>What the use key does now, or null.</summary>
+        public string Prompt
+        {
+            get
+            {
+                if (!GoodsFirst) return Current != null ? Current.Prompt : null;
+                if (_promptFor != Goods || _promptCount != _goodsCount)
+                {
+                    _promptFor = Goods;
+                    _promptCount = _goodsCount;
+                    _prompt = "Pegar " + Goods.Material.Name + (_goodsCount > 1 ? $" e mais {_goodsCount - 1}" : "");
+                }
+                return _prompt;
+            }
+        }
+
+        private bool GoodsFirst => Goods != null && (Current == null || Distance(Goods) < Distance(Current));
+        private float Distance(Component thing) => Vector3.Distance(transform.position, thing.transform.position);
+        private MaterialPickup _promptFor;
+        private int _goodsCount, _promptCount;
+        private string _prompt;
+
+        /// <summary>Raised when the player uses something or takes gear (drives the pick-up animation).</summary>
         public event Action Interacted;
         internal PickupCue Cue { get; private set; }
 
@@ -212,8 +275,8 @@ namespace Zeldexile.World
         private void Update()
         {
             if (Character == null) return;
-            MaterialPickup.CollectAround(Character, 1.3f, Cue);
             var position = transform.position;
+            Goods = MaterialPickup.Nearest(position, MaterialReach, Cue, out _goodsCount);
             foreach (var item in Interactable.Active)
             {
                 if (item is not WeaponPickup gear || gear.Taken) continue;
@@ -221,11 +284,18 @@ namespace Zeldexile.World
                 Cue.Glint(point, (point - position).sqrMagnitude, true);
             }
             Current = Interactable.Nearest(position);
-            if (Current != null && Input != null && Input.InteractPressed)
+            if (Input == null || !Input.InteractPressed) return;
+            if (!GoodsFirst && Current != null)
             {
                 Current.Interact(Character);
-                if (Current is not WeaponPickup pickup || pickup.Taken) Interacted?.Invoke();
+                if (Current is not WeaponPickup pickup || pickup.Taken)
+                {
+                    Interacted?.Invoke();
+                    return;
+                }
+                // The bag has no room for this weapon: the materials around it can still be taken.
             }
+            if (Goods != null) MaterialPickup.CollectAround(Character, MaterialReach);
         }
     }
 }

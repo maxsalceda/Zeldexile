@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using Mark = Zeldexile.UI.HudInk.Mark;
 using Zeldexile.Combat;
 using Zeldexile.Domain;
+using Zeldexile.Gameplay;
 using Zeldexile.Player;
 using Zeldexile.World;
 using Zeldexile.World.Atmosphere;
@@ -31,7 +32,11 @@ namespace Zeldexile.UI
             Cooking,
             Statue,
             Map,
-            Skills
+            Skills,
+            Gear,
+            Talk,
+            Journal,
+            Night
         }
 
         private struct Popup
@@ -82,6 +87,8 @@ namespace Zeldexile.UI
             if (Motor != null) Motor.PerfectDodged += OnPerfectDodge;
             if (Caster != null) Caster.LackedMana += OnLackedMana;
             Character.Announced += Announce;
+            Character.Told += OnTold;
+            Character.Changed += OnGearChanged;
             CookingPot.Opened += OnPotOpened;
             GoddessStatue.Opened += OnStatueOpened;
         }
@@ -89,11 +96,18 @@ namespace Zeldexile.UI
         private void OnDisable()
         {
             ImpactResolver.Damaged -= OnDamaged;
+            if (_village != null) _village.Met -= OnMet;
+            _village = null;
             if (!_subscribed) return;
             _subscribed = false;
             if (Motor != null) Motor.PerfectDodged -= OnPerfectDodge;
             if (Caster != null) Caster.LackedMana -= OnLackedMana;
-            if (Character != null) Character.Announced -= Announce;
+            if (Character != null)
+            {
+                Character.Announced -= Announce;
+                Character.Told -= OnTold;
+                Character.Changed -= OnGearChanged;
+            }
             CookingPot.Opened -= OnPotOpened;
             GoddessStatue.Opened -= OnStatueOpened;
         }
@@ -124,10 +138,14 @@ namespace Zeldexile.UI
         internal bool MapOpen => _screen == Screen.Map;
         internal bool Praying => _screen == Screen.Statue;
 
+        /// <summary>Captures: the bag, as with Tab.</summary>
+        internal void ShowPouch(bool open) => Open(open ? Screen.Pouch : Screen.None);
+
         private void Open(Screen screen)
         {
+            if (_screen == Screen.Talk && screen != Screen.Talk) _village?.Leave();
             _screen = screen;
-            if (Motor != null) Motor.RestAt = Kneeling ? Interactor?.Current?.transform : null;
+            if (Motor != null) Motor.RestAt = Talking ? _talk.Place : Kneeling ? Interactor?.Current?.transform : null;
             _pot.Clear();
             _lastDish = null;
             _ingredients = Vector2.zero;
@@ -135,9 +153,18 @@ namespace Zeldexile.UI
             _listen = -1;
             _bindNote = null;
             _skillLines = null;
+            _gearTotals = null;
+            LetGo();
+            _gearPointed = -1;
             // Kneeling at a statue or at a cooking fire fills the flasks.
             if (Kneeling) Character.RefillFlasks();
             Input.GameplayBlocked = screen != Screen.None;
+        }
+
+        /// <summary>The developer console takes the keyboard: whatever screen is open closes.</summary>
+        internal void CloseScreen()
+        {
+            if (_screen != Screen.None) Open(Screen.None);
         }
 
         private bool _hidden, _showHelp = true;
@@ -150,9 +177,15 @@ namespace Zeldexile.UI
             if (Input == null) return;
             // Ask for the painted sheets as soon as the region stands, so the first opening is immediate.
             if (SkillsOpen && TickBinding()) return;
+            if (TickTalk()) return;
             if (Input.SkillsPressed && (SkillsOpen || _screen == Screen.None && !Input.GameplayBlocked))
             {
                 Open(SkillsOpen ? Screen.None : Screen.Skills);
+                return;
+            }
+            if (Input.GearPressed && (GearOpen || _screen == Screen.None && !Input.GameplayBlocked))
+            {
+                Open(GearOpen ? Screen.None : Screen.Gear);
                 return;
             }
             var world = Gameplay.RegionWorld.Current;
@@ -217,8 +250,8 @@ namespace Zeldexile.UI
         private static readonly Color Blue = new Color32(148, 218, 255, 255);
         private static readonly Color Dark = new Color32(12, 28, 34, 235);
         private readonly GUIContent _content = new GUIContent();
-        private readonly string[] _gearStats = new string[3];
-        private readonly int[] _gearValues = { -1, -1, -1 };
+        private readonly string[] _gearStats = new string[4];
+        private readonly int[] _gearValues = { -1, -1, -1, -1 };
         private int _minute = -1, _degrees = int.MinValue, _day = -1;
         private string _time, _reading, _date;
         private int _effectSeconds = -1;
@@ -230,6 +263,7 @@ namespace Zeldexile.UI
         {
             _ink?.Dispose();
             _vitals?.Dispose();
+            _studio?.Dispose();
         }
 
         private static GUIStyle Letter(int size, bool bold = false, TextAnchor align = TextAnchor.MiddleLeft)
@@ -248,10 +282,10 @@ namespace Zeldexile.UI
         internal bool CaptureWithoutUI;
         private void OnGUI()
         {
-            if (CaptureWithoutUI || Character == null || (_hidden && _screen == Screen.None)) return;
+            if (CaptureWithoutUI || Character == null || ((_hidden || Input != null && Input.Flying) && _screen == Screen.None && Veil <= 0f)) return;
             EnsureStyles();
             bool paint = Event.current.type == EventType.Repaint;
-            if (Kneeling || SkillsOpen || ((!_hidden || MapOpen) && paint))
+            if (Kneeling || SkillsOpen || GearOpen || Talking || JournalOpen || ((!_hidden || MapOpen || Veil > 0f) && paint))
             {
                 EnsureVitals();
                 if (_ink == null)
@@ -289,27 +323,46 @@ namespace Zeldexile.UI
                 try
                 {
                     GUI.matrix = previous * Matrix4x4.Scale(new Vector3(_scale, _scale, 1f));
-                    if (paint && SkillsOpen)
+                    if (paint && GearOpen)
+                        Fill(new Rect(0f, 0f, _width, _height), new Color(0.02f, 0.05f, 0.07f, 0.72f));
+                    else if (paint && SkillsOpen)
                     {
                         // The world waits, dimmed, behind the skill screen; the bar stays to show the result.
                         Fill(new Rect(0f, 0f, _width, _height), new Color(0.02f, 0.05f, 0.07f, 0.5f));
                         DrawVitalsBar();
                     }
+                    else if (paint && JournalOpen)
+                        Fill(new Rect(0f, 0f, _width, _height), new Color(0.02f, 0.05f, 0.07f, 0.5f));
+                    else if (paint && Talking)
+                    {
+                        DrawBanner();
+                        _panelBottom = 0f;
+                        DrawLog();
+                    }
                     else if (paint && !_hidden)
                     {
                         DrawFocusOverlay();
+                        DrawRequests();
                         DrawEnemies();
+                        DrawBoss();
                         DrawPopups();
                         DrawStaminaWheel();
+                        DrawBreath();
                         DrawEquipment(13f);
                         DrawWorldPanel();
+                        DrawSaved();
                         if (_screen == Screen.None) DrawCompass();
                         DrawBanner();
+                        DrawReading();
                         DrawLog();
                         DrawVitalsBar();
                         if (_screen == Screen.None) DrawPromptsAndCrosshair();
                     }
                     if (SkillsOpen) DrawSkills();
+                    if (GearOpen) DrawGear();
+                    if (Talking) DrawTalk();
+                    if (JournalOpen) DrawJournal();
+                    DrawNight();
                 }
                 finally { GUI.matrix = previous; }
             }
@@ -410,11 +463,13 @@ namespace Zeldexile.UI
             Fill(new Rect(Margin + 24f, y + 20, 2f, height - 52f), new Color32(213, 186, 122, 168));
             Gear(y, 0, Mark.Sword, "ARMA", Character.Weapon, Character.Weapon?.Attack ?? 0);
             Gear(y + Row, 1, Mark.Bow, "ARCO", Character.Bow, Character.Arrows);
-            Gear(y + 2f * Row, 2, Mark.Shield, "ESCUDO", Character.Shield, Character.Shield?.Guard ?? 0);
+            var second = Character.SecondWeapon;
+            if (second != null) Gear(y + 2f * Row, 3, Mark.Sword, "2ª ARMA", second, second.Attack);
+            else Gear(y + 2f * Row, 2, Mark.Shield, "ESCUDO", Character.Shield, Character.Shield?.Guard ?? 0);
         }
 
-        private readonly int[] _seconds = new int[3];
-        private readonly string[] _recharge = new string[3];
+        private readonly int[] _seconds = new int[4];
+        private readonly string[] _recharge = new string[4];
 
         private void Gear(float y, int slot, Mark mark, string category, WeaponInstance item, int amount)
         {
@@ -424,14 +479,14 @@ namespace Zeldexile.UI
             if (_gearValues[slot] != amount)
             {
                 _gearValues[slot] = amount;
-                _gearStats[slot] = slot == 0 ? $"Ataque {amount}" : slot == 2 ? $"Guarda {amount}"
+                _gearStats[slot] = slot == 0 || slot == 3 ? $"Ataque {amount}" : slot == 2 ? $"Guarda {amount}"
                     : amount == 1 ? "1 flecha" : $"{amount} flechas";
             }
             if (item != null || slot == 1)
                 Right(Edge, y, _gearStats[slot], _body, slot == 1 && amount == 0 ? Hot : Muted, 16f);
             if (item == null)
             {
-                var empty = slot == 0 ? "Mãos vazias" : slot == 1 ? "Sem arco" : "Sem escudo";
+                var empty = slot == 0 ? "Mãos vazias" : slot == 1 ? "Sem arco" : Character.BothHandsTaken ? "Duas mãos ocupadas" : "Sem escudo";
                 Text(new Rect(Inset, y + 13f, 158f, 20f), empty, _body, Muted);
                 return;
             }
@@ -452,6 +507,37 @@ namespace Zeldexile.UI
             Text(name, item.Name, font, tint == Gold ? Paper : tint);
             Bar(new Rect(Inset, y + 33f, Edge - Inset, 4f), item.DurabilityNormalized,
                 item.BadlyDamaged ? Hot : item.IsResting ? Blue : Mint);
+        }
+
+        private float _breathShown;
+
+        /// <summary>The diver's air, on the other side of him from the stamina wheel: a ring that empties and turns red.</summary>
+        private void DrawBreath()
+        {
+            if (Motor == null || ViewCamera == null) return;
+            var air = Motor.Breath;
+            _breathShown = Mathf.MoveTowards(_breathShown, Motor.Diving || !air.IsFull ? 1f : 0f, Time.unscaledDeltaTime * 3f);
+            if (_breathShown <= 0f) return;
+            var p = ViewCamera.WorldToScreenPoint(Character.transform.position + Vector3.up * 1.4f);
+            if (p.z <= 0f) return;
+            const float r = 27f;
+            var center = new Vector2(p.x / _scale - r - 55f, _height - p.y / _scale - 10f);
+            var color = air.Low ? Color.Lerp(Hot, Paper, 0.35f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f)) : Blue;
+            var shade = Dark;
+            color.a *= _breathShown;
+            shade.a *= _breathShown;
+            var rect = new Rect(center.x - r, center.y - r, r * 2f, r * 2f);
+            _ink.Ring(rect, HudInk.Steps, shade);
+            _ink.Ring(rect, Mathf.CeilToInt(air.Air * HudInk.Steps), color);
+            // Three bubbles rising: they go out one by one with the air.
+            for (var i = 0; i < 3; i++)
+            {
+                var size = 13f - i * 2.5f;
+                var x = center.x + (i == 1 ? 4.5f : i == 2 ? -2f : -4.5f);
+                var y = center.y + 7f - i * 9.5f;
+                var tint = air.Air > (2 - i) / 3f * 0.9f ? color : shade;
+                _ink.Badge(Mark.Dot, new Rect(x - size * 0.5f, y - size * 0.5f, size, size), tint);
+            }
         }
 
         private void DrawStaminaWheel()
@@ -504,7 +590,9 @@ namespace Zeldexile.UI
             bool fire = Climate != null && Climate.NearFire;
             bool effect = Character.ActiveEffect != FoodEffect.None;
             float x = _width - Margin - WorldWidth, y = 13f;
-            _ink.Panel(new Rect(x, y, WorldWidth, Footer + (blood || danger || fire ? 18f : 0f) + (effect ? 18f : 0f)));
+            var tall = Footer + (blood || danger || fire ? 18f : 0f) + (effect ? 18f : 0f);
+            _ink.Panel(new Rect(x, y, WorldWidth, tall));
+            _skyBottom = y + tall;
             var weather = sky.CurrentWeather;
             Mark mark = weather == WeatherKind.Cloudy ? Mark.Cloud : weather == WeatherKind.Rain ? Mark.Rain
                 : weather == WeatherKind.Storm ? Mark.Storm : !clock.IsDay ? Mark.Moon : Mark.Sun;
@@ -549,6 +637,23 @@ namespace Zeldexile.UI
                 _effectText = $"{Cooking.EffectName(_effect)} {_effectLevel}    {seconds / 60}:{seconds % 60:00}";
             }
             Text(new Rect(x + 12f, y, WorldWidth - 24f, 18f), _effectText, _key, Mint);
+        }
+
+        private float _skyBottom;
+
+        /// <summary>"Jogo salvo", quiet, under the clock. It comes and goes once, slowly.</summary>
+        private void DrawSaved()
+        {
+            var keeper = JourneyKeeper.Current;
+            if (keeper == null) return;
+            const float come = 0.6f, stay = 1.9f, go = 1.1f, width = 112f;
+            var age = Time.unscaledTime - keeper.SavedAt;
+            if (age < 0f || age > come + stay + go) return;
+            var alpha = Mathf.SmoothStep(0f, 1f, age / come) * Mathf.SmoothStep(1f, 0f, (age - come - stay) / go);
+            var box = new Rect(_width - Margin - width, _skyBottom + 7f, width, 24f);
+            _ink.Card(box, 0.82f * alpha);
+            _ink.Badge(Mark.Diamond, new Rect(box.x + 10f, box.y + 6f, 9f, 12f), new Color(Mint.r, Mint.g, Mint.b, alpha));
+            Text(new Rect(box.x + 18f, box.y, width - 22f, box.height), "Jogo salvo", _key, new Color(Paper.r, Paper.g, Paper.b, alpha));
         }
 
         private void StruckText(Rect r, string value, GUIStyle style, Color color)
@@ -620,14 +725,20 @@ namespace Zeldexile.UI
         private const string Movement = Key + "V + WASD" + End + " andar     " + Key + "Shift" + End + " correr     "
             + Key + "Ctrl" + End + " agachar     " + Key + "C" + End + " esquivar     " + Key + "Espaço" + End + " pular";
         private const string Fight = Key + "Esquerdo" + End + " golpe forte     " + Key + "Direito" + End
-            + " golpe / segure para mirar     " + Key + "1–4" + End + " runas     " + Key + "R" + End + " travar / defender";
-        private const string Tools = Key + "Q" + End + " vida   " + Key + "E" + End + " mana   " + Key + "F" + End
-            + " usar   " + Key + "G" + End + " lançar   " + Key + "X" + End + " guardar   " + Key + "K" + End
-            + " habilidades   " + Key + "Tab" + End + " bolsa   " + Key + "M" + End + " mapa   " + Key + "F10" + End + " ocultar";
+            + " golpe / segure para mirar     " + Key + "1–4" + End + " runas     " + Key + "R" + End + " travar alvo / defender";
+        private const string Tools = Key + "F" + End
+            + " pegar / usar     " + Key + "G" + End + " lançar     " + Key + "X" + End + " guardar     " + Key + "F10" + End + " ocultar";
+        private const string Screens = Key + "K" + End + " habilidades     " + Key + "I" + End + " inventário     " + Key + "J" + End
+            + " diário     " + Key + "Tab" + End + " bolsa     " + Key + "M" + End + " mapa";
         private const string Fold = Key + "H" + End + " recolher";
+        private const string Locked = Key + "Espaço" + End + " esquivar      " + Key + "Segure R" + End + " escudo      " + Key + "R" + End + " soltar";
+        private const string OtherTarget = "      " + Key + "Mouse para o lado" + End + " trocar de alvo";
+        private const string LockedAmongMany = Locked + OtherTarget;
+        private const string LockedAiming = Key + "R" + End + " soltar";
+        private const string LockedBare = Key + "Espaço" + End + " esquivar      " + LockedAiming, LockedBareAmongMany = LockedBare + OtherTarget;
         private const string Hint = Key + "H" + End + "   Controles";
         private float HelpProgress => Mathf.SmoothStep(0f, 1f, _unfold);
-        private float HelpHeight => Mathf.Lerp(34f, Footer, HelpProgress);
+        private float HelpHeight => Mathf.Lerp(34f, Footer + 20f, HelpProgress);
         private float _helpWidth;
         // The folded hint fits beside the life orb; the open card rises above the bar when it would cover it.
         private float HelpLift => Margin + _helpWidth + 8f > (_width - BarWidth) * 0.5f ? HelpProgress * (BarHeight - Margin + 6f) : 0f;
@@ -636,7 +747,7 @@ namespace Zeldexile.UI
         private float _promptWidth;
 
         private float HelpTextWidth() => Mathf.Max(Measure(Movement + "     " + Fold, _help),
-            Mathf.Max(Measure(Fight, _help), Measure(Tools, _help)));
+            Mathf.Max(Measure(Fight, _help), Mathf.Max(Measure(Tools, _help), Measure(Screens, _help))));
 
         private void DrawControls()
         {
@@ -671,6 +782,7 @@ namespace Zeldexile.UI
             Text(new Rect(left, top + 6f, _helpWidth, 20f), Movement + "     " + Fold, _help, ink);
             Text(new Rect(left, top + 26f, _helpWidth, 20f), Fight, _help, ink);
             Text(new Rect(left, top + 46f, _helpWidth, 20f), Tools, _help, ink);
+            Text(new Rect(left, top + 66f, _helpWidth, 20f), Screens, _help, ink);
             if (rolling) GUI.EndGroup();
         }
 
@@ -682,18 +794,26 @@ namespace Zeldexile.UI
                 new Rect((_width - size) * 0.5f, (_height - size) * 0.5f, size, size), Color.white);
             DrawControls();
 
-            var interaction = Interactor != null && Interactor.Current != null ? Interactor.Current.Prompt : null;
+            var interaction = Interactor != null ? Interactor.Prompt : null;
             string action = null;
             if (Motor != null) switch (Motor.Current)
             {
                 case PlayerMotor.State.Climbing: action = Key + "Espaço" + End + " pular      " + Key + "S" + End + " soltar"; break;
-                case PlayerMotor.State.Airborne: action = Key + "Espaço" + End + " abrir planador"; break;
+                case PlayerMotor.State.Airborne when !Motor.Dodging: action = Key + "Espaço" + End + " abrir planador"; break;
                 case PlayerMotor.State.Gliding: action = Key + "Espaço" + End + " fechar planador"; break;
-                case PlayerMotor.State.Swimming: action = Key + "Shift" + End + " impulso"; break;
+                case PlayerMotor.State.Swimming:
+                    action = Motor.Diving
+                        ? Key + "Espaço" + End + " subir      " + Key + "Ctrl" + End + " descer      " + Key + "Shift" + End + " mais rápido"
+                        : Key + "Ctrl" + End + " mergulhar      " + Key + "Shift" + End + " impulso";
+                    break;
                 default:
                     if (Combat != null && Combat.Guarding) action = Key + "Espaço" + End + " defesa perfeita";
                     else if (Targeting != null && Targeting.Target != null)
-                        action = Key + "Espaço" + End + " esquivar      " + Key + "Segure R" + End + " escudo";
+                        action = aim ? LockedAiming : Combat != null && !Combat.CanGuard
+                            ? Targeting.HasOthers ? LockedBareAmongMany : LockedBare
+                            : Targeting.HasOthers ? LockedAmongMany : Locked;
+                    else if (Targeting != null && Targeting.Candidate != null && Targeting.Candidate.IsAware)
+                        action = Key + "R" + End + " travar no inimigo";
                     break;
             }
             if (string.IsNullOrEmpty(interaction) && action == null) return;
@@ -709,7 +829,8 @@ namespace Zeldexile.UI
             // Above the bar; beside the log when both fit, above it when they do not.
             float x = Mathf.Max((_width - _promptWidth) * 0.5f, _logRight);
             float y = _height - BarHeight - 47f;
-            if (x + _promptWidth > _width - Margin)
+            // The open card of controls stands in the way on a small screen.
+            if (x + _promptWidth > _width - Margin || HelpLift > 0f && x < Margin + _helpWidth + 8f)
             {
                 x = (_width - _promptWidth) * 0.5f;
                 y = Mathf.Min(y, HelpTop - 55f - Character.Log.Count * 19f);
@@ -719,27 +840,53 @@ namespace Zeldexile.UI
             Text(box, _promptText, _prompt, Paper);
         }
 
+        // 1 = the arrow marks the chest of the locked creature, whose head is at the edge of the frame.
+        private float _markLow;
+
         private void DrawEnemies()
         {
             if (ViewCamera == null) return;
+            if (Targeting == null || Targeting.Target == null) _markLow = 0f;
             foreach (var e in EnemyBrain.Active)
             {
-                if (e == null || e.Health.IsDead) continue;
-                var p = ViewCamera.WorldToScreenPoint(e.transform.position + Vector3.up * 2.3f);
-                if (p.z < 0f || p.z > 40f) continue;
-                float x = p.x / _scale, y = _height - p.y / _scale;
+                if (e == null || e.Health.IsDead || e.Mind != null && (Targeting == null || Targeting.Target != e)) continue;
+                var p = ViewCamera.WorldToScreenPoint(e.transform.position + Vector3.up * e.BarHeight);
                 bool locked = Targeting != null && Targeting.Target == e;
-                if (locked) y -= 21f;
+                if (p.z < 0f || !locked && p.z > 40f) continue;
+                float x = p.x / _scale, y = _height - p.y / _scale;
+                // The great creature has its name and its life across the top of the screen: here only the arrow.
+                bool great = locked && e.Mind != null && _bossShown > 0.01f;
+                if (locked)
+                {
+                    // Up close the head of a tall creature leaves the frame, or meets the bar at the top. Then the arrow marks
+                    // the chest instead of covering the face.
+                    float top = great ? 160f : 100f;
+                    y -= 21f;
+                    if (Targeting.Age < 0.05f) _markLow = y < top ? 1f : 0f;
+                    _markLow = Mathf.MoveTowards(_markLow, y < top + (_markLow > 0f ? 24f : 0f) ? 1f : 0f, Time.unscaledDeltaTime * 3f);
+                    if (_markLow > 0f)
+                    {
+                        var chest = ViewCamera.WorldToScreenPoint(PlayerTargeting.Chest(e));
+                        float low = Mathf.SmoothStep(0f, 1f, _markLow);
+                        x = Mathf.Lerp(x, chest.x / _scale, low);
+                        y = Mathf.Lerp(y, _height - chest.y / _scale, low);
+                    }
+
+                    y = Mathf.Clamp(y, top, _height - BarHeight - 92f);
+                    x = Mathf.Clamp(x, 60f, _width - 60f);
+                }
                 float width = locked ? 94f : 66f;
                 var r = new Rect(x - width * 0.5f, y, width, 7f);
                 if (locked)
                 {
-                    _ink.Badge(Mark.Diamond, new Rect(x - 9f, y - 41f, 18, 18), Dark);
-                    _ink.Badge(Mark.Diamond, new Rect(x - 8f, y - 41f, 16, 16), Gold);
-                    StruckText(new Rect(x - 104f, y + 8f, 208, 18), e.DisplayName, _key, Paper);
+                    // The arrow drops onto the creature as it is locked, then only breathes.
+                    float fall = 1f - Mathf.Clamp01(Targeting.Age / 0.2f);
+                    float bob = 1.2f * Mathf.Sin(Targeting.Age * 2.4f);
+                    _ink.Badge(Mark.Lock, new Rect(x - 16f, y - 52f - 18f * fall * fall + bob, 32f, 32f), new Color(1f, 1f, 1f, 1f - fall));
+                    if (!great) StruckText(new Rect(x - 104f, y + 8f, 208, 18), e.DisplayName, _key, Paper);
                 }
-                if (e.IsAware || locked) Bar(r, e.Health.Current / e.Health.Max, World.Palette.ForTier(e.Tier));
-                float warning = locked ? x + 9f : x - 14f;
+                if ((e.IsAware || locked) && !great) Bar(r, e.Health.Current / e.Health.Max, World.Palette.ForTier(e.Tier));
+                float warning = locked ? x + 14f : x - 14f;
                 if (e.IsWindingUp) StruckText(new Rect(warning, y - 47, 28, 28), "<size=24>!</size>", _message, Hot);
                 else if (e.IsSleeping) StruckText(new Rect(warning, y - 45, 28, 24), "zz", _prompt, Blue);
                 string status = e.Health.IsFrozen ? "congelado" : e.Health.IsBurning ? "queimando" : e.IsStunned ? "atordoado" : "";
@@ -759,9 +906,15 @@ namespace Zeldexile.UI
             GUILayout.BeginHorizontal();
             _tab = GUILayout.Toolbar(_tab, Tabs, GUILayout.Height(30));
             if (GUILayout.Button("Fechar (Tab)", GUILayout.Width(110), GUILayout.Height(30))) Open(Screen.None);
-            if (GUILayout.Button("Sair do jogo", GUILayout.Width(110), GUILayout.Height(30))) Application.Quit();
             GUILayout.EndHorizontal();
-            GUILayout.Label($"<size=12><color=#ccc>Rupees {Character.Rupees} · Sementes Korok {Character.KorokSeeds} · Orbes {Character.SpiritOrbs} · Flechas {Character.Arrows} · Defesa {Character.Defense}</color></size>", _small);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"<size=12><color=#ccc>Solares {Character.Solares} · Guizos {Character.Guizos} · Orbes {Character.SpiritOrbs} · Flechas {Character.Arrows} · Defesa {Character.Defense}</color></size>", _small);
+            GUILayout.FlexibleSpace();
+            var keeper = JourneyKeeper.Keeping ? JourneyKeeper.Current : null;
+            if (keeper != null && GUILayout.Button("Salvar", GUILayout.Width(110), GUILayout.Height(26))) keeper.WriteNow();
+            // Closing the game writes the journey by itself.
+            if (GUILayout.Button(keeper != null ? "Salvar e sair" : "Sair do jogo", GUILayout.Width(110), GUILayout.Height(26))) Application.Quit();
+            GUILayout.EndHorizontal();
             GUILayout.Space(6);
             _scroll = GUILayout.BeginScrollView(_scroll);
             switch (_tab)
@@ -787,8 +940,8 @@ namespace Zeldexile.UI
             var cost = Character.Gear.NextUpgradeCost(kind);
             if (cost > 0)
             {
-                GUI.enabled = Character.KorokSeeds >= cost;
-                if (GUILayout.Button($"+1 espaço por {cost} semente(s)", GUILayout.Width(220), GUILayout.Height(26))) Character.UpgradePouch(kind);
+                GUI.enabled = Character.Guizos >= cost;
+                if (GUILayout.Button(cost == 1 ? "+1 espaço por 1 guizo" : $"+1 espaço por {cost} guizos", GUILayout.Width(220), GUILayout.Height(26))) Character.UpgradePouch(kind);
                 GUI.enabled = true;
             }
             GUILayout.EndHorizontal();
@@ -797,12 +950,13 @@ namespace Zeldexile.UI
             foreach (var w in items.ToList())
             {
                 GUILayout.BeginHorizontal();
-                var mark = w == equipped ? "<color=#8f8>▶</color> " : "   ";
+                var worn = w == equipped || w == Character.OffHand;
+                var mark = worn ? "<color=#8f8>▶</color> " : "   ";
                 var state = w.IsResting ? " <color=#88c>(recarregando)</color>" : w.BadlyDamaged ? " <color=#f86>(muito gasta)</color>" : "";
                 var mod = w.Modifier != WeaponModifier.None ? $" <color={(w.YellowModifier ? "#fd5" : "#9cf")}>{w.ModifierText}</color>" : "";
                 var stat = kind == GearKind.Shield ? $"guarda {w.Guard}" : $"ataque {w.Attack}";
-                GUILayout.Label($"{mark}<b>{w.Name}</b>  <size=12>{WeaponCatalog.ClassName(w.Class)} · {stat} · durabilidade {w.Durability:0}/{w.MaxDurability}{mod}{state}</size>", _small, GUILayout.Width(560));
-                GUI.enabled = w != equipped && w.IsUsable;
+                GUILayout.Label($"{mark}<b>{Tinted(w.Name, w.Rarity)}</b>  <size=12>{WeaponCatalog.ClassName(w.Class)} · {stat} · durabilidade {w.Durability:0}/{w.MaxDurability} · {Gives(w.Inherent, w.Traits)}{mod}{state}</size>", _small, GUILayout.Width(560));
+                GUI.enabled = !worn && w.IsUsable;
                 if (GUILayout.Button("Equipar", GUILayout.Width(80))) Character.Equip(w);
                 GUI.enabled = !w.Definition.Anchor;
                 if (GUILayout.Button("Largar", GUILayout.Width(80)))
@@ -820,36 +974,50 @@ namespace Zeldexile.UI
         private void DrawArmorTab()
         {
             GUILayout.Label("Vestindo", _title);
-            foreach (var slot in new[] { ArmorSlot.Head, ArmorSlot.Body, ArmorSlot.Legs })
+            foreach (var slot in Armor.Slots)
             {
                 var piece = Character.Worn(slot);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"<b>{Armor.SlotName(slot)}:</b> " + (piece == null ? "<color=#999>nada</color>" : $"{piece.Name} {piece.Stars}  <size=12>defesa {piece.Defense} · {Describe(piece.Set)}</size>"), _small, GUILayout.Width(640));
+                GUILayout.Label($"<b>{Armor.SlotName(slot)}:</b> " + (piece == null ? "<color=#999>nada</color>" : $"{Tinted(piece.Name, piece.Rarity)} {piece.Stars}  <size=12>defesa {piece.Defense} · {Describe(piece)}</size>"), _small, GUILayout.Width(640));
                 if (piece != null && GUILayout.Button("Tirar", GUILayout.Width(80))) Character.TakeOff(slot);
                 GUILayout.EndHorizontal();
             }
 
-            if (Armor.SetBonusActive(Character.Head, Character.Body, Character.Legs))
-                GUILayout.Label($"<color=#8f8>Bônus do conjunto ativo: {StatBlock.Describe(Character.Head.Set.SetBonus.Stat, Character.Head.Set.SetBonus.Value)}</color>", _small);
+            var set = Armor.ActiveSet(Character.Head, Character.Body, Character.Legs, Character.Hands, Character.Feet);
+            if (set != null)
+                GUILayout.Label($"<color=#8f8>Bônus do conjunto ativo: {StatBlock.Describe(set.SetBonus.Stat, set.SetBonus.Value)}</color>", _small);
 
             GUILayout.Space(10);
             GUILayout.Label($"Guarda-roupa ({Character.Wardrobe.Count})", _title);
             foreach (var piece in Character.Wardrobe.ToList())
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"<b>{piece.Name}</b> {piece.Stars}  <size=12>{Armor.SlotName(piece.Slot)} · defesa {piece.Defense} · {Describe(piece.Set)}</size>", _small, GUILayout.Width(640));
+                GUILayout.Label($"<b>{Tinted(piece.Name, piece.Rarity)}</b> {piece.Stars}  <size=12>{Armor.SlotName(piece.Slot)} · defesa {piece.Defense} · {Describe(piece)}</size>", _small, GUILayout.Width(640));
                 if (GUILayout.Button("Vestir", GUILayout.Width(80))) Character.Wear(piece);
                 GUILayout.EndHorizontal();
             }
 
-            if (Character.Wardrobe.Count == 0) GUILayout.Label("Armaduras vêm de vilas, provas e missões, nunca de drop aleatório.", _small);
+            if (Character.Wardrobe.Count == 0) GUILayout.Label("Roupas vêm de vilas, provas e missões, e às vezes caem dos inimigos.", _small);
             GUILayout.Space(8);
             GUILayout.Label($"<size=12><color=#aaa>Efeitos ativos: {ActiveStats()}</color></size>", _small);
         }
 
-        private static string Describe(ArmorSetDefinition set)
+        private static string Tinted(string name, ItemRarity rarity) => $"<color=#{ColorUtility.ToHtmlStringRGB(LootBeam.ColorOf(rarity))}>{name}</color>";
+
+        /// <summary>What an item gives: the attribute of its type and the ones it rolled.</summary>
+        private static string Gives(StatModifier inherent, ItemTraits traits)
         {
-            var effect = set.Effect.Value == 0f ? "sem efeito" : StatBlock.Describe(set.Effect.Stat, set.Effect.Value);
+            var text = inherent.Value == 0f ? "" : StatBlock.Describe(inherent.Stat, inherent.Value);
+            if (traits == null) return text;
+            foreach (var modifier in traits.Rolled)
+                text += (text.Length > 0 ? ", " : "") + StatBlock.Describe(modifier.Stat, modifier.Value);
+            return text;
+        }
+
+        private static string Describe(ArmorPiece piece)
+        {
+            var set = piece.Set;
+            var effect = Gives(piece.Inherent, piece.Traits);
             var bonus = set.HasSetBonus ? $"; conjunto: {StatBlock.Describe(set.SetBonus.Stat, set.SetBonus.Value)}" : "";
             return effect + bonus;
         }

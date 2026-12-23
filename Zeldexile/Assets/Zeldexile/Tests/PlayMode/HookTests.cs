@@ -53,11 +53,15 @@ namespace Zeldexile.Tests
             var player = _island.Player;
             Assert.That(player, Is.Not.Null);
             Assert.That(player.Runes.Select(r => r.Id), Is.EquivalentTo(new[] { "brasa", "geada", "faisca", "lufada" }));
-            Assert.That(player.Health.Max, Is.EqualTo(12f), "Three hearts.");
+            Assert.That(player.Health.Max, Is.EqualTo(40f), "Forty points of life.");
+            Assert.That(player.Health.Ward.Max, Is.Zero, "No energy shield without an item or passive that gives it.");
             Assert.That(player.Stamina.Max, Is.EqualTo(1000f), "One wheel.");
-            Assert.That(player.Weapon, Is.Not.Null);
-            Assert.That(player.Shield, Is.Not.Null);
+            Assert.That(player.Weapon, Is.Null, "He starts with empty hands.");
+            Assert.That(player.Shield, Is.Null);
             Assert.That(player.Bow, Is.Null, "Bows come from the world.");
+            player.TakeUpArms();
+            Assert.That(player.Weapon, Is.Not.Null, "A stick waits in the bag.");
+            Assert.That(player.Shield, Is.Not.Null, "So does a pot lid.");
             Assert.That(Object.FindObjectsByType<WeaponPickup>().Length, Is.GreaterThanOrEqualTo(4));
             Assert.That(Object.FindAnyObjectByType<CookingPot>(), Is.Not.Null);
             Assert.That(Object.FindAnyObjectByType<GoddessStatue>(), Is.Not.Null);
@@ -122,6 +126,7 @@ namespace Zeldexile.Tests
         public void WeaponsWearOutAndTheNextOneIsDrawn()
         {
             var player = _island.Player;
+            player.TakeUpArms();
             var stick = player.Weapon;
             var spare = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 1));
             player.GiveWeapon(spare);

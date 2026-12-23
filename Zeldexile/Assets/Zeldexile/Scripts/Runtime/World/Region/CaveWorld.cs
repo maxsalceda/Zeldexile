@@ -1,0 +1,707 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Zeldexile.Characters;
+using Zeldexile.Combat;
+using Zeldexile.Domain;
+using Zeldexile.Domain.Regions;
+using Zeldexile.Gameplay;
+using Zeldexile.World.Atmosphere;
+
+namespace Zeldexile.World.Region
+{
+    /// <summary>
+    /// The Lapa da Mãe-d'Água, the cave under the northeastern mesa: a painted gallery behind the mouth, a stair of
+    /// flowstone down to a hall with a lake and a well of daylight, a balcony over it, the den of some goblins and a
+    /// treasure at the end. Rock, light and places come from Tools/Caverna (Resources/World/Lapa/lapa.bytes).
+    /// </summary>
+    internal sealed class CaveWorld : MonoBehaviour
+    {
+        internal static CaveWorld Current { get; private set; }
+
+        /// <summary>Height of the pool, in the world.</summary>
+        internal float WaterY => _world.Origin.y + _pool;
+        internal readonly List<EnemyBrain> Goblins = new List<EnemyBrain>();
+        internal TrialChest Chest { get; private set; }
+
+        /// <summary>A block of rock: drawn when it has normals, walked on when it has none.</summary>
+        private sealed class Piece
+        {
+            internal Vector3[] Points, Normals;
+            internal Color32[] Colours;
+            internal Vector2[] Open;
+            internal ushort[] Triangles;
+        }
+
+        private RegionWorld _world;
+        private readonly List<Piece> _seen = new List<Piece>(), _solid = new List<Piece>();
+        private Vector3[] _paintPoints, _paintNormals;
+        private Vector2[] _paintPlaces;
+        private Color32[] _paintColours;
+        private float _pool;
+        private int _poolU, _poolV;
+        private Vector2[] _poolAt;
+        private float[] _poolDepth;
+        private readonly List<(Vector3 at, Vector3 wall)> _torches = new List<(Vector3, Vector3)>();
+        private Vector3 _hearth;
+        private readonly List<(Vector3 at, Vector3 up, float size)> _crystals = new List<(Vector3, Vector3, float)>();
+        private readonly List<Vector4> _drips = new List<Vector4>();
+        private int _nx, _ny, _nz;
+        private Vector3 _probeAt;
+        private float _probeStep;
+        private Color32[] _probes;
+
+        /// <summary>Reads the cave and opens its mouths in the ground. Before the terrain is built.</summary>
+        internal static CaveWorld Open(RegionWorld world, Transform root)
+        {
+            Current = null;
+            if (world.Data.id != LapaSite.Region) return null;
+            var data = Resources.Load<TextAsset>("World/Lapa/lapa");
+            if (data == null)
+            {
+                Debug.LogError("Exzel: falta a caverna (python Tools/Caverna/lapa.py).");
+                return null;
+            }
+
+            var cave = new GameObject(LapaSite.Name).AddComponent<CaveWorld>();
+            cave.transform.SetParent(root, false);
+            cave.transform.position = world.Origin;
+            cave._world = world;
+            cave.Read(new Reader(data.bytes));
+            Resources.UnloadAsset(data);
+            cave.Pave();
+            return Current = cave;
+        }
+
+        /// <summary>Old flagstones from the end of the trail to the mouth.</summary>
+        private void Pave()
+        {
+            var craft = new CampCraft(null, Vector3.zero, 733);
+            craft.Flagstones(new[] { new Vector2(884.3f, 828.6f), new Vector2(885.4f, 833.6f), new Vector2(885f, 839.6f) }, 1.45f, (u, v) => _world.WorldAt(u, v, 0f).y - _world.Origin.y);
+            Show("Lajes da entrada", RegionAssets.Own(gameObject, StylizedTree.Finish(craft.Solid, "Lajes da entrada")), Wood());
+        }
+
+        private sealed class Reader
+        {
+            private readonly byte[] _b;
+            private int _at;
+            internal Reader(byte[] bytes) => _b = bytes;
+            internal int Int() { _at += 4; return BitConverter.ToInt32(_b, _at - 4); }
+            internal float Float() { _at += 4; return BitConverter.ToSingle(_b, _at - 4); }
+            internal Vector3 Point() => new Vector3(Float(), Float(), Float());
+            internal Vector3 Small() { _at += 3; return new Vector3((sbyte)_b[_at - 3], (sbyte)_b[_at - 2], (sbyte)_b[_at - 1]).normalized; }
+            internal byte Byte() => _b[_at++];
+            internal Color32 Colour() { _at += 4; return new Color32(_b[_at - 4], _b[_at - 3], _b[_at - 2], _b[_at - 1]); }
+            internal ushort[] Shorts(int count)
+            {
+                var list = new ushort[count];
+                Buffer.BlockCopy(_b, _at, list, 0, count * 2);
+                _at += count * 2;
+                return list;
+            }
+
+            internal T[] Many<T>(int count, Func<T> one)
+            {
+                var list = new T[count];
+                for (var i = 0; i < count; i++) list[i] = one();
+                return list;
+            }
+        }
+
+        private void Read(Reader r)
+        {
+            if (r.Int() != 3) throw new InvalidOperationException("lapa.bytes de outra versão");
+            for (var n = r.Int(); n > 0; n--)
+            {
+                var i = r.Int();
+                _world.Field.Cut(i, r.Int());
+            }
+
+            for (var n = r.Int(); n > 0; n--)
+            {
+                int i = r.Int(), j = r.Int(), half = r.Int(), corners = r.Int(), indices = r.Int();
+                _world.Field.Keep(i, j, new HeightField.Remnant { Half = half, Weights = r.Many(corners * 3, r.Float), Triangles = r.Shorts(indices) });
+            }
+
+            foreach (var list in new[] { _seen, _solid })
+                for (var n = r.Int(); n > 0; n--)
+                {
+                    int count = r.Int(), indices = r.Int();
+                    var piece = new Piece { Points = r.Many(count, r.Point) };
+                    if (list == _seen)
+                    {
+                        piece.Normals = r.Many(count, r.Small);
+                        piece.Colours = r.Many(count, r.Colour);
+                        piece.Open = r.Many(count, () => new Vector2(r.Byte() / 255f, 0f));
+                    }
+
+                    piece.Triangles = r.Shorts(indices);
+                    list.Add(piece);
+                }
+
+            var drawn = r.Int();
+            _paintPoints = r.Many(drawn, r.Point);
+            _paintNormals = r.Many(drawn, r.Point);
+            _paintPlaces = r.Many(drawn, () => new Vector2(r.Float(), r.Float()));
+            _paintColours = r.Many(drawn, r.Colour);
+
+            _pool = r.Float();
+            _poolU = r.Int();
+            _poolV = r.Int();
+            _poolAt = r.Many(_poolU * _poolV, () => new Vector2(r.Float(), r.Float()));
+            _poolDepth = r.Many(_poolU * _poolV, r.Float);
+            for (var n = r.Int(); n > 0; n--)
+            {
+                var at = r.Point();
+                _torches.Add((at, r.Point()));
+            }
+
+            for (var n = r.Int(); n > 0; n--) _hearth = r.Point();
+            for (var n = r.Int(); n > 0; n--)
+            {
+                var at = r.Point();
+                var up = r.Point();
+                _crystals.Add((at, up, r.Float()));
+            }
+
+            for (var n = r.Int(); n > 0; n--) _drips.Add(new Vector4(r.Float(), r.Float(), r.Float(), r.Float()));
+            _nx = r.Int();
+            _ny = r.Int();
+            _nz = r.Int();
+            _probeAt = r.Point();
+            _probeStep = r.Float();
+            _probes = r.Many(_nx * _ny * _nz, r.Colour);
+        }
+
+        // ---------------------------------------------------------------- light and air
+
+        private Color32 Probe(int x, int y, int z) =>
+            x < 0 || y < 0 || z < 0 || x >= _nx || y >= _ny || z >= _nz ? default : _probes[(x * _ny + y) * _nz + z];
+
+        /// <summary>Baked light over the air of the cave: r day, g torches, b crystals (square roots), a how much air there is.</summary>
+        private Vector4 LightAt(Vector3 local)
+        {
+            var p = (local - _probeAt) / _probeStep;
+            int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
+            var sum = Vector4.zero;
+            for (var k = 0; k < 8; k++)
+            {
+                int dx = k & 1, dy = k >> 1 & 1, dz = k >> 2;
+                var c = (Vector4)(Color)Probe(x + dx, y + dy, z + dz);
+                sum += c * ((dx == 1 ? p.x - x : 1f - p.x + x) * (dy == 1 ? p.y - y : 1f - p.y + y) * (dz == 1 ? p.z - z : 1f - p.z + z));
+            }
+            return sum;
+        }
+
+        /// <summary>Open air under the hill, at a world point.</summary>
+        internal bool Air(Vector3 world)
+        {
+            var p = world - _world.Origin;
+            if (p.z < LapaSite.MouthV - 5f || !new Bounds(new Vector3(870f, 30f, 878f), new Vector3(84f, 100f, 92f)).Contains(p)) return false;
+            if (p.y > 40f) return new Vector2(p.x - LapaSite.WellU, p.z - LapaSite.WellV).magnitude < 3f;
+            return LightAt(p).w > 0.42f;
+        }
+
+        /// <summary>The floor under a world point of the cave.</summary>
+        internal float FloorY(Vector3 world, float above = 2.2f)
+        {
+            foreach (var body in _walls)
+                if (body.Raycast(new Ray(world + Vector3.up * above, Vector3.down), out var hit, above + 14f)) world.y = Mathf.Max(hit.point.y, world.y - 14f);
+            return world.y;
+        }
+
+        private readonly List<Collider> _walls = new List<Collider>();
+        private readonly List<Renderer> _deep = new List<Renderer>(), _porch = new List<Renderer>();
+
+        // ---------------------------------------------------------------- building
+
+        internal void Build()
+        {
+            var rock = RegionAssets.Own(gameObject, new Material(Shader.Find("Zeldexile/Cave")) { name = "Rocha da lapa" });
+            rock.SetFloat("_Water", WaterY);
+            foreach (var piece in _seen)
+            {
+                var mesh = RegionAssets.Own(gameObject, new Mesh { name = "Rocha da lapa", vertices = piece.Points, normals = piece.Normals, colors32 = piece.Colours, uv = piece.Open });
+                if (Turf(piece) is List<Vector4> turf)
+                {
+                    mesh.normals = piece.Normals;
+                    mesh.SetUVs(1, turf);
+                }
+
+                mesh.SetTriangles(piece.Triangles, 0);
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                // Only the gallery and the lips can be seen from outside; the rest sleeps until someone comes near.
+                var outer = mesh.bounds.min.z < 866f || mesh.bounds.max.y > 50f;
+                var renderer = Show("Rocha", mesh, rock);
+                if (outer) renderer.shadowCastingMode = ShadowCastingMode.TwoSided;
+                (outer ? _porch : _deep).Add(renderer);
+            }
+
+            foreach (var piece in _solid)
+            {
+                var go = new GameObject("Salões");
+                go.transform.SetParent(transform, false);
+                var mesh = RegionAssets.Own(gameObject, new Mesh { name = "Salões", vertices = piece.Points });
+                mesh.SetTriangles(piece.Triangles, 0);
+                var body = go.AddComponent<MeshCollider>();
+                body.sharedMesh = mesh;
+                _walls.Add(body);
+            }
+
+            var ochre = RegionAssets.Own(gameObject, new Material(Shader.Find("Zeldexile/CavePaint")) { name = "Pinturas rupestres" });
+            ochre.mainTexture = Resources.Load<Texture2D>("World/Lapa/pinturas");
+            var paint = RegionAssets.Own(gameObject, new Mesh { name = "Pinturas", vertices = _paintPoints, normals = _paintNormals, uv = _paintPlaces, colors32 = _paintColours });
+            var order = new int[_paintPoints.Length];
+            for (var k = 0; k < order.Length; k++) order[k] = k;
+            paint.SetTriangles(order, 0);
+            _deep.Add(Show("Pinturas rupestres", paint, ochre));
+            _paintPoints = _paintNormals = null;
+            Lights();
+            Pool();
+            Torches();
+            Crystals();
+            _seen.Clear();
+            _solid.Clear();
+        }
+
+        /// <summary>The grass of the hill over the lips of the cave: its colour, and how much of it grows on each point.
+        /// Its light follows the ground beside it. Null for a block with no part in the open air.</summary>
+        private List<Vector4> Turf(Piece piece)
+        {
+            if (Array.TrueForAll(piece.Open, o => o.x <= 0f)) return null;
+            var list = new List<Vector4>(piece.Points.Length);
+            for (var k = 0; k < piece.Points.Length; k++)
+            {
+                var p = piece.Points[k];
+                var n = piece.Normals[k];
+                var over = p.y - _world.Field.Height(p.x, p.z);
+                var cover = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.50f, 0.84f, n.y)) * Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.16f, 0.80f, over));
+                if (piece.Open[k].x <= 0f || cover <= 0f)
+                {
+                    list.Add(Vector4.zero);
+                    continue;
+                }
+
+                var (colour, normal) = RegionTerrainBuilder.Turf(_world.Field, p.x, p.z);
+                if (colour.a <= 0f) cover = 0f;
+                list.Add(new Vector4(colour.r, colour.g, colour.b, cover));
+                piece.Normals[k] = Vector3.Lerp(n, normal, cover * 0.75f).normalized;
+            }
+
+            return list;
+        }
+
+        /// <summary>Call once the hero and the scenery exist: who lives here and what they guard.</summary>
+        internal void Populate()
+        {
+            Den();
+            Treasure();
+            gameObject.AddComponent<CaveDrips>().Setup(this, _drips, _world.Origin);
+            var echo = gameObject.AddComponent<AudioReverbZone>();
+            echo.reverbPreset = AudioReverbPreset.Cave;
+            // Heard whole wherever the camera stands inside; Update turns it off outside.
+            echo.minDistance = 4000f;
+            echo.maxDistance = 4001f;
+            echo.enabled = false;
+            _echo = echo;
+        }
+
+        private AudioReverbZone _echo;
+
+        private MeshRenderer Show(string label, Mesh mesh, Material material, bool shadow = false)
+        {
+            var go = new GameObject(label);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            if (!shadow) renderer.shadowCastingMode = ShadowCastingMode.Off;
+            return renderer;
+        }
+
+        private void Lights()
+        {
+            // Cells over the hill or in front of the mouth belong to the open air.
+            for (var x = 0; x < _nx; x++)
+            for (var z = 0; z < _nz; z++)
+            {
+                float u = _probeAt.x + x * _probeStep, v = _probeAt.z + z * _probeStep, top = _world.Field.Height(u, v);
+                for (var y = 0; y < _ny; y++)
+                    if (_probeAt.y + y * _probeStep > top - 0.6f || v < LapaSite.MouthV + 3f) _probes[(x * _ny + y) * _nz + z] = default;
+            }
+
+            var volume = RegionAssets.Own(gameObject, new Texture3D(_nx, _ny, _nz, TextureFormat.RGBA32, false) { name = "Luz da lapa", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear });
+            var texels = new Color32[_probes.Length];
+            for (var x = 0; x < _nx; x++)
+            for (var y = 0; y < _ny; y++)
+            for (var z = 0; z < _nz; z++)
+                texels[(z * _ny + y) * _nx + x] = _probes[(x * _ny + y) * _nz + z];
+            volume.SetPixels32(texels);
+            volume.Apply(false, true);
+            Shader.SetGlobalTexture("_ZxCaveLight", volume);
+            var corner = _world.Origin + _probeAt - Vector3.one * (_probeStep * 0.5f);
+            Shader.SetGlobalVector("_ZxCaveMin", new Vector4(corner.x, corner.y, corner.z, 1f));
+            Shader.SetGlobalVector("_ZxCaveSize", new Vector4(_nx, _ny, _nz, 0f) * _probeStep);
+            var from = new Vector3(829f, 8f, LapaSite.MouthV + 2f);
+            var to = new Vector3(910f, 41f, 921f);
+            Indoors.Add(_room = new Indoors.Room
+            {
+                Floor = _world.Origin + new Vector3((from.x + to.x) * 0.5f, from.y, (from.z + to.z) * 0.5f),
+                Half = new Vector3((to.x - from.x) * 0.5f, to.y - from.y, (to.z - from.z) * 0.5f),
+                Cave = true
+            });
+        }
+
+        private Indoors.Room _room;
+
+        private void Pool()
+        {
+            var points = new List<Vector3>();
+            var colours = new List<Color>();
+            var triangles = new List<int>();
+            var bounds = new Bounds();
+            for (var i = 0; i < _poolU; i++)
+            for (var j = 0; j < _poolV; j++)
+            {
+                var k = i * _poolV + j;
+                var at = new Vector3(_poolAt[k].x, _pool, _poolAt[k].y);
+                var light = LightAt(at + Vector3.up * 1.4f);
+                var air = Mathf.Max(0.2f, light.w);
+                light /= air;
+                points.Add(at);
+                colours.Add(new Color(Mathf.Clamp01(_poolDepth[k] / 6f), Mathf.Clamp01(light.x * light.x * 2.2f), Mathf.Clamp01(light.y * light.y * 0.9f + light.z * light.z * 1.3f), 1f));
+                if (_poolDepth[k] <= 0f) continue;
+                if (bounds.size == Vector3.zero) bounds = new Bounds(at, Vector3.one * 0.01f);
+                bounds.Encapsulate(at);
+            }
+
+            for (var i = 0; i + 1 < _poolU; i++)
+            for (var j = 0; j + 1 < _poolV; j++)
+            {
+                int a = i * _poolV + j, b = a + 1, c = a + _poolV + 1, d = a + _poolV;
+                if (Mathf.Max(Mathf.Max(_poolDepth[a], _poolDepth[b]), Mathf.Max(_poolDepth[c], _poolDepth[d])) <= 0f) continue;
+                triangles.AddRange(new[] { a, b, c, a, c, d });
+            }
+
+            var mesh = RegionAssets.Own(gameObject, new Mesh { name = "Lago da lapa" });
+            mesh.SetVertices(points);
+            mesh.SetColors(colours);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
+            _deep.Add(Show("Lago da lapa", mesh, RegionAssets.Own(gameObject, new Material(Shader.Find("Zeldexile/CavePool")) { name = "Água da lapa" })));
+            var water = new GameObject("Água da lapa");
+            water.transform.SetParent(transform, false);
+            var box = water.AddComponent<BoxCollider>();
+            box.isTrigger = true;
+            box.center = new Vector3(bounds.center.x, _pool - 3.5f, bounds.center.z);
+            box.size = new Vector3(bounds.size.x + 0.8f, 7f, bounds.size.z + 0.8f);
+            water.AddComponent<WaterVolume>();
+
+            // Daylight stands in the well like a column.
+            var beam = new List<Vector3>();
+            var beamNormals = new List<Vector3>();
+            var beamColours = new List<Color>();
+            var beamTriangles = new List<int>();
+            for (var ring = 0; ring < 3; ring++)
+            {
+                var wide = 1.1f + ring * 1.25f;
+                var first = beam.Count;
+                const int sides = 28;
+                float[] heights = { 0f, 4f, 11f, 19f, 27f };
+                float[] strength = { 0f, 0.42f, 0.75f, 0.85f, 0f };
+                for (var h = 0; h < heights.Length; h++)
+                for (var s = 0; s <= sides; s++)
+                {
+                    var a = s * Mathf.PI * 2f / sides;
+                    var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    beam.Add(dir * (wide * Mathf.Lerp(1.28f, 0.92f, heights[h] / 27f)) + Vector3.up * heights[h]);
+                    beamNormals.Add(dir);
+                    beamColours.Add(new Color(1f, 1f, 1f, strength[h] * (0.62f - ring * 0.14f)));
+                    if (s == 0 || h == 0) continue;
+                    var q = first + h * (sides + 1) + s;
+                    beamTriangles.AddRange(new[] { q, q - 1, q - sides - 2, q, q - sides - 2, q - sides - 1 });
+                }
+            }
+
+            var shaft = RegionAssets.Own(gameObject, new Mesh { name = "Facho do poço" });
+            shaft.SetVertices(beam);
+            shaft.SetNormals(beamNormals);
+            shaft.SetColors(beamColours);
+            shaft.SetTriangles(beamTriangles, 0);
+            shaft.RecalculateBounds();
+            _beam = Show("Facho do poço", shaft, RegionAssets.Own(gameObject, new Material(Shader.Find("Zeldexile/CaveBeam")) { name = "Luz do poço" })).transform;
+            _beam.localPosition = new Vector3(LapaSite.WellU, _pool, LapaSite.WellV);
+            _deep.Add(_beam.GetComponent<Renderer>());
+        }
+
+        private Transform _beam;
+
+        private void Torches()
+        {
+            var owner = new GameObject("Tochas").transform;
+            owner.SetParent(transform, false);
+            _air = RegionAssets.Own(gameObject, new Material(Shader.Find("Zeldexile/CampAir")) { name = "Halo das tochas" });
+            var craft = new CampCraft(null, Vector3.zero, 401);
+            foreach (var (at, wall) in _torches)
+            {
+                craft.WallTorch(at, wall);
+                var light = new GameObject("Tocha").AddComponent<Light>();
+                light.transform.SetParent(owner, false);
+                light.transform.localPosition = at + wall * 0.34f + Vector3.up * 0.50f;
+                light.type = LightType.Point;
+                light.color = new Color(1f, 0.62f, 0.27f);
+                light.range = 9f;
+                light.intensity = 1.3f;
+                light.shadows = LightShadows.None;
+                light.enabled = false;
+                _lights.Add(light);
+            }
+
+            _deep.Add(Show("Tochas de parede", RegionAssets.Own(gameObject, StylizedTree.Finish(craft.Solid, "Tochas")), Wood()));
+            _porch.Add(Show("Chamas", RegionAssets.Own(gameObject, StylizedTree.Finish(craft.Flames, "Chamas")), FireLook.Flames));
+            _porch.Add(Show("Halos", RegionAssets.Own(gameObject, StylizedTree.Finish(craft.Halos, "Halos")), _air));
+        }
+
+        private Material _wood, _air;
+
+        private Material Wood()
+        {
+            if (_wood != null) return _wood;
+            _wood = RegionAssets.Own(gameObject, new Material(Shader.Find("Zeldexile/Camp")) { name = "Madeira e brasa da lapa" });
+            _wood.SetFloat("_Hearth", 0f);
+            return _wood;
+        }
+
+        private readonly List<Light> _lights = new List<Light>();
+
+        private void Crystals()
+        {
+            var tints = new[] { new Color(0.28f, 0.86f, 1f), new Color(0.45f, 0.72f, 1f), new Color(0.30f, 1f, 0.82f) };
+            var shader = Shader.Find("Zeldexile/Quartz");
+            var materials = new Material[tints.Length];
+            for (var i = 0; i < tints.Length; i++)
+            {
+                materials[i] = RegionAssets.Own(gameObject, new Material(shader) { name = "Cristal da lapa" });
+                materials[i].SetColor("_Tint", tints[i]);
+                materials[i].SetFloat("_Dry", 1f);
+            }
+
+            var meshes = new[] { RegionAssets.Own(gameObject, Underwater.WaterPlants.Quartz(0)), RegionAssets.Own(gameObject, Underwater.WaterPlants.Quartz(1)) };
+            for (var i = 0; i < _crystals.Count; i++)
+            {
+                var (at, up, size) = _crystals[i];
+                var gem = Show("Cristais da lapa", meshes[i % 2], materials[i % 3]);
+                gem.transform.localPosition = at - up * (0.24f * size);
+                gem.transform.localRotation = Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, i * 73f, 0f);
+                gem.transform.localScale = Vector3.one * (size * 0.72f);
+                _deep.Add(gem);
+            }
+        }
+
+        // ---------------------------------------------------------------- who lives here
+
+        private void Den()
+        {
+            if (_world.Player == null) return;
+            var fire = new GameObject("Fogueira da toca").transform;
+            fire.SetParent(transform, false);
+            fire.localPosition = _hearth;
+            var middle = fire.position;
+            middle.y = FloorY(middle);
+            fire.position = middle;
+            CampfireLook.Build(fire, null, null, p => FloorY(middle + new Vector3(p.x, 0f, p.z)) - middle.y);
+            var ring = fire.gameObject.AddComponent<CapsuleCollider>();
+            ring.radius = 0.55f;
+            ring.height = 1.2f;
+            ring.center = Vector3.up * 0.2f;
+            foreach (var renderer in fire.GetComponentsInChildren<Renderer>()) _deep.Add(renderer);
+
+            void Spawn(float angle, float radius, EnemyTier tier, int weapon, WeaponClass kind)
+            {
+                var a = angle * Mathf.Deg2Rad;
+                var at = middle + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * radius;
+                at.y = FloorY(at) + 0.05f;
+                var goblin = GoblinCamp.Spawn(transform, at, angle + 180f, _world.Player.transform, _world.Player.World.Promote(tier), weapon, kind);
+                goblin.Group = 40;
+                Goblins.Add(goblin);
+            }
+
+            Spawn(60f, 2.7f, EnemyTier.Red, 1, WeaponClass.OneHanded);
+            Spawn(170f, 2.6f, EnemyTier.Blue, 1, WeaponClass.OneHanded);
+            Spawn(-85f, 2.9f, EnemyTier.Red, 1, WeaponClass.Bow);
+        }
+
+        private void Treasure()
+        {
+            // At the end of the eastern alcove, facing whoever comes from the lake.
+            var at = _world.Origin + new Vector3(900.4f, 17f, 905f);
+            at.y = FloorY(at);
+            Chest = TrialChest.Place(transform, at, WorldCoords.EngineYaw(111.5f), LapaSite.Name, WeaponClass.TwoHanded, 3, "safira", true);
+        }
+
+        // ---------------------------------------------------------------- every frame
+
+        private bool _awake = true;
+
+        private void Update()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            var eye = cam.transform.position;
+            var away = Mathf.Max(0f, new Bounds(_room.Floor + Vector3.up * 18f, new Vector3(82f, 62f, 80f)).SqrDistance(eye));
+            var near = away < 60f * 60f;
+            if (near != _awake)
+            {
+                _awake = near;
+                foreach (var renderer in _deep) if (renderer != null) renderer.forceRenderingOff = !near;
+                foreach (var renderer in _porch) renderer.shadowCastingMode = !near ? ShadowCastingMode.Off : renderer.sharedMaterial == _wood || renderer.sharedMaterial == _air ? ShadowCastingMode.Off : ShadowCastingMode.TwoSided;
+            }
+
+            if (!near)
+            {
+                foreach (var light in _lights) light.enabled = false;
+                _echo.enabled = false;
+                return;
+            }
+
+            var hero = _world.Player != null ? _world.Player.transform.position : eye;
+            _echo.enabled = _room.Depth(eye) > 0f;
+            for (var i = 0; i < _lights.Count; i++)
+            {
+                var light = _lights[i];
+                var reach = Mathf.InverseLerp(24f, 14f, Vector3.Distance(light.transform.position, hero));
+                light.enabled = reach > 0.01f;
+                if (light.enabled) light.intensity = reach * (0.86f + 0.10f * Mathf.Sin(Time.time * 7.3f + i * 2.1f) + 0.07f * Mathf.Sin(Time.time * 12.7f + i));
+            }
+
+            // The column leans a little with the sun, as far as the throat of the well lets it.
+            Vector3 sun = Shader.GetGlobalVector(SunId);
+            var lean = sun.y > 0.05f ? new Vector3(sun.x, Mathf.Max(sun.y, 0.4f) * 5f, sun.z).normalized : Vector3.up;
+            _beam.localRotation = Quaternion.Slerp(_beam.localRotation, Quaternion.FromToRotation(Vector3.up, lean), Time.deltaTime);
+        }
+
+        private static readonly int SunId = Shader.PropertyToID("_ZxSunDir");
+
+        private void OnDestroy()
+        {
+            if (Current == this) Current = null;
+        }
+    }
+
+    /// <summary>Water dripping from the ceiling of the cave: a falling bead, its splash, and now and then the sound of it.</summary>
+    internal sealed class CaveDrips : MonoBehaviour
+    {
+        private List<Vector4> _drips;
+        private Vector3 _origin;
+        private CaveWorld _cave;
+        private ParticleSystem _beads;
+        private readonly List<(float when, Vector3 at, bool wet)> _falls = new List<(float, Vector3, bool)>();
+        private readonly List<AudioSource> _voices = new List<AudioSource>();
+        private float _next;
+        private int _turn;
+
+        internal void Setup(CaveWorld cave, List<Vector4> drips, Vector3 origin)
+        {
+            _cave = cave;
+            _drips = drips;
+            _origin = origin;
+            var go = new GameObject("Gotas");
+            go.transform.SetParent(transform, false);
+            _beads = go.AddComponent<ParticleSystem>();
+            _beads.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = _beads.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 160;
+            main.gravityModifier = 1f;
+            var emission = _beads.emission;
+            emission.enabled = false;
+            var shape = _beads.shape;
+            shape.enabled = false;
+            var look = go.GetComponent<ParticleSystemRenderer>();
+            look.sharedMaterial = WaterSpray.SoftMaterial(Color.white);
+            look.renderMode = ParticleSystemRenderMode.Stretch;
+            look.velocityScale = 0.018f;
+            look.lengthScale = 1.4f;
+            look.shadowCastingMode = ShadowCastingMode.Off;
+            _beads.Play();
+
+            // A drop in still water: a short falling blip that rings upwards, in three pitches.
+            var clips = new AudioClip[3];
+            for (var c = 0; c < clips.Length; c++)
+            {
+                const int rate = 32000;
+                var samples = new float[rate / 3];
+                var tone = 820f + c * 260f;
+                var phase = 0f;
+                for (var i = 0; i < samples.Length; i++)
+                {
+                    var t = (float)i / rate;
+                    phase += (tone + 900f * t * (1f + c * 0.3f)) * 2f * Mathf.PI / rate;
+                    var ring = Mathf.Sin(phase) * Mathf.Exp(-t * 21f) * Mathf.Clamp01(t * 700f);
+                    var tick = Mathf.Sin(phase * 2.7f) * Mathf.Exp(-t * 90f) * 0.35f;
+                    samples[i] = (ring + tick) * 0.5f;
+                }
+                clips[c] = RegionAssets.Own(gameObject, AudioClip.Create("Gota " + c, samples.Length, 1, rate, false));
+                clips[c].SetData(samples, 0);
+            }
+
+            for (var i = 0; i < 4; i++)
+            {
+                var voice = new GameObject("Som de gota").AddComponent<AudioSource>();
+                voice.transform.SetParent(transform, false);
+                voice.playOnAwake = false;
+                voice.clip = clips[i % clips.Length];
+                voice.spatialBlend = 1f;
+                voice.rolloffMode = AudioRolloffMode.Linear;
+                voice.minDistance = 2f;
+                voice.maxDistance = 24f;
+                _voices.Add(voice);
+            }
+        }
+
+        private void Update()
+        {
+            var cam = Camera.main;
+            if (cam == null || _drips.Count == 0) return;
+            var eye = cam.transform.position;
+            if (Time.time >= _next)
+            {
+                _next = Time.time + 0.09f;
+                var d = _drips[_turn = (_turn * 7 + 31) % _drips.Count == _turn ? (_turn + 1) % _drips.Count : (_turn + 37) % _drips.Count];
+                var from = _origin + new Vector3(d.x, d.y - 0.05f, d.z);
+                if ((from - eye).sqrMagnitude < 26f * 26f)
+                {
+                    var time = Mathf.Sqrt(2f * Mathf.Max(0.1f, d.y - d.w) / 9.81f);
+                    _beads.Emit(new ParticleSystem.EmitParams { position = from, velocity = Vector3.down * 0.05f, startLifetime = time, startSize = 0.030f, startColor = new Color(0.75f, 0.92f, 1f, 0.75f) }, 1);
+                    _falls.Add((Time.time + time, _origin + new Vector3(d.x, d.w, d.z), d.w < _cave.WaterY - _origin.y + 0.05f));
+                }
+            }
+
+            for (var i = _falls.Count - 1; i >= 0; i--)
+            {
+                if (_falls[i].when > Time.time) continue;
+                var (_, at, wet) = _falls[i];
+                _falls.RemoveAt(i);
+                for (var k = 0; k < (wet ? 4 : 3); k++)
+                {
+                    var a = k * 2.1f + at.x * 7f;
+                    _beads.Emit(new ParticleSystem.EmitParams
+                    {
+                        position = at + Vector3.up * 0.04f, velocity = new Vector3(Mathf.Cos(a) * 0.45f, 1.0f + 0.3f * k, Mathf.Sin(a) * 0.45f), startLifetime = 0.24f, startSize = 0.022f,
+                        startColor = new Color(0.8f, 0.94f, 1f, 0.6f)
+                    }, 1);
+                }
+
+                var voice = _voices[Mathf.Abs((int)(at.x * 13f)) % _voices.Count];
+                if (voice.isPlaying || (at - eye).sqrMagnitude > 22f * 22f) continue;
+                voice.transform.position = at;
+                voice.volume = (wet ? 0.30f : 0.13f) * (0.7f + 0.3f * Mathf.PerlinNoise(at.x, Time.time));
+                voice.Play();
+            }
+        }
+    }
+}

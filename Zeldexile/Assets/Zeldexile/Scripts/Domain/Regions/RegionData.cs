@@ -122,7 +122,28 @@ namespace Zeldexile.Domain.Regions
         /// <summary>Distance inland over which the ground rises from the water to the regular terrain.</summary>
         public float shoreBand = 60f;
         public float shoreWarp = 3f;
+        /// <summary>Depth of the ledge past the shelf, where the drop-off begins.</summary>
+        public float ledgeDepth = 8.5f;
+        /// <summary>Depth of the open floor at the foot of the drop-off (0 = no deeper than maxDepth).</summary>
+        public float floorDepth;
         public ShoreZone[] zones = new ShoreZone[0];
+        /// <summary>Shapes on the open floor, applied in order.</summary>
+        public LakeBedShape[] bed = new LakeBedShape[0];
+    }
+
+    /// <summary>Something carved into or raised from the lake floor: "fossa" (chasm), "canal" (channel, only deepens)
+    /// or "monte" (sunken hill, only raises). Depth is what it reaches at its middle.</summary>
+    [Serializable]
+    public sealed class LakeBedShape
+    {
+        public string id;
+        public string kind;
+        public float u, v;
+        public float ru = 30f, rv = 30f;
+        public float angle;
+        public float depth = 20f;
+        /// <summary>Share of the radius taken by the flank (small = steep walls).</summary>
+        public float flank = 0.6f;
     }
 
     /// <summary>Character of a stretch of shore: "praia" (sand), "rochosa" (steep rock), "arborizada", "juncos".</summary>
@@ -184,6 +205,8 @@ namespace Zeldexile.Domain.Regions
         public float width = 4f;
         public P2[] points = new P2[0];
         public bool loop;
+        /// <summary>No cart passes: a trodden trough instead of wheel beds (RoadProfile).</summary>
+        public bool footOnly;
         /// <summary>Steepest rise per meter the path is graded to (0.2 = 11 degrees).</summary>
         public float maxGrade = 0.2f;
     }

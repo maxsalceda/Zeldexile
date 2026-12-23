@@ -16,8 +16,6 @@ namespace Zeldexile.World.Region
             public GameObject LakeSurface;
             public WaterVolume LakeVolume;
             public readonly List<GameObject> Streams = new List<GameObject>();
-            /// <summary>Base of every waterfall (world space), for spray and sound.</summary>
-            public readonly List<Vector3> FallBases = new List<Vector3>();
         }
 
         public static Result Build(Transform parent, RegionTerrain terrain, HeightField field)
@@ -119,7 +117,7 @@ namespace Zeldexile.World.Region
             var flow = new List<Vector4>();
             var colors = new List<Color>();
             var triangles = new List<int>();
-            var lastFall = -100f;
+            var falls = Waterfalls.Find(terrain, field, index);
             var piles = StreamDetails.Piles(terrain, field, data.id, origin);
             var travel = 0f;
             var previousY = 0f;
@@ -146,7 +144,7 @@ namespace Zeldexile.World.Region
                 var drop = Level(-0.5f) - Level(0.5f);
                 var fall = Mathf.InverseLerp(0.22f, 1.1f, drop);
                 var crest = Mathf.InverseLerp(0.4f, 2f, y - Level(1.5f)) * (1f - fall);
-                var pool = Mathf.InverseLerp(0.4f, 2.1f, Level(-3.5f) - y) * (1f - fall);
+                var pool = Waterfalls.Churn(falls, s);
                 // Integrate travel time down the actual slope. Scaling time by the
                 // local speed in the shader would continuously stretch every streak.
                 var speed = 1f + 1.2f * steep + 2.2f * fall;
@@ -161,6 +159,8 @@ namespace Zeldexile.World.Region
                     var dz = p.v + origin.z - pile.y;
                     if (dx * dx + dz * dz < 49f) nearPile = 1f;
                 }
+                // Between a lip and its foot the curtain of Waterfalls replaces the ribbon.
+                var open = Waterfalls.Falls(falls, s - step * 0.5f);
                 for (var j = 0; j <= lanes; j++)
                 {
                     var across = (float)j / lanes;
@@ -174,21 +174,12 @@ namespace Zeldexile.World.Region
                     uvs.Add(new Vector2(across, s));
                     flow.Add(new Vector4(travel, width, dir.u, dir.v));
                     colors.Add(new Color(fall, pool, crest, nearPile));
-                    if (!started || j == 0) continue;
+                    if (!started || j == 0 || open) continue;
                     var prev = k - lanes - 1;
                     triangles.Add(prev - 1); triangles.Add(k - 1); triangles.Add(prev);
                     triangles.Add(prev); triangles.Add(k - 1); triangles.Add(k);
                 }
                 started = true;
-
-                if (s % 1f == 0f && slope > 0.6f && s - lastFall > 6f)
-                {
-                    lastFall = s;
-                    // The base of the fall: a little downstream, at the pool surface.
-                    var below = line.At(Mathf.Min(s + 3f, line.Length), out _);
-                    var by = terrain.StreamSurface(index, s + 3f, out _, out _);
-                    result.FallBases.Add(origin + new Vector3(below.u, by, below.v));
-                }
             }
 
             if (vertices.Count < 4) return;
@@ -217,6 +208,7 @@ namespace Zeldexile.World.Region
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             result.Streams.Add(go);
             StreamDetails.Dress(go.transform, terrain, field, index);
+            Waterfalls.Build(go.transform, terrain, field, index, falls, root.gameObject);
         }
 
         private static Material _lake;
@@ -228,7 +220,9 @@ namespace Zeldexile.World.Region
             _lake = new Material(Shader.Find("Zeldexile/Water"));
             _lake.SetColor("_Shallow", new Color(0.36f, 0.86f, 0.82f, 0.6f));
             _lake.SetColor("_Deep", new Color(0.11f, 0.45f, 0.72f, 0.9f));
-            _lake.SetFloat("_DepthRange", 4.5f);
+            _lake.SetFloat("_DepthRange", 6.5f);
+            _lake.SetColor("_Abyss", new Color(0.018f, 0.125f, 0.30f, 0.98f));
+            _lake.SetFloat("_AbyssRange", 24f);
             _lake.SetFloat("_WaveHeight", 0.1f);
             _lake.SetFloat("_WaveScale", 0.22f);
             _lake.SetFloat("_WaveSpeed", 0.8f);
@@ -240,6 +234,7 @@ namespace Zeldexile.World.Region
             if (_stream != null) return _stream;
             var saved = Resources.Load<Material>("Materials/Riacho");
             _stream = saved != null ? new Material(saved) : new Material(Shader.Find("Zeldexile/Stream"));
+            _stream.SetTexture("_WaterTex", Waterfalls.Texture);
             _stream.SetColor("_Shallow", new Color(0.33f, 0.79f, 0.73f, 0.59f));
             _stream.SetColor("_Deep", new Color(0.075f, 0.42f, 0.56f, 0.9f));
             _stream.SetFloat("_FoamWidth", 0.085f);

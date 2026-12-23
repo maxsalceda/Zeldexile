@@ -17,6 +17,32 @@ Shader "Zeldexile/ToonOutlineTextured"
         _OutlineMinPx ("Outline Min (px)", Range(0,4)) = 1.2
         _OutlineMaxPx ("Outline Max (px)", Range(0,8)) = 3
         _OutlineDepth ("Outline Depth Push (m)", Range(0,0.1)) = 0.012
+        // 1: the vertex color's alpha thins the line, down to none (Kaya's collar, whose edge lies on the skin and is drawn),
+        // and its blue takes the push away next to the ground.
+        _OutlineMask ("Outline Mask", Range(0,1)) = 0
+        _OutlineFold ("Folded limbs, left and right (KayaRig)", Vector) = (0,0,0,0)
+        // How far the surface draws in when it casts a shadow. Two layers a finger apart (a calf in a trouser leg) shade each
+        // other by a hair in grazing light, and the texels of the shadow map show there as teeth. Below zero it casts none.
+        _ShadowPull ("Shadow Pull (m)", Range(-1,0.03)) = 0
+        // 1: skin. Its shade takes the light that leans up from the ground, the same all over: under the sky's blue the neck,
+        // the shoulders and the arms turned mauve beside the face.
+        _SkinFill ("Skin Shade Fill", Range(0,1)) = 0
+        // Hair (ZX_HAIR). The defaults are Kaya's; HeroMaterials.cs dyes the others.
+        _HairTone ("Hair", Color) = (0.158,0.116,0.103,1)
+        _HairTip ("Hair, Thin Tips", Color) = (0.205,0.154,0.132,1)
+        _HairLock ("Hair, Lighter Lock (a: share)", Color) = (0.455,0.355,0.250,0.55)
+        _HairDeep ("Hair, Deep Between Locks", Color) = (0.098,0.070,0.066,1)
+        _HairRing ("Hair, Ring of Light", Color) = (0.058,0.048,0.042,1)
+        // Mean luma of the painted strokes (0: read from the smallest mip) and how far they may darken and lighten the dye.
+        _HairStrokes ("Hair Strokes (mean, darkest, lightest)", Vector) = (0.134,0.88,1.12,0)
+        // A band of sheen that goes round the head with the camera, on any smooth lock, broken by the painted strands.
+        _HairSheen ("Hair Sheen", Color) = (0,0,0,1)
+        // Height of its middle on the lock's bend toward the top of the picture, half its width, and how ragged the strands leave it.
+        _HairSheenAt ("Hair Sheen (height, width, ragged, by strand)", Vector) = (0.36,0.10,0.22,0)
+        // A modelled face (ZX_MODELLED_FACE): how much of its shade follows a plain oval instead of the nose and the cheeks.
+        _FaceCalm ("Face Shade Calm", Range(0,1)) = 0.94
+        // Lashes, brows and the inside of the mouth (ZX_FACE_DETAIL): 1 darkens it toward the throat.
+        _Cavity ("Mouth Depth", Range(0,1)) = 0
         // On the hero (ZX_HERO) the body's line is set by the _Ink values below; _OutlineWidth then sizes only the
         // head's line and switches the hull on and off. Other materials keep _OutlineWidth as their width in metres.
         _InkPx ("Body Line at Play Distance (px at 1080p)", Range(0,6)) = 2
@@ -25,6 +51,8 @@ Shader "Zeldexile/ToonOutlineTextured"
         _InkMinPx ("Body Line Min (px at 1080p)", Range(0,4)) = 1
         _InkMaxPx ("Body Line Max (px at 1080p)", Range(0,8)) = 4
         _InkTone ("Body Line Color from Albedo", Range(0,1)) = 0.65
+        // 0 draws the wrong side of cloth too (open collars, sleeves, hems), always in shade; 2 only the right side.
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
 
     SubShader
@@ -51,7 +79,8 @@ Shader "Zeldexile/ToonOutlineTextured"
             float _OutlineWidth;
             float _OutlineMinPx;
             float _OutlineMaxPx;
-            float _OutlineDepth;
+            float _OutlineDepth, _OutlineMask;
+            float4 _OutlineFold;
             float _InkPx, _InkScaleRef, _InkGrowth, _InkMinPx, _InkMaxPx, _InkTone;
 
             struct v2f
@@ -81,7 +110,19 @@ Shader "Zeldexile/ToonOutlineTextured"
                 float head = smoothstep(1388.0,1420.0,v.texcoord2.y);
                 // The body's hull goes back along the eye ray, so it stays under its own pixel. Pushed along view Z,
                 // it slid up to 4 px toward the middle of the screen at close range and hid the line on that side.
-                float4 bodyPos = mul(UNITY_MATRIX_P, float4(view * (1.0 + _OutlineDepth / max(length(view), 1e-3)), 1));
+                // Where cloth folds onto itself a hull 12 mm back still peeks out in dots. A mesh that masks its line marks those
+                // places in the vertex colour (red below 1 on the left side, green on the right), and while that limb is
+                // folded the hull stands up to 18 mm further back there. Its silhouette keeps the full line.
+                float2 folded = (1.0 - v.color.rg) * _OutlineFold.xy;
+                // Next to what lies under it, a sole on the ground or a foot on its sandal, a hull 12 mm back is buried and the
+                // line came out in splinters. Blue grows from 0 at that lower edge to 1 above it. At 0 the hull comes forward
+                // instead, by some widths of the line and never through a sole (10 mm), and it does not grow downwards: the line
+                // stays on the wall in front and stands on the ground at the sides.
+                float hug = 1.0 - (1.0 - v.color.b) * _OutlineMask;
+                float metresPerPx = length(view) * 2.0 / (_ScreenParams.y * abs(UNITY_MATRIX_P[1][1]));
+                float ahead = min(0.010, 4.0 * clamp(_OutlineWidth, _OutlineMinPx * metresPerPx, _OutlineMaxPx * metresPerPx));
+                float behind = lerp(-ahead, _OutlineDepth, hug) + 0.018 * max(folded.x, folded.y) * _OutlineMask;
+                float4 bodyPos = mul(UNITY_MATRIX_P, float4(view * (1.0 + behind / max(length(view), 1e-3)), 1));
                 view.z -= _OutlineDepth * (1.0 - 0.89*head);
                 float4 pos = mul(UNITY_MATRIX_P, float4(view, 1));
 
@@ -112,6 +153,7 @@ Shader "Zeldexile/ToonOutlineTextured"
                 float2 lens = float2(UNITY_MATRIX_P[0][0], UNITY_MATRIX_P[1][1]);
                 float2 onScreen = sideView.xy * lens * _ScreenParams.xy;
                 float reach = length(onScreen);
+                if (sideView.y < 0.0) onScreen.y *= hug;
                 float2 across = reach > 1e-6 ? onScreen / reach : float2(0, 0);
                 #if defined(ZX_HERO)
                 float zoom = abs(UNITY_MATRIX_P[1][1]) * 0.5 / bodyPos.w / _InkScaleRef;
@@ -120,7 +162,7 @@ Shader "Zeldexile/ToonOutlineTextured"
                 #else
                 // Other materials keep _OutlineWidth in metres within the pixel range; only the flip is handled.
                 float bodyPx = clamp(_OutlineWidth * _ScreenParams.y * abs(UNITY_MATRIX_P[1][1]) * 0.5 / bodyPos.w,
-                    _OutlineMinPx, _OutlineMaxPx);
+                    _OutlineMinPx, _OutlineMaxPx) * lerp(1.0, v.color.a, _OutlineMask);
                 #endif
                 bodyPos.xy += across * bodyPx * 2.0 / _ScreenParams.xy * bodyPos.w;
 
@@ -156,10 +198,62 @@ Shader "Zeldexile/ToonOutlineTextured"
             ENDCG
         }
 
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode"="ShadowCaster" }
+            ZWrite On ZTest LEqual Cull Back
+
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.0
+            #pragma multi_compile_shadowcaster
+            #include "UnityCG.cginc"
+            #include "HeroHead.cginc"
+
+            float _ShadowPull;
+
+            struct v2f { V2F_SHADOW_CASTER; };
+
+            v2f vert (appdata_base v)
+            {
+                v2f o;
+                #if !defined(SHADOWS_CUBE)
+                // The camera's depth texture comes from this pass too, with no bias: there the surface stays where it is.
+                if (unity_LightShadowBias.z != 0.0)
+                {
+                    float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                    float3 n = UnityObjectToWorldNormal(v.normal);
+                    float facing = dot(n, normalize(UnityWorldSpaceLightDir(world)));
+                    world -= n * _ShadowPull * sqrt(saturate(1.0 - facing * facing));
+                    if (_ZxHeadAt.w > 0.5) world += ZxFaceShadowPull(world);
+                    v.vertex = mul(unity_WorldToObject, float4(world, 1));
+                }
+                #endif
+                TRANSFER_SHADOW_CASTER_NORMALOFFSET(o)
+                #if defined(SHADOWS_CUBE)
+                if (_ShadowPull < 0.0) o.pos = float4(0, 0, -2, 1);
+                #else
+                if (_ShadowPull < 0.0 && unity_LightShadowBias.z != 0.0) o.pos = float4(0, 0, -2, 1);
+                #endif
+                return o;
+            }
+
+            float4 frag (v2f i) : SV_Target
+            {
+                SHADOW_CASTER_FRAGMENT(i)
+            }
+            ENDCG
+        }
+
+        Cull [_Cull]
         CGPROGRAM
         #pragma surface TexturedSurf ToonTextured fullforwardshadows noambient nofog nometa finalcolor:TexturedFinal vertex:TexturedVertex
         #pragma target 3.0
-        #pragma multi_compile_local __ ZX_ENAMEL ZX_HERO
+        // ZX_FACE is Kaya's, a face drawn by formulas; ZX_HAIR is hair coloured by its vertices. ZX_MODELLED_FACE is the skin of
+        // a face with real features, ZX_FACE_DETAIL what sits in it: lashes, brows, teeth and tongue.
+        #pragma multi_compile_local __ ZX_ENAMEL ZX_HERO ZX_FACE ZX_HAIR ZX_MODELLED_FACE ZX_FACE_DETAIL
         #include "Atmosphere.cginc"
 
         sampler2D _MainTex;
@@ -167,11 +261,22 @@ Shader "Zeldexile/ToonOutlineTextured"
         #include "HeroExpression.cginc"
         #include "HeroSkin.cginc"
         #endif
+        #if defined(ZX_FACE)
+        #include "KayaFace.cginc"
+        #endif
+        #if defined(ZX_MODELLED_FACE) || defined(ZX_FACE_DETAIL)
+        #include "HeroHead.cginc"
+        float4 _ZxActing; // w: flush of effort
+        float4 _ZxMouthDepth; // ahead of the eyes, metres: where the inside of the mouth begins and where it ends
+        half _FaceCalm, _Cavity;
+        static float3 zxFace; // the normal the light of the face runs on
+        #endif
         fixed4 _Color;
         fixed4 _ShadowTint;
         half _BandSoftness;
         half _BandOffset;
         half _RimStrength;
+        half _SkinFill;
         float3 _DiscCenter, _DiscU, _DiscV;
         float _ShieldTier;
 
@@ -181,6 +286,10 @@ Shader "Zeldexile/ToonOutlineTextured"
             float3 worldPos;
             float3 worldNormal;
             float3 rest;
+            #if defined(ZX_HAIR)
+            float4 ink;
+            #endif
+            fixed side : VFACE;
         };
 
         // SurfaceOutput plus the share of the hero's body skin, which the lighting needs for the skin's shade fill.
@@ -193,13 +302,50 @@ Shader "Zeldexile/ToonOutlineTextured"
             fixed Gloss;
             fixed Alpha;
             half Skin;
+            half Inside;
         };
 
         void TexturedVertex(inout appdata_full v, out Input o)
         {
             UNITY_INITIALIZE_OUTPUT(Input, o);
             o.rest = v.texcoord2.xyz;
+            #if defined(ZX_HAIR)
+            o.ink = v.color;
+            #endif
         }
+
+        #if defined(ZX_HAIR)
+        fixed4 _HairTone, _HairTip, _HairLock, _HairDeep, _HairRing, _HairSheen;
+        float4 _HairStrokes, _HairSheenAt;
+
+        // ink (Tools/Kaya/kaya_cabelo.py): r thin tip, g light that reaches the spot, b back of the lock,
+        // a the lighter lock at the front. The painted atlas only lends its brush strokes.
+        float3 HeroHair(float4 ink, float3 painted, float3 n, float3 view)
+        {
+            float mean = _HairStrokes.x;
+            UNITY_BRANCH
+            if (mean <= 0.0) mean = max(0.02, dot(tex2Dlod(_MainTex, float4(0.5,0.5,0,12)).rgb, float3(0.30,0.59,0.11)));
+            float stroke = dot(painted, float3(0.30,0.59,0.11)) / mean;
+            float3 dye = lerp(_HairTone.rgb, _HairTip.rgb, saturate(ink.r*0.7 + (ink.b-0.5)*0.6));
+            dye *= clamp(stroke, _HairStrokes.y, _HairStrokes.z);
+            dye = lerp(dye, _HairLock.rgb, ink.a * _HairLock.a);
+            // The ring of light around a head of hair, broken by the locks: where the lock faces between the eye and the sky.
+            float s = dot(n, normalize(view + float3(0,0.95,0)));
+            float ring = smoothstep(0.895,0.915,s) * (1.0 - smoothstep(0.945,0.965,s)) * smoothstep(0.55,0.68,ink.b) * smoothstep(0.62,0.80,ink.g);
+            dye += _HairRing.rgb * ring;
+            // The sheen lies where the lock bends toward the top of the picture: it climbs and falls with the camera and curves
+            // round the head, and each strand catches it a little higher or lower.
+            float3 rise = UNITY_MATRIX_V[1].xyz;
+            float bend = dot(n, rise) + (clamp(stroke, 0.5, 1.5) - 1.0) * _HairSheenAt.z;
+            float off = abs(bend - _HairSheenAt.x);
+            float band = 1.0 - smoothstep(0.55 * _HairSheenAt.y, _HairSheenAt.y, off);
+            band += 0.35 * (1.0 - smoothstep(0.15 * _HairSheenAt.y, 0.40 * _HairSheenAt.y, abs(bend - _HairSheenAt.x - 1.7 * _HairSheenAt.y)));
+            // Only the strands painted lighter carry it: a flat lock shows threads of light, never a sheet.
+            band *= lerp(1.0, smoothstep(0.94, 1.22, stroke), _HairSheenAt.w);
+            dye += _HairSheen.rgb * (band * smoothstep(0.15, 0.55, dot(n, view)));
+            return lerp(_HairDeep.rgb, dye, smoothstep(0.14,0.60,ink.g));
+        }
+        #endif
 
         #if defined(ZX_HERO)
         // Restore the silhouette of the sculpted locks where pale forehead pigment
@@ -318,7 +464,7 @@ Shader "Zeldexile/ToonOutlineTextured"
 
         void TexturedSurf (Input IN, inout ToonSurface o)
         {
-            o.Skin = 0;
+            o.Skin = _SkinFill;
             float up = saturate(IN.worldNormal.y);
         #if defined(ZX_ENAMEL)
             float brass;
@@ -326,6 +472,38 @@ Shader "Zeldexile/ToonOutlineTextured"
             o.Specular = brass;
         #else
             float3 albedo = tex2D(_MainTex, IN.uv_MainTex).rgb * _Color.rgb;
+            #if defined(ZX_FACE)
+            float glow;
+            albedo = KayaFace(IN.uv_MainTex, albedo, glow);
+            o.Emission += glow * (0.11 + 0.20*saturate(ZxAmbient().g));
+            #elif defined(ZX_HAIR)
+            albedo = HeroHair(IN.ink, albedo, normalize(IN.worldNormal), normalize(UnityWorldSpaceViewDir(IN.worldPos)));
+            #elif defined(ZX_MODELLED_FACE)
+            zxFace = normalize(IN.worldNormal);
+            if (_ZxHeadAt.w > 0.5)
+            {
+                float3 p = ZxInHead(IN.worldPos);
+                zxFace = ZxFaceNormal(p, zxFace, _FaceCalm);
+                // The blood of a run, across the cheeks and lightly over the nose: the drawn face's own wash.
+                float unit = _ZxHeadUp.w / 0.100;
+                float2 cheek = float2(abs(p.x) - 0.036 * unit, p.y + 0.030 * unit) / float2(0.031 * unit, 0.019 * unit);
+                float2 nose = float2(p.x, p.y + 0.032 * unit) / float2(0.022 * unit, 0.012 * unit);
+                float2 wash = saturate(1.0 - float2(dot(cheek, cheek), dot(nose, nose)));
+                float blood = saturate(wash.x * wash.x + 0.4 * wash.y * wash.y);
+                albedo *= 1.0 - float3(0.0, 0.11, 0.095) * (blood * saturate(_ZxActing.w) * ZxFaceFront(p));
+            }
+            #elif defined(ZX_FACE_DETAIL)
+            zxFace = normalize(IN.worldNormal);
+            float deep = 0.55;
+            if (_ZxHeadAt.w > 0.5)
+            {
+                float3 p = ZxInHead(IN.worldPos);
+                zxFace = ZxFaceNormal(p, _ZxHeadAhead.xyz, 1.0);
+                float run = max(0.004, _ZxMouthDepth.x - _ZxMouthDepth.y);
+                deep = 1.0 - 0.86 * smoothstep(0.06, 0.72, (_ZxMouthDepth.x - p.z) / run);
+            }
+            albedo *= lerp(1.0, deep, _Cavity);
+            #endif
             #if defined(ZX_HERO)
             // Warm reflected light in the face shadows. A broken amber band grazes
             // only the darker, red-painted locks, never the white wraps or teeth.
@@ -376,6 +554,7 @@ Shader "Zeldexile/ToonOutlineTextured"
             }
             #endif
             // Pigment masks from the painted jacket, excluding the neutral wraps and skin.
+            #if !defined(ZX_FACE) && !defined(ZX_HAIR) && !defined(ZX_FACE_DETAIL)
             float teal = smoothstep(0.035,0.18,min(albedo.b,albedo.g) - albedo.r);
             float trim = smoothstep(0.16,0.31,albedo.g - albedo.b) * smoothstep(0.54,0.78,albedo.g);
             #if defined(ZX_HERO)
@@ -385,6 +564,7 @@ Shader "Zeldexile/ToonOutlineTextured"
             albedo *= lerp(1.0, float3(0.86,1.21,1.12), teal);
             albedo = lerp(albedo, float3(1.0,0.75,0.32), trim * 0.43);
             o.Specular = trim * 0.52;
+            #endif
             #if defined(ZX_HERO)
             o.Specular += hair * 0.13;
             float2 thread = IN.uv_MainTex * 760.0;
@@ -405,9 +585,11 @@ Shader "Zeldexile/ToonOutlineTextured"
             }
             #endif
         #endif
+            ZxEnter(IN.worldPos);
             albedo *= lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
             o.Albedo = albedo;
             o.Gloss = ZxCloudShadow(IN.worldPos);
+            o.Inside = IN.side < 0 ? 1 : 0;
             o.Alpha = 1;
         }
 
@@ -434,14 +616,36 @@ Shader "Zeldexile/ToonOutlineTextured"
         #endif
         }
 
+        #if defined(ZX_FACE_DETAIL)
+        // Lashes, brows, teeth and tongue have no shade, rim or gleam of their own: they take the light of the face round them.
         half4 LightingToonTextured (ToonSurface s, half3 lightDir, half3 viewDir, half atten)
         {
+            half facing = smoothstep(_BandOffset - 0.22, _BandOffset + 0.22, dot(zxFace, lightDir));
+        #ifdef UNITY_PASS_FORWARDADD
+            return half4(s.Albedo * _LightColor0.rgb * (facing * atten), s.Alpha);
+        #else
+            half lit = facing * smoothstep(0.12, 0.88, atten) * s.Gloss;
+            half3 c = lerp(s.Albedo * _ShadowTint.rgb * ZxAmbientFor(float3(zxFace.x, -0.3, zxFace.z)), s.Albedo * _LightColor0.rgb, lit);
+            half3 skyFill = lerp(_ZxSunColor.rgb, _ZxSkyHorizon.rgb, 0.37);
+            return half4(c + (1.0 - _ZxSunDir.w) * _ZxKeyLight.w * 0.09 * skyFill * s.Albedo, s.Alpha);
+        #endif
+        }
+        #else
+        half4 LightingToonTextured (ToonSurface s, half3 lightDir, half3 viewDir, half atten)
+        {
+        #if defined(ZX_MODELLED_FACE)
+            s.Normal = zxFace;
+        #endif
             half ndl = dot(s.Normal, lightDir);
         #ifdef UNITY_PASS_FORWARDADD
+            if (s.Inside > 0.5) return half4(0, 0, 0, s.Alpha);
             half3 added = s.Albedo * _LightColor0.rgb * smoothstep(_BandOffset - _BandSoftness, _BandOffset + _BandSoftness, ndl) * atten;
             return half4(added, s.Alpha);
         #else
-            half shadow = smoothstep(0.4, 0.6, atten) * s.Gloss;
+            if (s.Inside > 0.5) return half4(s.Albedo * _ShadowTint.rgb * ZxAmbientFor(-s.Normal) * 0.78, s.Alpha);
+            // Where the light grazes, the shadow map is only sure to a texel or two: a wider step there blurs its teeth.
+            half unsure = lerp(0.38, 0.1, smoothstep(0.12, 0.50, ndl));
+            half shadow = smoothstep(0.5 - unsure, 0.5 + unsure, atten) * s.Gloss;
             half lit = smoothstep(_BandOffset - _BandSoftness, _BandOffset + _BandSoftness, ndl) * shadow;
             // The world's own fill (sky above, ground bounce below) reaches the shadow side, so the hero belongs
             // to the place and the hour; a thin rim, sky-colored in shade and sun-colored in light, keeps the
@@ -475,6 +679,7 @@ Shader "Zeldexile/ToonOutlineTextured"
             return half4(c, s.Alpha);
         #endif
         }
+        #endif
         ENDCG
     }
 

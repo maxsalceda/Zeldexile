@@ -8,7 +8,7 @@ namespace Zeldexile.UI
         internal enum Mark
         {
             Empty, Ruby1, Ruby2, Ruby3, Ruby4, Gold1, Gold2, Gold3, Gold4,
-            Seal, Fire, Ice, Bolt, Wind, Sword, Bow, Shield, Sun, Moon, Cloud, Rain, Storm, Leaf, Dot, Sight, Diamond
+            Seal, Fire, Ice, Bolt, Wind, Sword, Bow, Shield, Sun, Moon, Cloud, Rain, Storm, Leaf, Dot, Sight, Diamond, Lock
         }
 
         private const int Width = 1024, Height = 600;
@@ -53,6 +53,12 @@ namespace Zeldexile.UI
 
         internal void Panel(Rect r, bool tall = false) =>
             Draw(r, tall ? 0 : 450, 128, tall ? 448 : 572, tall ? 324 : 130, Color.white);
+
+        internal void Card(Rect r, float alpha)
+        {
+            var tall = r.height > 170f;
+            Draw(r, tall ? 0 : 450, 128, tall ? 448 : 572, tall ? 324 : 130, new Color(1f, 1f, 1f, alpha));
+        }
 
         internal const int CompassHeight = 24;
 
@@ -275,6 +281,31 @@ namespace Zeldexile.UI
             }
             Cell(Mark.Diamond);
             Line(12, 30, 8, 52, 30, 30, 52, 8, 30, 30, 8);
+            LockArrow();
+        }
+
+        // The arrow over a locked creature: two facets of amber with a notch on top, in its own colours.
+        private void LockArrow()
+        {
+            Cell(Mark.Lock);
+            for (int v = 0; v < 60; v++)
+            for (int u = 0; u < 60; u++)
+            {
+                // Half of the shape, mirrored: under the edge from the notch to the shoulder, inside the one to the tip.
+                float x = Mathf.Abs(u - 29.5f), y = v;
+                float top = (y - 20f + x * 0.40f) / 1.077f;
+                float side = ((51f - y) * 21f / 40f - x) / 1.129f;
+                float d = Mathf.Min(top, side);
+                if (d < -3.6f) continue;
+                bool lit = u < 30;
+                var light = lit ? new Color32(255, 226, 142, 255) : new Color32(250, 168, 62, 255);
+                var deep = lit ? new Color32(247, 152, 44, 255) : new Color32(203, 92, 24, 255);
+                var c = Color.Lerp(light, deep, (y - 11f) / 38f);
+                if (d < 2.2f && top <= side) c = Color.Lerp(c, new Color32(255, 246, 214, 255), 0.6f);
+                c = Color.Lerp(Ink, c, Mathf.Clamp01(d + 0.5f));
+                c.a *= Mathf.Clamp01(d + 3.6f);
+                Put(_x + u, _y + v, c);
+            }
         }
 
         private void Rings()

@@ -63,6 +63,13 @@ namespace Zeldexile.Gameplay
             _txt.AppendLine($"Montagem da região por etapa (ms acumulados): {string.Join(", ", world.Timings.Select(t => $"{t.stage} {t.ms}"))}");
             _txt.AppendLine($"Objetos instanciados: {world.Nature.InstanceCount} em {world.Nature.BatchCount} lotes; colisores {world.ColliderCount}; coletáveis {world.PickupCount}");
 
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-zxcusto") >= 0)
+            {
+                yield return Costs(world, cam);
+                Application.Quit();
+                yield break;
+            }
+
             // Documented spots.
             foreach (var s in world.Data.shots)
             {
@@ -94,6 +101,98 @@ namespace Zeldexile.Gameplay
             Application.Quit();
         }
 
+        /// <summary>"-zxcusto": what each living or built group costs, by turning one off at a time in front of a
+        /// still camera. Every group is measured against its own "all on" neighbour, so slow drifts cancel out.</summary>
+        private IEnumerator Costs(RegionWorld world, Camera cam)
+        {
+            // The graphics card may be busy with something else: the work of the main thread is timed on its own.
+            TimeMainThread();
+            var root = GameObject.Find("Região").transform;
+            var groups = new List<(string name, GameObject[] parts)>();
+            foreach (var name in new[] { "Beira do caminho", "Aves do vale", "Borboletas e vaga-lumes" })
+                if (root.Find(name) is Transform found) groups.Add((name, new[] { found.gameObject }));
+            groups.Add(("Inimigos", FindObjectsByType<Zeldexile.Combat.EnemyBrain>(FindObjectsSortMode.None).Select(e => e.gameObject).ToArray()));
+            foreach (var s in world.Data.shots.Where(s => s.id == "entrada" || s.id == "vale_amplo" || s.id == "mirante"))
+            {
+                cam.fieldOfView = s.fov;
+                cam.transform.SetPositionAndRotation(world.WorldAt(s.u, s.v, s.above), Quaternion.Euler(s.pitch, s.yaw, 0f));
+                for (var i = 0; i < 120; i++) yield return null;
+                // The same view with the far creatures at full pace and at their slower steps.
+                for (var round = 1; round <= 4; round++)
+                foreach (var rests in new[] { false, true })
+                {
+                    Zeldexile.Combat.EnemyBrain.RestsAfar = rests;
+                    for (var i = 0; i < 20; i++) yield return null;
+                    yield return Measure($"{s.id};{(rests ? "inimigos em repouso" : "inimigos a todo quadro")};{round}", 2f, null);
+                }
+
+                // Inside a creature: which piece weighs.
+                var foes = FindObjectsByType<Zeldexile.Combat.EnemyBrain>(FindObjectsSortMode.None);
+                var pieces = new (string name, Action<GameObject, bool> set)[]
+                {
+                    ("cérebro", (g, on) => g.GetComponent<Zeldexile.Combat.EnemyBrain>().enabled = on),
+                    ("corpo (script)", (g, on) => { foreach (var m in g.GetComponents<MonoBehaviour>()) if (m.GetType().Name.EndsWith("Actor")) m.enabled = on; }),
+                    ("Animator", (g, on) => { foreach (var a in g.GetComponentsInChildren<Animator>(true)) a.enabled = on; }),
+                    ("desenho", (g, on) => { foreach (var r in g.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = !on; }),
+                    ("colisor", (g, on) => g.GetComponent<CharacterController>().enabled = on)
+                };
+                for (var round = 1; round <= 2; round++)
+                foreach (var piece in pieces)
+                {
+                    yield return Measure($"{s.id};todos;{round}", 1.5f, null);
+                    foreach (var foe in foes) piece.set(foe.gameObject, false);
+                    for (var i = 0; i < 20; i++) yield return null;
+                    yield return Measure($"{s.id};inimigos sem {piece.name};{round}", 1.5f, null);
+                    foreach (var foe in foes) piece.set(foe.gameObject, true);
+                    for (var i = 0; i < 20; i++) yield return null;
+                }
+
+                for (var round = 1; round <= 2; round++)
+                foreach (var group in groups)
+                {
+                    yield return Measure($"{s.id};tudo;{round}", 2f, null);
+                    foreach (var part in group.parts) if (part != null) part.SetActive(false);
+                    for (var i = 0; i < 20; i++) yield return null;
+                    yield return Measure($"{s.id};sem {group.name};{round}", 2f, null);
+                    foreach (var part in group.parts) if (part != null) part.SetActive(true);
+                    for (var i = 0; i < 20; i++) yield return null;
+                }
+            }
+
+            File.WriteAllText(Path.Combine(_dir, "custo.csv"), _csv.ToString());
+        }
+
+        private static readonly System.Diagnostics.Stopwatch Work = new System.Diagnostics.Stopwatch();
+        private static double _workMs;
+        private static bool _timing;
+
+        private struct WorkBegins { }
+        private struct WorkEnds { }
+
+        /// <summary>From the first script of a frame to the end of its rendering commands; waiting for the card is left out.</summary>
+        private static void TimeMainThread()
+        {
+            var loop = UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop();
+            for (var i = 0; i < loop.subSystemList.Length; i++)
+            {
+                var stage = loop.subSystemList[i];
+                var steps = stage.subSystemList.ToList();
+                if (stage.type == typeof(UnityEngine.PlayerLoop.EarlyUpdate))
+                    steps.Insert(0, new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(WorkBegins), updateDelegate = () => Work.Restart() });
+                else if (stage.type == typeof(UnityEngine.PlayerLoop.PostLateUpdate))
+                {
+                    var at = steps.FindIndex(x => x.type == typeof(UnityEngine.PlayerLoop.PostLateUpdate.FinishFrameRendering));
+                    steps.Insert(at + 1, new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(WorkEnds), updateDelegate = () => _workMs = Work.Elapsed.TotalMilliseconds });
+                }
+
+                stage.subSystemList = steps.ToArray();
+                loop.subSystemList[i] = stage;
+            }
+
+            UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(loop);
+            _timing = true;
+        }
+
         private IEnumerator Measure(string name, float seconds, Action<float> step)
         {
             var times = new List<float>();
@@ -104,14 +203,15 @@ namespace Zeldexile.Gameplay
             {
                 step?.Invoke(Time.unscaledDeltaTime);
                 yield return null;
-                times.Add(Time.unscaledDeltaTime * 1000f);
+                times.Add(_timing ? (float)_workMs : Time.unscaledDeltaTime * 1000f);
                 var nature = RegionWorld.Current.Nature;
                 batches = Mathf.Max(batches, nature.DrawnBatches);
                 instances = Mathf.Max(instances, nature.DrawnInstances);
             }
 
             times.Sort();
-            var avg = times.Average();
+            // Timed on the main thread, the middle frame says more than the average: a stutter of the machine is not work.
+            var avg = _timing ? times[times.Count / 2] : times.Average();
             var p95 = times[Mathf.Clamp((int)(times.Count * 0.95f), 0, times.Count - 1)];
             var worst = times[times.Count - 1];
             _csv.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0};{1};{2:0.00};{3:0.00};{4:0.00};{5:0.0};{6};{7}", name, times.Count, avg, p95, worst, 1000f / avg, batches, instances));

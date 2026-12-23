@@ -52,7 +52,7 @@ namespace Zeldexile.Tests
 
         private sealed class Arm
         {
-            public readonly List<float> Pitch = new(), Thigh = new(), Elbow = new(), Reach = new(), Clavicle = new();
+            public readonly List<float> Pitch = new(), Swing = new(), Thigh = new(), Elbow = new(), Reach = new(), Clavicle = new();
             public float Midline = float.MaxValue, Hilt = float.MaxValue, Satchel = float.MaxValue;
             public string Closest = "";
             public readonly Transform Collar, Shoulder, Joint, Wrist, Leg, Knee;
@@ -114,6 +114,8 @@ namespace Zeldexile.Tests
         {
             var animator = motor.GetComponent<CharacterAnimator>();
             var combat = motor.GetComponent<PlayerCombat>();
+            // He starts with empty hands.
+            motor.Character.TakeUpArms();
             motor.Character.Unequip(GearKind.Shield);
             for (var i = 0; i < 10; i++) yield return null;
             PlayerInputReader.ScriptedAttackPress = true;
@@ -266,13 +268,18 @@ namespace Zeldexile.Tests
         private static IEnumerator Measure(PlayerMotor motor, CharacterRig rig, float tilt)
         {
             Assert.That(rig.Direct, Is.Not.Null);
+            // He starts with nothing on him: the fists are measured against the sword he would carry.
+            motor.Character.TakeUpArms();
             var arms = new[] { new Arm(rig, true), new Arm(rig, false) };
+            // He starts with empty hands; the sword hangs at the hip once it is his.
+            motor.Character.TakeUpArms();
             // Reach the speed and let the opening stride settle; then about four strides.
             for (var i = 0; i < 100; i++) yield return null;
             var sword = Gear(rig, true);
             var satchel = Gear(rig, false);
             Assert.That(sword, Is.Not.Empty, "The stowed sword hangs at the left hip.");
-            Assert.That(satchel, Is.Not.Empty, "The satchel hangs at the right hip.");
+            // Only a body with a satchel (the old one) has it at the right hip; Kaya starts without accessories.
+            Assert.That(satchel.Count > 0, Is.EqualTo(rig.Bag != null), "The satchel hangs at the right hip.");
             float speed = new Vector2(motor.Velocity.x, motor.Velocity.z).magnitude;
             var line = new List<float>();
             List<float> hips = new(), chest = new();
@@ -295,6 +302,7 @@ namespace Zeldexile.Tests
                     var thigh = arm.Knee.position - arm.Leg.position;
                     arm.Clavicle.Add(Mathf.DeltaAngle(0f, arm.Collar.localEulerAngles.z));
                     arm.Pitch.Add(Mathf.Atan2(Vector3.Dot(upper, fwd), -upper.y) * Mathf.Rad2Deg);
+                    arm.Swing.Add(Mathf.Asin(Mathf.Clamp(Vector3.Dot(upper.normalized, fwd), -1f, 1f)) * Mathf.Rad2Deg);
                     arm.Thigh.Add(Mathf.Atan2(Vector3.Dot(thigh, fwd), -thigh.y) * Mathf.Rad2Deg);
                     arm.Elbow.Add(Vector3.Angle(upper, lower));
                     arm.Reach.Add(Vector3.Dot(arm.Wrist.position - arm.Leg.position, fwd));
@@ -362,9 +370,10 @@ namespace Zeldexile.Tests
             Assert.That(Correlation(chest, hips), Is.LessThan(-0.9f), "The chest turns against the pelvis.");
             // Build: the swings differ by 0.1-0.2 % (before: 12 to 14 %, the two arms swinging about centres 8
             // to 23 degrees apart).
-            Assert.That(Mathf.Abs(left.Span(left.Pitch) - right.Span(right.Pitch)) / Mathf.Max(left.Span(left.Pitch), right.Span(right.Pitch)),
+            // Measured fore and aft only: the left arm also opens sideways to pass the hilt at the waist.
+            Assert.That(Mathf.Abs(left.Span(left.Swing) - right.Span(right.Swing)) / Mathf.Max(left.Span(left.Swing), right.Span(right.Swing)),
                 Is.LessThan(0.1f), "Both arms swing alike.");
-            Assert.That(Mathf.Abs(left.Pitch.Average() - right.Pitch.Average()), Is.LessThan(5f), "Both arms swing about the same angle.");
+            Assert.That(Mathf.Abs(left.Swing.Average() - right.Swing.Average()), Is.LessThan(5f), "Both arms swing about the same angle.");
             // Build: 2.5 cm from the hilt at the closest at 2.8 m/s and 3.5 at 4, passing over the pommel (before:
             // 0.2 cm, the fist ran over it); 11 to 15 cm from the satchel.
             Assert.That(left.Hilt, Is.GreaterThan(0.015f), "The left fist hits the stowed sword.");

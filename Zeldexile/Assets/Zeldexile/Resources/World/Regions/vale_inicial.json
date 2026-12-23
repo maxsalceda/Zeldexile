@@ -50,7 +50,9 @@
   "lake": {
     "id": "lago_principal",
     "name": "Lago Espelho",
-    "maxDepth": 7,
+    "maxDepth": 40,
+    "ledgeDepth": 8.5,
+    "floorDepth": 21,
     "shelfWidth": 14,
     "shelfDepth": 1.1,
     "shoreBand": 60,
@@ -78,6 +80,12 @@
       { "kind": "juncos", "u": 622, "v": 480, "radius": 38 },
       { "kind": "juncos", "u": 690, "v": 560, "radius": 40 },
       { "kind": "juncos", "u": 884, "v": 302, "radius": 32 }
+    ],
+    "bed": [
+      { "id": "fossa", "kind": "fossa", "u": 795, "v": 432, "ru": 48, "rv": 74, "angle": 14, "depth": 39, "flank": 0.55 },
+      { "id": "monte", "kind": "monte", "u": 712, "v": 478, "ru": 32, "rv": 25, "angle": 25, "depth": 5.5, "flank": 0.85 },
+      { "id": "boqueirao", "kind": "canal", "u": 842, "v": 588, "ru": 27, "rv": 74, "angle": 4, "depth": 19, "flank": 0.6 },
+      { "id": "olho", "kind": "fossa", "u": 800, "v": 684, "ru": 17, "rv": 15, "angle": 0, "depth": 31, "flank": 0.45 }
     ]
   },
   "streams": [
@@ -215,6 +223,7 @@
       "kind": "secundaria",
       "width": 2.4,
       "loop": false,
+      "footOnly": true,
       "maxGrade": 0.2,
       "points": [
         { "u": 540, "v": 772 }, { "u": 470, "v": 790 }, { "u": 430, "v": 808 }, { "u": 500, "v": 822 },
@@ -292,6 +301,159 @@
       "points": [
         { "u": 938, "v": 620 }, { "u": 966, "v": 626 }, { "u": 1000, "v": 630 }
       ]
+    },
+    {
+      "id": "rua_da_vila",
+      "name": "Rua da Vila",
+      "kind": "secundaria",
+      "width": 2.8,
+      "loop": false,
+      "maxGrade": 0.2,
+      "points": [
+        { "u": 373.5, "v": 239 },
+        { "u": 365, "v": 226 },
+        { "u": 354, "v": 212 }
+      ]
+    },
+    {
+      "id": "caminho_dos_sinos",
+      "name": "Caminho dos Sete Sinos",
+      "kind": "secundaria",
+      "width": 2.4,
+      "loop": false,
+      "footOnly": true,
+      "maxGrade": 0.22,
+      "points": [
+        { "u": 354, "v": 212 },
+        { "u": 338, "v": 211.5 },
+        { "u": 312, "v": 206 },
+        { "u": 270, "v": 194 },
+        { "u": 228, "v": 178 },
+        { "u": 202, "v": 168.5 },
+        { "u": 180, "v": 168 },
+        { "u": 163, "v": 168 }
+      ]
+    },
+    {
+      "id": "trilha_da_lapa",
+      "name": "Trilha da Lapa",
+      "kind": "acesso",
+      "width": 2.2,
+      "loop": false,
+      "maxGrade": 0.24,
+      "points": [
+        { "u": 847.5, "v": 789 },
+        { "u": 858, "v": 799 },
+        { "u": 867, "v": 811 },
+        { "u": 877, "v": 821 },
+        { "u": 885, "v": 829 }
+      ]
+    },
+    {
+      "id": "estrada_da_fazenda",
+      "name": "Estrada da Fazenda",
+      "kind": "secundaria",
+      "width": 2.6,
+      "loop": false,
+      "maxGrade": 0.2,
+      "points": [
+        { "u": 775, "v": 253 },
+        { "u": 783, "v": 232 },
+        { "u": 781, "v": 206 },
+        { "u": 787, "v": 182 },
+        { "u": 787, "v": 171 }
+      ]
+    },
+    {
+      "id": "porta_do_tacho",
+      "name": "Porta do Tacho",
+      "kind": "acesso",
+      "width": 1.7,
+      "loop": false,
+      "maxGrade": 0.24,
+      "points": [
+        { "u": 354, "v": 212 },
+        { "u": 345.4, "v": 201.9 },
+        { "u": 342.2, "v": 198.7 }
+      ]
+    },
+    {
+      "id": "porta_da_jurema",
+      "name": "Porta da Vó Jurema",
+      "kind": "acesso",
+      "width": 1.7,
+      "loop": false,
+      "maxGrade": 0.24,
+      "points": [
+        { "u": 354, "v": 212 },
+        { "u": 344.1, "v": 221.2 },
+        { "u": 340.9, "v": 224.3 }
+      ]
+    },
+    {
+      "id": "porta_dos_pomareiros",
+      "name": "Porta dos Pomareiros",
+      "kind": "acesso",
+      "width": 1.7,
+      "loop": false,
+      "maxGrade": 0.24,
+      "points": [
+        { "u": 354, "v": 212 },
+        { "u": 363, "v": 202.7 },
+        { "u": 366.2, "v": 199.6 }
+      ]
+    },
+    {
+      "id": "porta_da_ponte",
+      "name": "Porta da Taberna da Ponte",
+      "kind": "acesso",
+      "width": 1.7,
+      "loop": false,
+      "maxGrade": 0.24,
+      "points": [
+        { "u": 499.5, "v": 568 },
+        { "u": 520, "v": 572.7 },
+        { "u": 524, "v": 570.8 }
+      ]
+    },
+    {
+      "id": "porta_do_passo",
+      "name": "Porta da Taberna do Passo",
+      "kind": "acesso",
+      "width": 1.7,
+      "loop": false,
+      "maxGrade": 0.24,
+      "points": [
+        { "u": 80.5, "v": 590.3 },
+        { "u": 89.5, "v": 589.8 },
+        { "u": 91.9, "v": 593.6 }
+      ]
+    },
+    {
+      "id": "porta_dos_barqueiros",
+      "name": "Porta dos Barqueiros",
+      "kind": "acesso",
+      "width": 1.7,
+      "loop": false,
+      "maxGrade": 0.24,
+      "points": [
+        { "u": 650, "v": 262 },
+        { "u": 638.8, "v": 252.3 },
+        { "u": 639.6, "v": 247.9 }
+      ]
+    },
+    {
+      "id": "porta_do_paiol",
+      "name": "Porta do Paiol",
+      "kind": "acesso",
+      "width": 1.7,
+      "loop": false,
+      "maxGrade": 0.24,
+      "points": [
+        { "u": 787, "v": 172 },
+        { "u": 802.4, "v": 175.4 },
+        { "u": 806.8, "v": 174.2 }
+      ]
     }
   ],
   "bridges": [
@@ -357,8 +519,17 @@
   ],
   "landmarks": [
     { "id": "acampamento", "name": "Acampamento da Entrada", "kind": "acampamento", "u": 510, "v": 122, "note": "Fogueira com panela, na entrada do vale" },
-    { "id": "observatorio_do_sol", "name": "Observatório do Sol", "kind": "ruinas", "u": 550.6, "v": 906.7, "note": "Arco antigo sobre a Mesa Norte, o ponto mais alto do vale" },
-    { "id": "astrolabio_do_vigia", "name": "Astrolábio do Vigia", "kind": "ruinas", "u": 574.6, "v": 699.8, "note": "Instrumento partido no alto da Pedra do Vigia" }
+    { "id": "astrolabio_do_vigia", "name": "Astrolábio do Vigia", "kind": "ruinas", "u": 574.6, "v": 699.8, "note": "Instrumento partido no alto da Pedra do Vigia" },
+    { "id": "vila_taberna", "name": "Taberna do Tacho", "kind": "taberna", "u": 337, "v": 195, "note": "Lareira, panela no fogo e o quadro de recados da vila" },
+    { "id": "casao_da_jurema", "name": "Casão da Vó Jurema", "kind": "casarao", "u": 335, "v": 230, "note": "Cama limpa para quem vem de longe, na praça da Vila dos Pomareiros" },
+    { "id": "casao_dos_pomareiros", "name": "Casão dos Pomareiros", "kind": "casarao", "u": 372, "v": 194, "note": "Onde se divide a colheita e se guarda o feitio dos barris" },
+    { "id": "taberna_da_ponte", "name": "Taberna da Ponte", "kind": "taberna", "u": 529, "v": 567, "note": "Parada de quem cruza o riacho; dizem que o lago tem um fundo que ninguém viu" },
+    { "id": "taberna_do_passo", "name": "Taberna do Passo", "kind": "taberna", "u": 96, "v": 598, "note": "O último fogo antes do planalto do oeste" },
+    { "id": "casao_dos_barqueiros", "name": "Casão dos Barqueiros", "kind": "casarao", "u": 641, "v": 240, "note": "Redes, remos e uma canoa na porta, acima do trapiche" },
+    { "id": "casao_da_fazenda", "name": "Casão da Fazenda", "kind": "casarao", "u": 786, "v": 160, "note": "A maior varanda do vale, de frente para o lago" },
+    { "id": "paiol_da_fazenda", "name": "Paiol da Fazenda", "kind": "paiol", "u": 815, "v": 172, "note": "Feno, ferramentas e um palheiro lá em cima" },
+    { "id": "lapa_da_mae_dagua", "name": "Lapa da Mãe-d'Água", "kind": "gruta", "u": 881, "v": 824, "note": "Caverna sob a mesa do nordeste: pinturas, um lago azul e uma toca de goblins" },
+    { "id": "ruinas_dos_sete_sinos", "name": "Ruínas dos Sete Sinos", "kind": "sete_sinos", "u": 141, "v": 168, "note": "Igreja da Ordem tombada sobre um círculo de pedras mais antigo que ela" }
   ],
   "connections": [
     { "id": "passo_norte", "name": "Passo do Norte", "edge": "norte", "u": 408, "v": 1000, "direction": 90, "width": 2.6, "terrain": "sela entre colinas, encosta suave", "vegetation": "bosque ralo e campo alto", "material": "trilha de terra e pedras", "water": "nenhum", "restrictions": "manter a sela abaixo de 80 m e continuar a trilha para o norte" },

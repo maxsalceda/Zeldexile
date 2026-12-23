@@ -1,5 +1,7 @@
 # Personagem jogável: o aventureiro
 
+> **Herói anterior.** Desde 22/12/2026 o herói do jogo é o Kaya: ver [Personagem-Kaya.md](Personagem-Kaya.md).
+
 Referência principal: [Art/Referencias/aventureiro-seis-poses.png](../Art/Referencias/aventureiro-seis-poses.png)
 (seis poses do mesmo personagem; usadas como referência de identidade, roupa, equipamento, proporção e
 linguagem corporal, não como quadros de animação).

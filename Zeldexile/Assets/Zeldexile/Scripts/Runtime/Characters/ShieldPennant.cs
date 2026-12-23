@@ -14,6 +14,7 @@ namespace Zeldexile.Characters
         private static readonly int Wind = Shader.PropertyToID("_ZxWind");
         private const int Side = Rows * Columns;
         private readonly Vector3[] _vertices = new Vector3[Side * 2];
+        private readonly Vector4[] _hull = new Vector4[Side * 2];
         private Mesh _mesh;
         private Transform _root;
         private Vector3 _previous, _flow;
@@ -30,9 +31,16 @@ namespace Zeldexile.Characters
             strip.Build();
         }
 
+        /// <summary>Hangs the strip from the knot on a rim: the place of the knot and the shield's frame.</summary>
+        internal void Tie(Vector3 centre, Quaternion frame) =>
+            transform.position = centre + frame * (Knot * 0.001f);
+
+        /// <summary>Where the knot sits on the rim of Kaya's shield, in millimetres of its frame (X is his left).</summary>
+        internal static readonly Vector3 Knot = Quaternion.Euler(0f, 0f, -128f) * new Vector3(HeroShield.Rim + 9f, 0f, 0f) + Vector3.forward * 9f;
+
         private void Build()
         {
-            var triangles = new int[(Rows - 1) * (Columns - 1) * 12];
+            var triangles = new int[(Rows - 1) * (Columns - 1) * 12 + (Rows - 1) * 12 + (Columns - 1) * 6];
             var colors = new Color[_vertices.Length];
             var k = 0;
             for (int i = 0; i < Rows; i++)
@@ -52,7 +60,24 @@ namespace Zeldexile.Characters
                 triangles[k++] = n + Columns + 1;
             }
             // Separate back vertices preserve opposite normals when the cloth twists.
-            for (var i = 0; i < k; i++) triangles[k + i] = triangles[k - 1 - i] + Side;
+            var sheet = k;
+            for (var i = 0; i < sheet; i++) triangles[k++] = triangles[sheet - 1 - i] + Side;
+            // The thickness of the cloth, down both edges and across the cut end.
+            void Wall(int a, int b)
+            {
+                triangles[k++] = a;
+                triangles[k++] = b;
+                triangles[k++] = a + Side;
+                triangles[k++] = a + Side;
+                triangles[k++] = b;
+                triangles[k++] = b + Side;
+            }
+            for (var i = 0; i < Rows - 1; i++)
+            {
+                Wall(i * Columns, (i + 1) * Columns);
+                Wall((i + 2) * Columns - 1, (i + 1) * Columns - 1);
+            }
+            for (var j = 0; j < Columns - 1; j++) Wall((Rows - 1) * Columns + j, (Rows - 1) * Columns + j + 1);
             _mesh = new Mesh { name = "Fita solar" };
             _mesh.MarkDynamic();
             _mesh.vertices = _vertices;
@@ -60,7 +85,7 @@ namespace Zeldexile.Characters
             _mesh.triangles = triangles;
             gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
             _renderer = gameObject.AddComponent<MeshRenderer>();
-            _renderer.sharedMaterial = Palette.Solid(Color.white);
+            _renderer.sharedMaterial = TravelGear.Woven;
         }
 
         private void LateUpdate()
@@ -84,17 +109,34 @@ namespace Zeldexile.Characters
                 var back = Mathf.Max(0f, -_flow.z * 0.24f);
                 var tangent = new Vector3(0.18f + t * (side + wave * 0.22f), -1f,
                     -0.22f - t * (back + 0.17f * wave));
-                if (i > 0) point += tangent.normalized * 0.026f;
-                var width = new Vector3(1f, 0f, wave * t * 0.54f).normalized * Mathf.Lerp(0.023f, 0.045f, t);
+                tangent = tangent.normalized;
+                if (i > 0) point += tangent * 0.026f;
+                // Gathered in the knot, it opens and turns on its way down, so no side sees only its edge.
+                var turn = 0.45f + 0.95f * t + 0.30f * wave * t;
+                var side0 = Vector3.Cross(tangent, Vector3.back).normalized;
+                var width = side0 * Mathf.Cos(turn) + Vector3.Cross(side0, tangent) * Mathf.Sin(turn);
+                var normal = Vector3.Cross(width, tangent);
+                var open = Mathf.SmoothStep(0f, 1f, t * 4.5f);
+                var half = Mathf.Lerp(0.007f, Mathf.Lerp(0.023f, 0.040f, t), open);
                 for (int j = 0; j < Columns; j++)
                 {
                     var across = j == 0 ? -1f : j == 4 ? 1f : (j - 2) * 0.77f;
                     var notch = j == 2 && i >= 13 ? 0.019f * (i - 12) : 0f;
+                    var thick = Mathf.Lerp(0.0055f, 0.0012f, open) * (j == 0 || j == 4 ? 0.45f : 1f);
+                    // A fold down the middle, deepest under the knot.
+                    var fold = (across * across - 0.4f) * Mathf.Lerp(0.0085f, 0.004f, t) * open;
                     var n = i * Columns + j;
-                    _vertices[n + Side] = _vertices[n] = point + width * across - tangent.normalized * notch;
+                    var at = point + width * (across * half) + normal * fold - tangent * notch;
+                    _vertices[n] = at + normal * thick;
+                    _vertices[n + Side] = at - normal * thick;
+                    var edge = width * (j == 0 ? -1.4f : j == 4 ? 1.4f : 0f) + tangent * (i == Rows - 1 ? 1f : 0f);
+                    _hull[n] = edge + normal;
+                    _hull[n + Side] = edge - normal;
+                    _hull[n].w = _hull[n + Side].w = 1f;
                 }
             }
             _mesh.vertices = _vertices;
+            _mesh.tangents = _hull;
             _mesh.RecalculateNormals();
             _mesh.RecalculateBounds();
         }
