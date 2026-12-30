@@ -98,6 +98,19 @@ def main():
                         time.sleep(.25)
                     window.evaluate_js("document.getElementById('prevFrame').click();document.getElementById('clipEdit').click();void 0")
                     print('Edição pausada', window.evaluate_js("!document.getElementById('clipEditor').hidden && document.getElementById('clipBone').length > 0"), flush=True)
+                    history_test = window.evaluate_js('''(() => {
+                        const el = id => document.getElementById(id);
+                        const input = el('clipX');
+                        input.value = '12';
+                        input.dispatchEvent(new Event('input'));
+                        el('undoRig').click();
+                        const undone = el('clipSave').disabled;
+                        el('redoRig').click();
+                        const redone = !el('clipSave').disabled;
+                        el('undoRig').click();
+                        return undone && redone && el('clipSave').disabled;
+                    })()''')
+                    print('Histórico do quadro', history_test, flush=True)
                     print('WebView', window.evaluate_js("[zx.D.id,document.getElementById('clipList').length,document.getElementById('clipStatus').textContent]"), flush=True)
                     return
                 time.sleep(1)

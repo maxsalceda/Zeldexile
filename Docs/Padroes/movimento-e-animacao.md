@@ -210,7 +210,9 @@ Mude só os números de `HeroBearing` e confira com `-zxjeito`. Movimento difere
 
 ## Revisão de animação pelo dono
 
-Consulte `python Tools/Visualizador/temporarias.py listar` antes de alterar um clipe. O Exzel Editor grava na raiz em Anim_Temp-EXZELEDIT com o padrão EDIT_AAAAMMDD_HHMM_nome_original_v01.fbx. O contador em .versoes.sqlite avança por clipe, inclusive depois de descartes. O JSON do mesmo nome identifica o personagem, a ação, o FBX original, os quadros a partir de 1, giros e hashes. Em clipes_moradores o nome é o da ação e o FBX contém todas as ações.
+No Exzel Editor, o histórico acompanha o clipe ao mudar de quadro. Desfazer e refazer selecionam o quadro e o osso editados. Descartar alterações restaura o clipe do jogo na prévia inteira, inclusive ao trabalhar sobre uma versão reaberta. Só o processo de revisão abaixo remove uma versão temporária.
+
+Consulte `python Tools/Visualizador/temporarias.py listar` antes de alterar um clipe. O Exzel Editor grava na raiz em Anim_Temp-EXZELEDIT com o padrão EDIT_AAAAMMDD_HHMM_nome_original_v01.fbx. O contador em .versoes.sqlite avança por clipe, inclusive depois de descartes. O JSON do mesmo nome identifica o personagem, a ação, o FBX original, os quadros a partir de 1, giros, deslocamentos e hashes. O editor mostra centímetros e guarda metros no JSON. Na cena temporária do Blender, desative a conexão automática das juntas para permitir ler a posição da cabeça do osso sem prender à ponta do pai. Em clipes_moradores o nome é o da ação e o FBX contém todas as ações.
 
 1. Aguarde aprovação ou reprovação explícita da versão pelo dono. Enquanto pendente, mantenha a cópia fora de Assets.
 2. Reprovada, execute `python Tools/Visualizador/temporarias.py reprovar NOME_DO_FBX`. Confira a lista. Não apague versões irmãs.

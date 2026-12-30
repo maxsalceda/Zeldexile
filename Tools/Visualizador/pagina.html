@@ -70,6 +70,8 @@ button:disabled{opacity:.55;cursor:default}
 <div id="cena"><button id="abre">Todas as peças</button><canvas id="malha" hidden aria-hidden="true"></canvas><canvas id="c" aria-label="Modelo em 3D. Arraste para girar."></canvas><canvas id="ink" hidden></canvas><canvas id="skeleton" hidden></canvas><div id="axisWidget" hidden>
 <strong id="axisJoint"></strong>
 <canvas id="axis3d" aria-label="Arraste os anéis de rotação X, Y e Z da junta selecionada"></canvas>
+<canvas id="move3d" aria-label="Arraste as setas X, Y e Z para mover o osso" hidden></canvas>
+<div id="moveValues" hidden></div>
 <div id="axisValues"></div>
 </div><output id="escala" hidden></output><div id="pinos"></div>
 <div id="fio" hidden aria-hidden="true"><svg></svg></div><div id="erro">Abrindo o modelo…</div><div id="vistas" class="linha"></div></div>
@@ -77,6 +79,11 @@ button:disabled{opacity:.55;cursor:default}
 <div class="pieceTitle"><h1 id="nome"></h1><button id="favorite" aria-label="Favoritar peça" aria-pressed="false" hidden>☆</button></div>
 <p class="leve" id="info"></p><div id="related"></div></header>
 <div id="tools" aria-label="Ferramentas"></div>
+<div id="editHistory" role="group" aria-label="Histórico de edição">
+<button id="undoRig" title="Desfazer (Ctrl+Z)" aria-keyshortcuts="Control+z" disabled>↶ Desfazer</button>
+<button id="redoRig" title="Refazer (Ctrl+Y ou Ctrl+Shift+Z)" aria-keyshortcuts="Control+y Control+Shift+z" disabled>↷ Refazer</button>
+<button id="discardEdits" disabled>Descartar alterações</button>
+</div>
 <div id="panels"><div id="appearance" class="toolPage">
 <p class="leve" id="helpView">Arraste para girar e use a roda para aproximar. Arraste com o botão direito ou dois dedos para deslocar.</p>
 <h2>Exibição</h2><div id="lookButtons" class="linha"><button id="gameLook" aria-pressed="false" title="Cel shading com a iluminação de meio-dia do jogo">Visual do jogo</button><button id="barro" aria-pressed="false">Cor de barro</button><button id="traco" aria-pressed="true">Contorno</button><button id="floorGrid" aria-pressed="true" title="Piso em perspectiva com divisões de 10 cm e 1 m">Piso 3D</button><button id="grade" aria-pressed="false" aria-controls="medidas">Grade métrica</button><button id="trena" aria-pressed="false" aria-controls="fita">Trena</button><button id="rig" hidden aria-pressed="false" aria-controls="rigPanel">Rig e poses</button><button id="sketch" aria-pressed="false">Desenhar</button><button id="gira" aria-pressed="false">Girar sozinho</button><button id="vestida" aria-pressed="false" hidden>Mostrar no corpo</button></div>
@@ -86,7 +93,7 @@ button:disabled{opacity:.55;cursor:default}
 <div id="swatches" class="linha"><input type="color" id="inkColor" aria-label="Cor do traço" value="#df2538"></div>
 <div class="linha" id="pens"></div>
 <label class="reg">Espessura<input id="inkWidth" type="range" min="1" max="24" value="4"><output>4 px</output></label>
-<div class="linha"><button id="undoInk">Desfazer</button><button id="redoInk">Refazer</button><button id="clearInk">Limpar</button></div>
+<div class="linha"><button id="clearInk">Limpar</button></div>
 <textarea id="sketchText" aria-label="Comentário do esboço" maxlength="4000" placeholder="Explique o que mudar no desenho…"></textarea>
 <div class="linha"><button id="attachSketch">Anexar ao pedido</button><button id="downloadSketch">Baixar PNG</button></div>
 <div class="linha"><button id="newSketch">Nova captura</button><button id="closeSketch">Voltar ao 3D</button></div>
@@ -107,9 +114,10 @@ button:disabled{opacity:.55;cursor:default}
 <label><input id="clipBones" type="checkbox"> Mostrar ossos</label>
 <div class="clipRow"><button id="clipEdit" aria-pressed="false">Editar quadro</button><button id="clipSave" disabled>Salvar cópia</button></div>
 <div id="clipEditor" hidden>
+<button id="clipMove" aria-pressed="false">Mover osso</button>
 <select id="clipBone" aria-label="Osso do clipe"></select>
 <div class="clipRow" id="clipAxes"></div>
-<p class="leve">Ajuste em graus ou arraste os arcos 3D. Shift para ajuste fino.</p>
+<p class="leve"><span id="clipUnit">Ajuste em graus ou arraste os arcos 3D.</span> Shift para ajuste fino.</p>
 <div class="clipRow"><button id="undoBone">Zerar osso</button><button id="undoFrame">Zerar quadro</button></div>
 </div>
 <select id="clipChanges" hidden aria-label="Ir ao quadro editado"></select>
@@ -122,13 +130,14 @@ button:disabled{opacity:.55;cursor:default}
 <div class="linha"><button id="pose" aria-pressed="true">Testar pose</button><button id="structure" aria-pressed="false">Editar estrutura</button></div>
 <label><input type="checkbox" id="showBones" checked> Ver ossos</label>
 <label><input type="checkbox" id="allBones"> Incluir auxiliares</label>
+<button id="rigMove" aria-pressed="false">Mover osso</button>
 <select id="bone" aria-label="Osso selecionado"></select>
 <p id="rigHint" class="leve"></p>
 <div id="editRig" hidden>
 <p class="leve">Posição da junta em cm · Z para cima</p>
 <div id="jointPos"></div>
 <label>Comprimento em cm<input type="number" min="0.01" step="0.1" id="lengthRig"></label>
-<div class="linha"><button id="splitRig">Dividir ao meio</button><button id="undoRig">Desfazer</button></div>
+<div class="linha"><button id="splitRig">Dividir ao meio</button></div>
 </div>
 <div id="testRig">
 <label id="skinCheck" hidden><input type="checkbox" id="unmask"> Mostrar pele oculta sob a roupa</label>
@@ -445,7 +454,7 @@ async function abre(){
  const chave='exzel-visualizador-'+D.titulo,rota='?peca='+encodeURIComponent(D.id||'')+(D.armario?'&armario=1':'');let peds=[],marca=false,geral={t:''},espera=0,mudou=false;
  // no programa os pedidos vão sozinhos para o projeto; na página avulsa ficam neste aparelho, para copiar
  const manda=async()=>{if(!mudou)return;mudou=false;clearTimeout(espera);try{const r=await quer('/pedidos'+rota,{method:'POST',keepalive:true,headers:{'X-Exzel':'1'},body:JSON.stringify({pontos:peds.map(({id,p,n,peca,t,versao,reabre})=>({id,p,n,peca,t,versao,reabre})),geral:{t:$('geral').value,reabre:geral.reabre}})});peds.forEach(q=>delete q.reabre);recebe(r);$('aviso').textContent='Guardado no projeto. Diga no nosso chat: “vê os pedidos”.';listaPecas(D.id)}catch(e){mudou=true;$('aviso').textContent='Não guardei: '+e.message}};
- const guarda=()=>{if(APP){mudou=true;$('aviso').textContent='Guardando…';clearTimeout(espera);espera=setTimeout(manda,700);return}try{localStorage.setItem(chave,JSON.stringify({g:$('geral').value,p:peds.map(({p,n,peca,t})=>({p,n,peca,t}))}))}catch{}};
+ const guarda=()=>{rememberPanel('requests');if(APP){mudou=true;$('aviso').textContent='Guardando…';clearTimeout(espera);espera=setTimeout(manda,700);return}try{localStorage.setItem(chave,JSON.stringify({g:$('geral').value,p:peds.map(({p,n,peca,t})=>({p,n,peca,t}))}))}catch{}};
  let falta=false;const recebe=r=>{if(sketchReady)listSketches(r.esbocos||[]);let m=falta;for(const q of peds){const s=r.pontos.find(a=>a.id===q.id);if(s&&s.t===q.t&&(s.estado!==q.estado||s.resposta!==q.resposta)){q.estado=s.estado;q.resposta=s.resposta;m=true}}if(r.geral.estado!==geral.estado||r.geral.resposta!==geral.resposta){geral={...r.geral};m=true}falta=m;if(m&&document.activeElement?.tagName!=='TEXTAREA'){falta=false;lista();if(APP)listaPecas(D.id)}};
  const feito=(q,volta)=>{const f=document.createElement('p');f.className='feito';f.textContent='Feito'+(q.resposta?': '+q.resposta:'.')+' ';const b=bot('Pedir de novo',null,volta);b.className='mini';f.append(b);return f};
  function novo(q){q.id=q.id||Math.random().toString(36).slice(2,10);q.versao=q.versao||D.feito;q.el=document.createElement('div');q.el.className='pino';$('pinos').append(q.el);peds.push(q);lista()}
@@ -473,6 +482,7 @@ async function abre(){
  }
  const resumo=f=>f.oval?'Circunferência · '+medida(perimetro(...f.r)):'Distância · '+medida(Math.hypot(...sub(f.b,f.a)));
  function informaTrena(aviso=''){
+  if(!arrasto)rememberPanel('measuring');
   $('limpar').disabled=!pendente&&!fitas.length;
   $('reta').setAttribute('aria-pressed',!oval);
   $('elipse').setAttribute('aria-pressed',oval);
@@ -663,7 +673,7 @@ async function abre(){
  for(const k of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(k,e=>{
   if(arrasto?.id!==e.pointerId)return;
   e.stopImmediatePropagation();
-  if(k==='pointerup')arrasto=null;else cancelaFita();
+  if(k==='pointerup'){arrasto=null;rememberPanel('measuring')}else cancelaFita();
   cursorFita(e);
  },true);
  $('trena').onclick=()=>{
@@ -759,13 +769,15 @@ async function abre(){
    for(const key of equipped){
     const part=partes[key];if(part.fixo)continue;
     const b=bot(part.lugar==='tronco'?'Peitoral':part.parte,lig[key],button=>{
-     lig[key]=solta(button);dirtyRig();refresh();
+     lig[key]=solta(button);dirtyRig();refresh();rememberPanel("appearance");
     });
     b.title=b.textContent+' · '+group(part.conjunto);$('partes').append(b);
    }
    renderCatalog();
   }
   wardrobe={
+   readOutfit:()=>[...equipped],
+   restoreOutfit:keys=>{++revision;wanted=equipped=new Set(keys);refresh()},
    matches:(p,view)=>p.dono===owner&&(isHero(p)&&!!trajes[p.id]||
     filters.category==='Heróis'&&['garment','wornHair','normal'].includes(view)&&!!keyFor(p)),
    selected:p=>isHero(p)?p.id.includes('_ex')?
@@ -810,7 +822,7 @@ async function abre(){
     }
     if(ticket!==revision)return;
     for(const key in lig)lig[key]=next.has(key)&&(isHero(p)||!equipped.has(key)||key===keyFor(p)||lig[key]);
-    equipped=next;
+    equipped=next;rememberPanel("appearance");
     dirtyRig();refresh();
    }
   };
@@ -820,6 +832,7 @@ async function abre(){
  if(APP){try{const s=JSON.parse(sessionStorage.getItem(kv)||'null');if(s){Object.assign(cam,s.cam);delete s.est.gameLook;controles.forEach((k,i)=>{$(k).value=s.c[i];$(k).oninput()});for(const k in s.est)if(k in est&&!(k==='vestida'&&new URLSearchParams(location.search).has('vestir'))&&s.est[k]!==est[k])$(k).click();if(!D.armario)for(const b of $('partes').children)if(b.textContent in s.lig&&s.lig[b.textContent]!==lig[b.textContent])b.click()}}catch{}addEventListener('pagehide',lembra);
   let ocupado=false;setInterval(async()=>{if(ocupado)return;ocupado=true;try{const e=await quer('/estado'+rota);if(!mudou)recebe(e.pedidos);if(!sketchOpen&&!rigOpen&&e.versao!==D.versao&&e.calma&&!D.aviso&&document.activeElement?.tagName!=='TEXTAREA'){$('info').textContent='Chegou uma versão nova. Abrindo…';await manda();await quer('/dados'+rota);lembra();location.reload()}}catch{}ocupado=false},3000)}
  setupTools(openAnimations,()=>{if(clip)stopClip(false)});
+ startHistory();
  let ant=0;const passo=t=>{if(sketchOpen){ant=t;requestAnimationFrame(passo);return}if(rigOpen){advanceClip(t);updateRig(t)}const dt=Math.min(.05,(t-ant)/1000);ant=t;if(alvo){const k=1-Math.exp(-9*dt);cam.g+=(alvo.g-cam.g)*k;cam.i+=(alvo.i-cam.i)*k;cam.d+=(alvo.d-cam.d)*k;cam.a=cam.a.map((v,i)=>v+(alvo.a[i]-v)*k);if(Math.abs(alvo.g-cam.g)<.02&&Math.abs(alvo.d-cam.d)<.001&&Math.abs(alvo.i-cam.i)<.0003&&Math.hypot(...sub(alvo.a,cam.a))<.0003*RT){Object.assign(cam,alvo);alvo=null}sujo=true}if(est.gira&&!pt.size&&!medindo&&!rigOpen){cam.g+=dt*24;sujo=true}if(mexiveis&&!marca&&!medindo&&!rigOpen){tempo+=dt;forca+=((est.balanca?1:0)-forca)*(1-Math.exp(-3*dt));Bm=corpo(tempo);if(+$('vento').value>0||Bm)sujo=true;if(col&&dt>0&&(Bm||!col.quieto)){col.anda(Bm,dt);sujo=true}}updateHair(dt);if(sujo){sujo=false;desenha()}requestAnimationFrame(passo)};requestAnimationFrame(passo);
  window.zx={D,col,est,pula:s=>{for(let i=0;i<s*60;i++){tempo+=1/60;forca+=((est.balanca?1:0)-forca)*.05;Bm=corpo(tempo);col&&col.anda(Bm,1/60)}desenha()},cam,quadro,ver:n=>{const q=quadro[n];Object.assign(cam,{g:q[0],i:q[1],a:q[2].slice(),d:dist(q[3])});sujo=true},acerta};
 }

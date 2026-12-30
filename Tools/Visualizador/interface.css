@@ -158,3 +158,18 @@ h2{font-size:16px;line-height:1.25;margin:18px 0 10px}
 #clipAxes input{min-width:0;width:100%;padding:5px 2px}
 #clipEditor,#clipChanges,#clipVersions{margin-top:10px}
 #clipEdit[aria-pressed=true]{background:var(--barro);color:white}
+
+:is(#clipMove,#rigMove){width:100%;margin:6px 0 9px}
+:is(#clipMove,#rigMove)[aria-pressed=true]{background:var(--barro);color:white}
+
+#move3d{width:100%;height:auto;aspect-ratio:1;touch-action:none;vertical-align:middle}
+#moveValues{display:flex;gap:3px}
+#moveValues button{flex:1;min-width:0;padding:0;font-size:11px;font-weight:700;cursor:ew-resize;touch-action:none;overflow:hidden}
+#moveValues button:nth-child(1){color:#af241b}
+#moveValues button:nth-child(2){color:#137347}
+#moveValues button:nth-child(3){color:#155ead}
+
+#editHistory{display:grid;grid-template-columns:1fr 1fr 1.24fr;gap:5px;padding:8px 12px;border-bottom:1px solid var(--hairline);background:#faf6ef;flex:none;position:sticky;top:0;z-index:2}
+#editHistory button{font-size:12px;font-weight:600;min-height:35px;line-height:1.1;padding:4px 2px}
+#editHistory #discardEdits{color:#913b27}
+#editHistory button:disabled{opacity:.45;cursor:default}

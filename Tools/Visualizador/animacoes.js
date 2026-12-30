@@ -75,7 +75,7 @@ function clipPlay(value){
 function stopClip(restore=true){
  ++clipRequest;
  if(!clip)return;
- clip.editing=false;clipPlay(false);clip=null;$('transport').hidden=true;$('clipList').value='';
+ clip.editing=false;clipPlay(false);clip=null;historyOverride='';syncHistory();$('transport').hidden=true;$('clipList').value='';
  if(restore&&!clipWasRig&&rigOpen)$('rig').click();
  else if(restore&&clipWasRig&&!clipWasPose)changeMode(false);
  dirtyRig();
@@ -137,7 +137,7 @@ async function selectClip(){
    else if(!poseMode)changeMode(true);
   }
   if(clip){clip.editing=false;editorMode()}
-  stopMotion();clip=next;initClipEditor();
+  stopMotion();clip=next;setMoving(false);initClipEditor();
   $('clipStatus').textContent=clip.frames+' quadros · '+clip.duration.toFixed(2).replace('.',',')+' s';
   $('transport').hidden=false;$('clipFrame').max=clip.frames-1;
   $('clipName').textContent=clipLabel(key);clipPlay(true);setClipTime(0);
@@ -184,6 +184,9 @@ function sampleClip(){
    if(index===c.hips){
     const fixed=$('clipFixed').checked;
     p=pos.map((v,k)=>k===2?v*c.scale:j.head[k]+(fixed?0:(v-d[index*7+4+k])*c.scale));
+   }else if(c.hips>=0&&c.shifts?.[index]){
+    const shifts=c.shifts[index],a=shifts[frame]||zero(),b=shifts[frame+1]||zero();
+    p=add3(p,a.map((x,k)=>c.scale*(x*(1-t)+b[k]*t)));
    }else if(c.hips<0){
     p=pos;
     if($('clipFixed').checked)for(let k=0;k<2;k++)p[k]-=d[frame*stride+4+k]*(1-t)+d[(frame+1)*stride+4+k]*t-d[4+k];

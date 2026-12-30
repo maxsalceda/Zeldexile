@@ -102,4 +102,4 @@ def pagina():
     html = html.replace('/*NAV*/', open(C.AQUI + '/interface.js', encoding='utf-8').read())
     html = html.replace('/*STYLE*/', open(C.AQUI + '/interface.css', encoding='utf-8').read())
     return html.replace('/*KAYA_FACE*/', face_shader()).replace('/*RIG*/', '\n'.join(open(C.AQUI + '/' + name + '.js', encoding='utf-8').read()
-                                            for name in ('rig', 'cabelo', 'esboco', 'animacoes', 'edicao')))
+                                            for name in ('rig', 'cabelo', 'esboco', 'animacoes', 'edicao', 'mover', 'historico')))

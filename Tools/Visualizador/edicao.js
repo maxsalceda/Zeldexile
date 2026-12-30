@@ -5,13 +5,17 @@ window.addEventListener('beforeunload',e=>{
 });
 const currentFrame=()=>1+Number($('clipFrame').value);
 function jointAngles(){
- return editingClip()?clip.edits[currentFrame()]?.[selected]||zero():angles[selected]||zero();
+ return editingClip()?clip.edits[currentFrame()]?.[selected]?.slice(0,3)||zero():angles[selected]||zero();
 }
 function writeAngles(value){
  const v=boundAngles(selected,value);
  if(!clip){angles[selected]=v;return}
  if(!editingClip()||clip.map[selected]<0)return;
+ writeFrame(v,moveValue());
+}
+function writeFrame(angles,offset){
  const row=clip.edits[currentFrame()]??={};
+ const v=[...angles,...offset];
  if(mag(v))row[selected]=v;else delete row[selected];
  if(!Object.keys(row).length)delete clip.edits[currentFrame()];
  changed();
@@ -27,7 +31,8 @@ function applyCorrections(frame,t){
  function solve(i){
   if(frames[i])return frames[i];
   const j=joints[i],old=original[i],parent=j.parent<0?null:solve(j.parent);
-  const p=parent?parent.warp(old.p):old.p;
+  const moved=old.p.map((x,k)=>x+(first?.[i]?.[k+3]||0)*(1-t)+(next?.[i]?.[k+3]||0)*t);
+  const p=parent?parent.warp(moved):moved;
   const base=parent?product(parent.delta,old.r):old.r;
   const basis=bones[i]?.basis||identity,editBase=product(base,basis);
   const a=first?.[i],b=next?.[i];
@@ -42,15 +47,17 @@ function applyCorrections(frame,t){
 for(const [i,axis] of axes.entries()){
  const label=document.createElement('label'),input=document.createElement('input');
  input.id='clip'+axis;input.type='number';input.step='0.1';input.setAttribute('aria-label','Giro '+axis);
- input.oninput=()=>{if(editingClip()&&Number.isFinite(input.valueAsNumber))changeAxis(i,input.valueAsNumber)};
- input.onblur=()=>{if(editingClip())input.value=+jointAngles()[i].toFixed(3)};
+ input.oninput=()=>{if(editingClip()&&Number.isFinite(input.valueAsNumber))moving()?(saveEdit(),setMoveComponent(i,input.valueAsNumber/100)):changeAxis(i,input.valueAsNumber)};
+ input.onblur=()=>{if(editingClip())input.value=clipValue(i)};
  label.append(axis,input);$('clipAxes').append(label);
 }
+function clipValue(k){return moving()?roundCm(moveValue()[k]):+jointAngles()[k].toFixed(3)}
 function syncClipEditor(){
  $('clipBone').value=selected;
  axes.forEach((axis,k)=>{
   const input=$('clip'+axis);
-  if(document.activeElement!==input)input.value=+jointAngles()[k].toFixed(3);
+  input.setAttribute('aria-label',(moving()?'Deslocamento em cm ':'Giro ')+axis);
+  if(document.activeElement!==input)input.value=clipValue(k);
  });
  $('undoBone').disabled=!clip.edits[currentFrame()]?.[selected];
  $('undoFrame').disabled=!clip.edits[currentFrame()];
@@ -74,6 +81,7 @@ function editorMode(){
  dirtyRig();
 }
 function refreshChanges(){
+ syncHistory();
  const keys=Object.keys(clip.edits);
  clip.hasChanges=!!keys.length;
  $('clipSave').disabled=!clip.hasChanges||clip.saving;
@@ -82,6 +90,7 @@ function refreshChanges(){
  for(const k of keys)list.add(new Option('Quadro '+k+' · '+Object.keys(clip.edits[k]).map(i=>joints[i].name).join(', '),k));
 }
 function initClipEditor(){
+ historyOverride='';
  const c=clip,prev=drafts.get(c.key);
  c.edits=prev?.edits||{};c.snapshot=prev?.snapshot;c.dirty=prev?.dirty||false;
  drafts.set(c.key,c);
@@ -112,9 +121,9 @@ async function loadVersions(c){
    for(const e of version.edits){
     const i=c.map.indexOf(c.names.indexOf(e.source));
     if(i<0)return $('clipMessage').textContent='Osso indisponível nesta versão.';
-    (rows[e.frame]??={})[i]=e.angles;
+    (rows[e.frame]??={})[i]=[...e.angles,...(e.offset||zero())];
    }
-   c.edits=rows;c.snapshot=JSON.stringify(rows);c.dirty=false;refreshChanges();goToEdit(version.edits[0].frame);
+   saveEdit();c.edits=rows;c.snapshot=JSON.stringify(rows);c.dirty=false;refreshChanges();goToEdit(version.edits[0].frame);
    $('clipMessage').textContent=version.file;
   };
  }catch(e){if(c===clip)$('clipMessage').textContent=e.message}
@@ -127,13 +136,14 @@ function goToEdit(frame){
 $('clipEdit').onclick=()=>{clip.editing=!clip.editing;editorMode()};
 $('clipBone').onchange=e=>selectBone(+e.target.value);
 $('clipChanges').onchange=e=>goToEdit(e.target.value);
-$('undoBone').onclick=()=>writeAngles(zero());
-$('undoFrame').onclick=()=>{delete clip.edits[currentFrame()];changed()};
+$('undoBone').onclick=()=>{saveEdit();writeFrame(zero(),zero())};
+$('undoFrame').onclick=()=>{saveEdit();delete clip.edits[currentFrame()];changed()};
 $('clipSave').onclick=async()=>{
  const c=clip,edits=[];
- for(const [frame,row] of Object.entries(c.edits))for(const [i,angles] of Object.entries(row)){
+ for(const [frame,row] of Object.entries(c.edits))for(const [i,values] of Object.entries(row)){
+  const angles=values.slice(0,3),offset=values.slice(3);
   const b=product(c.adjust[i]||identity,bones[i]?.basis||identity);
-  edits.push({frame:+frame,bone:joints[i].name,source:c.names[c.map[i]],angles,
+  edits.push({frame:+frame,bone:joints[i].name,source:c.names[c.map[i]],angles,offset,translation:times(offset,1/c.scale),
    rotation:product(product(b,rotation(angles)),transpose(b))});
  }
  c.saving=true;refreshChanges();

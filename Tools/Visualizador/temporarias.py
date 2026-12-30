@@ -56,7 +56,8 @@ def save(item, data):
         if type(frame)!=int or not 1<=frame<=frames or name not in info['names'] or (frame,name) in seen:
             raise ValueError('Quadro ou osso inválido.')
         seen.add((frame,name))
-        for field,n,limit in [('angles',3,1e6),('rotation',9,1.001)]:
+        for field in ('offset','translation'): edit.setdefault(field,[0,0,0])
+        for field,n,limit in [('offset',3,10000),('translation',3,10000),('angles',3,1e6),('rotation',9,1.001)]:
             v = edit[field]
             if not isinstance(v,list) or len(v)!=n or not all(type(x) in (int,float) and math.isfinite(x) and abs(x)<=limit for x in v):
                 raise ValueError('Giro inválido.')

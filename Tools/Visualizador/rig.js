@@ -17,15 +17,11 @@ const initial=bones.map((b,i)=>{
  return {name:b.name,parent:byName.get(b.parent)??-1,head:b.head,end,offset:zero(),scale:1,source:i};
 });
 let joints=structuredClone(initial),selected=byName.get('LeftArm')??0,angles={},frames=[],screenJoints=[];
-const history=[],axes=['X','Y','Z'];
+let poseMoves={},moveHandles=[];
+const axes=['X','Y','Z'];
 const direction=j=>sub(j.end,j.head);
 const originalLength=j=>Math.max(.00001,mag(direction(j)));
 const visibleBone=(j,i)=>editingClip()?clip.map[i]>=0:!rigOpen?hairUsed.has(i):!human||major.test(j.name)||i>=bones.length||$('allBones').checked||i===selected;
-const saveEdit=()=>{
- history.push([structuredClone(joints),selected]);
- if(history.length>40)history.shift();
- $('undoRig').disabled=false;
-};
 const dirtyRig=()=>{rigDirty=true;sujo=true;$('proposal').hidden=true};
 const roundCm=x=>+(x*100).toFixed(3);
 function buildList(){
@@ -38,11 +34,12 @@ function buildList(){
 function syncRig(){
  if(editingClip())syncClipEditor();
  const j=joints[selected];$('bone').value=selected;
- $('undoRig').disabled=!history.length;
+
  $('splitRig').disabled=originalLength(j)*j.scale<.0002;
  $('lengthRig').value=roundCm(originalLength(j)*j.scale);
  $('rigHint').textContent=(j.parent>=0?'Pai · '+joints[j.parent].name+' · ':'')+
   (poseMode?'Arraste uma junta ou a ponta do osso. Para girar em um eixo, arraste o aro 3D no canto direito. Segure Shift para ajustar com precisão.':'Edição ativa. Arraste a junta para deslocar o osso ou ajuste X, Y e Z.');
+ if(moving())$('rigHint').textContent='Arraste a junta ou uma seta. X vermelho, Y verde e Z azul. Shift para ajuste fino. Deslocamento em cm · '+moveValue().map((v,i)=>axes[i]+' '+roundCm(v)).join(' · ');
  const limits=bones[selected]?.limits;
  if(poseMode&&limits)$('rigHint').textContent+=' Limites locais · '+limits.map(([lo,hi],k)=>lo==null&&hi==null?'':axes[k]+' '+(lo==null?'…':+lo.toFixed(2)+'°')+' a '+(hi==null?'…':+hi.toFixed(2)+'°')).filter(Boolean).join(', ');
  axes.forEach((a,k)=>{
@@ -79,7 +76,7 @@ axes.forEach((a,k)=>{
  row.append(slider,out);$('rotations').append(row);
  const setAngle=value=>{
   if(Number.isFinite(value)){
-   manualPose();const v=[...(jointAngles())];v[k]=value;writeAngles(v);dirtyRig();
+   saveEdit();manualPose();const v=[...(jointAngles())];v[k]=value;writeAngles(v);dirtyRig();
   }
   out.value=+(jointAngles()[k]).toFixed(2);
  };
@@ -100,10 +97,6 @@ $('splitRig').onclick=()=>{
  for(const b of joints)if(b.parent===selected&&dot(sub(b.head,mid),direction(j))>=-1e-10)b.parent=i;
  j.end=mid;joints.push(child);selected=i;
  buildList();structureChanged();
-};
-$('undoRig').onclick=()=>{
- if(!history.length)return;
- [joints,selected]=history.pop();angles={};buildList();structureChanged();
 };
 $('resetRig').onclick=()=>{
  saveEdit();joints=structuredClone(initial);if(selected>=joints.length)selected=byName.get('LeftArm')??0;
@@ -146,7 +139,7 @@ function computeFrames(){
  function solve(i){
   if(frames[i])return frames[i];
   const j=joints[i],parent=j.parent<0?null:solve(j.parent);
-  const rest=parent?parent.map(j.head):j.head,p=add3(rest,rotate(parent?.r||identity,j.offset));
+  const rest=parent?parent.map(j.head):j.head,p=add3(add3(rest,rotate(parent?.r||identity,j.offset)),poseMode?poseMoves[i]||zero():zero());
   const r=product(parent?.r||identity,localRotation(i)),axis=un(direction(j));
   const linear=product(r,identity.map((v,k)=>v+(j.scale-1)*axis[Math.floor(k/3)]*axis[k%3]));
   const shift=sub(p,rotate(linear,j.head)),map=x=>add3(rotate(linear,x),shift);
@@ -251,7 +244,7 @@ function drawBones(M){
  const draw=i=>{
   if(!visibleBone(joints[i],i))return;
   const f=frames[i],a=project(f.p),b=project(f.end);if(!a)return;
-  screenJoints.push({i,a,base:a});
+  screenJoints.push({i,a,b,base:a});
   const active=rigOpen?i===selected:grabHair?.index===i,color=active?'#ffd05c':i>=bones.length?'#ff926c':'#77ebde';
   if(b){
    pen.beginPath();pen.moveTo(...a);pen.lineTo(...b);
@@ -267,6 +260,7 @@ function drawBones(M){
   pen.strokeStyle='#25211d';pen.lineWidth=2;pen.fillStyle=color;pen.fill();pen.stroke();
  };
  joints.forEach((_,i)=>{if(i!==selected)draw(i)});if(joints[selected])draw(selected);
+
 }
 cv.addEventListener('pointerdown',e=>{
  if(!rigOpen||(clip?!editingClip():!$('showBones').checked)||e.button!==0||e.shiftKey||!e.isPrimary)return;
@@ -278,21 +272,36 @@ cv.addEventListener('pointerdown',e=>{
   if(handle.tip&&handle.i===selected&&dist>=4&&dist<=8){hit=handle;break}
   if(dist<d||(dist===d&&!handle.tip)){hit=handle;d=dist}
  }
+ if(!hit&&moving()){
+  for(const h of screenJoints){
+   if(!h.b)continue;
+   const [u,v]=sub(h.b,h.a),dx=x-h.a[0],dy=y-h.a[1];
+   const t=(dx*u+dy*v)/(u*u+v*v);
+   const dist=Math.hypot(dx-t*u,dy-t*v);
+   if(t>=0&&t<=1&&dist<Math.min(7,d)){hit=h;d=dist}
+  }
+ }
  if(!hit)return;
  e.stopImmediatePropagation();cv.setPointerCapture(e.pointerId);alvo=null;stopMotion();selectBone(hit.i);
  const t=tela(),depth=est.grade?cam.d:dot(sub(t.E,frames[selected].p),telaV(t.V,2));
  const parent=frames[joints[selected].parent]?.r||identity;
  const basis=frames[selected].editBase||product(parent,bones[selected]?.basis||identity);
- const start=[...(poseMode?jointAngles():joints[selected].offset)];
+ if(!poseMode&&!moving())return;
+ const start=[...(moving()?moveValue():jointAngles())];
  dragJoint={id:e.pointerId,x:e.clientX,y:e.clientY,V:t.V,unit:2*depth*Math.tan(FOV/2)/cv.clientHeight,
-  start,tip:hit.tip,base:hit.base,origin:[x,y],inverse:transpose(basis),original:rotation(start)};
+  start,move:moving(),tip:hit.tip,base:hit.base,origin:[x,y],inverse:transpose(basis),original:rotation(start)};
 },true);
 cv.addEventListener('pointermove',e=>{
  if(!dragJoint||dragJoint.id!==e.pointerId)return;
  const g=dragJoint,x=e.clientX-g.x,y=e.clientY-g.y;
  if(!g.moved&&Math.hypot(x,y)<3)return;
- if(!g.moved&&!poseMode)saveEdit();
+ if(!g.moved)saveEdit();
  g.moved=true;
+ if(g.move){
+  const v=[0,1,2].map(k=>(g.V[k*4]*x-g.V[k*4+1]*y)*g.unit);
+  setMove(add3(g.start,times(v,e.shiftKey?.1:1)));
+  structureChanged();return;
+ }
  if(poseMode){
   manualPose();
   let axis,angle;
@@ -310,7 +319,7 @@ cv.addEventListener('pointermove',e=>{
   const delta=spin(un(rotate(g.inverse,axis)),angle);
   const next=eulerNear(product(delta,g.original),jointAngles());
   writeAngles(next.map(v=>+v.toFixed(5)));
- }else joints[selected].offset=g.start.map((v,k)=>v+(g.V[k*4]*x-g.V[k*4+1]*y)*g.unit);
+ }
  structureChanged();
 },true);
 for(const name of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(name,e=>{
@@ -318,15 +327,16 @@ for(const name of ['pointerup','pointercancel','lostpointercapture'])cv.addEvent
 },true);
 function stopMotion(){playing=false;$('playRig').textContent='Reproduzir'}
 function manualPose(){if(clip)return;stopMotion();$('motion').value='';$('phase').value=0}
-function resetPose(){manualPose();angles={};structureChanged()}
+function resetPose(){manualPose();angles={};poseMoves={};structureChanged()}
 function changeMode(pose){
  poseMode=pose;dragJoint=null;stopMotion();$('resetRig').hidden=pose;
  $('structure').setAttribute('aria-pressed',!pose);$('pose').setAttribute('aria-pressed',pose);
+ setMoving(false);
  $('editRig').hidden=pose;$('testRig').hidden=!pose;
  structureChanged();
 }
 $('structure').onclick=()=>changeMode(false);$('pose').onclick=()=>changeMode(true);
-$('resetPose').onclick=resetPose;
+$('resetPose').onclick=()=>{saveEdit();resetPose()};
 function sampleMotion(){
  const mode=$('motion').selectedIndex,t=+$('phase').value/100;
  if(!mode)return resetPose();
@@ -350,13 +360,14 @@ function sampleMotion(){
  dirtyRig();
 }
 $('motion').onchange=()=>{
+ saveEdit();
  stopMotion();
  if($('motion').selectedIndex===1&&cam.d<dist()*1.38){
   alvo=null;cam.d=dist()*1.38;cam.a=meio.slice();
  }
  $('phase').value=[3,4].includes($('motion').selectedIndex)?25:50;sampleMotion();
 };
-$('phase').oninput=()=>{stopMotion();if(!$('motion').value){$('motion').selectedIndex=1;$('motion').onchange()}sampleMotion()};
+$('phase').oninput=()=>{saveEdit();stopMotion();if(!$('motion').value){$('motion').selectedIndex=1;$('motion').onchange()}sampleMotion()};
 $('playRig').onclick=()=>{
  if(playing)return stopMotion();
  if(!$('motion').value){$('motion').selectedIndex=1;$('motion').onchange()}
@@ -399,7 +410,9 @@ $('finishRig').onclick=()=>{
  });
  poseMode=originalMode;computeFrames();
  const rotations=poseMode?Object.entries(angles).filter(([i,a])=>joints[i]&&mag(a)).map(([i,a])=>joints[i].name+(bones[i]?.basis?' (eixos locais)':'')+' ['+a.join(', ')+']'):[];
+ const translations=poseMode?Object.entries(poseMoves).filter(([i,v])=>joints[i]&&mag(v)).map(([i,v])=>joints[i].name+' ['+coords(v)+']'):[];
  $('rigPrompt').value=[
+  translations.length?'Deslocamentos de pose em cm [X, Y, Z] — '+translations.join(', ')+'.':'',
   'Avalie a viabilidade de alterar o rig de '+D.titulo+' ('+D.id+', versão '+D.versao+'). Não altere o jogo nem o modelo original sem aprovação.',
   'Coordenadas de repouso em cm [X, Y, Z], frente −Y, altura Z. Os descendentes acompanham o pai.',
   changes.join('\n')||'Sem edição estrutural. Avalie a pose e os possíveis ajustes de rig.',
@@ -493,10 +506,13 @@ function createRings(){
  };
 }
 function drawAxisWidget(V){
- widget.hidden=!rigOpen||!poseMode||(!!clip&&!editingClip())||sketchOpen;
+ widget.hidden=!rigOpen||(!poseMode&&!moving())||(!!clip&&!editingClip())||sketchOpen;
  if(widget.hidden)return;
- if(!paintRings)paintRings=createRings();
  $('axisJoint').textContent=joints[selected].name;
+ dial.hidden=$('axisValues').hidden=moving();
+ $('move3d').hidden=$('moveValues').hidden=!moving();
+ if(moving())return drawMove(V);
+ if(!paintRings)paintRings=createRings();
  const parent=frames[joints[selected].parent]?.r||identity;
  const base=frames[selected].editBase||product(parent,bones[selected]?.basis||identity);
  const view=product([0,1,2].flatMap(i=>telaV(V,i)),base);
@@ -550,7 +566,7 @@ function focusRing(k){
 }
 function changeAxis(k,degrees){
  if(!Number.isFinite(degrees))return;
- const v=(jointAngles()).slice();v[k]=degrees;
+ saveEdit();const v=jointAngles().slice();v[k]=degrees;
  manualPose();writeAngles(v);dirtyRig();
 }
 function startRotation(e,k,hit){

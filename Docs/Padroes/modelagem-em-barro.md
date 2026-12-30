@@ -110,11 +110,19 @@ Um programa só, para tudo. **Não crie outro visualizador.** Pedido do dono, 30
 - O roteiro refaz a peça do zero com um comando.
 - Depois do sim: a captura do assunto, no executável.
 
+## Histórico de edição no Exzel Editor
+
+A barra fixa abaixo das ferramentas usa `historico.js`. Desfazer (Ctrl+Z), Refazer (Ctrl+Y ou Ctrl+Shift+Z) e Descartar alterações valem para a ferramenta editada. O histórico fica na memória da janela, com até 80 ações por ferramenta e por clipe. O descarte exige confirmação e também pode ser desfeito. No rig volta à estrutura e pose originais. Na animação volta ao clipe do jogo em todos os quadros e mantém os FBX temporários. Nos pedidos volta aos pontos e textos iniciais e grava essa restauração pelo fluxo normal. Nova captura e anexo iniciam outro histórico de esboço. Campos de texto mantêm os atalhos nativos.
+
+Para incluir outra edição de rig ou quadro, chame **saveEdit()** antes da primeira alteração do gesto. Para as outras ferramentas, registre o estado em **panelState**, restaure em **restorePanel** e chame **rememberPanel** depois da mudança. Não guarde malhas, objetos DOM ou câmeras no histórico. Confira arraste longo, troca de quadro, divisão de osso, descarte, refazer e edição após desfazer. O teste do executável verifica uma rotação temporária sem gravar FBX.
+
 ## Correções de animação no Exzel Editor
 
-Em Animações, pause, avance com −1 e +1 e ative **Editar quadro**. Selecione uma junta no modelo ou na lista. Arraste os arcos 3D, a junta ou a ponta, ou digite graus por eixo. Os valores são correções locais na amostra atual de 30 Hz. O rig conserva o repouso e o comprimento dos ossos. Confira também o quadro anterior, o seguinte e a reprodução. O botão **Salvar cópia** grava um FBX e uma ficha JSON na pasta de revisão da raiz. Para continuar a edição selecione o mesmo personagem e clipe e reabra a versão com a mesma base.
+Em **Rig e poses**, ative **Mover osso** para arrastar a junta ou o segmento selecionado. O painel no canto superior direito troca os aros pelas setas X, Y e Z da cena, orientadas pela câmera. Arraste a seta para isolar um eixo, o quadrado para usar um plano ou o valor para ajuste fino. Shift reduz o passo. Duplo clique no valor zera o deslocamento daquele eixo. Em pose, os deslocamentos são de teste e somem ao zerar a pose. Em estrutura, entram no histórico e na proposta. Desative o modo para voltar aos giros de pose.
 
-`edicao.js` aplica a correção aos descendentes e converte os eixos para o clipe de origem. `temporarias.py` valida o pedido e numera as versões por clipe. `vis_edita.py` usa o importador do Blender 3.6, altera as curvas de rotação do FBX e relê a cópia para verificar os giros. Ao trocar o Blender teste a importação, o primeiro e último quadros, ações compartilhadas e duas exportações no mesmo minuto. Siga a ficha de movimento e animação para aprovar ou descartar.
+Em Animações, pause, avance com −1 e +1 e ative **Editar quadro**. Selecione uma junta no modelo ou na lista. Arraste os arcos 3D, a junta ou a ponta, ou digite graus por eixo. Com **Mover osso**, os campos passam a indicar deslocamento em centímetros. Girar e mover coexistem na mesma amostra de 30 Hz. Zerar osso limpa ambos. O painel de movimento vem de `mover.js`. O rig conserva o repouso e o comprimento dos ossos. Confira também o quadro anterior, o seguinte e a reprodução. O botão **Salvar cópia** grava um FBX e uma ficha JSON na pasta de revisão da raiz. Para continuar a edição selecione o mesmo personagem e clipe e reabra a versão com a mesma base.
+
+`edicao.js` aplica a correção aos descendentes e converte os eixos para o clipe de origem. `temporarias.py` valida o pedido e numera as versões por clipe. `vis_edita.py` usa o importador do Blender 3.6, altera as curvas de rotação e posição do FBX, cria as trilhas de posição ausentes e relê a cópia para verificar as duas transformações. Ao trocar o Blender teste a importação, o primeiro e último quadros, ações compartilhadas e duas exportações no mesmo minuto. Siga a ficha de movimento e animação para aprovar ou descartar.
 
 ## Em aberto
 - A Luzia foi começada antes desta regra: o rosto e a roupa foram esculpidos sobre malhas da Anahí, não de uma massa única. O dono ainda não disse se quer refazê-la.

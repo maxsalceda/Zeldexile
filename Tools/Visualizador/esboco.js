@@ -1,6 +1,6 @@
 // Freeze a composited view. Strokes and eraser live on a separate transparent layer.
 const ink=$('ink'),paper=document.createElement('canvas'),marks=document.createElement('canvas');
-let sketchOpen=false,tool='Livre',strokes=[],redo=[],stroke=null,sketchKey='',unsaved=false,saving=false;
+let sketchOpen=false,tool='Livre',strokes=[],stroke=null,sketchKey='',unsaved=false,saving=false;
 const sketchStatus=msg=>$('sketchStatus').textContent=msg;
 for(const [name,color] of [['Vermelho','#df2538'],['Laranja','#ff8d12'],['Amarelo','#ffde21'],['Verde','#18af59'],['Azul','#1866ff'],['Violeta','#ac43e0'],['Branco','#ffffff'],['Preto','#12141a']]){
  const b=bot('',null,()=>{$('inkColor').value=color});
@@ -36,7 +36,6 @@ function repaint(){
  for(const s of strokes)paintStroke(ctx,s);
  if(stroke)paintStroke(ctx,stroke);
  const out=ink.getContext('2d');out.drawImage(paper,0,0);out.drawImage(marks,0,0);
- $('undoInk').disabled=!strokes.length;$('redoInk').disabled=!redo.length;
  $('clearInk').disabled=!strokes.length;
  $('attachSketch').disabled=saving||!strokes.length||!unsaved;
 }
@@ -53,13 +52,11 @@ ink.onpointerdown=e=>{
 ink.onpointermove=e=>{if(stroke?.id===e.pointerId){stroke.points.push(inkPoint(e));repaint()}};
 ink.onpointerup=e=>{
  if(stroke?.id!==e.pointerId)return;
- stroke.points.push(inkPoint(e));strokes.push(stroke);stroke=null;redo=[];unsaved=true;repaint();
+ stroke.points.push(inkPoint(e));strokes.push(stroke);stroke=null;unsaved=true;rememberPanel('drawing');repaint();
 };
 ink.onpointercancel=()=>{stroke=null;repaint()};
-$('undoInk').onclick=()=>{if(strokes.length){redo.push(strokes.pop());unsaved=true;repaint()}};
-$('redoInk').onclick=()=>{if(redo.length){strokes.push(redo.pop());unsaved=true;repaint()}};
-$('clearInk').onclick=()=>{redo.push(...strokes.reverse());strokes=[];unsaved=true;repaint()};
-$('sketchText').oninput=()=>{unsaved=true;repaint()};
+$('clearInk').onclick=()=>{strokes=[];unsaved=true;rememberPanel('drawing');repaint()};
+$('sketchText').oninput=()=>{unsaved=true;rememberPanel('drawing');repaint()};
 async function captureView(){
  if(!cv.clientWidth||!cv.clientHeight)return;
  desenha();
@@ -85,7 +82,7 @@ async function captureView(){
   g.beginPath();g.arc(x,y,13*w/cv.clientWidth,0,Math.PI*2);g.fillStyle='#a4502f';g.fill();
   g.fillStyle='white';g.textAlign='center';g.font='bold '+13*w/cv.clientWidth+'px Segoe UI';g.fillText(String(k+1),x,y+4*w/cv.clientWidth);
  }
- strokes=[];redo=[];stroke=null;unsaved=false;$('sketchText').value='';repaint();
+ strokes=[];stroke=null;unsaved=false;$('sketchText').value='';resetDrawingHistory();repaint();
 }
 function listSketches(items){
  const key=JSON.stringify(items);if(key===sketchKey)return;sketchKey=key;
@@ -111,7 +108,7 @@ $('sketch').onclick=async()=>{
  if(!unsaved)await captureView();else sketchStatus('Rascunho recuperado. Nova captura substitui este esboço.');
  ink.hidden=false;
  for(const e of document.querySelectorAll('aside button,aside input,aside select,aside textarea,#vistas button')){
-  if(!e.disabled&&!e.closest('#sketchPanel,#tools')&&e!==$('sketch')){e.dataset.freeze='1';e.disabled=true}
+  if(!e.disabled&&!e.closest('#sketchPanel,#tools,#editHistory')&&e!==$('sketch')){e.dataset.freeze='1';e.disabled=true}
  }
  $('sketchPanel').scrollIntoView({block:'nearest'});
 };
@@ -126,17 +123,17 @@ $('downloadSketch').onclick=()=>{
 $('attachSketch').hidden=!APP;
 $('attachSketch').onclick=async()=>{
  if(saving||!strokes.length)return;
- saving=true;repaint();sketchStatus('Guardando imagem e comentário…');
+ saving=true;syncHistory();repaint();sketchStatus('Guardando imagem e comentário…');
  const controls=[...$('sketchPanel').querySelectorAll('button:not(:disabled),input,textarea')];
  for(const el of controls)el.disabled=true;
  try{
   const items=await quer('/esboco'+rota,{method:'POST',headers:{'X-Exzel':'1','Content-Type':'application/json'},
     body:JSON.stringify({texto:$('sketchText').value,versao:D.versao,png:ink.toDataURL('image/png').split(',')[1]})});
-  unsaved=false;listSketches(items);
+  unsaved=false;resetDrawingHistory();listSketches(items);
   sketchStatus('Esboço '+items.length+' anexado no projeto. Diga no chat “veja os pedidos” para a IA abrir a imagem.');
   listaPecas(D.id);
  }catch(e){sketchStatus('Não foi possível anexar. '+e.message)}
- finally{saving=false;for(const el of controls)el.disabled=false;repaint()}
+ finally{saving=false;syncHistory();for(const el of controls)el.disabled=false;repaint()}
 };
 sketchReady=true;listSketches(initialSketches);
 addEventListener('beforeunload',e=>{if(saving||(unsaved&&strokes.length)){e.preventDefault();e.returnValue=''}});
