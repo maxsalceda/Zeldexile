@@ -23,7 +23,7 @@ Use um computador por vez. Se os dois mudarem sem trocar, os botões param sem t
 | No Drive | O que é |
 |---|---|
 | `repositorio.git` | o histórico do git, com todos os ramos |
-| `fora-do-git` | o que o git ignora: arquivos acima de 95 MB, `MAXFiles`, `Backups`, fontes das árvores, `Tools/rea`, `Tools/renderdoc-mcp` e as memórias do Claude |
+| `fora-do-git` | arquivos acima de 95 MB, `MAXFiles`, `Backups`, fontes das árvores, `Exzel Editor/Exzel Editor.exe`, `Anim_Temp-EXZELEDIT`, `Tools/Mapa/Mapa.csproj`, `Tools/rea`, `Tools/renderdoc-mcp` e as memórias do Claude |
 | `estado.json` | número do último envio e lista de arquivos; não edite |
 
 Não vão: `Library` e `Builds` (geram-se de novo), `.mcp.json` e `.claude/settings.local.json` (podem ter chaves de API; refaça lá), as jornadas salvas do jogo e as conversas do Claude.
@@ -31,3 +31,5 @@ Não vão: `Library` e `Builds` (geram-se de novo), `.mcp.json` e `.claude/setti
 Não abra nem edite o projeto dentro da pasta do Drive. O botão não envia nada ao GitHub.
 
 Por dentro: `Tools/Drive/sincronizar.ps1` (`enviar`, `receber`, `instalar`, `conferir`).
+
+Para criar os pacotes auxiliares, o envio prefere o GNU tar do Git for Windows. Se ele estiver ausente, usa o tar do Windows. O envio só está completo quando o instalador, o sincronizador e o arquivo de estado estão presentes e o commit em `estado.json` coincide com a versão da main no Drive. No segundo computador, abra o Exzel Editor pela pasta da raiz e selecione a raiz do projeto e o Blender 3.6 se solicitado.

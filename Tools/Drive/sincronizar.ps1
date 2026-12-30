@@ -149,6 +149,10 @@ function Pendencias($base) {
 }
 
 if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { Parar 'instale o Git primeiro: https://git-scm.com' }
+# O tar do Windows interrompe a leitura no meio de Tools/rea em alguns PCs.
+# O Git for Windows fornece GNU tar ao lado das pastas cmd e bin.
+$gitDir = Split-Path -Parent (Get-Command git.exe).Source
+$tarGit = Join-Path (Split-Path -Parent $gitDir) 'usr\bin\tar.exe'
 if (-not $Drive) { $Drive = Achar-Drive }
 if (-not $Memoria) { $Memoria = Join-Path $env:USERPROFILE ('.claude\projects\' + ($Pasta -replace '[^A-Za-z0-9]', '-') + '\memory') }
 $Repo = Join-Path $Drive 'repositorio.git'; $RepoGit = $Repo.Replace('\', '/')
@@ -178,6 +182,7 @@ if ($Acao -eq 'instalar') {
         Git config exzel.instalando sim
     }
     Trazer $e (Ler-Estado '')
+    [void][IO.Directory]::CreateDirectory((Join-Path $Pasta 'Anim_Temp-EXZELEDIT'))
     Gravar-Estado $e $EstadoAqui
     Git config --unset exzel.instalando
     Dizer "PRONTO. Abra $Pasta no Claude Code e a pasta Zeldexile no Unity 6000.6.4f1."
@@ -244,6 +249,7 @@ if (-not (Test-Path -LiteralPath $Repo)) {
 Esperar-Espaco 0
 Git push --all $RepoGit
 Dizer '3/4 Enviando o que o git nao leva...'
+[void][IO.Directory]::CreateDirectory((Join-Path $ForaDrive 'Anim_Temp-EXZELEDIT'))
 $novo = @{ n = $aqui.n + 1; pc = $env:COMPUTERNAME; data = (Get-Date -Format 'dd/MM/yyyy HH:mm'); commit = $commit; arquivos = (Fora-Do-Git); pacotes = @{} }
 $n = 0
 foreach ($c in @($novo.arquivos.Keys)) {
@@ -262,7 +268,12 @@ foreach ($p in $Pacotes) {
     if ($la.pacotes[$p] -eq $novo.pacotes[$p] -and (Test-Path -LiteralPath $tar)) { continue }
     Dizer "   empacotando $p"
     $tmp = Join-Path $Pasta '.git\exzel-pacote.tar'
-    & "$env:SystemRoot\System32\tar.exe" -cf $tmp -C $Pasta $p
+    if (Test-Path -LiteralPath $tarGit) {
+        # Set-Location ja aponta para a raiz do projeto. Caminhos relativos evitam o prefixo D: do Windows.
+        & $tarGit -cf '.git/exzel-pacote.tar' $p
+    } else {
+        & "$env:SystemRoot\System32\tar.exe" -cf $tmp -C $Pasta $p
+    }
     if ($LASTEXITCODE -ne 0) { Parar "nao consegui empacotar $p" }
     Esperar-Espaco (New-Object IO.FileInfo $tmp).Length
     Copiar $tmp $tar; [IO.File]::Delete($tmp); $n++
