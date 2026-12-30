@@ -33,6 +33,7 @@ Um programa só, para tudo. **Não crie outro visualizador.** Pedido do dono, 30
 
 - O dono abre com dois cliques em `Visualizador.cmd`, na raiz do projeto. A janela traz a lista de peças à esquerda, o modelo no meio e os pedidos à direita.
 - `Tools/Visualizador/catalogo.py` monta a lista: "Em aprovação" são as fichas de `Tools/Visualizador/fichas`; o resto vem dos modelos do jogo (heróis e trajes, moradores, criaturas, objetos, árvores, plantas e pedras, esculturas, peixes). Modelo novo na mesma pasta de um que já aparece entra sozinho, se o nome seguir o padrão; nome bonito vai em `NOMES`.
+- Roupas e cabelos aparecem também sozinhos, em grupos por parte do corpo (cabelos, chapéus, camisas, macacões, calças, luvas, calçados, adornos). "Mostrar no corpo" veste a peça em quem a usa. Pedido do dono, 30/12/2026.
 - `monta.py` converte a peça na primeira vez e de novo quando um arquivo de origem muda. O resultado fica em `Builds/visualizador/pecas`. Mudou o formato da conversão: some 1 a `FORMATO`.
 - A página gira, aproxima, mostra em cor de barro, liga e desliga partes e muda a luz. Conforme a ficha, tem expressões, vento e balanço.
 - Pedido marcado ou escrito fica salvo sozinho em `Tools/Visualizador/pedidos/<peça>.json`. A resposta aparece embaixo dele, com "Pedir de novo".
@@ -56,6 +57,11 @@ Um programa só, para tudo. **Não crie outro visualizador.** Pedido do dono, 30
 5. Mude o roteiro (nunca a malha à mão), refaça, confira e responda: `python Tools/Visualizador/pedidos.py --feito <nome> 1 3 --resposta "o que mudou"`. O número `geral` responde ao pedido geral.
 6. Com o sim, siga a ficha do assunto para pôr no jogo e apague a ficha e os pedidos da peça.
 
+### Pôr na lista uma roupa ou um cabelo novo
+1. Conjunto novo de herói: acrescente-o em `_heroi` e em `CONJUNTOS`, os dois em `catalogo.py`, com as partes que ele tem. Cabelo novo ganha nome em `FIOS`.
+2. Gente em aprovação não precisa de nada: cada parte de `pecas` na ficha entra sozinha.
+3. Parte com nome novo cai em "correias e adornos"; se for de outro grupo, ajuste `ROUPAS`.
+
 ### Atender um pedido sobre peça que já está no jogo
 1. `pedidos.py` mostra a peça. Ache na ficha do assunto o roteiro que a faz.
 2. Refaça em `Builds/<assunto>` e mostre por uma ficha nova, em "Em aprovação". Só depois do sim troque a do jogo.
@@ -76,4 +82,5 @@ Um programa só, para tudo. **Não crie outro visualizador.** Pedido do dono, 30
 - A Luzia foi começada antes desta regra: o rosto e a roupa foram esculpidos sobre malhas da Anahí, não de uma massa única. O dono ainda não disse se quer refazê-la.
 - Animação ainda não toca no visualizador: ele mostra a pose de repouso.
 - Ficam fora da lista o que o jogo monta em C# (barris, caixotes, casas, `CampCraft`, pedras e arbustos de `StylizedRock` e `StylizedTree`) e a caverna.
+- Roupa e cabelo dos moradores antigos são uma malha só com o corpo: não há como mostrá-los separados. O pedido se marca no morador inteiro.
 - Cores de árvores, pedras e esculturas são aproximadas: no jogo quem as pinta é o shader.

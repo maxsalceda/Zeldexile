@@ -54,6 +54,10 @@ def cor_cabelo(o, arq):                                       # a conta do shade
     if at.domain == 'CORNER': v = loops(o.data, 'vertex_index', 1, np.int32); q = np.zeros((len(o.data.vertices), 4), np.float32); q[v] = c; c = q
     ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
     k = np.clip(c[:, :1] * .7 + (c[:, 2:3] - .5) * .6, 0, 1); d = lin(T['base']) * (1 - k) + lin(T['ponta']) * k; q = c[:, 3:4] * T['mecha'][3]; d = d * (1 - q) + lin(T['mecha'][:3]) * q; q = ss(.14, .60, c[:, 1:2]); return srgb(lin(T['fundo']) * (1 - q) + d * q)
+def cor_ponto(o, nome, V):                                    # "ponto" no material da ficha: a cor pintada na malha, por canto, no tom que se vê na tela
+    A = o.data.color_attributes; at = A.get(nome) if isinstance(nome, str) else A.active_color or (A[0] if len(A) else None)
+    if at is None: raise SystemExit('%s não tem a cor por ponto %r; tem %s' % (o.name, nome, [a.name for a in A]))
+    c = np.zeros(len(at.data) * 4, np.float32); at.data.foreach_get('color_srgb', c); c = c.reshape(-1, 4)[:, :3]; return c if at.domain == 'CORNER' else c[V]
 # ---- as expressões: onde cada ponto do rosto está a meio caminho e no fim (a pálpebra não anda em linha reta)
 def coords(o):
     dg = bpy.context.evaluated_depsgraph_get(); m = o.evaluated_get(dg).to_mesh(); a = np.zeros(len(m.vertices) * 3, np.float32); m.vertices.foreach_get('co', a); o.evaluated_get(dg).to_mesh_clear(); return a.reshape(-1, 3)
@@ -106,12 +110,14 @@ for pc in FI['pecas']:
             mt_ = me.materials[mi] if len(me.materials) > mi else None; mat = mt_.name.split('.')[0] if mt_ else ''
             if mat not in FI.get('materiais', {}): mat = '%s/%d/%s' % (nome, mi, mat); MATS[mat] = do_blend(mt_)
             for oq in sorted(set(oc[mt == mi])):
-                f = T[(mt == mi) & (oc == oq)]; l = np.unique(f); ch = np.hstack([V[l][:, None], np.round(N[l] * 400), np.round(uv[l] * 8192)] + ([] if mx is None else [np.round(mx[l] * 4096)])).astype(np.int64).astype(np.uint64); ch = (ch * (np.array([0x9E3779B97F4A7C15, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9, 0x27D4EB2F165667C5, 0x85EBCA77C2B2AE63, 0xFF51AFD7ED558CCD, 0xC4CEB9FE1A85EC53, 0xD6E8FEB86659FD93], np.uint64)[:ch.shape[1]])).sum(1); _, pr, iv = np.unique(ch, return_index=True, return_inverse=True); iv = iv.ravel(); novo = np.zeros(len(me.loops), np.int64); novo[l] = iv; l = l[pr]; f = novo[f]; v = V[l]
+                f = T[(mt == mi) & (oc == oq)]; l = np.unique(f); ch = np.hstack([V[l][:, None], np.round(N[l] * 400), np.round(uv[l] * 8192)] + ([] if mx is None else [np.round(mx[l] * 4096)]) + ([np.round(cor_ponto(o, FI['materiais'][mat]['ponto'], V)[l] * 255) @ np.array([[1.], [256.], [65536.]])] if FI.get('materiais', {}).get(mat, {}).get('ponto') else [])).astype(np.int64).astype(np.uint64); ch = (ch * (np.array([0x9E3779B97F4A7C15, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9, 0x27D4EB2F165667C5, 0x85EBCA77C2B2AE63, 0xFF51AFD7ED558CCD, 0xC4CEB9FE1A85EC53, 0xD6E8FEB86659FD93, 0xA0761D6478BD642F], np.uint64)[:ch.shape[1]])).sum(1); _, pr, iv = np.unique(ch, return_index=True, return_inverse=True); iv = iv.ravel(); novo = np.zeros(len(me.loops), np.int64); novo[l] = iv; l = l[pr]; f = novo[f]; v = V[l]
                 P = X[v]; lo = P.min(0); ex = max(float((P.max(0) - lo).max()), 1e-6); m = dict(peca=pc['nome'], objeto=nome, material=mat, oculta=oq.split('|') if oq else [], n=len(l), t=len(f) * 3, lo=[float(a) for a in lo], ex=ex)
                 m['p'] = poe(np.hstack([np.round((P - lo) / ex * 65535), np.zeros((len(P), 1))]).astype(np.uint16)); m['nr'] = poe(np.hstack([np.round(N[l] * 32767), np.zeros((len(P), 1))]).astype(np.int16)); m['uv'] = poe(uv[l].astype(np.float32)); m['i'] = poe(f.astype(np.uint32))
                 if mx is not None: m['mx'] = poe(mx[l].astype(np.float32)); m['mexe'] = [k for k, q in FI['mexe'].items() if q == nome][0]
                 ca = FI.get('materiais', {}).get(mat, {}).get('cabelo') or FI.get('cabelos', {}).get(nome)
                 if ca: c = cor_cabelo(o, ca)[v]; m['cor'] = poe(np.hstack([np.round(np.clip(c, 0, 1) * 255), np.full((len(P), 1), 255)]).astype(np.uint8))
+                po = FI.get('materiais', {}).get(mat, {}).get('ponto')
+                if po: c = cor_ponto(o, po, V)[l]; m['cor'] = poe(np.hstack([np.round(np.clip(c, 0, 1) * 255), np.full((len(P), 1), 255)]).astype(np.uint8))
                 fo = {}
                 for n, (a, b) in EX.items():
                     if nome in b and np.abs(b[nome][v]).max() > 2e-5: fo[n] = [poe(np.round(d[nome][v] * 2e5).clip(-32767, 32767).astype(np.int16)) for d in (a, b)]
