@@ -14,7 +14,7 @@ namespace Zeldexile.UI
 {
     public sealed class ExzelTitle : MonoBehaviour
     {
-        enum Entry { Continue, New, Replay, Quit, Back, Restart }
+        enum Entry { Continue, New, Video, Replay, Quit, Back, Restart, Setting }
         static readonly Color Gold = new(1f, .84f, .49f);
         VideoPlayer film;
         Texture2D still, strip, spark, diamond, halo, ring, fall;
@@ -26,6 +26,8 @@ namespace Zeldexile.UI
         bool menu, loading;
         /// <summary>Asking whether to leave the kept journey for a new one.</summary>
         bool asking;
+        /// <summary>On the page of the screen: resolution, quality, frame rate.</summary>
+        bool tuning;
         /// <summary>Choosing who is played. Nothing of the kept journey is touched before that is settled.</summary>
         bool choosing;
         int selected;
@@ -71,6 +73,12 @@ namespace Zeldexile.UI
             yield return Shot("-replay");
             title.Open();
             yield return new WaitForSecondsRealtime(1);
+            title.Choose(Entry.Video);
+            yield return new WaitForSecondsRealtime(.5f);
+            if (title.rows.Count != DisplaySettings.Rows.Length+1) wrong.Add("a página de vídeo não abriu");
+            yield return Shot("-video");
+            title.Choose(Entry.Back);
+            if (title.tuning) wrong.Add("Voltar não saiu da página de vídeo");
 
             var keys = InputSystem.AddDevice<Keyboard>();
             var mouse = InputSystem.AddDevice<Mouse>();
@@ -174,6 +182,7 @@ namespace Zeldexile.UI
 
         void Awake()
         {
+            Current = this;
             var cam = gameObject.AddComponent<Camera>();
             cam.cullingMask = 0;
             cam.clearFlags = CameraClearFlags.SolidColor;
@@ -285,7 +294,7 @@ namespace Zeldexile.UI
             if (menu) return;
             menu = true;
             opened = Time.unscaledTime;
-            asking = choosing = false;
+            asking = choosing = tuning = false;
             near = 0;
             Arrange();
             film.Stop();
@@ -302,12 +311,23 @@ namespace Zeldexile.UI
                 rows.Add((Entry.Restart, "Começar de novo"));
                 return;
             }
+            if (tuning)
+            {
+                foreach (var row in DisplaySettings.Rows) rows.Add((Entry.Setting, DisplaySettings.Name(row)));
+                rows.Add((Entry.Back, "Voltar"));
+                return;
+            }
             if (journey != null) rows.Add((Entry.Continue, "Continuar"));
             rows.Add((Entry.New, "Novo jogo"));
+            rows.Add((Entry.Video, "Vídeo"));
             rows.Add((Entry.Replay, "Rever abertura"));
             rows.Add((Entry.Quit, "Sair"));
         }
 
+        /// <summary>The title on the screen, or null.</summary>
+        internal static ExzelTitle Current { get; private set; }
+        /// <summary>Its film has a picture, or the menu is open.</summary>
+        internal bool Showing => menu || film != null && film.texture != null && film.frame > 0;
         internal bool Ready => menu && !loading;
         internal bool Asking => asking && !choosing;
         internal bool CanContinue => journey != null;
@@ -342,6 +362,18 @@ namespace Zeldexile.UI
             {
                 case Entry.Replay: Play(); return;
                 case Entry.Quit: Application.Quit(); return;
+                case Entry.Video:
+                    tuning = true;
+                    Arrange();
+                    return;
+                case Entry.Setting:
+                    DisplaySettings.Change(DisplaySettings.Rows[selected], 1);
+                    return;
+                case Entry.Back when tuning:
+                    tuning = false;
+                    Arrange();
+                    selected = rows.FindIndex(r => r.what == Entry.Video);
+                    return;
                 case Entry.Back:
                     asking = false;
                     Arrange();
@@ -381,12 +413,13 @@ namespace Zeldexile.UI
             JourneyKeeper.Begin(which, hero);
             leaving = Time.unscaledTime;
             loading = true;
+            LoadingMark.Begin("vale", () => RegionWorld.Current != null);
         }
 
         float Scale => Mathf.Min(Screen.width/1600f, Screen.height/900f);
         /// <summary>The whole screen in the units of the page, whatever its shape: the 1600 x 900 of the art lie in the middle.</summary>
         Rect Sight => new(800-Screen.width/Scale*.5f, 450-Screen.height/Scale*.5f, Screen.width/Scale, Screen.height/Scale);
-        Rect Row(int i) => asking ? new(600, 690 + 78*i, 400, 68) : rows.Count > 3 ? new(600, 540 + 78*i, 400, 68) : new(600, 561 + 78*i, 400, 68);
+        Rect Row(int i) => asking ? new(600, 690 + 78*i, 400, 68) : rows.Count > 4 ? new(600, 526 + 69*i, 400, 62) : rows.Count > 3 ? new(600, 540 + 78*i, 400, 68) : new(600, 561 + 78*i, 400, 68);
 
         // The choice page, from the bottom up: "Voltar", what the hero is like, the name, the ground, the hero, the question.
         float Feet => Sight.yMax-216;
@@ -404,6 +437,7 @@ namespace Zeldexile.UI
         {
             // Whoever only continues does not wait for two bodies to be built.
             stage.Wanted = menu && !loading && (journey == null || asking || choosing);
+            if (stage.Waited) LoadingMark.Begin("heróis", () => stage == null || !stage.Waited, .12f);
             // The long frames fall before the menu starts to show, where nothing is moving yet.
             if (stage.Step() && Time.unscaledTime-opened < .3f) opened = Time.unscaledTime;
             float step = Mathf.Min(Time.unscaledDeltaTime,1/30f);
@@ -458,7 +492,7 @@ namespace Zeldexile.UI
             if (point != null)
                 for (int i=0; i<rows.Count; i++)
                     if (Row(i).Contains(point.Value)) { selected = i; ok |= click; }
-            if (asking && escape)
+            if ((asking || tuning) && escape)
             {
                 Choose(Entry.Back);
                 return;
@@ -469,6 +503,15 @@ namespace Zeldexile.UI
             if (kb?.downArrowKey.wasPressedThisFrame == true || kb?.sKey.wasPressedThisFrame == true ||
                 pad?.dpad.down.wasPressedThisFrame == true || pad?.leftStick.down.wasPressedThisFrame == true)
                 selected = (selected+1)%rows.Count;
+            if (rows[selected].what == Entry.Setting)
+            {
+                if (kb?.leftArrowKey.wasPressedThisFrame == true || kb?.aKey.wasPressedThisFrame == true ||
+                    pad?.dpad.left.wasPressedThisFrame == true || pad?.leftStick.left.wasPressedThisFrame == true)
+                    DisplaySettings.Change(DisplaySettings.Rows[selected], -1);
+                else if (kb?.rightArrowKey.wasPressedThisFrame == true || kb?.dKey.wasPressedThisFrame == true ||
+                    pad?.dpad.right.wasPressedThisFrame == true || pad?.leftStick.right.wasPressedThisFrame == true)
+                    DisplaySettings.Change(DisplaySettings.Rows[selected], 1);
+            }
             if (ok) Choose(rows[selected].what);
         }
 
@@ -547,19 +590,27 @@ namespace Zeldexile.UI
                 // The journey says where it stopped, under its own row.
                 bool told = rows[i].what == Entry.Continue;
                 // Whose it is, for how long, when and where: a longer line than a name, on a wider strip.
-                float half = told ? 340 : 270;
+                bool setting = rows[i].what == Entry.Setting;
+                float half = told ? 340 : setting ? 420 : 270;
                 GUI.color = new Color(.01f,active ? .18f : .065f,active ? .22f : .12f,alpha*.93f);
-                GUI.DrawTexture(new Rect(800-half,row.y,2*half,68),strip);
+                GUI.DrawTexture(new Rect(800-half,row.y,2*half,row.height),strip);
                 GUI.color = new Color(1,.84f,.49f,alpha*(active ? 1 : .5f));
                 GUI.DrawTexture(new Rect(814-half,row.y,2*half-28,active ? 2 : 1),strip);
                 GUI.DrawTexture(new Rect(814-half,row.yMax-1,2*half-28,active ? 2 : 1),strip);
-                if (active) Diamonds(row.center+Vector2.up*(told ? -11 : 0),145+4*Mathf.Sin(t*3),alpha);
+                if (active) Diamonds(row.center+Vector2.up*(told ? -11 : setting ? -9 : 0),(setting ? 300 : 145)+4*Mathf.Sin(t*3),alpha);
+                if (setting)
+                {
+                    var hue = active ? new Color(1,.87f,.57f,alpha) : new Color(1,.97f,.88f,alpha);
+                    Line(new Rect(row.x,row.y+3,row.width,34),rows[i].label+":  "+DisplaySettings.Value(DisplaySettings.Rows[i]),active ? 26 : 24,hue,wide: 560);
+                    Line(new Rect(row.x,row.y+35,row.width,23),DisplaySettings.About(DisplaySettings.Rows[i]),17,new Color(.86f,.97f,.95f,alpha*(active ? 1 : .88f)),wide: 700);
+                    continue;
+                }
                 style.fontSize = active ? 36 : 31;
                 GUI.color = active ? new Color(1,.87f,.57f,alpha) : new Color(1,.97f,.88f,alpha);
                 GUI.Label(told ? new Rect(row.x,row.y-1,row.width,46) : row,rows[i].label,style);
                 if (told) Line(new Rect(525,row.y+42,550,22),note,17,new Color(.80f,.95f,.93f,alpha*(active ? .95f : .7f)));
             }
-            if (warning != null && !asking)
+            if (warning != null && !asking && !tuning)
                 Line(new Rect(300,Row(rows.Count-1).yMax+7,1000,26),warning,18,new Color(1,.90f,.70f,alpha));
         }
 
@@ -679,8 +730,9 @@ namespace Zeldexile.UI
         }
 
         /// <summary>A text in its place; a long one gets smaller instead of leaving it.</summary>
-        void Line(Rect where, string text, int size, Color ink, bool wrap = false)
+        void Line(Rect where, string text, int size, Color ink, bool wrap = false, float wide = 0)
         {
+            if (wide > 0) where = new Rect(where.center.x-wide*.5f,where.y,wide,where.height);
             style.fontSize = size;
             style.wordWrap = wrap;
             words.text = text;
@@ -694,6 +746,7 @@ namespace Zeldexile.UI
 
         void OnDestroy()
         {
+            if (Current == this) Current = null;
             Destroy(strip);
             Destroy(spark);
             Destroy(diamond);

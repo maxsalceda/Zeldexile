@@ -32,7 +32,8 @@ namespace Zeldexile.UI
             new Command { Name = "cds", Usage = "cds", Help = "coordenadas do herói (base do pé) e copia para a área de transferência", Aliases = new[] { "coords" }, Run = (c, _) => c.Where() },
             new Command { Name = "tp", Usage = "tp x,y,z,h", Help = "leva o herói até a coordenada; sem z, para na superfície; h é opcional", Aliases = new[] { "ir" }, Run = (c, a) => c.Travel(a) },
             new Command { Name = "nc", Usage = "nc", Help = "liga e desliga a câmera livre: o herói some e você voa pelo mapa", Aliases = new[] { "noclip" }, Run = (c, _) => c.Fly() },
-            new Command { Name = "item", Usage = "item comum|magico|raro|unico", Help = "põe na mochila um item dessa raridade; item materiais dá o que a melhoria (tecla C no inventário) pede", Run = (c, a) => c.Item(a) },
+            new Command { Name = "item", Usage = "item nome quantidade", Help = "põe o item na mochila, por exemplo: item macacao_arara_azul_anahi 1; sem quantidade, dá um. Os nomes estão em Docs/Itens-do-jogo.html; um pedaço do nome mostra os parecidos. Também: item comum|magico|raro|unico (sorteia), frascos (um de cada), materiais (os da melhoria), corticeira|jacaranda|arara (o traje inteiro) e cajado", Run = (c, a) => c.Item(a) },
+            new Command { Name = "base", Usage = "base mulher|homem roupa", Help = "põe à sua frente um corpo base (sem rosto e sem cor), vestido com um conjunto se você disser qual, por exemplo: base homem vaqueiro; só base tira todos", Run = (c, a) => c.Stand(a) },
             new Command { Name = "salvar", Usage = "salvar", Help = "guarda a jornada agora e mostra onde fica o arquivo", Aliases = new[] { "save" }, Run = (c, _) => c.Save() },
             new Command { Name = "limpar", Usage = "limpar", Help = "apaga o histórico da tela", Aliases = new[] { "clear", "cls" }, Run = (c, _) => { c._lines.Clear(); return null; } },
         };
@@ -168,23 +169,119 @@ namespace Zeldexile.UI
             return trouble != null ? Error("Não consegui salvar: " + Plain(trouble)) : $"Jornada salva.   <color={Soft}>{Plain(JourneyFile.FilePath)}</color>";
         }
 
+        /// <summary>Most of one thing in a single line: more would fill the bag, or the ground, by a slip of the finger.</summary>
+        private const int MostGear = 20, MostCounted = 999;
+
+        /// <summary>"item nome quantidade". The name may have spaces and accents; without a number it is one.</summary>
         private string Item(string what)
         {
-            what = what.ToLowerInvariant().Replace('á', 'a').Replace('ú', 'u');
-            if (what == "materiais")
+            var typed = what.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            var count = 1;
+            if (typed.Count > 1 && int.TryParse(typed[typed.Count - 1], out count)) typed.RemoveAt(typed.Count - 1);
+            else count = 1;
+            var name = ItemDirectory.Plain(string.Join(" ", typed));
+            if (name.Length == 0) return Error("Use item nome quantidade — por exemplo: item espada 1");
+            if (count < 1) return Error("A quantidade precisa ser 1 ou mais.");
+
+            var entry = ItemDirectory.Find(name);
+            if (entry == null) return Bundle(name, Mathf.Min(count, MostGear)) ?? Unknown(name);
+            var most = entry.Kind == ItemKind.Gear ? MostGear : MostCounted;
+            var note = count > most ? $"   <color={Soft}>(no máximo {most} por vez)</color>" : "";
+            count = Mathf.Min(count, most);
+            switch (entry.Kind)
             {
-                _player.AddMaterial(MaterialCatalog.Find(ItemCraft.Rust), 30);
-                _player.AddMaterial(MaterialCatalog.Find(ItemCraft.Amber), 12);
-                return "30 lascas de ferrugem lunar e 12 âmbares na mochila.";
+                case ItemKind.Goods: if (!_player.AddMaterial(entry.Goods, count)) return Error("A mochila está cheia."); break;
+                case ItemKind.Arrows: _player.AddArrows(count); break;
+                case ItemKind.Bells: _player.AddGuizos(count); break;
+                default:
+                    var left = 0;
+                    for (var i = 0; i < count; i++) if (!Hand(entry.Make(), left)) left++;
+                    note += OnGround(left, count);
+                    break;
             }
 
+            if (entry.Only != null && entry.Only != Heroes.Current)
+                note += $"   <color={Soft}>(exclusivo {(entry.Only.Feminine ? "da" : "do")} {entry.Only.Name}: em {Heroes.Current.Name} aparece como a roupa comum)</color>";
+            return $"<b>{entry.Name}</b> × {count}" + note;
+        }
+
+        /// <summary>Puts one thing in the bag. What has no room stays on the ground ahead, beside the others: false.</summary>
+        private bool Hand(DroppedItem item, int beside)
+        {
+            if (item.Armor != null ? !_player.HasRoom() || !_player.GiveArmor(item.Armor) : item.Flask != null ? !_player.GiveFlask(item.Flask, silent: !_player.HasRoom())
+                : !_player.GiveWeapon(item.Weapon, silent: _player.Gear.IsFull(item.Weapon.Kind) || !_player.HasRoom()))
+            {
+                if (item.Weapon == null)
+                {
+                    _player.LeaveAhead((object)item.Armor ?? item.Flask, 1, (beside % 5 - 2) * 0.6f);
+                    return false;
+                }
+
+                var hero = _player.transform;
+                World.WeaponPickup.Spawn(item.Weapon, hero.position + hero.forward * (1.2f + beside / 5 * 0.7f) + hero.right * ((beside % 5 + 1) / 2 * (beside % 2 == 0 ? 0.7f : -0.7f)));
+                return false;
+            }
+
+            return true;
+        }
+
+        private static string OnGround(int left, int count) => left == 0 ? ""
+            : $"   <color={Soft}>({(left == count ? "" : $"{count - left} na mochila; ")}{left} no chão à sua frente: não há mais espaço)</color>";
+
+        private static string Unknown(string name)
+        {
+            var near = ItemDirectory.Near(name);
+            return Error($"Não existe item \"{name}\".") + (near.Count == 0 ? $"   <color={Soft}>A lista está em Docs/Itens-do-jogo.html</color>"
+                : $"   <color={Soft}>Parecidos: {string.Join(", ", near.Select(e => e.Drop))}</color>");
+        }
+
+        /// <summary>The words that give several things, or one at random. Null when it is none of them.</summary>
+        private string Bundle(string what, int count)
+        {
+            if (what == "materiais")
+            {
+                if (!_player.AddMaterial(MaterialCatalog.Find(ItemCraft.Rust), 30 * count) | !_player.AddMaterial(MaterialCatalog.Find(ItemCraft.Amber), 12 * count))
+                    return Error("A mochila está cheia.");
+                return $"{30 * count} lascas de ferrugem lunar e {12 * count} âmbares na mochila.";
+            }
+
+            if (what == "frascos")
+            {
+                var laid = 0;
+                for (var i = 0; i < count; i++)
+                    foreach (var one in FlaskCatalog.All) if (!Hand(new DroppedItem { Flask = new FlaskItem(one) }, laid)) laid++;
+                if (laid > 0) return "Frascos" + OnGround(laid, FlaskCatalog.All.Count * count);
+                return $"{FlaskCatalog.All.Count * count} frascos na mochila, {(count == 1 ? "um" : count.ToString())} de cada tipo.";
+            }
+
+            var whole = what == ArmorCatalog.CoralTree.Id ? ArmorCatalog.CoralTree : what == ArmorCatalog.Jacaranda.Id ? ArmorCatalog.Jacaranda
+                : what == "arara" || what == "arara_azul" || what == ArmorCatalog.BlueMacaw.Id ? ArmorCatalog.BlueMacaw : null;
+            if (whole != null)
+            {
+                var pieces = ArmorCatalog.SlotsOf(whole).ToList();
+                var laid = 0;
+                for (var i = 0; i < count; i++)
+                    foreach (var slot in pieces) if (!Hand(new DroppedItem { Armor = new ArmorPiece(whole, slot) }, laid)) laid++;
+                if (laid > 0) return whole.Name + OnGround(laid, pieces.Count * count);
+                return (pieces.Count == 5 ? "As cinco peças do <b>" : "As quatro peças do <b>") + whole.Name + "</b> na mochila" + (count == 1 ? "." : $", {count} de cada.");
+            }
+
+            if (what == "cajado") return Item(ItemDirectory.Plain(WeaponCatalog.MacawStaff.Name) + " " + count);
+
             var kind = Array.IndexOf(new[] { "comum", "magico", "raro", "unico" }, what);
-            if (kind < 0) return Error("Use item comum, item magico, item raro, item unico ou item materiais.");
-            var item = new ItemDropTable(new System.Random()) { Found = _player.UniquesFound }.Create(UnityEngine.Random.Range(0, 4), -1, (ItemRarity)kind);
-            var note = (int)item.Rarity == kind ? "" : $"   <color={Soft}>(todos os únicos já apareceram nesta jornada)</color>";
-            if (item.Armor != null) _player.GiveArmor(item.Armor);
-            else if (!_player.GiveWeapon(item.Weapon)) World.WeaponPickup.Spawn(item.Weapon, _player.transform.position + _player.transform.forward * 1.2f);
-            return $"<b>{item.Name}</b>   <color={Soft}>({ItemTraits.RarityName(item.Rarity).ToLowerInvariant()})</color>{note}";
+            if (kind < 0) return null;
+            var answers = new List<string>();
+            var table = new ItemDropTable(new System.Random()) { Found = _player.UniquesFound };
+            var left = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var item = table.Create(UnityEngine.Random.Range(0, 4), -1, (ItemRarity)kind);
+                if (!Hand(item, left)) left++;
+                answers.Add($"<b>{item.Name}</b>   <color={Soft}>({ItemTraits.RarityName(item.Rarity).ToLowerInvariant()})</color>"
+                    + ((int)item.Rarity == kind ? "" : $"   <color={Soft}>(todos os únicos já apareceram nesta jornada)</color>"));
+            }
+
+            return string.Join("\n", answers) + OnGround(left, count);
         }
 
         private string Where()
@@ -221,6 +318,19 @@ namespace Zeldexile.UI
             var view = FindAnyObjectByType<ThirdPersonCamera>();
             if (view != null) view.Face(yaw);
             return "Herói em <b>" + HeroCds() + "</b>" + note;
+        }
+
+        private string Stand(string what)
+        {
+            var words = what.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0) return World.Village.BaseTrial.Clear() + " corpo(s) base retirado(s).";
+            var body = words[0] == "mulher" ? VillagerLook.Woman : words[0] == "homem" ? VillagerLook.Man : null;
+            if (body == null) return Error("Use base mulher   base homem   ou   base homem vaqueiro.");
+            var hero = _player.transform;
+            var wears = words.Length > 1 ? World.Village.BaseTrial.Outfit(body, words[1]) : new VillagerGarment[0];
+            if (wears == null) return Error("Não há roupa modelada com o nome " + Plain(words[1]) + ". Existem: basica, " + string.Join(", ", World.Village.BaseTrial.Outfits(body)) + ".");
+            return World.Village.BaseTrial.Stand(VillagerLook.Bare(body, wears), hero.position + hero.forward * 2.2f, hero.eulerAngles.y + 180f) != null
+                ? "Corpo base " + words[0] + " à sua frente." : Error("Os corpos base só ficam de pé no Vale dos Pomares, perto de um povoado.");
         }
 
         private FreeFlight Flight => _player != null ? _player.GetComponent<FreeFlight>() : null;

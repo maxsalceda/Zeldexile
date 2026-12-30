@@ -78,9 +78,9 @@ namespace Zeldexile.Tests
                 Assert.That(kaya.Sole, Is.EqualTo(sandal));
             }
 
-            // A set without a model of its gloves or boots changes nothing on him.
-            hero.GiveArmor(Item("fogo", ArmorSlot.Hands), true);
-            hero.GiveArmor(Item("fogo", ArmorSlot.Feet), true);
+            // The set made for her has no model for him: it changes nothing on him.
+            hero.GiveArmor(Item("araraazul", ArmorSlot.Hands), true);
+            hero.GiveArmor(Item("araraazul", ArmorSlot.Feet), true);
             yield return null;
             yield return null;
             Assert.That(Drawn(kaya, "maos"), Is.Empty);

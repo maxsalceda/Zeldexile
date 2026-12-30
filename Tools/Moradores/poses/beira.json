@@ -1,0 +1,7 @@
+{"n":3,"px":800,"amostras":12,"fotos":[
+{"leg":"beira costas lado","pose":"repouso","dir":[100,5],"alvo":[0.16,0.10,1.29],"larg":0.26},
+{"leg":"beira costas 3/4","pose":"repouso","dir":[140,5],"alvo":[0.16,0.10,1.29],"larg":0.26},
+{"leg":"beira costas barro","pose":"repouso","dir":[120,5],"alvo":[0.16,0.10,1.29],"larg":0.26,"barro":1},
+{"leg":"beira frente lado","pose":"repouso","dir":[70,5],"alvo":[0.16,-0.06,1.28],"larg":0.26},
+{"leg":"crista de cima","pose":"repouso","dir":[60,60],"alvo":[0.14,0.03,1.38],"larg":0.30},
+{"leg":"sentado barra","pose":"captura","dir":[35,15],"alvo":[0.13,-0.12,0.96],"larg":0.26}]}

@@ -1,0 +1,174 @@
+{
+"n": 4,
+"fotos": [
+{
+"leg": "virada 45 frente",
+"pose": "vira45",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "virada 45 3/4",
+"pose": "vira45",
+"dir": [
+-38,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "virada 45 perfil",
+"pose": "vira45",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "virada 45 costas",
+"pose": "vira45",
+"dir": [
+180,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "inclinada 25 frente",
+"pose": "inclina25",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "inclinada 25 3/4",
+"pose": "inclina25",
+"dir": [
+-38,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "inclinada 25 perfil",
+"pose": "inclina25",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "inclinada 25 costas",
+"pose": "inclina25",
+"dir": [
+180,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "baixa 25",
+"pose": "baixa25",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "baixa 25",
+"pose": "baixa25",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "alta 20",
+"pose": "alto20",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+},
+{
+"leg": "alta 20",
+"pose": "alto20",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+0,
+1.47
+],
+"larg": 0.52
+}
+],
+"px": 520
+}

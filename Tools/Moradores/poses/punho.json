@@ -1,0 +1,186 @@
+{
+"n": 6,
+"fotos": [
+{
+"leg": "reto frente",
+"pose": "pulso_reto",
+"dir": [
+0,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "baixo frente",
+"pose": "pulso_baixo",
+"dir": [
+0,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "alto frente",
+"pose": "pulso_alto",
+"dir": [
+0,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "dentro frente",
+"pose": "pulso_dentro",
+"dir": [
+0,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "fora frente",
+"pose": "pulso_fora",
+"dir": [
+0,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "vira frente",
+"pose": "pulso_vira",
+"dir": [
+0,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "reto de lado",
+"pose": "pulso_reto",
+"dir": [
+75,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "baixo de lado",
+"pose": "pulso_baixo",
+"dir": [
+75,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "alto de lado",
+"pose": "pulso_alto",
+"dir": [
+75,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "dentro de lado",
+"pose": "pulso_dentro",
+"dir": [
+75,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "fora de lado",
+"pose": "pulso_fora",
+"dir": [
+75,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+},
+{
+"leg": "vira de lado",
+"pose": "pulso_vira",
+"dir": [
+75,
+0
+],
+"alvo": "LeftHand",
+"mais": [
+0.02,
+0,
+-0.03
+],
+"larg": 0.36
+}
+],
+"px": 440
+}

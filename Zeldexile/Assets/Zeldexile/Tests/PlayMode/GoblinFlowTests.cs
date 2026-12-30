@@ -108,6 +108,8 @@ namespace Zeldexile.Tests
             var body = _prey.gameObject.AddComponent<CapsuleCollider>();
             body.height = 1.8f;
             body.center = Vector3.up * 0.9f;
+            // On the hero's own layer (Ignore Raycast): the arrow must not skip it like the camera does.
+            _prey.gameObject.layer = 2;
             _brain = GoblinCamp.Spawn(_root.transform, _root.transform.position + Vector3.up * 0.02f, 0f, _prey.transform, EnemyTier.Red, 1, WeaponClass.Bow);
             _actor = _brain.GetComponent<GoblinActor>();
             Assert.That(_brain.IsArcher, Is.True);

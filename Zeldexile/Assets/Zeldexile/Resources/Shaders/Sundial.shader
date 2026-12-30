@@ -36,7 +36,7 @@ Shader "Zeldexile/Sundial"
             float2 uv = v.texcoord.xy;
             float phase = dot(world.xz, float2(0.47, 0.31)) + _Time.y * 2.4 - uv.y * 6.1;
             float wave = 0.12 * sin(phase) + 0.046 * sin(phase * 2.4 + uv.x * 4.5);
-            float reach = uv.y * uv.y * (0.37 + 0.59 * saturate(_ZxWind.z));
+            float reach = uv.y * uv.y * (0.37 + 0.59 * saturate(ZxWindAt(world.xz)));
             v.vertex.x += reach * (wind.x * 0.37 + wave);
             v.vertex.z += reach * (wind.z * 0.094 + wave * 0.54);
             v.vertex.y += reach * (0.056 + 0.028 * sin(phase));

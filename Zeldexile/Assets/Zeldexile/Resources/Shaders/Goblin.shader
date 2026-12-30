@@ -74,7 +74,7 @@ Shader "Zeldexile/Goblin"
                 // Every leaf, tooth and lock has its own line. Far away a fixed minimum would paint the whole body
                 // black, so the minimum fades with the size on screen.
                 float px = _OutlineWidth * _ScreenParams.y * abs(UNITY_MATRIX_P[1][1]) * 0.5 / pos.w;
-                px = clamp(px, _OutlineMinPx * saturate(px * 2.4 - 0.12), _OutlineMaxPx * _ScreenParams.y / 1080.0);
+                px = clamp(px, _OutlineMinPx * ZxFiner() * saturate(px * 2.4 - 0.12), _OutlineMaxPx * _ScreenParams.y / 1080.0);
                 // A pen, not a wire: the red vertex color is the line each part asks for (full on the back, fine on
                 // teeth and fingertips), and the line swells below, where the weight and the shadow are.
                 px *= v.color.r * lerp(1.22, 0.70, saturate(UnityObjectToWorldNormal(v.normal).y * 0.5 + 0.5));

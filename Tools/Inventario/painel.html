@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:transparent}svg{display:block}</style><body><script>
+// O painel do inventário (Resources/UI/inventario.png): uma placa escura, um filete de bronze, a grega marajoara e o sol da Guardiã.
+// Medidas em unidades da tela, pintadas a 4 pontos cada; os lugares são os mesmos de UI/GameHud.Gear.cs: quem mudar um muda o outro.
+const W=452,H=540,X=226;
+const LUGARES=[[100,58,60,60],[100,126,60,90],[100,224,60,74],[292,58,60,116],[292,182,60,116],[22,58,70,158],[360,58,70,158],[22,224,70,74],[360,224,70,74]];
+const GRADE={x:22,y:312,n:10,m:5,c:40.8};
+let o='';const A=s=>o+=s,f=n=>(+n).toFixed(2);
+const corte=(x,y,w,h,c)=>`M${x+c} ${y}H${x+w-c}L${x+w} ${y+c}V${y+h-c}L${x+w-c} ${y+h}H${x+c}L${x} ${y+h-c}V${y+c}Z`;
+A(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>
+<linearGradient id="fundo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#12313a"/><stop offset=".42" stop-color="#0c232b"/><stop offset="1" stop-color="#081820"/></linearGradient>
+<linearGradient id="bz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6dfa6"/><stop offset=".3" stop-color="#cf9f58"/><stop offset=".7" stop-color="#94632f"/><stop offset="1" stop-color="#b9854a"/></linearGradient>
+<linearGradient id="aro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2ba78"/><stop offset=".5" stop-color="#9a6c39"/><stop offset="1" stop-color="#7a5530"/></linearGradient>
+<linearGradient id="some" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff"/><stop offset=".88" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="halo"><stop offset="0" stop-color="#4f8f92" stop-opacity=".42"/><stop offset=".55" stop-color="#2f6a70" stop-opacity=".16"/><stop offset="1" stop-color="#2f6a70" stop-opacity="0"/></radialGradient>
+<radialGradient id="chao"><stop offset="0" stop-color="#02090c" stop-opacity=".75"/><stop offset="1" stop-color="#02090c" stop-opacity="0"/></radialGradient>
+<linearGradient id="poco" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030b0f" stop-opacity=".78"/><stop offset="1" stop-color="#06151b" stop-opacity=".52"/></linearGradient>
+<pattern id="grega" width="10" height="5" patternUnits="userSpaceOnUse" patternTransform="translate(22 41.500)"><path d="M0 4.500H8.500V.7H2.300V2.900H6.200" fill="none" stroke="#d9ac62" stroke-width=".85"/></pattern>
+<mask id="pontas"><rect x="22" y="40" width="408" height="8" fill="url(#some)"/></mask></defs>`);
+A(`<path d="${corte(1,1,W-2,H-2,12)}" fill="url(#fundo)" fill-opacity=".95" stroke="#06090b" stroke-width="2"/>`);
+A(`<path d="${corte(2.4,2.4,W-4.8,H-4.8,11.4)}" fill="none" stroke="url(#bz)" stroke-width="1.500"/>`);
+A(`<path d="${corte(6,6,W-12,H-12,9.6)}" fill="none" stroke="#d9ac62" stroke-opacity=".2" stroke-width=".6"/>`);
+A(`<rect x="22" y="41" width="408" height="5.500" fill="url(#grega)" mask="url(#pontas)" opacity=".62"/>`);
+// O sol da Guardiã: pequeno, ao lado do título, e grande, só em traço, atrás do herói.
+const raio=(cx,cy,a,r0,r1,l)=>{const c=Math.cos(a),s=Math.sin(a);return `M${f(cx+r0*c-l*s)} ${f(cy+r0*s+l*c)}L${f(cx+r1*c)} ${f(cy+r1*s)}L${f(cx+r0*c+l*s)} ${f(cy+r0*s-l*c)}Z`};
+let d='';for(let i=0;i<12;i++)d+=raio(32,23.5,i*Math.PI/6,5.6,i%2?8.2:10,1.5);
+A(`<path d="${d}" fill="url(#aro)"/><circle cx="32" cy="23.500" r="4.700" fill="#efcb87"/><circle cx="32" cy="23.500" r="2.700" fill="#a87438"/>`);
+A(`<ellipse cx="${X}" cy="176" rx="104" ry="128" fill="url(#halo)"/><g fill="none" stroke="#d9ac62" stroke-opacity=".2" stroke-width=".8"><circle cx="${X}" cy="150" r="42"/><circle cx="${X}" cy="150" r="45.500" stroke-width=".5"/>`);
+d='';for(let i=0;i<24;i++)d+=raio(X,150,i*Math.PI/12,48.5,i%2?54:62,2.6);
+A(`<path d="${d}"/></g><ellipse cx="${X}" cy="300" rx="52" ry="7.500" fill="url(#chao)"/>`);
+for(const [x,y,w,h] of LUGARES)A(`<rect x="${x+.5}" y="${y+.5}" width="${w-1}" height="${h-1}" rx="4" fill="url(#poco)" stroke="url(#aro)" stroke-opacity=".8" stroke-width="1"/>`);
+// As duas abas do primeiro lugar: arma e arco.
+A(`<path d="M23 85.500H91M57 59.500V85.500" fill="none" stroke="#d9ac62" stroke-opacity=".34" stroke-width=".7"/>`);
+for(let j=0;j<GRADE.m;j++)for(let i=0;i<GRADE.n;i++)A(`<rect x="${GRADE.x+i*GRADE.c+1.4}" y="${GRADE.y+j*GRADE.c+1.4}" width="${GRADE.c-2.8}" height="${GRADE.c-2.8}" rx="3" fill="#030b0f" fill-opacity=".5" stroke="#8fb4b4" stroke-opacity=".17" stroke-width=".7"/>`);
+A('</svg>');document.body.innerHTML=o;
+</script>

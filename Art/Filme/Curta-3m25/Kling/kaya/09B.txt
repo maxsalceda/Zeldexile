@@ -1,0 +1,25 @@
+EXZEL · 09B · 11 s · 16:9 · Anime 2D de fantasia brasileira. Criar uma pequena recusa e dar um lugar ao jogador.
+Preservar o traço, a silhueta, as cores e os rostos das referências. Animar a atuação com peso, respiração e reação dos tecidos. Manter a direção dos olhares. Sem zoom em ilustração parada, fusão entre rostos, legendas, interface ou texto gerado.
+Manhã clara no Vale dos Pomares. Os quatro amigos recebem em gestos. Caneca lascada do começo. Lona na tenda e embrulho fechado junto ao fogo.
+Protagonista desta versão — Kaya.
+
+PLANOS · tempos locais, cortes secos salvo indicação
+0–2,5 s · P97 · kaya/1502.jpg — Plano médio de Kaya à esquerda do banco. O olhar atravessa o quadro para a direita. Kaya indica o banco com a mão. Confere primeiro o assento. Só então procura os olhos de Justino. Lábios visíveis. Som do banco quando a mão se apoia. Pausa antes da resposta.
+2,5–4,25 s · P98 · kaya/1503.jpg — Rosto de Justino à direita, na altura dos olhos de quem ainda está de pé. Ele mede a reação como se contasse um segredo. Guarda o sorriso até a segunda metade da resposta. Uma frase seca e afetuosa. Deixar o silêncio fazer o resto.
+Continuidade — Manter Justino atento antes de falar. A mão oferecerá a caneca só depois de “Tá guardado”.
+4,25–5 s · P99 · kaya/1504.jpg — Plano do quadril e banco. O canto da mesa separa os dois. Kaya recua meio passo. A mão dele empurra a caneca no sentido contrário, fechando a distância. Pé contra a terra, base da caneca deslizando. Cortar no instante em que ela para.
+5–6,5 s · P100 · anahi/1505.jpg — Voltar à altura de Justino, ligeiramente mais perto. Manter a mão no limite de baixo. Os olhos sorriem primeiro. Ele inclina a cabeça para o banco e termina a frase. Acentuar “você” sem solenidade. O fogo cresce de novo no fundo.
+6,5–7,75 s · P101 · kaya/1506.jpg — Primeiro plano em três quartos, com a caneca abaixo dos olhos. Sem movimento de câmera. Kaya bebe com as duas mãos. A tensão abandona os ombros. Os olhos continuam abertos. Um gole pequeno. O tecido assenta. Cortar na descida da caneca.
+Continuidade — Abrir os olhos durante o gole como em 1507. Mãos sustentam o peso da caneca. O último gole termina aqui.
+7,75–8,5 s · P102 · anahi/1508.jpg — Detalhe ao lado da fogueira, borda da caneca no primeiro plano. A tenda e a asa secando ficam no fundo. A base da caneca vazia encontra a madeira junto do embrulho fechado. Mostrar a lasca, sem café nem vapor. Último toque de esmalte. Entram panela à esquerda e crepitação à direita.
+Continuidade — Usar a referência apenas para composição. Aqui a caneca está vazia, sem vapor. Embrulho fechado, retangular.
+8,5–11 s · P103 · kaya/1509.jpg — Corte por elipse para trás de Kaya na entrada do pouso. Assentar suavemente na altura da câmera de jogo e travar os doze quadros finais. Mãos vazias, roupa da ilha. Cosme junto às frutas, Matinta mexe a panela à esquerda, fogo à direita. A estrada sobe ao centro. Kaya transfere o peso para avançar. A forja recomeça. Os ambientes continuam no primeiro quadro jogável. Sem escurecer, sem título novo e sem interface sobre o filme.
+Continuidade — Roupa inicial da ilha, mãos livres. Sem arma nem HUD. A câmera termina alinhada ao primeiro quadro jogável.
+
+ÁUDIO · ambiente e efeitos no espaço da cena. Sem música, narração ou falas extras.
+Dublagem em português brasileiro natural. Articular apenas a boca do falante em quadro. Fora de campo, preservar a voz sobre a reação de quem escuta. Dizer uma única vez somente as frases entre aspas abaixo.
+Kaya · 19 anos — Tenor de centro morno, um pouco de ar no ataque. Pensa antes de falar e pousa as palavras sem pressa.
+Pai Justino — Grave macio, redondo. Pausas confortáveis e vogais curtas. O sorriso só colore a última frase.
+0–2,25 s · Kaya aos 19 (indicando o banco, sem desviar os olhos) — “Esse lugar tá ocupado?”
+2,75–4,25 s · Pai Justino (sério, como se a resposta terminasse aí) — “Tá guardado.”
+5–6,5 s · Pai Justino (só agora sorri) — “Pra você.”

@@ -37,8 +37,8 @@ namespace Zeldexile.Tests
         {
             BreathModel fine = new BreathModel(), coarse = new BreathModel();
             int a = 0, b = 0;
-            for (var i = 0; i < 8700; i++) a += fine.Tick(0.01f, true);
-            for (var i = 0; i < 174; i++) b += coarse.Tick(0.5f, true);
+            for (var i = 0; i < 4700; i++) a += fine.Tick(0.01f, true);
+            for (var i = 0; i < 94; i++) b += coarse.Tick(0.5f, true);
             Assert.That(a, Is.EqualTo(b));
         }
     }

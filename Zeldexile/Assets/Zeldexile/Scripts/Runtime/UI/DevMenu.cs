@@ -67,13 +67,11 @@ namespace Zeldexile.UI
             Action("Estocada", ActionKind.Thrust),
             Action("Arremessar", ActionKind.Throw),
             Action("Atirar com o arco", ActionKind.Shoot),
-            Action("Lançar runa", ActionKind.Cast),
             Action("Levar dano", ActionKind.Hurt),
             Action("Pegar item", ActionKind.Pickup),
             Action("Aparar (parry)", ActionKind.Parry),
             Action("Aterrissar", ActionKind.Land),
             Action("Pulo na escalada", ActionKind.ClimbJump),
-            Action("Arrancada nadando", ActionKind.SwimDash),
             Action("Chute (finalizador)", ActionKind.Kick),
             Action("Subir beirada", ActionKind.Vault),
 
@@ -84,7 +82,9 @@ namespace Zeldexile.UI
             State("No ar subindo", Locomotion.Airborne, 0f, 6f),
             State("No ar caindo", Locomotion.Airborne, 0f, -8f),
             State("Planando", Locomotion.Gliding, 4f, -1.5f),
-            State("Nadando", Locomotion.Swimming, 1.5f),
+            State("Nadando devagar (1,4 m/s)", Locomotion.Swimming, 1.4f),
+            State("Nadando (2,4 m/s)", Locomotion.Swimming, 2.4f),
+            State("Nadando rápido (3,8 m/s)", Locomotion.Swimming, 3.8f),
             State("Escalando", Locomotion.Climbing, 0f, 1.2f),
         };
 

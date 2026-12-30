@@ -41,7 +41,6 @@ namespace Zeldexile.Domain
         /// <summary>Percent chance of a blow or an arrow dealing half as much again.</summary>
         CriticalChance,
         ArrowDamagePercent,
-        RuneDamagePercent,
         /// <summary>Percent less wear on the weapon, bow or shield that carries it, and only on it.</summary>
         WearReduction,
 
@@ -56,14 +55,29 @@ namespace Zeldexile.Domain
         ExtraArrows,
         /// <summary>Percent of a blocked blow that goes back to who gave it.</summary>
         BlockReturn,
-        RuneCooldownReduction,
         /// <summary>Percent of attack gained as life runs out: nothing at full life, all of it at the last point.</summary>
         LowLifeAttack,
         SprintCostReduction,
         /// <summary>Points of attack with bare hands.</summary>
         UnarmedAttack,
         /// <summary>Percent of attack with a weapon or a bow in hand.</summary>
-        ArmedAttackPercent
+        ArmedAttackPercent,
+
+        // About one flask alone: they never add to the hero.
+        /// <summary>Percent more (or less) given back by each sip.</summary>
+        FlaskAmount,
+        /// <summary>Percent faster sip.</summary>
+        FlaskSpeed,
+        /// <summary>Sips over the ones its kind holds.</summary>
+        FlaskSips,
+        /// <summary>Percent more charge from each creature defeated.</summary>
+        FlaskKillCharge,
+        /// <summary>Percent of a sip that comes back by itself each minute.</summary>
+        FlaskSpring,
+        /// <summary>Percent of speed for a moment after a sip.</summary>
+        FlaskHaste,
+        /// <summary>Points of defense for a moment after a sip.</summary>
+        FlaskGuard
     }
 
     public sealed class StatBlock
@@ -128,7 +142,7 @@ namespace Zeldexile.Domain
                 case StatId.ClimbSpeedPercent: return $"{Signed(value)}% de escalada";
                 case StatId.ClimbCostReduction: return $"{value:0}% menos stamina ao escalar";
                 case StatId.SwimSpeedPercent: return $"{Signed(value)}% de nado";
-                case StatId.SwimCostReduction: return $"{value:0}% menos stamina no dash aquático";
+                case StatId.SwimCostReduction: return $"{value:0}% menos stamina ao nadar";
                 case StatId.AttackPercent: return $"{Signed(value)}% de ataque";
                 case StatId.DefenseBonus: return $"{Signed(value)} de defesa";
                 case StatId.SentinelDamageReduction: return $"{value:0}% menos dano de sentinelas";
@@ -143,18 +157,23 @@ namespace Zeldexile.Domain
                 case StatId.ManaRegen: return $"{Signed(value)}% de recuperação de mana";
                 case StatId.CriticalChance: return $"{Signed(value)}% de chance de crítico";
                 case StatId.ArrowDamagePercent: return $"{Signed(value)}% de dano de flecha";
-                case StatId.RuneDamagePercent: return $"{Signed(value)}% de dano de runa";
                 case StatId.WearReduction: return $"Desgasta {value:0}% mais devagar";
                 case StatId.BurningBlows: return "Golpes com arma põem fogo";
                 case StatId.LifeOnHit: return $"{Signed(value)} de vida por golpe que acerta";
                 case StatId.FlaskLifePercent: return $"{Signed(value)}% de vida do frasco";
                 case StatId.ExtraArrows: return $"{Signed(value)} flechas por tiro, sem gastar mais";
                 case StatId.BlockReturn: return $"Devolve {value:0}% do golpe que o escudo segura";
-                case StatId.RuneCooldownReduction: return $"Runas recarregam em {value:0}% menos tempo";
                 case StatId.LowLifeAttack: return $"Até {Signed(value)}% de ataque, quanto menos vida tiver";
                 case StatId.SprintCostReduction: return $"{value:0}% menos stamina ao correr";
                 case StatId.UnarmedAttack: return $"{Signed(value)} de ataque de mãos vazias";
                 case StatId.ArmedAttackPercent: return $"{Signed(value)}% de ataque com arma na mão";
+                case StatId.FlaskAmount: return $"Recupera {Math.Abs(value):0}% a {(value < 0f ? "menos" : "mais")}";
+                case StatId.FlaskSpeed: return $"Age {value:0}% mais rápido";
+                case StatId.FlaskSips: return value == 1f ? "+1 gole" : $"+{value:0} goles";
+                case StatId.FlaskKillCharge: return $"{value:0}% mais carga por inimigo derrotado";
+                case StatId.FlaskSpring: return $"Enche sozinho {value:0}% de um gole por minuto";
+                case StatId.FlaskHaste: return $"{Signed(value)}% de velocidade por {FlaskItem.LingerSeconds:0} s após o gole";
+                case StatId.FlaskGuard: return $"{Signed(value)} de defesa por {FlaskItem.LingerSeconds:0} s após o gole";
                 default: return id + " " + value;
             }
         }

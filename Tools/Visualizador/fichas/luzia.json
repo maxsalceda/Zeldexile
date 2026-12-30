@@ -1,0 +1,49 @@
+{
+ "titulo": "Luzia",
+ "blend": "Builds/corpobase/luzia/luzia_pronta.blend",
+ "tambem": [{"fbx": "JOGO/Moradores/base_mulher.fbx", "so": ["Mulher_Cima", "Mulher_Baixo"]}, {"fbx": "JOGO/anahi.fbx", "so": ["Anahi_Alpercatas"]}],
+ "pecas": [
+  {"nome": "Corpo", "objetos": ["Mulher_Corpo"], "fixo": true},
+  {"nome": "Roupa de baixo", "objetos": ["Mulher_Cima", "Mulher_Baixo"], "fixo": true, "sob": {"Mulher_Cima": "Blusa", "Mulher_Baixo": "Calça"}},
+  {"nome": "Rosto", "objetos": ["Luzia_Rosto", "Luzia_Olhos"], "fixo": true},
+  {"nome": "Cabelo", "objetos": ["Luzia_Cabelo"]},
+  {"nome": "Faixa", "objetos": ["Luzia_Faixa"]},
+  {"nome": "Brincos", "objetos": ["Luzia_Brincos"]},
+  {"nome": "Colar", "objetos": ["Luzia_Colar"]},
+  {"nome": "Blusa", "objetos": ["Luzia_Blusa", "Luzia_Bordado"], "esconde": "luzia_blusa"},
+  {"nome": "Cinto e saquinhos", "objetos": ["Luzia_Cinto"]},
+  {"nome": "Calça", "objetos": ["Luzia_Calca", "Luzia_Barras"], "esconde": "luzia_calca"},
+  {"nome": "Sandálias", "objetos": ["Anahi_Alpercatas"]}
+ ],
+ "mascaras": {"json": "Builds/corpobase/luzia/jogo/base_mulher_luzia.json", "corpo": "Mulher_Corpo", "uv": "UVMap"},
+ "materiais": {
+  "corpo": {"tex": "Builds/corpobase/pele/base_mulher_corpo_cor.png", "tinta": [0.6512, 0.4186, 0.3023], "tipo": "pele"},
+  "maos": {"tex": "JOGO/Moradores/base_mulher_maos_cor.png", "tinta": [0.6512, 0.4186, 0.3023], "tipo": "pele"},
+  "roupa": {"tex": "JOGO/Moradores/base_mulher_roupa_cor.png", "tinta": [0.62, 0.60, 0.56]},
+  "luzia_rosto": {"tex": "Builds/corpobase/luzia/tex/luzia_rosto_cor.png", "tinta": [0.6512, 0.4186, 0.3023], "tipo": "pele"},
+  "luzia_boca": {"tex": "Builds/corpobase/luzia/tex/luzia_boca_cor.png", "tipo": "liso"},
+  "luzia_tracos": {"tex": "Builds/corpobase/luzia/tex/luzia_tracos_cor.png", "tipo": "liso"},
+  "luzia_olhos": {"tex": "Builds/corpobase/luzia/tex/luzia_olhos_cor.png", "tipo": "liso"},
+  "luzia_cabelo": {"cabelo": "Tools/CorpoBase/luzia.json"},
+  "luzia_faixa": {"tex": "Builds/corpobase/luzia/tex/luzia_faixa_cor.png"},
+  "luzia_blusa": {"tex": "Builds/corpobase/luzia/tex/luzia_blusa_cor.png"},
+  "luzia_calca": {"tex": "Builds/corpobase/luzia/tex/luzia_calca_cor.png"},
+  "luzia_fitas": {"tex": "Builds/corpobase/luzia/tex/luzia_fitas_cor.png"},
+  "luzia_adornos": {"tex": "Builds/corpobase/luzia/tex/luzia_adornos_cor.png"},
+  "alpercatas": {"tex": "JOGO/anahi_alpercatas_cor.png", "tinta": [0.86, 0.66, 0.52]}
+ },
+ "mexe": {"cabelo": "Luzia_Cabelo", "colar": "Luzia_Colar"},
+ "colar_nos": "Builds/corpobase/luzia/colar.json",
+ "formas": {"rosto": "Luzia_Rosto", "ossos": "JOGO/Moradores/base_mulher_rig.json", "armadura": "Mulher"},
+ "expressoes": {
+  "Sorriso": {"mouthSmile": 0.75, "cheekSquint": 0.35, "browOuterUp": 0.15, "eyeSquint": 0.15},
+  "Alegria": {"mouthSmile": 0.95, "cheekSquint": 0.6, "browOuterUp": 0.35, "jawOpen": 0.12, "mouthUpperUp": 0.2, "eyeSquint": 0.25},
+  "Riso": {"mouthSmile": 1.0, "cheekSquint": 0.8, "browOuterUp": 0.5, "jawOpen": 0.28, "mouthUpperUp": 0.25, "eyeSquint": 0.6},
+  "Tristeza": {"mouthFrown": 0.5, "browInnerUp": 0.65, "eyeBlink": 0.22, "mouthShrugLower": 0.2},
+  "Preocupação": {"mouthFrown": 0.25, "browInnerUp": 0.8, "browDown": 0.35},
+  "Surpresa": {"browOuterUp": 0.6, "browInnerUp": 0.45, "eyeWide": 0.6, "jawOpen": 0.25, "mouthFunnel": 0.25},
+  "Severa": {"browDown": 0.75, "mouthFrown": 0.2, "eyeBlink": 0.12, "noseSneer": 0.12},
+  "Piscar": {"eyeBlink": 1.0},
+  "Abrir a boca": {"jawOpen": 0.42, "mouthLowerDown": 0.2, "mouthUpperUp": 0.12}
+ }
+}

@@ -79,10 +79,16 @@ namespace Zeldexile.World.Region
         private static readonly Color GrassDry = new Color(0.62f, 0.70f, 0.30f);
         private static readonly Color ForestFloor = new Color(0.27f, 0.46f, 0.19f);
         private static readonly Color ForestLitter = new Color(0.42f, 0.42f, 0.20f);
+        private static readonly Color LeafMould = new Color(0.37f, 0.31f, 0.18f), LeafDrift = new Color(0.46f, 0.38f, 0.22f), WallMoss = new Color(0.27f, 0.42f, 0.16f);
         private static readonly Color Dirt = new Color(0.76f, 0.60f, 0.38f);
         private static readonly Color DirtEdge = new Color(0.62f, 0.56f, 0.32f);
         private static readonly Color Sand = new Color(0.90f, 0.83f, 0.60f);
         private static readonly Color SandWet = new Color(0.74f, 0.67f, 0.48f);
+        /// <summary>The sand of the sea: paler than that of the lake, warm, a little darker where the tide has just been.</summary>
+        internal static readonly Color SeaSand = new Color(0.94f, 0.87f, 0.69f);
+        private static readonly Color SeaSandDamp = new Color(0.84f, 0.75f, 0.57f);
+        private static readonly Color SeaBed = new Color(0.86f, 0.82f, 0.64f);
+        private static readonly Color DuneTurf = new Color(0.52f, 0.62f, 0.29f);
         private static readonly Color LakeBedShallow = new Color(0.78f, 0.72f, 0.52f);
         private static readonly Color LakeBedDeep = new Color(0.46f, 0.50f, 0.36f);
         private static readonly Color LakeSilt = new Color(0.66f, 0.63f, 0.49f);
@@ -94,7 +100,8 @@ namespace Zeldexile.World.Region
         /// <summary>
         /// Soil color at a terrain point from the land data, its steepness and a hash; alpha is how rocky it is
         /// (0 soil, 1 bare stone). The terrain shader paints the stone itself, so the soil underneath stays clean.
-        /// Paths read as packed earth with grassy, irregular edges; shores turn to sand.
+        /// Paths read as packed earth with grassy, irregular edges; shores turn to sand. Below zero, alpha is how much of
+        /// the ground is sand of the sea: the shader draws its ripples and its ragged edge (ZxSand, Meadow.cginc).
         /// </summary>
         public static Color Ground(in TerrainSample s, float h, float normalY, float hash)
         {
@@ -108,6 +115,13 @@ namespace Zeldexile.World.Region
                 bed = Color.Lerp(bed, LakeSilt, Mathf.InverseLerp(12f, 21f, -h));
                 bed = Color.Lerp(bed, LakeAbyss, Mathf.InverseLerp(26f, 37f, -h));
                 var wall = Mathf.InverseLerp(0.87f, 0.72f, normalY + (hash - 0.5f) * 0.06f) * Mathf.InverseLerp(1.4f, 3f, -h);
+                if (s.Sand > 0f)
+                {
+                    var seabed = Color.Lerp(Color.Lerp(SeaSandDamp, SeaBed, Mathf.InverseLerp(0.1f, 1f, -h)), bed, Mathf.InverseLerp(3f, 14f, -h) * 0.7f);
+                    var c0 = Vary(Color.Lerp(bed, seabed, s.Sand), hash, 0.03f);
+                    return wall > 0.02f ? WithRock(c0, wall) : new Color(c0.r, c0.g, c0.b, -s.Sand);
+                }
+
                 return WithRock(Vary(bed, hash, 0.08f), wall);
             }
 
@@ -124,6 +138,7 @@ namespace Zeldexile.World.Region
             var shade = Mathf.Max(s.Forest, s.SparseForest * 0.5f) * (1f - s.Clearing);
             var floor = Color.Lerp(ForestFloor, ForestLitter, hash > 0.72f ? 0.6f : 0f);
             grass = Color.Lerp(grass, floor, shade * 0.85f);
+            if (s.Litter > 0f) grass = Color.Lerp(grass, Color.Lerp(WallMoss, Color.Lerp(LeafMould, LeafDrift, hash), Mathf.InverseLerp(0.76f, 0.90f, normalY)), s.Litter * 0.9f);
             var orchard = Mathf.Max(s.OrangeOrchard, s.PearOrchard);
             grass = Color.Lerp(grass, GrassDry, orchard * 0.12f);
 
@@ -137,6 +152,24 @@ namespace Zeldexile.World.Region
             c = Color.Lerp(c, Mud, muddy * (1f - s.RockyShore));
             c = Color.Lerp(c, shore, beach);
             var stone = Mathf.Max(rockiness, nearLake * s.RockyShore);
+            // The wet walls of the rain forest: moss from foot to rim, bare stone only in between.
+            if (s.Litter > 0f && stone > 0f)
+            {
+                c = Color.Lerp(c, Color.Lerp(WallMoss, ForestFloor, hash * 0.6f), stone);
+                stone *= 1f - s.Litter;
+            }
+
+            // By the sea the turf of the dune dries out and the sand takes over; the shader needs to know how much of it.
+            var sandy = 0f;
+            if (s.Sand > 0f || s.Restinga > 0f)
+            {
+                c = Color.Lerp(grass, DuneTurf, s.Restinga * 0.75f);
+                c = Color.Lerp(c, Color.Lerp(SeaSandDamp, SeaSand, Mathf.InverseLerp(0.25f, 0.95f, h)), s.Sand);
+                stone *= 1f - s.Sand * (1f - steep);
+                // At the foot of a rock the ground between the stone and the beach is sand.
+                c = Color.Lerp(c, SeaSand, stone * Mathf.InverseLerp(6f, 3f, h));
+                sandy = s.Sand * (1f - Mathf.Clamp01(stone));
+            }
 
             // Under paths: trampled, yellowed grass. The earth itself is the path strip drawn on top
             // (PathRibbonBuilder), whose smooth edge the terrain faces could not draw.
@@ -144,6 +177,12 @@ namespace Zeldexile.World.Region
             {
                 var dirt = Color.Lerp(DirtEdge, Dirt, 0.35f);
                 c = Color.Lerp(c, dirt, s.Path * 0.7f);
+            }
+
+            if (sandy > 0.01f && stone < 0.02f)
+            {
+                c = Vary(c, hash, 0.02f);
+                return new Color(c.r, c.g, c.b, -sandy * (1f - s.Path * 0.6f));
             }
 
             return WithRock(Vary(c, hash, 0.045f), stone);

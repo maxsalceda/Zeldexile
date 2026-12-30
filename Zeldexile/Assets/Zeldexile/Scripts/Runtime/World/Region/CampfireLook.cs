@@ -11,13 +11,16 @@ namespace Zeldexile.World.Region
     {
         internal static readonly (float du, float dv, float yaw)[] Seats = { (2.6f, 0.4f, 80f), (-0.6f, 2.7f, 175f) };
 
-        public static int Build(Transform fire, RegionWorld world, RegionWorld wild = null, System.Func<Vector3, float> floor = null)
+        /// <param name="underground">A fire no daylight reaches burns as bright at noon as at midnight.</param>
+        public static int Build(Transform fire, RegionWorld world, RegionWorld wild = null, System.Func<Vector3, float> floor = null,
+            bool underground = false)
         {
             var model = new CampCraft(world, fire.position) { Wild = wild, Floor = floor };
             model.Hearth();
             if (world != null) model.Shelter();
             model.Air();
             var look = fire.gameObject.AddComponent<Firelight>();
+            look.Underground = underground;
             look.Material = new Material(Shader.Find("Zeldexile/Camp")) { name = "Lona, cobre e brasa" };
             look.AirMaterial = new Material(Shader.Find("Zeldexile/CampAir")) { name = "Calor e sombras de contato" };
             look.Camp = Mount(fire, model.Solid, look.Material, "Pouso dos viajantes", true);
@@ -88,8 +91,8 @@ namespace Zeldexile.World.Region
         private sealed class Firelight : MonoBehaviour
         {
             internal Light Fire, Lantern;
+            internal bool Underground;
             internal ParticleSystem Steam, Sparks;
-            private static readonly int Wind = Shader.PropertyToID("_ZxWind");
 
             private static void Blow(ParticleSystem plume, Vector4 wind, float scale)
             {
@@ -102,11 +105,11 @@ namespace Zeldexile.World.Region
 
             private void Update()
             {
-                var wind = Shader.GetGlobalVector(Wind);
+                var wind = WindField.At(transform.position);
                 Blow(Steam, wind, 0.43f * wind.z + 0.21f * wind.w);
                 Blow(Sparks, wind, 0.28f * wind.z + 0.13f * wind.w);
                 var sky = AtmosphereController.Current;
-                float night = sky == null ? 0f : Mathf.InverseLerp(0.28f, -0.08f, sky.SunHeight);
+                float night = Underground ? 1f : sky == null ? 0f : Mathf.InverseLerp(0.28f, -0.08f, sky.SunHeight);
                 float pulse = Mathf.PerlinNoise(Time.time * 5f, 0.33f);
                 Fire.intensity = Mathf.Lerp(0.17f, 1.84f, night) * (0.77f + pulse * 0.50f);
                 if (Lantern != null) Lantern.intensity = night * (1.12f + 0.11f * Mathf.Sin(Time.time * 3f));
@@ -127,7 +130,7 @@ namespace Zeldexile.World.Region
             }
         }
 
-        private static ParticleSystem Plume(Transform parent, bool steam)
+        internal static ParticleSystem Plume(Transform parent, bool steam)
         {
             var go = new GameObject(steam ? "Vapor do caldo" : "Fagulhas");
             go.transform.SetParent(parent, false);

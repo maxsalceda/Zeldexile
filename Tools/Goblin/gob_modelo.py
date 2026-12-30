@@ -7,7 +7,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI)
 import gob_sdf as G, gob_pecas as Q, gob_pesos as W
-OUT = os.path.join(AQUI, '..', '..', 'Builds', 'goblin'); RAP = 'rapido' in sys.argv
+OUT = os.environ.get('GOB_SAIDA') or os.path.join(AQUI, '..', '..', 'Builds', 'goblin'); RAP = 'rapido' in sys.argv
 TEX = 2048 if RAP else 4096; T0 = time.time()
 def diz(*a): print('[gob]', round(time.time() - T0, 1), *a, flush=True)
 
@@ -22,7 +22,7 @@ def malha(nome, v, f):
 # ---------- corpo: malha densa do campo, reduzida
 v, f = G.polygonize(.005 if RAP else .0035); diz('campo', len(v)); o = malha('corpo', v, f)
 bpy.context.view_layer.objects.active = o; o.select_set(True)
-m = o.modifiers.new('d', 'DECIMATE'); m.ratio = 20000 / (2 * len(f)); bpy.ops.object.modifier_apply(modifier='d')
+m = o.modifiers.new('d', 'DECIMATE'); m.ratio = 34000 / (2 * len(f)); bpy.ops.object.modifier_apply(modifier='d')
 cv = np.array([x.co[:] for x in o.data.vertices]); cf = [list(p.vertices) for p in o.data.polygons]; diz('corpo', len(cv), len(cf))
 bpy.data.objects.remove(o)
 cn = G.grad(G.body_full, cv); cn /= np.maximum(np.linalg.norm(cn, axis=1, keepdims=True), 1e-6)
@@ -67,6 +67,9 @@ for i in range(len(V_)):
     for e in d:
         c = e @ n; hit = bvh.ray_cast(org, Vector(e), .22); t += c; s += c * (1. if hit[0] is None else min(1., hit[3] / .22) ** .7 * .8)
     ao[i] = s / max(t, 1e-6)
+ds = np.array([e.vertices[:] for e in me.edges]); dg = np.maximum(np.bincount(ds.ravel(), minlength=len(V_)), 1)
+for _ in range(3):  # sem grão entre vértices: a borda da sombra pintada sai lisa
+    s = np.zeros(len(V_)); np.add.at(s, ds[:, 0], ao[ds[:, 1]]); np.add.at(s, ds[:, 1], ao[ds[:, 0]]); ao = .4 * ao + .6 * s / dg
 diz('oclusão', ao.min().round(2), ao.mean().round(2))
 
 # ---------- UV
@@ -75,10 +78,19 @@ bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.act
 reg = np.array([0] * len(cf) + [20 + i for i in idf[len(cf):]]); fc = np.array([V_[list(p.vertices)].mean(0) for p in me.polygons[:len(cf)]]); q = fc.copy(); q[:, 0] = np.abs(q[:, 0]); hh = q - G.HEAD
 mz = hh[:, 2] - G.mouth(np.minimum(hh[:, 0], .13)); frente = (hh[:, 1] < -.03) & (q[:, 2] > .78); dentro = frente & (G.head(q, False) < -.004) & (np.abs(mz) < .03)
 r = np.zeros(len(cf), int); r[q[:, 2] > .86] = 1; r[frente & (mz < -.014)] = 2; r[frente & (mz >= -.014) & (mz < 0)] = 3; r[frente & (mz >= 0) & (mz < .016)] = 4; r[dentro] = 5
-r[G.ear(q) < .004] = 6; r[(q[:, 2] < .72) & (q[:, 0] > .2)] = 7; r[q[:, 2] < .11] = 8; reg[:len(cf)] = r; uv = np.zeros((len(me.loops), 2)); me.uv_layers.new(name='UVMap')
+r[G.ear(q) < .004] = 6; r[(q[:, 2] < .72) & (q[:, 0] > .2)] = 7; r[q[:, 2] < .11] = 8
+cob = BVHTree.FromPolygons([Vector(x) for x in V_], [list(p.vertices) for p, i in zip(me.polygons, idf) if i in (4, 7, 9)]); fn_ = np.array([p.normal[:] for p in me.polygons[:len(cf)]])
+nar = (q[:, 0] < .062) & (hh[:, 1] < -.135) & (np.abs(hh[:, 2] + .035) < .055); lat = np.abs(fn_[:, 0]) > .45; r[nar] = 15; r[nar & lat] = np.where(fc[nar & lat][:, 0] > 0, 13, 14); r[nar & (fn_[:, 2] < -.35)] = 12  # nariz em quatro faces: dobrado numa só projeção, um lado caía sobre o outro
+vela = np.array([cob.ray_cast(Vector(a + n * .001), Vector(n), .035)[0] is not None for a, n in zip(fc, fn_)]); r[vela & (r < 2)] += 10  # pele debaixo do capacete, da capa e do saiote
+reg[:len(cf)] = r; uv = np.zeros((len(me.loops), 2)); me.uv_layers.new(name='UVMap')
 for k in np.unique(reg):
-    me.polygons.foreach_set('select', reg == k); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=.0008, area_weight=.2); bpy.ops.object.mode_set(mode='OBJECT')
-bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(rotate=True, margin=.0008)
+    me.polygons.foreach_set('select', reg == k); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_mode(type='FACE'); bpy.ops.uv.smart_project(angle_limit=1.0, island_margin=.0008, area_weight=.2); bpy.ops.object.mode_set(mode='OBJECT')
+bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.object.mode_set(mode='OBJECT')
+# o que se vê de perto ganha textura; o que fica coberto perde
+esc = {1: 1.5, 2: 1.5, 3: 1.5, 4: 1.5, 5: 1., 12: 1.5, 13: 1.5, 14: 1.5, 15: 1.5, 6: 1.25, 7: 1.2, 8: 1.1, 10: .4, 11: .4, 21: 1.5, 23: 1.3, 25: .75, 27: .85, 30: .9}; z_ = np.ones(len(me.loops))
+for p, k in zip(me.polygons, reg): z_[list(p.loop_indices)] = esc.get(int(k), 1.)
+uv = np.zeros(len(me.loops) * 2); me.uv_layers[0].data.foreach_get('uv', uv); me.uv_layers[0].data.foreach_set('uv', (uv.reshape(-1, 2) * z_[:, None]).ravel())
+bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.select_all(action='SELECT'); bpy.ops.uv.pack_islands(rotate=True, margin=.0010)
 bpy.ops.object.mode_set(mode='OBJECT'); uv = np.zeros(len(me.loops) * 2); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
 tl = []; tp = []
 for p, i in zip(me.polygons, idf):
@@ -97,27 +109,29 @@ for i, (a, b, c) in enumerate(UVp):
     z = np.minimum(np.minimum(u, t), 1 - u - t); mm = (z >= 0) | ((z > -.35) & (quem[Y, X] < 0) & (z * abs(den) ** .5 > -1.0))
     dn = z * abs(den) ** .5 > .7; dup[Y[dn], X[dn]] += 1
     quem[Y[mm], X[mm]] = i; bar[Y[mm], X[mm]] = np.stack([u[mm], t[mm]], 1)
-diz('texels disputados', int((dup > 1).sum()))
+dy_, dx_ = np.nonzero(dup > 1); dq = V_[lv[tl[quem[dy_, dx_]]]].mean(1); diz('texels disputados', len(dy_), 'na cabeça', int((dq[:, 2] > .86).sum()))
 ys, xs = np.nonzero(quem >= 0); ti = quem[ys, xs]; u, t = np.clip(bar[ys, xs], -.2, 1.2).T; ww = np.stack([1 - u - t, u, t], 1); vi = lv[tl[ti]]
 def lerp(x): return (x[vi] * (ww[..., None] if x.ndim > 1 else ww)).sum(1)
 PP = lerp(V_); NN = lerp(vn); NN /= np.maximum(np.linalg.norm(NN, axis=1, keepdims=True), 1e-9); sd = S[vi[:, 0]]; diz('texels', len(ti), round(len(ti) / TEX ** 2 * 100), '%')
-# distância da pele até a peça mais próxima (pálpebras, olhos, dentes e língua têm borda própria), de dois em dois texels
-de = np.array([i > 0 and i not in (1, 3, 15) for i in idf]); bp = BVHTree.FromPolygons([Vector(x) for x in V_], [list(p.vertices) for p, q in zip(me.polygons, de) if q])
-perto = np.ones((TEX // 2, TEX // 2)); pp = tp[ti]; am = np.nonzero((pp == 0) & (ys % 2 == 0) & (xs % 2 == 0))[0]
-for j, y, x in zip(am, ys[am] // 2, xs[am] // 2):
-    h_ = bp.find_nearest(Vector(PP[j]), .006)
-    if h_[0] is not None: perto[y, x] = h_[3]
+# distância da pele até a peça mais próxima (pálpebras, olhos, dentes, garras e língua têm borda própria), texel a texel onde importa
+de = np.array([i > 0 and i not in (1, 3, 12, 15) for i in idf]); bp = BVHTree.FromPolygons([Vector(x) for x in V_], [list(p.vertices) for p, q in zip(me.polygons, de) if q])
+pp = tp[ti]; perto = np.ones(len(ti)); gr = np.ones((TEX // 4 + 1, TEX // 4 + 1)); am = np.nonzero((pp == 0) & (ys % 4 == 0) & (xs % 4 == 0))[0]
+for j in am:  # de quatro em quatro texels acha onde há peça por perto; ali mede cada texel, para o traço não sair em degraus
+    h_ = bp.find_nearest(Vector(PP[j]), .011)
+    if h_[0] is not None: gr[ys[j] // 4, xs[j] // 4] = 0
+z_ = gr.copy()
+for dy in (-1, 0, 1):
+    for dx in (-1, 0, 1): z_ = np.minimum(z_, np.roll(gr, (dy, dx), (0, 1)))
+am = np.nonzero((pp == 0) & (z_[ys // 4, xs // 4] == 0))[0]
+for j in am:
+    h_ = bp.find_nearest(Vector(PP[j]), .004)
+    if h_[0] is not None: perto[j] = h_[3]
 diz('contatos')
-# a pintura roda fora do Blender, em vários processos
-tmp = os.path.join(OUT, 'texels.npz'); np.savez(tmp, P=PP, N=NN, part=pp, a=lerp(A), b=lerp(B), seed=sd, ao=lerp(ao), perto=perto[ys // 2, xs // 2])
-subprocess.run(['python', os.path.join(AQUI, 'gob_pintar.py'), tmp], check=True); cor = np.load(tmp + '.npy'); os.remove(tmp); os.remove(tmp + '.npy')
-img = np.zeros((TEX, TEX, 4)); cheio = quem >= 0; img[ys, xs] = cor
-for _ in range(10):  # sangria das margens
-    s = np.zeros_like(img); n = np.zeros((TEX, TEX))
-    for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)): r = np.roll(cheio, (dy, dx), (0, 1)); s += np.roll(img, (dy, dx), (0, 1)) * r[..., None]; n += r
-    novo = ~cheio & (n > 0); img[novo] = s[novo] / n[novo][:, None]; cheio |= novo
-img[~cheio] = (.4, .4, .2, 0); png = os.path.join(OUT, 'goblin_cor.png')
-im = bpy.data.images.new('goblin_cor', TEX, TEX, alpha=True); im.alpha_mode = 'CHANNEL_PACKED'; im.pixels.foreach_set(img.astype(np.float32).ravel()); im.filepath_raw = png; im.file_format = 'PNG'; im.save(); diz('pintado')
+# a pintura roda fora do Blender, em vários processos; texels.npz fica para repintar sem refazer a malha (gob_pintar.py)
+tmp = os.path.join(OUT, 'texels.npz'); png = os.path.join(OUT, 'goblin_cor.png'); area = sum(p.area for p in me.polygons); diz('texel', round((area / len(ti)) ** .5 * 1000, 2), 'mm em média')
+np.savez(tmp, P=PP, N=NN, part=pp, a=lerp(A), b=lerp(B), seed=sd, ao=lerp(ao), perto=perto, ys=ys, xs=xs, tex=TEX)
+subprocess.run(['python', os.path.join(AQUI, 'gob_pintar.py'), tmp, png], check=True)
+im = bpy.data.images.load(png); im.alpha_mode = 'CHANNEL_PACKED'; diz('pintado')
 
 # ---------- esqueleto
 arm = bpy.data.armatures.new('goblin_rig'); ro = bpy.data.objects.new('goblin_rig', arm); sc.collection.objects.link(ro); bpy.context.view_layer.objects.active = ro

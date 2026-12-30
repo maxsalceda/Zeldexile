@@ -12,7 +12,12 @@ Shader "Zeldexile/Foliage"
         _WindStrength ("Wind Strength (negative = current)", Range(-1,2)) = 1
         [NoScaleOffset] _LeafTex ("Leaf tufts (trees)", 2D) = "white" {}
         [NoScaleOffset] _HeartTex ("Leafy heart (trees)", 2D) = "gray" {}
+        [NoScaleOffset] _HewnTone ("Stones: tone, moss, clefts", 2D) = "gray" {}
+        [NoScaleOffset] _HewnRelief ("Stones: relief in their own axes", 2D) = "gray" {}
         [NoScaleOffset] _BarkTex ("Bark (trees)", 2D) = "gray" {}
+        [NoScaleOffset] _TimberTone ("Modelled trees: bark", 2D) = "gray" {}
+        [NoScaleOffset] _TimberRelief ("Modelled trees: relief in their own axes", 2D) = "gray" {}
+        [HideInInspector] _Modelled ("Modelled tree", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
 
@@ -28,7 +33,7 @@ Shader "Zeldexile/Foliage"
         #pragma surface FoliageSurf Toon fullforwardshadows addshadow noambient nofog keepalpha finalcolor:FoliageFinal vertex:FoliageVert
         #pragma target 3.5
         #pragma multi_compile_instancing
-        #pragma multi_compile_local _ ZX_TREE_TEXTURES ZX_STONES
+        #pragma multi_compile_local _ ZX_TREE_TEXTURES ZX_STONES ZX_HEWN
         #include "FoliageSurface.cginc"
         ENDCG
     }

@@ -8,11 +8,11 @@ namespace Zeldexile.World
     public sealed class GroundDrop : MonoBehaviour
     {
         internal const float Threshold = 0.5f;
-        private const float Gravity = 19f;
+        private const float Gravity = 19f, Sunk = 0.124f;
         private static readonly RaycastHit[] Hits = new RaycastHit[16];
         private WeaponPickup _weapon;
         private MaterialPickup _material;
-        private float _speed;
+        private float _speed, _afloat;
 
         internal static GroundDrop Settle(Transform pickup)
         {
@@ -20,7 +20,7 @@ namespace Zeldexile.World
             var p = pickup.position;
             // Most material spawns are authored fruit or firewood on the terrain.
             // Reject these from the baked grid before doing a scene query.
-            var world = RegionWorld.Current;
+            var world = RegionWorld.At(p);
             if (world != null && world.Field != null)
             {
                 var local = p - world.Origin;
@@ -39,6 +39,8 @@ namespace Zeldexile.World
             var drop = pickup.gameObject.AddComponent<GroundDrop>();
             drop._weapon = weapon;
             drop._material = material;
+            // The root stays within reach of a swimmer; the model of a small fruit rises until half of it is out.
+            drop._afloat = material != null && FruitModels.TryFind(material.Material.Id, out var fruit) ? Mathf.Max(0f, Sunk - fruit.Middle) : 0f;
             return drop;
         }
 
@@ -81,7 +83,7 @@ namespace Zeldexile.World
             {
                 // A swimmer's feet are 1.4 m down and the automatic radius is
                 // 1.3 m. A partly submerged fruit remains visible and reachable.
-                var level = water.SurfaceY - (material ? 0.124f : 0.025f);
+                var level = water.SurfaceY - (material ? Sunk : 0.025f);
                 if (level > p.y && Physics.Raycast(p, Vector3.up, out var roof, level - p.y,
                         Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                     level = Mathf.Max(p.y, roof.point.y - 0.06f);
@@ -112,6 +114,14 @@ namespace Zeldexile.World
             p.y = Mathf.MoveTowards(p.y, height, 0.5f * (_speed + speed) * dt);
             _speed = speed;
             transform.position = p;
+            if (_afloat > 0f && transform.childCount != 0)
+            {
+                var art = transform.GetChild(0);
+                var rest = art.localPosition;
+                rest.y = Mathf.MoveTowards(rest.y, wet ? _afloat : 0f, 0.4f * dt);
+                art.localPosition = rest;
+                if (rest.y != (wet ? _afloat : 0f)) return;
+            }
             if (p.y != height) return;
             if (!wet && _weapon != null && _weapon.Weapon != null && transform.childCount != 0)
                 DroppedGear.Land(transform.GetChild(0), _weapon.Weapon.Class);

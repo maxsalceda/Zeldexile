@@ -20,7 +20,8 @@ namespace Zeldexile.World.Village
             ("Ponte", 529f, 567f, 52f, 52f),
             ("Passo", 96f, 598f, 46f, 46f),
             ("Barqueiros", 644f, 268f, 52f, 94f),
-            ("Fazenda", 800f, 213f, 76f, 150f)
+            ("Fazenda", 800f, 213f, 76f, 150f),
+            ("Acampamento", 515.5f, 126f, 51f, 40f)
         };
 
         internal const float Radius = 0.22f, Tall = 1.6f;
@@ -101,16 +102,23 @@ namespace Zeldexile.World.Village
             }
             Skip(_world.Player);
             // The relief of the roads is a hand high: feet find it by themselves, and the way is the same without it.
-            var beds = GameObject.Find(Region.PathRibbonBuilder.Beds);
-            if (beds != null) Skip(beds.transform);
+            var beds = _world.Root.Find("Trilhas/" + Region.PathRibbonBuilder.Beds);
+            if (beds != null) Skip(beds);
             foreach (var house in _world.Houses) if (house.Door != null) Skip(house.Door.Leaf);
             foreach (var enemy in Combat.EnemyBrain.Active) if (enemy != null && box.Contains(enemy.transform.position)) Skip(enemy);
+            if (CorralHerd.Current != null) foreach (var cow in CorralHerd.Current.Cows) Skip(cow.Body);
+            // The dog lies under his awning, too low for people.
+            if (CampDog.Current != null) Skip(CampDog.Current.Roof);
             var sources = new List<NavMeshBuildSource>();
             NavMeshBuilder.CollectSources(box, ~(1 << 2), NavMeshCollectGeometry.PhysicsColliders, 0, skip, sources);
             // Barrels and crates are walked around where they were left, wherever they end up.
             foreach (var prop in Region.LooseProp.All)
                 if (box.Intersects(prop.Home))
                     sources.Add(new NavMeshBuildSource { shape = NavMeshBuildSourceShape.Box, transform = Matrix4x4.Translate(prop.Home.center), size = prop.Home.size, area = 1 });
+            // Nobody steps on the offering of the crossroads, there or not at this hour.
+            var offering = Region.NightOffering.Current;
+            if (offering != null && box.Intersects(offering.Home))
+                sources.Add(new NavMeshBuildSource { shape = NavMeshBuildSourceShape.Box, transform = Matrix4x4.Translate(offering.Home.center), size = offering.Home.size, area = 1 });
             // Nobody takes the short way through the lake; the boards of the pier stand above it.
             sources.Add(new NavMeshBuildSource
             {
@@ -128,8 +136,12 @@ namespace Zeldexile.World.Village
             if (_settings.agentTypeID != 0) NavMesh.RemoveSettings(_settings.agentTypeID);
         }
 
+        /// <summary>For the tests: as in the first moments of a journey, before there are paths.</summary>
+        internal bool Blind;
+
         internal bool ReadyAt(Vector3 p)
         {
+            if (Blind) return false;
             foreach (var ground in _grounds) if (ground.Ready && ground.Box.Contains(p)) return true;
             return false;
         }
@@ -146,6 +158,7 @@ namespace Zeldexile.World.Village
         internal bool Nearest(Vector3 p, out Vector3 at, float reach = 1.9f)
         {
             at = p;
+            if (Blind) return false;
             if (NavMesh.SamplePosition(p, out var hit, 0.3f, Filter) && Level(hit.position, p)) { at = hit.position; return true; }
             var best = float.MaxValue;
             for (var r = 0.3f; r <= reach; r += 0.3f)

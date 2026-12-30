@@ -2,6 +2,7 @@ using UnityEngine;
 using Zeldexile.Characters;
 using Zeldexile.Combat;
 using Zeldexile.Domain;
+using Zeldexile.World.Region;
 
 namespace Zeldexile.Gameplay
 {
@@ -11,7 +12,8 @@ namespace Zeldexile.Gameplay
         internal static void Build(RegionWorld world, Transform root)
         {
             if (world.Player == null || world.Data.id != "vale_inicial") return;
-            Spawn(world, root, world.WorldAt(MapinguariFight.HomeU, MapinguariFight.HomeV, 0.05f), MapinguariFight.HomeYaw, world.Player.transform);
+            var guardian = Spawn(world, root, world.WorldAt(MapinguariFight.HomeU, MapinguariFight.HomeV, 0.05f), MapinguariFight.HomeYaw, world.Player.transform);
+            if (StoneSword.Current != null) StoneSword.Current.Guardian = guardian;
         }
 
         internal static EnemyBrain Spawn(RegionWorld world, Transform parent, Vector3 position, float yaw, Transform target)

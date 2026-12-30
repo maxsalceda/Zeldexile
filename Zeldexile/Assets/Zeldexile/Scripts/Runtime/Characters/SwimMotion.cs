@@ -7,7 +7,8 @@ namespace Zeldexile.Characters
     /// crawl. The water anchors the head while the legs rise behind the pelvis.</summary>
     internal sealed class SwimMotion
     {
-        private float _cycle, _pace, _entry, _dash;
+        // The crawl, from treading (0) to swimming (1), and how much of a hurry it shows at the fastest stroke.
+        private float _cycle, _pace, _entry, _hurry;
         // Underwater: how much of the dive pose shows, the slope of the path, speed and hurry, and the lean into a turn.
         private float _dive, _slope, _glide, _rush, _bank, _pull;
         private bool _posing;
@@ -57,7 +58,7 @@ namespace Zeldexile.Characters
         {
             if (!swimming)
             {
-                _entry = _pace = _dash = _dive = 0f;
+                _entry = _pace = _hurry = _dive = 0f;
                 _posing = false;
                 return;
             }
@@ -120,23 +121,26 @@ namespace Zeldexile.Characters
             };
         }
 
-        public CharacterAnimator.Pose Pose(float speed, float dt, float dash)
+        public CharacterAnimator.Pose Pose(float speed, float dt)
         {
-            var pose = Surface(speed, dt, dash);
+            var pose = Surface(speed, dt);
             return _dive <= 0f ? pose : CharacterAnimator.Mix(pose, DivePose(), Mathf.SmoothStep(0f, 1f, _dive));
         }
 
-        private CharacterAnimator.Pose Surface(float speed, float dt, float dash)
+        private CharacterAnimator.Pose Surface(float speed, float dt)
         {
             _entry = Mathf.Min(1f, _entry + dt * 4.5f);
-            _pace = Mathf.Lerp(_pace, Mathf.SmoothStep(0f, 1f, speed / 1.85f), 1f - Mathf.Exp(-6.4f * dt));
-            _dash = dash;
-            _cycle = Mathf.Repeat(_cycle + dt * (0.51f + 0.29f * _pace + 0.11f * speed) * (1f - dash * 0.55f), 1f);
+            _pace = Mathf.Lerp(_pace, Mathf.SmoothStep(0f, 1f, speed / 1.35f), 1f - Mathf.Exp(-6.4f * dt));
+            _hurry = Mathf.Lerp(_hurry, Mathf.InverseLerp(Domain.SwimRules.BriskSpeed, Domain.SwimRules.FastSpeed, speed), 1f - Mathf.Exp(-5f * dt));
+            // Long calm strokes when slow; past the brisk stroke he pulls harder rather than much quicker.
+            var strokes = 0.24f + 0.343f * Mathf.Min(speed, Domain.SwimRules.BriskSpeed) + 0.17f * Mathf.Max(0f, speed - Domain.SwimRules.BriskSpeed);
+            _cycle = Mathf.Repeat(_cycle + dt * Mathf.Lerp(0.51f, strokes, _pace), 1f);
             var phase = _cycle * 2f * Mathf.PI;
-            var roll = Mathf.Sin(phase) * _pace * (1f - dash);
+            var roll = Mathf.Sin(phase) * _pace;
             var kick = Mathf.Sin(phase * 3f) * _pace + Mathf.Sin(phase) * (1f - _pace);
+            var beat = 16f + 7f * _hurry;
             var bend = Mathf.Sin(phase * 3f - 1.1f) * _pace + Mathf.Sin(phase - 1.6f) * (1f - _pace);
-            var forward = Mathf.Lerp(13f, 75f, _pace);
+            var forward = Mathf.Lerp(13f, 75f + 6f * _hurry, _pace);
             // With the body horizontal, local Y turns the shoulders about the spine.
             return new CharacterAnimator.Pose
             {
@@ -149,8 +153,8 @@ namespace Zeldexile.Characters
                 ElbowR = Quaternion.Euler(-32f, 0, 0),
                 FingersL = Quaternion.Euler(-11f, 0, 0),
                 FingersR = Quaternion.Euler(-11f, 0, 0),
-                LegL = Quaternion.Euler(Mathf.Lerp(-41f, -7f, _pace) + kick * 16f, 0, Mathf.Lerp(-18f, -3f, _pace)),
-                LegR = Quaternion.Euler(Mathf.Lerp(-41f, -7f, _pace) - kick * 16f, 0, Mathf.Lerp(18f, 3f, _pace)),
+                LegL = Quaternion.Euler(Mathf.Lerp(-41f, -7f, _pace) + kick * beat, 0, Mathf.Lerp(-18f, -3f, _pace)),
+                LegR = Quaternion.Euler(Mathf.Lerp(-41f, -7f, _pace) - kick * beat, 0, Mathf.Lerp(18f, 3f, _pace)),
                 KneeL = Quaternion.Euler(Mathf.Lerp(46f, 9f, _pace) + Mathf.Max(0, bend) * 24f, 0, 0),
                 KneeR = Quaternion.Euler(Mathf.Lerp(46f, 9f, _pace) + Mathf.Max(0, -bend) * 24f, 0, 0),
                 AnkleL = Quaternion.Euler(42f + 9f * kick, 0, 0),
@@ -166,7 +170,7 @@ namespace Zeldexile.Characters
             var a = _cycle * 2f * Mathf.PI;
             var waterY = water != null ? water.HeightAt(rig.Head.position) : root.position.y + 1.4f;
             var chin = Mathf.Lerp(0.098f + Mathf.Sin(a) * 0.023f, 0.068f + Mathf.Cos(2f * a) * 0.018f, _pace);
-            var lift = waterY + chin * rig.Body.Head - _dash * 0.047f - rig.Head.position.y;
+            var lift = waterY + chin * rig.Body.Head - rig.Head.position.y;
             var under = Mathf.SmoothStep(0f, 1f, _dive);
             rig.Hips.position += Vector3.up * lift * depthWeight * (1f - under) * Mathf.SmoothStep(0f, 1f, _entry * 1.7f);
             if (rig.ArmL == null || rig.ArmR == null || rig.ElbowL == null || rig.ElbowR == null ||
@@ -189,12 +193,11 @@ namespace Zeldexile.Characters
             var scull = new Vector3(0.33f + Mathf.Cos(a) * 0.11f, -0.105f + Mathf.Sin(a * 2f) * 0.046f,
                                     0.192f + Mathf.Sin(a) * 0.145f);
             var reach = Vector3.Lerp(scull, Curve(phase), _pace);
-            reach = Vector3.Lerp(reach, new Vector3(-0.072f, -0.026f, 0.60f), _dash);
             reach.x *= side;
             var goal = arm.position + root.TransformDirection(reach * size);
             var pole = root.TransformDirection(new Vector3(side * 0.78f, Mathf.Lerp(-0.52f, 0.83f, _pace), -0.33f));
             var pitch = Mathf.Lerp(-69f, -26f - 47f * Mathf.Cos(a), _pace);
-            var hand = root.rotation * Quaternion.Euler(Mathf.Lerp(pitch, -86f, _dash), side * (1f - _dash) * 14f, side * 10f);
+            var hand = root.rotation * Quaternion.Euler(pitch, side * 14f, side * 10f);
             if (_dive > 0f)
             {
                 // Both arms pull together, along the body rather than along the horizon.

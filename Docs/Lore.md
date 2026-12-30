@@ -2,7 +2,7 @@
 
 > Primeira versão da história do jogo. Tudo aqui é próprio: nomes, povos, vilão e acontecimentos.
 > A lore foi escrita para **explicar os sistemas que o jogo já tem** (Lua de Sangue, armas que quebram, orbes,
-> estátuas, runas, tiers de inimigo) e usa os lugares que já existem no Vale dos Pomares e na ilha.
+> estátuas, tiers de inimigo) e usa os lugares que já existem no Vale dos Pomares e na ilha.
 > O que ainda é proposta está marcado em [Em aberto](#13-em-aberto).
 
 ## 1. A história em um parágrafo
@@ -42,7 +42,7 @@ Enquanto o sino tocava, o tempo andava. Coisas nasciam, envelheciam e acabavam.
 | 16 a 14 anos atrás | Metuktire se tranca no Zênite e procura no céu um jeito de trazê-la de volta. **Maren**, Guardiã-mor da Aurora e amiga dele desde a infância, tenta dissuadi-lo e falha. |
 | 14 anos atrás, a **Noite da Rapyta** | Metuktire inscreve na lua tudo o que vive em Tekoa e manda calar os sinos. Maren, que viu o rito chegar, manda o filho de cinco anos para a Ilha da Aurora com o velho faroleiro Bastião e fica para tocar o sino uma última vez. Ela morre no alto da Mesa Norte. A lua fica vermelha pela primeira vez. |
 | 14 anos até hoje | A cada cinco noites tudo o que morreu volta. Lira voltou, e a cada lua lembra menos. O exército de Metuktire, o primeiro a ser contado, virou os **Cascudos**. As armas, as pontes e as pessoas se gastam. Metuktire passa a ser chamado de **o Eclipsado**. |
-| Hoje | Bastião morre de velhice na ilha e **não volta**. É a prova de que fora da conta a morte ainda é de verdade. Kaya, com dezenove anos, enterra o mestre, recebe o bracelete das runas e atravessa o mar. O jogo começa. |
+| Hoje | Bastião morre de velhice na ilha e **não volta**. É a prova de que fora da conta a morte ainda é de verdade. Kaya, com dezenove anos, enterra o mestre, recebe o bracelete de Maren e atravessa o mar. O jogo começa. |
 
 ## 4. Quem o jogador escolhe: Kaya ou Anahí, o exzel
 
@@ -55,9 +55,10 @@ Onde este documento diz Kaya, leia quem foi escolhido.
 
 - **Quem é:** dezenove anos, criança de Maren, criada por Bastião. Não conheceu o pai. Chega ao continente com a roupa da ilha.
   - **Kaya:** pele morena, cabelo castanho-escuro ondulado, olhos âmbar. Camisa de linho, calça de algodão de barra dobrada e
-    alpercatas de couro. Calado, curioso e teimoso.
+    alpercatas de couro. Calado, curioso e teimoso. Porte de guerreiro: másculo, confiante, de base larga e peito aberto.
   - **Anahí:** pele clara, olhos violeta, cabelo preto de brilho violeta até o quadril, com duas mechas longas à frente dos ombros.
     Camisa de linho cru, calça vermelho-tijolo (a cor da flor da corticeira) e chinelas de couro. Firme, atenta e de pavio curto.
+    Porte feminino, sensual e delicado: gestos macios, o peso numa perna só, passo leve. (O porte dos dois é decisão do dono, 27/12/2026.)
 - **Como cresceu:** na Ilha da Aurora, um rochedo com um farol, uma estátua da Guardiã e uma horta. Bastião lhe
   ensinou a escalar, nadar, cozinhar, planar com a asa de lona do farol e lutar com espada e escudo. Nunca
   contou a história inteira: dizia apenas que o continente "não estava pronto".
@@ -113,12 +114,12 @@ Cada sistema do GDD tem uma razão no mundo. Nenhuma regra muda; só ganha causa
 | **Espada lendária que não quebra** (a "âncora") | A **Âncora**, lâmina da Ordem forjada antes da Rapyta. Prende as coisas no tempo: dano dobrado contra ferrugem lunar, e o que ela encerra não volta. Cansa e descansa, como o dono. |
 | **Orbes Espirituais e Provas** | Orbes são alvoradas guardadas em vidro pela Ordem. As Provas são os cofres, e os **Vigias** são as máquinas que só entregam o orbe a quem passa no teste. |
 | **Estátua troca 4 orbes por coração ou fôlego** | Quatro alvoradas fazem um dia inteiro. A Guardiã devolve ao exzel um dia de vida que a lua não controla. |
-| **Quatro runas desde o início** (Brasa, Geada, Faísca, Lufada) | As quatro estações do céu de Tekoa, gravadas no **bracelete de Maren**. Bastião o entrega no leito de morte. Não existe quinta estação, então não existe quinta runa. |
+| **O herói não tem magia própria** | O **bracelete de Maren**, com as quatro estações do céu de Tekoa gravadas, é lembrança e pista, não arma. Bastião o entrega no leito de morte. Magia mora no que se veste e no que o mundo guarda. |
 | **Inimigos dormem à noite** | Os contados obedecem ao calendário antigo: a noite ainda é a hora de parar. Na Lua de Sangue, ninguém dorme. |
 | **Não existe cura comprável; cozinhar cura** | Remédio contado não cura quem está fora da conta. Só o que o exzel colhe e prepara com as próprias mãos vale para ele. |
 | **Escolher Kaya ou Anahí** | A criança do barco de Bastião. A Rapyta deixou uma pessoa de fora, e o jogador diz quem ela é. Nenhuma regra, golpe ou missão muda com a escolha. |
 | **Crítico garantido ao cozinhar na Lua de Sangue** | Naquela hora a lua está despejando vida no mundo, e a panela pega um pouco. |
-| **Famílias de inimigos** | Goblins do Mato: gente miúda da mata que veste o que a mata solta. A ferrugem da lua entrou pelo braço de quem foi contado e vai subindo. Bugios Ruivos: os macacos do bosque, que roncavam ao amanhecer para marcar território; contados, roncam para avisar a mata inteira de quem está fora da conta. Gelecas do Aguapé: água da margem que o sol junta em volta de uma semente de aguapé; como a lua não conta o que é só água, de noite elas escorrem de volta para o chão e de manhã brotam de novo. Grudam em quem passa para beber um pouco de vida, que é a única coisa que lhes falta para durar. Cascudos: o exército de Metuktire, reduzido à casca. Brutamontes: os carregadores e ferreiros do exército. Lagartões: bichos das terras quentes que prosperam no tempo parado. Gigantes: mais velhos que os Antigos, acordados pela lua vermelha. Golens e Sentinelas: máquinas de Quíron. Mapinguari: o gigante de um olho só que guarda o alto da Mesa Norte. As Guardiãs talharam para ele elmo, colete, espada e escudo na pedra da própria mesa; quando os sinos calaram, ninguém mais o rendeu no posto. Não deixa ninguém ficar na mesa. |
+| **Famílias de inimigos** | Goblins do Mato: gente miúda da mata que veste o que a mata solta. A ferrugem da lua entrou pelo braço de quem foi contado e vai subindo. Bugios Ruivos: os macacos do bosque, que roncavam ao amanhecer para marcar território; contados, roncam para avisar a mata inteira de quem está fora da conta. Gelecas do Aguapé: água da margem que o sol junta em volta de uma semente de aguapé; como a lua não conta o que é só água, de noite elas escorrem de volta para o chão e de manhã brotam de novo. Grudam em quem passa para beber um pouco de vida, que é a única coisa que lhes falta para durar. Flamirubus: os flamingos que vinham de longe passar o verão no lago. Os contados pela lua não puderam mais partir; com fome, aprenderam com os urubus a viver do que cai, e a cara deles mudou. De noite fogem da luz da lua; de manhã voltam para a mesma margem. Trolls da Lapa: gente grande e antiga do fundo da rocha, de pele cor de pedra, onde o musgo e o cristal pegam como pegam na parede da gruta. A lua não entra na lapa, mas a conta entrou: desde a Rapyta os dois guardam o fogo da toca sem lembrar para quem, e levantam o porrete para qualquer um que esteja fora da conta. Dormem sentados porque quem guarda um fogo não se deita. Cascudos: o exército de Metuktire, reduzido à casca. Brutamontes: os carregadores e ferreiros do exército. Lagartões: bichos das terras quentes que prosperam no tempo parado. Gigantes: mais velhos que os Antigos, acordados pela lua vermelha. Golens e Sentinelas: máquinas de Quíron. Mapinguari: o gigante de um olho só que guarda o alto da Mesa Norte. As Guardiãs talharam para ele elmo, colete, espada e escudo na pedra da própria mesa; quando os sinos calaram, ninguém mais o rendeu no posto. Não deixa ninguém ficar na mesa. |
 
 ## 7. Personagens
 
@@ -130,6 +131,13 @@ Cada sistema do GDD tem uma razão no mundo. Nenhuma regra muda; só ganha causa
 | **Metuktire, o Eclipsado** | Vilão | Fortaleza do Zênite |
 | **Lira** | Filha de Metuktire. Criança contada que repete o mesmo dia. Não é inimiga. Brinca com Kaya sem saber quem ele é | Jardins do Zênite; antes disso, em Ecos |
 | **Hesna, Quíron, Dalva** | Os Três Fiéis | Um em cada Ponteiro |
+| **Matinta** | Feiticeira das poções. Dorme de madrugada, mexe um caldeirão que segura o sonho de quem dorme e desconversa quando perguntam se vira pássaro | Pouso da Lua Mansa |
+| **Pai Justino** | Ancião negro, guardião das histórias. Fuma cachimbo num toco junto ao fogo; guarda a memória dos mais velhos, do cativeiro e de quem saiu dele em pé | Pouso da Lua Mansa |
+| **Carmem** | Negociante de preciosidades, de leque e saia rodada. Pesa ouro e gente com o mesmo olhar | Pouso da Lua Mansa |
+| **Jorge** | Ferreiro e guerreiro. Guarda o pouso com a espada nas costas e diz que ferro tem memória | Pouso da Lua Mansa |
+| **Cosme** | O menino do pirulito, que vigia as frutas e come metade | Pouso da Lua Mansa |
+| **Rosalino** | Boiadeiro. Parou com quatro cabeças de gado e o cavalo Sete-Estrelo onde achou pasto e gente boa; anota tudo num caderninho | Pouso da Lua Mansa, no curral ao lado da tenda do herói |
+| **Chiquinha** | Trançadeira. Mulher negra de uns 45 anos, alta, de riso fácil; trabalha falando e cantarola sozinha. A coroa de tranças é a vitrine dela. Tudo o que trança se desfaz na Lua de Sangue, e de manhã ela recomeça; esquece rosto, nunca cabelo | Pouso da Lua Mansa, na tenda de listras ao lado da tenda do herói |
 | **Vó Jurema** | Pomareira mais velha do vale. Lembra de menos a cada lua e anota tudo em tiras de pano amarradas nas laranjeiras. É quem dá a Kaya a palavra *exzel* | Vale dos Pomares, pomar meridional |
 | **Tico** | Menino que nasceu depois da Rapyta. A lua não o conhece direito; ele ainda cresce. Esconde os guizos pelo mundo | Aparece em vários lugares |
 | **Dona Zefa** | Doceira da Taberna do Tacho. Faz o mesmo tacho todos os dias e às vezes desconfia disso | Vila dos Pomareiros |
@@ -139,7 +147,7 @@ Cada sistema do GDD tem uma razão no mundo. Nenhuma regra muda; só ganha causa
 | **Mestre Raimundo** | Barqueiro. O batelão dele, *Benedita*, está no fundo do Lago Espelho | Trapiche |
 | **Halina** | Dona da fazenda do sudeste. Reparou que as laranjas do vale nunca estragam | Casão da Fazenda |
 | **Tião, Cida, Seu Inácio, Rosa, Nonato, Zulmira, Benedita, Firmino** | Pomareiros, hortelão, ajudantes, viajante, redeira e peão: a gente do vale | Vila, tabernas, trapiche e fazenda |
-| **A Árvore Anciã** | Araucária milenar com um rosto no tronco. Mais velha que a conta, não foi inscrita. Não fala; responde com vento | Vale dos Pomares |
+| **A Árvore Anciã** | Araucária milenar de copa em guarda-chuva. Mais velha que a conta, não foi inscrita. Não fala; responde com vento | Vale dos Pomares |
 
 ## 8. Objetivo e estrutura do jogo
 
@@ -147,7 +155,7 @@ A estrutura respeita os pilares: a história é opcional, pode ser descoberta em
 ir direto ao fim.
 
 1. **Prólogo, Ilha da Aurora** (área inicial, a ilha de protótipo). Kaya enterra Bastião, recebe o bracelete
-   com as quatro runas, reza na estátua da Guardiã, aprende o mundo sem tutorial e sai planando do alto da
+   de Maren, reza na estátua da Guardiã, aprende o mundo sem tutorial e sai planando do alto da
    Mesa Alta com a asa do farol.
 2. **Chegada, Vale dos Pomares.** Acampamento da Entrada. O vale parece intacto, e é por isso que assusta: as
    frutas nunca passam do ponto e os pomareiros repetem as mesmas frases. Aqui o jogador vê a primeira Lua de
@@ -170,6 +178,7 @@ ir direto ao fim.
 | Região | Pressão do mundo | Povo | Como a Rapyta a afetou |
 |---|---|---|---|
 | **Vale dos Pomares** (existe) | nenhuma; região de entrada | Pomareiros | Fartura que não acaba e memória que some |
+| **Mata da Juçara** (existe) | chuva e mata fechada; proposta | ninguém mora lá ainda; ranchos de barqueiros na praia | Mata que não perde folha e praia que nunca muda. Fica ao sul do vale, do outro lado da Serra da Quebra-Cangalha |
 | **Serra das Penas** | frio | Alteiros, criadores de aves e tecelões de pena | A neve não derrete mais; os mortos da montanha voltam e sobem de novo |
 | **Ermo de Âmbar** | calor | Caravaneiros do sal | O Ponteiro de Hesna; quartéis onde o exército marcha em círculo |
 | **Forja Adormecida** | fogo | Fundidores | O Ponteiro de Quíron; a oficina das Sentinelas |
@@ -180,7 +189,7 @@ A Fortaleza do Zênite fica no centro, visível de todas as regiões.
 ## 10. Como a história é contada
 
 - **Nunca por cena obrigatória** no meio da exploração. Tudo é encontrado.
-- **Ecos:** nas ruínas da Ordem há sinos rachados. Bater num deles (com arma, flecha ou runa) faz o lugar
+- **Ecos:** nas ruínas da Ordem há sinos rachados. Bater num deles (com arma ou flecha) faz o lugar
   repetir por alguns segundos o que aconteceu ali na Noite da Rapyta, em silhuetas de luz âmbar. São as
   memórias do jogo, sem ordem fixa. O Astrolábio do Vigia e o alto da Mesa Norte guardam os dois primeiros.
 - **Tiras de pano** amarradas em árvores e pontes: recados que os contados deixam para si mesmos antes de
@@ -220,29 +229,42 @@ que homenageia algo real fica registrado aqui com o motivo, para ninguém trocá
 | **Árvore Anciã** | Marco do Vale dos Pomares | É uma **araucária** (*Araucaria angustifolia*, o pinheiro-do-paraná), árvore da América do Sul, típica do sul do Brasil | A árvore mais antiga do vale é uma espécie nativa |
 | **Goblin do Mato** | A primeira criatura que o jogador enfrenta | *Mato* é a palavra brasileira para a mata. O capacete é um **ouriço de castanha-do-pará** (*Bertholletia excelsa*), com uma muda brotando, e a ombreira é uma **pinha de araucária** | Trazer uma criatura da fantasia europeia para a mata brasileira pelas plantas que ela veste, sem usar máscara, pintura ou adorno de povos indígenas |
 | **Ouriço de castanha** | Material que o Goblin do Mato deixa cair | O fruto da castanheira, que se chama ouriço e guarda as castanhas | É o próprio capacete da criatura |
-| **Bugio Ruivo** | A segunda criatura do bosque: o vigia que ronca, arremessa pinhas e bate com os braços compridos | O **bugio-ruivo** (*Alouatta guariba*), macaco da Mata Atlântica do Sul e Sudeste. O ronco dele se ouve a quilômetros e é assim que os bandos marcam território ao amanhecer | Dar ao bosque um bicho brasileiro cuja marca real (o ronco) vira mecânica: ele chama todas as criaturas em volta |
+| **Bugio Ruivo** | A segunda criatura do bosque: o vigia que ronca, rebate pinhas e luta com um bastão de raiz de araucária, treinando todo dia nas clareiras da mata | O **bugio-ruivo** (*Alouatta guariba*), macaco da Mata Atlântica do Sul e Sudeste. O ronco dele se ouve a quilômetros e é assim que os bandos marcam território ao amanhecer | Dar ao bosque um bicho brasileiro cuja marca real (o ronco) vira mecânica: ele chama todas as criaturas em volta |
 | **Pinha de araucária** | O que o Bugio Ruivo arremessa e deixa cair | A pinha da araucária, que guarda os pinhões e cai das copas no outono do Sul | O bosque do vale é de araucárias: a munição do bugio é o que a mata dá |
 | **Geleca do Aguapé** | A criatura das margens de lagos e rios: um corpo de gel verde-azulado, translúcido, que só aparece de dia | *Geleca* é como se chama no Brasil a massa mole de brincar (o "slime"). O **aguapé** (*Eichhornia crassipes*, nome tupi) é a planta que boia nas margens de lagos e rios brasileiros, de flor lilás | Trazer o slime da fantasia para a beira d'água brasileira: a palavra é a que as crianças daqui usam, e a planta é a que cobre os remansos |
 | **Gota de geleca** | Material que a Geleca do Aguapé deixa cair | A palavra brasileira *geleca* | É o próprio corpo da criatura |
 | **Flor de aguapé** | Material que a Geleca do Aguapé às vezes deixa cair; é a semente lilás que se vê boiando dentro do gel | A flor lilás do aguapé | A geleca se forma em volta de uma semente de aguapé: a planta da margem é o coração dela |
 | **Andirá-lume** | O morcego pequeno que caça em bando nas cavernas e, à noite, no vale | **Andirá** é "morcego" em tupi, e **lume** é luz, fogo | Bicho noturno da mata brasileira, com a luz azul na folha do focinho e nas veias da asa |
+| **Flamirubu** | A ave das margens: corpo de flamingo, cara enrugada e penas roxas de urubu, bico em gancho. Vive em bandos e bica quem chega perto, só de dia | Junta **flamingo** e **urubu** (do tupi *uru'wu*), nome e desenho dados pelo dono do projeto. Flamingos passam pelas lagoas do Rio Grande do Sul, e o urubu é das aves mais conhecidas do Brasil | Dar às margens do vale uma ave que qualquer brasileiro reconhece nas duas metades |
+| **Dormideira-brava** | A planta carnívora dos cantos úmidos do vale: morde quem chega muito perto e se encolhe quando apanha | A **dormideira** (*Mimosa pudica*), a plantinha de beira de caminho que fecha as folhas quando alguém encosta, e que toda criança brasileira já cutucou. *Brava* é como se chama aqui a planta que faz mal, como a mandioca-brava. O orvalho na boca é o das **dróseras**, carnívoras nativas do Brasil | O nome já ensina a regra: mexeu com ela, ela se fecha |
+| **Pena de flamirubu e bico de gancho** | Materiais que o Flamirubu deixa cair | O próprio corpo da criatura: a pena rosa de ponta roxa e o bico preto na ponta | Reconhecer de quem veio |
+| **Troll da Lapa** | Os dois grandalhões de porrete que guardam o fogo da toca, dentro da Lapa da Mãe-d'Água | *Troll* é a criatura das histórias nórdicas, que mora na rocha e debaixo da terra. **Lapa** é como se chama no Brasil a gruta, a laje de pedra que faz abrigo (Lapa da Mãe-d'Água, Bom Jesus da Lapa, as lapas de Lagoa Santa). O cristal cravado no ombro e no porrete é o quartzo das grutas. Nas costas, em ocre já gasto, eles trazem a espiral e as águas pintadas na parede da galeria, as mesmas que o herói vê ao entrar | Trazer uma criatura da fantasia europeia para dentro de uma gruta brasileira, como o goblin foi para a mata: o nome diz onde ela mora |
+| **Presa de troll** | Material que o Troll da Lapa deixa cair | O próprio corpo da criatura: as duas presas que saem do queixo | Reconhecer de quem veio |
 | **Mapinguari** | O chefe escondido no alto da Mesa Norte: ciclope lento e fortíssimo, de elmo, colete, espada e escudo de pedra, que solta pelo olho um raio vermelho dividido como a luz num prisma | O **mapinguari**, gigante das histórias contadas na Amazônia por seringueiros e ribeirinhos, muitas vezes descrito com **um olho só** | O ciclope pedido para a Mesa Norte já existe no folclore brasileiro. A armadura é de cavaleiro de pedra, inventada para o jogo: não copia traje nem símbolo de nenhum povo |
+| **Jura de Guaraci** | A espada única de duas mãos, de lâmina branca com chamas douradas, fincada na pedra atrás do Mapinguari | **Guaraci**, o sol na língua tupi (*Kûarasy*), a quem as histórias dão a criação dos seres vivos. "Jura" porque o guardião jurou ao sol que ela só sairia dali depois dele | O modelo se chama "Sunfire Oathblade", lâmina do juramento do fogo do sol: o nome traduz a ideia para cá, e liga a espada ao Guardião do Sol, título do Mapinguari |
 | **Barba-de-velho** | Material que o Bugio Ruivo deixa cair; é a capa cinza-esverdeada que ele veste | A **barba-de-velho** (*Tillandsia usneoides*), planta que pende dos galhos em cortinas na mata do Sul | Seguir a regra das criaturas do bosque: vestem o que a mata solta |
 | **Couro de vaqueiro** | Conjunto de chapéu, gibão e perneira que as criaturas deixam cair | A roupa de couro do vaqueiro da caatinga, no sertão do Nordeste, feita para atravessar a mata de espinhos | Dar ao equipamento comum uma roupa de trabalho brasileira |
+| **Traje da Corticeira** | Conjunto de cinco peças: diadema, corpete, saia, luvas e botas na Anahí; testeira, colete, casaca, luvas e botas no Kaya; o primeiro escondido no mapa, com pétalas vermelhas por única pista | A flor da **corticeira-do-banhado** (*Erythrina crista-galli*), a mesma da lenda de Anahí: as pétalas carmim viram saia, ombreira e joelheiras | É a flor que dá nome à heroína; a roupa conta a lenda dela sem uma palavra |
+| **Traje do Jacarandá** | Conjunto de cinco peças. Anahí: chapéu de bruxa, corpete, saia curta com fenda, luvas e sandálias de salto. Kaya: chapéu de mago, gibão com manto curto, casaco comprido, luvas sem dedos e botas altas | A flor lilás do **jacarandá-mimoso** (*Jacaranda mimosifolia*), que cobre de roxo as ruas de Porto Alegre na primavera, com luas e estrelas no azul da noite | O dono pediu uma bruxa em tons de azul e roxo; o jacarandá já floresce no vale e dá essas duas cores |
 | **Luvas de couro e botina** | Luvas sem dedos e botina de elástico do Couro de vaqueiro | A luva do vaqueiro da caatinga, que protege o dorso da mão e deixa os dedos livres para a rédea e o laço, e a botina de trabalho do interior do Brasil | Completar a roupa de couro com o que se usa junto dela |
 | **Nomes dos atributos** (da Onça, do Gavião, do Jatobá, do Tatu, da Sucuri, do Vaga-lume, da Mãe-d'água, do Boitatá, do Beija-flor, da Ema, do Calango, da Ariranha) | Completam o nome do item que cai: "Gibão de couro do Tatu" | Bichos, uma árvore e duas figuras do folclore do Brasil, cada um ligado ao que o atributo faz: a onça ataca, o tatu defende, o calango escala, a ariranha nada, o boitatá é fogo | O jogador aprende o atributo pelo bicho |
-| **Qualidades dos itens mágicos** (feroz, robusto, reforçado, enluarado, ardente, certeiro) e **do Ipê** | O prefixo que vem antes do bicho: "Arco real certeiro do Gavião"; *do Ipê* é o item que desgasta devagar | O **ipê** (*Handroanthus*), de madeira das mais duras do Brasil. *Enluarado* lembra que a mana e a ferrugem vêm da lua | Dizer o que o item faz antes de ler o número |
-| **Língua do Boitatá** | Espada única que põe fogo | O **boitatá**, a cobra de fogo que protege os campos, registrada por José de Anchieta em 1560 | É fogo que anda |
-| **Fome do Corpo-Seco** | Montante único que devolve vida a cada golpe | O **corpo-seco**, o morto que a terra recusou, das histórias do interior de São Paulo, Minas e Paraná | Um morto que ainda tem fome |
-| **Três-Marias** | Arco único de três flechas | Como se chamam no Brasil as três estrelas do Cinturão de Órion | Três irmãs, três flechas |
-| **Casco do Tatu-canastra** | Escudo único que devolve o golpe | O **tatu-canastra** (*Priodontes maximus*), o maior tatu do mundo, do Cerrado e da Amazônia | O bicho que é o próprio escudo |
-| **Carapuça do Saci** | Capuz único das runas | O **saci**, cuja carapuça dá poder a quem a pega | A magia dele mora na carapuça |
+| **Qualidades dos itens mágicos** (feroz, robusto, reforçado, enluarado, ardente, certeiro) e **do Ipê** | O prefixo que vem antes do bicho: "Arco certeiro do Gavião"; *do Ipê* é o item que desgasta devagar | O **ipê** (*Handroanthus*), de madeira das mais duras do Brasil. *Enluarado* lembra que a mana e a ferrugem vêm da lua | Dizer o que o item faz antes de ler o número |
+| **Língua do Boitatá** | Espada única que põe fogo (fora do jogo até ter modelo) | O **boitatá**, a cobra de fogo que protege os campos, registrada por José de Anchieta em 1560 | É fogo que anda |
+| **Fome do Corpo-Seco** | Montante único que devolve vida a cada golpe (fora do jogo até ter modelo) | O **corpo-seco**, o morto que a terra recusou, das histórias do interior de São Paulo, Minas e Paraná | Um morto que ainda tem fome |
+| **Três-Marias** | Arco único de três flechas (fora do jogo até ter modelo) | Como se chamam no Brasil as três estrelas do Cinturão de Órion | Três irmãs, três flechas |
+| **Casco do Tatu-canastra** | Escudo único que devolve o golpe (fora do jogo até ter modelo) | O **tatu-canastra** (*Priodontes maximus*), o maior tatu do mundo, do Cerrado e da Amazônia | O bicho que é o próprio escudo |
+| **Carapuça do Saci** | Capuz único que apressa o passo (fora do jogo até ter modelo) | O **saci**, cuja carapuça dá poder a quem a pega | A magia dele mora na carapuça |
 | **Gibão do Vaqueiro Misterioso** | Peitoral único que fica mais forte com pouca vida | O **vaqueiro misterioso**, contado por Câmara Cascudo: chega maltrapilho, vence todos e some | Quanto pior ele parece, mais perigoso é |
 | **Perneira da Mula sem Cabeça** | Calça única de corrida, imune a fogo | A **mula sem cabeça**, que galopa a noite toda com fogo no pescoço | Correr sem cansar e não temer fogo |
 | **Punhos de Besouro** | Luvas únicas para lutar de mãos vazias | **Besouro Mangangá**, capoeirista de Santo Amaro (BA), do começo do século XX, que virou lenda | O maior lutador sem arma das histórias daqui |
 | **Rastro do Curupira** | Botinas únicas silenciosas | O **curupira**, de pés virados para trás, que engana quem segue suas pegadas | Quem persegue ouve e lê errado |
+| **Garrafa do Saci** | Frasco único que dá velocidade a cada gole | O **saci** se prende numa garrafa, com uma cruz riscada na rolha, e obedece a quem o prendeu | Ele paga um favor por gole; a carapuça vermelha está na rolha |
+| **Cabaça de mel e de jenipapo** | Frascos de gole curto | A **cabaça**, fruto seco que serve de cantil no Brasil inteiro; o mel de **jataí**, abelha sem ferrão; e o **jenipapo** (*Genipa americana*), de tinta azul-escura usada na pintura corporal de muitos povos indígenas | O recipiente mais antigo daqui |
+| **Garrafada de raízes e de luar** | Frascos de gole longo | A **garrafada**, remédio de raízes e cascas curtido em garrafa, vendido por raizeiros nas feiras do Norte e do Nordeste | Remédio forte, que age devagar |
+| **Frasco de guaraná** | Frasco de vida e mana | O **guaraná** (*Paullinia cupana*), cultivado pelo povo Sateré-Mawé, na Amazônia | O fruto que dá energia |
+| **Atributos dos frascos** (do Buriti, da Corredeira, do Açude, da Benzedeira, da Nascente, do Guará, do Jabuti) | Completam o nome do frasco: "Cabaça de mel farta da Benzedeira" | A palmeira que dá água e fruto, lugares de água, quem cura com reza e ramo, e dois bichos | Seguir a regra dos outros itens |
 | **Onças da entrada** | O par de estátuas que guarda a estrada de quem chega ao vale | A **onça-pintada** (*Panthera onca*), o maior felino das Américas | No lugar dos leões de pedra das entradas europeias, o bicho que manda na mata daqui |
-| **Moldura do inventário** | As placas de pedra e bronze da tela de itens, com as duas onças da entrada ao lado do peitoral e o sol das Guardiãs nos cantos | Os ganchos encaixados do trançado das bordas vêm das **urnas funerárias marajoaras** (Ilha de Marajó, PA, cerca de 400 a 1400) | As urnas guardavam o que a pessoa levava consigo: é o que um inventário faz |
+| **Moldura do inventário** | O painel escuro com filete de bronze da tela de itens, com a grega sob o título e o sol das Guardiãs atrás do herói | Os ganchos encaixados da grega vêm das **urnas funerárias marajoaras** (Ilha de Marajó, PA, cerca de 400 a 1400) | As urnas guardavam o que a pessoa levava consigo: é o que um inventário faz |
 | **Capivaras de pedra** | Uma família esculpida na praia do Lago Espelho | A **capivara** (*Hydrochoerus hydrochaeris*), o maior roedor do mundo, que vive em bando na beira d'água | Os Antigos esculpiam o bicho no lugar onde ele descansa |
 | **Corujas de pedra** | Marcos nas curvas das estradas | A **coruja-buraqueira** (*Athene cunicularia*), que vigia o campo de pé, de dia, ao lado da toca | Um bicho que fica parado olhando a estrada é um bom marco de estrada |
 | **Bandeirinhas da feira** | O enfeite da Feira dos pomareiros | As bandeirinhas das **festas juninas**, com o recorte em rabo de andorinha | Reconhecer a festa antes de ler qualquer placa |
@@ -257,6 +279,16 @@ que homenageia algo real fica registrado aqui com o motivo, para ninguém trocá
 | **Taberna do Tacho** | A taberna de pedra da Vila dos Pomareiros | O **tacho** de cobre em que se faz doce no fogão a lenha | A primeira parada do jogador é uma cozinha brasileira |
 | **Casões** (da Vó Jurema, dos Pomareiros, dos Barqueiros, da Fazenda) | As casas grandes de madeira do vale | As casas de tábua de araucária com **lambrequim** (o rendado de madeira do beiral), trazidas por imigrantes poloneses e ucranianos ao **Paraná** | O vale é de araucárias: as casas são da madeira e do costume do Sul |
 | **Paiol da Fazenda** | O celeiro do sudeste | *Paiol* é como se chama no Brasil o depósito de milho e feno | A palavra da roça daqui, no lugar de "celeiro" |
+| **Pouso da Lua Mansa** | O acampamento em que a jornada começa | *Pouso* é onde tropeiro e viajante paravam para dormir; *lua mansa* é a lua que não assusta | Num mundo com medo da Lua de Sangue, é o primeiro lugar em que se dorme em paz |
+| **Matinta** | A feiticeira do pouso | A **Matinta Perera**, a mulher que vira pássaro e assobia de noite, das histórias da Amazônia, sobretudo do Pará | A feiticeira do começo é uma figura daqui, e o assobio lá fora pode ser ela |
+| **Pai Justino** | O ancião do toco | Os mais velhos da memória **afro-brasileira** e do tempo do cativeiro, tratados com o respeito de quem chama de pai: cachimbo, algodão claro, chapéu de palha, bengala | Quem abre a história do jogador é a memória de quem resistiu. Ele é uma pessoa, com passado e opinião, não um enfeite |
+| **Carmem** | A negociante da carroça | As mulheres de saia rodada, leque, rosa e ouro das festas e das ruas do Brasil, em vermelho e preto | Dá ao pouso alguém que ri alto, faz preço e não abaixa os olhos |
+| **Jorge** | O ferreiro e guerreiro | **São Jorge**, o santo guerreiro, e o ofício do ferro | Guerreiro e ferreiro na mesma pessoa, com a espada que ele mesmo fez |
+| **Cosme** | O menino das frutas | **São Cosme e Damião** (27 de setembro), dia de dar doce às crianças | O pirulito não é por acaso |
+| **Rosalino** | O boiadeiro do curral | João Guimarães **Rosa**, que em 1952 acompanhou uma boiada pelo sertão de Minas Gerais e anotou tudo num caderno | Um boiadeiro que ouve, guarda e um dia conta. O nome lembra o escritor; ele não é o retrato de ninguém |
+| **Chiquinha** | A trançadeira do pouso | A **maria-chiquinha**, o penteado de duas mechas, e **Chiquinha Gonzaga**, compositora e pianista do Rio de Janeiro, de quem é a marchinha *Ó abre alas* (1899) | O nome já é um penteado, e a marchinha que ela cantarola vem da madrinha do piano. Ela não é o retrato da compositora |
+| **Sete-Estrelo** | O cavalo do Rosalino | **Sete-estrelo**, nome popular das Plêiades no Brasil, usado por quem viaja de noite | Quem anda pelo sertão se guia por elas |
+| **Sereno** | O cachorro do pouso, um Fila Brasileiro | O **fila brasileiro**, raça de guarda e de lida das fazendas do Brasil, e o **sereno**, a umidade fina da noite: "dormir no sereno" é dormir ao relento | Grande, forte e bonachão. Não é de ninguém e é de todos: guarda o fogo de noite e pede graveto de dia |
 | **Vó Jurema** | A pomareira mais velha do vale | A **jurema** (*Mimosa tenuiflora*), árvore do sertão, sagrada para vários povos indígenas do Nordeste e centro do culto da Jurema | Quem guarda a memória do vale tem nome de árvore sagrada |
 | **Tico** | O menino dos guizos | O **tico-tico** (*Zonotrichia capensis*), passarinho comum e ligeiro dos quintais brasileiros | Um menino que aparece em todo lugar e some |
 | **Dona Zefa, Tião, Cida, Damião, Nonato, Benedita** | Gente do vale | Apelidos e nomes populares do Brasil: Josefa, Sebastião, Aparecida, São Cosme e Damião, São Raimundo Nonato, São Benedito | A vila soa como uma vila daqui |
@@ -268,6 +300,41 @@ que homenageia algo real fica registrado aqui com o motivo, para ninguém trocá
 | **Quartzo, ametista e topázio** | Os cristais que iluminam a fossa, o estreito e a nascente | Pedras brasileiras: o quartzo de Minas e Goiás, a **ametista** do Rio Grande do Sul e o **topázio imperial** de Ouro Preto (MG) | A luz do lago vem das pedras da terra |
 | **Olho d'água** | A nascente no fundo norte | Como se chama no Brasil a nascente que brota do chão | O nome já diz o que se vê |
 | **Maritacas, garças, urubus, canários-da-terra** | As aves do vale | Aves comuns do campo e do pomar brasileiros; a borboleta azul do bosque é a **morfo** (*Morpho*) | O céu do vale precisa soar e voar como o daqui |
+| **Ipê-rosa, ipê-amarelo, jacarandá, quaresmeira, flamboyant** | As árvores de flor do vale | Os **ipês** (*Handroanthus*), que perdem as folhas e ficam só flor no inverno seco (o amarelo é a flor nacional); o **jacarandá-mimoso**; a **quaresmeira** (*Pleroma granulosum*), que floresce roxa na Quaresma; e o **flamboyant**, que veio de Madagascar e virou árvore de praça em todo o país | O dono pediu árvores de copa rosa: no Brasil quem faz isso é o ipê |
+| **Paineira, sapucaia, manacá** | Três árvores do vale: a gigante de copa rosa-clara, a de folhas cor de cobre e a pequena de flores de três cores | A **paineira** (*Ceiba speciosa*), de tronco bojudo e flores rosas, cuja paina enchia travesseiros; a **sapucaia** (*Lecythis pisonis*), que na primavera troca as folhas por outras, rosadas; o **manacá-da-serra** (*Pleroma mutabile*), da Mata Atlântica, com flores que abrem brancas e vão ficando rosas e roxas |
+| **Coqueiro, buriti, juçara** | As palmeiras | O **coqueiro** das praias do Nordeste; o **buriti** (*Mauritia flexuosa*) das veredas do Cerrado; a **juçara** (*Euterpe edulis*), a palmeira do palmito da Mata Atlântica, ameaçada de extinção | Cada uma fica onde ficaria: o coqueiro na praia do lago, o buriti na água, a juçara dentro da mata |
+| **Jequitibá, figueira, embaúba, samambaiaçu** | As árvores da mata fechada | O **jequitibá-rosa** (*Cariniana legalis*), gigante da Mata Atlântica; as **figueiras** de raiz em tábua; a **embaúba** (*Cecropia*), de folha prateada, a primeira a nascer em clareira; o **samambaiaçu**, a samambaia de tronco | A mata do vale é uma Mata Atlântica |
+| **Mangueira, cajueiro, jabuticabeira, bananeira, bambu, chorão** | Árvores de quintal, de beira d'água e de praia | A **mangueira** das ruas de Belém; o **cajueiro** do litoral nordestino (*caju* vem do tupi *acaiu*); a **jabuticabeira** (*Plinia cauliflora*), que dá fruto no tronco e só existe no Brasil; a bananeira e o bambu de fundo de quintal; o chorão das beiras de açude | Gente mora neste vale: há árvore plantada perto de casa |
+
+### Armas únicas à espera de modelo
+
+Saíram do jogo em 28/12/2026, a pedido do dono: usavam o modelo da arma comum. Cada uma volta quando tiver o seu, com o mesmo id
+(jornadas antigas o citam) e com o que está aqui. As regras continuam prontas e testadas no jogo (`UniqueItemTests`); falta só o modelo e a
+linha em `Domain/Uniques.cs`.
+
+| Arma | Id | Base | O que faz | O preço | A frase do cartão |
+|---|---|---|---|---|---|
+| Língua do Boitatá | `lingua_do_boitata` | Espada | Golpes com arma põem fogo (`BurningBlows` 1) | −20% de ataque (`AttackPercent`) | A cobra de fogo não corta: lambe. |
+| Fome do Corpo-Seco | `fome_do_corpo_seco` | Montante | +3 de vida por golpe que acerta (`LifeOnHit`) | −60% de vida do frasco (`FlaskLifePercent`) | Nem a terra quis o dono. A lâmina ainda quer todo mundo. |
+| Três-Marias | `tres_marias` | Arco | +2 flechas por tiro, sem gastar mais (`ExtraArrows`) | −40% de dano de flecha (`ArrowDamagePercent`) | Uma flecha para cada irmã do céu. |
+| Casco do Tatu-canastra | `casco_do_canastra` | Escudo | Devolve 60% do golpe que o escudo segura (`BlockReturn`) | −8% de velocidade (`MoveSpeedPercent`) | Quem bate nele apanha dele. |
+
+### Mata da Juçara (30/12/2026)
+
+Nomes da segunda região, propostos junto com ela e ainda não comentados pelo dono.
+
+| Nome | O que é | Referência e motivo |
+|---|---|---|
+| Mata da Juçara | a região ao sul do vale | A juçara, palmeira da Mata Atlântica, já crescia no vale; é rara na vida real e aqui dá nome à mata que não se perde |
+| Serra da Quebra-Cangalha | os paredões entre as duas regiões | Nome de serra de verdade, no caminho das tropas em São Paulo: a cangalha é a sela de carga que se quebrava na subida |
+| Garganta da Tropa | a fenda com estrada | Por onde passavam as tropas de burros |
+| Grota do Caipora | a fenda de mata fechada | O caipora, dono da caça, confunde quem entra na mata. Não tem placa nem nome no mapa |
+| Praia do Sambaqui | praia do oeste | Sambaqui é o monte de conchas deixado por povos antigos do litoral |
+| Praia da Amarra | praia do sul | Onde se amarra o barco, como Bastião ensinou |
+| Praia da Restinga | praia do leste | Restinga é a mata baixa que cresce na areia |
+| Mar da Aurora | o mar em volta | Separa o continente da Ilha da Aurora |
+| **Ipupiara**, o Demônio d'Água | o chefe que sai do mar na praia leste e caça por baixo da areia | O monstro marinho dos primeiros relatos do Brasil. Pero de Magalhães Gândavo conta, em 1576, que um foi morto na praia de São Vicente em 1564, e que os indígenas o chamavam *hipupiara*, "demônio d'água". Nome proposto por nós; o dono ainda não comentou |
+| Garra de Ipupiara | material que ele deixa cair | O próprio corpo da criatura |
 
 Regra para os próximos nomes: preferir referências brasileiras (povos, línguas, lugares, plantas, bichos,
 pessoas) e acrescentar uma linha nesta tabela com a referência e o motivo.
@@ -287,4 +354,4 @@ Decisões que deixei como proposta e que valem uma resposta sua:
 4. **A jaqueta da Ordem da Aurora** (azul-petróleo, gola ocre), que Bastião ajustou para Kaya: o herói de 22/12/2026
    começa sem ela. Pode ser uma das primeiras roupas a encontrar.
 5. **Final único ou com escolha.** Está único e agridoce. Uma alternativa é deixar Kaya escolher não tocar o sino.
-6. **Regiões 2 a 5**: nomes e povos são rascunho.
+6. **Regiões 2 a 5**: nomes e povos são rascunho. A Mata da Juçara entrou como região a mais, sem ocupar o lugar de nenhuma delas.

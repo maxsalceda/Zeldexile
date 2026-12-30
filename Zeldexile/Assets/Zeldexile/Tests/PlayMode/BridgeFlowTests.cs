@@ -23,7 +23,7 @@ namespace Zeldexile.Tests
             Assert.That(world, Is.Not.Null);
             Assert.That(world.Bridges.Count, Is.EqualTo(world.Terrain.Bridges.Count));
             Assert.That(world.Bridges.Count, Is.GreaterThanOrEqualTo(4));
-            var paths = GameObject.Find("Trilhas").GetComponentsInChildren<MeshFilter>();
+            var paths = world.Root.Find("Trilhas").GetComponentsInChildren<MeshFilter>();
             var hero = world.Player.GetComponent<CharacterController>();
             var walker = new GameObject("Teste de travessia") { layer = world.Player.gameObject.layer };
             try

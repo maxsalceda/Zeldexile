@@ -23,6 +23,8 @@ namespace Zeldexile.World.Region
             public float SwayFrom, SwayTo = 0.15f;
             /// <summary>Darkening toward the end, where the crown covers the wood.</summary>
             public float ShadeTo = 1f;
+            /// <summary>Scars of fallen leaves on a palm, joints on a cane: every other ring this much darker.</summary>
+            public float Bands;
 
             public Timber Through(Vector3 p, float radius)
             {
@@ -124,6 +126,7 @@ namespace Zeldexile.World.Region
                 // Folds between the buttresses sit in shade; ridges stay bright.
                 var proud = (grid[i, k] - at[i]).magnitude / Mathf.Max(0.001f, radius[i]) - 1f;
                 var shade = Mathf.Clamp(0.94f + proud * 0.42f, 0.7f, 1.12f) * Mathf.Lerp(1f, w.ShadeTo, t * t);
+                if (w.Bands > 0f && (i & 1) == 1) shade *= 1f - w.Bands;
                 var c = Color.Lerp(low, high, Mathf.Clamp01(t * 3f)) * shade;
                 c.a = Mathf.Lerp(w.SwayFrom, w.SwayTo, t);
                 b.Add(grid[i, s], n, c, center, new Vector2(0.5f, -3f), new Vector4(s / (float)sides * around, run[i] * stretch, shade, -1f));

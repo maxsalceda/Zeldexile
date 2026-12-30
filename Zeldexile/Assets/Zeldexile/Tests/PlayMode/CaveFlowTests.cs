@@ -126,6 +126,42 @@ namespace Zeldexile.Tests
             Debug.Log("Janelas ao alcance: " + report);
         }
 
+        /// <summary>No tent, cart, stall, pole or stake of a camp gives a hold: from the ground, at a run or with a jump.</summary>
+        [UnityTest]
+        public IEnumerator NothingACampIsMadeOfCanBeClimbed()
+        {
+            var tried = 0;
+            foreach (var mark in Object.FindObjectsByType<NoHolds>(FindObjectsInactive.Exclude))
+            {
+                var solid = mark.GetComponent<Collider>();
+                if (solid == null || solid.bounds.size.y < 1.4f) continue;
+                var box = solid.bounds;
+                foreach (var way in new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right })
+                {
+                    var chest = new Vector3(box.center.x, box.min.y + 1.1f, box.center.z);
+                    var from = chest - way * (Mathf.Abs(Vector3.Dot(box.extents, way)) + 1.1f);
+                    var at = new Vector3(from.x, Floor(from, 0.6f) + 0.05f, from.z);
+                    if (Mathf.Abs(at.y + 1.1f - from.y) > 0.5f) continue;
+                    if (Physics.CheckCapsule(at + Vector3.up * 0.45f, at + Vector3.up * 1.4f, 0.32f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                    if (!Physics.Raycast(at + Vector3.up * 1.1f, way, out var hit, 2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || hit.collider != solid) continue;
+                    tried++;
+                    _motor.StandAt(at, Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg);
+                    _motor.Character.Stamina.Refill();
+                    for (var i = 0; i < 45; i++)
+                    {
+                        Head(at + way * 4f);
+                        if (i == 25) PlayerInputReader.ScriptedJump = true;
+                        yield return null;
+                        Assert.That(_motor.Current, Is.Not.EqualTo(PlayerMotor.State.Climbing), $"Climbed {mark.transform.parent.parent?.name}/{mark.name} at {at}.");
+                    }
+                    break;
+                }
+                if (tried >= 60) break;
+            }
+            Debug.Log($"Estruturas tentadas: {tried}");
+            Assert.That(tried, Is.GreaterThanOrEqualTo(15), "Too few structures were reached.");
+        }
+
         /// <summary>Walls can be climbed; a door never, closed or open, from the front, from the side or from above.</summary>
         [UnityTest]
         public IEnumerator WallsAreClimbedButNeverTheDoors()

@@ -1,7 +1,7 @@
 """Tiras de quadros de cada clipe para revisão. Uso: blender -b goblin_anim.blend --python gob_tiras.py -- clipe..."""
 import bpy, math, os, sys
 from mathutils import Vector, Matrix
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Builds', 'goblin')
+OUT = os.environ.get('GOB_SAIDA') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'Builds', 'goblin')
 arg = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 sc = bpy.context.scene; ro = bpy.data.objects['goblin_rig']
 for i in bpy.data.images: i.alpha_mode = 'NONE'

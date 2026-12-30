@@ -24,7 +24,11 @@
     "terraceFlat": 0.06,
     "terraceWarp": 5,
     "terraceStart": 3,
-    "terraceClearance": 18
+    "terraceClearance": 18,
+    "knollHeight": 7,
+    "knollWavelength": 54,
+    "knollFrom": 0.14,
+    "hollowDepth": 2.6
   },
   "hills": [
     { "id": "colinas_norte", "u": 500, "v": 890, "radius": 250, "height": 62, "stretch": 1.7, "angle": 0, "sharpness": 0.9 },
@@ -46,6 +50,22 @@
     { "id": "mesa_nordeste", "u": 875, "v": 885, "ru": 68, "rv": 48, "angle": -20, "top": 76, "falloff": 6, "warp": 7, "ledges": 2 },
     { "id": "pedra_do_vigia", "u": 575, "v": 700, "ru": 15, "rv": 11, "angle": 30, "top": 36, "falloff": 5, "warp": 2.5, "ledges": 1 },
     { "id": "afloramento_oeste", "u": 85, "v": 520, "ru": 30, "rv": 20, "angle": 60, "top": 46, "falloff": 6, "warp": 3, "ledges": 1 }
+  ],
+  "landforms": [
+    { "id": "serra_do_sul", "kind": "crista", "height": 14, "crest": 3, "foot": 22, "ledges": 2, "points": [{ "u": 585, "v": 42 }, { "u": 650, "v": 52 }, { "u": 735, "v": 66 }, { "u": 815, "v": 78 }] },
+    { "id": "espinhaco_do_prado", "kind": "crista", "height": 12, "crest": 2.5, "foot": 17, "ledges": 2, "points": [{ "u": 512, "v": 238 }, { "u": 526, "v": 282 }, { "u": 508, "v": 332 }, { "u": 530, "v": 382 }, { "u": 520, "v": 436 }] },
+    { "id": "serrote_do_oeste", "kind": "crista", "height": 14, "crest": 3, "foot": 20, "ledges": 2, "points": [{ "u": 262, "v": 382 }, { "u": 240, "v": 432 }, { "u": 262, "v": 488 }, { "u": 304, "v": 526 }, { "u": 292, "v": 574 }] },
+    { "id": "lajedo_do_riacho", "kind": "crista", "height": 9, "crest": 3, "foot": 14, "ledges": 1, "points": [{ "u": 336, "v": 566 }, { "u": 372, "v": 588 }, { "u": 398, "v": 556 }] },
+    { "id": "lombo_da_mata", "kind": "crista", "height": 15, "crest": 4, "foot": 22, "ledges": 2, "points": [{ "u": 58, "v": 292 }, { "u": 88, "v": 352 }, { "u": 78, "v": 424 }] },
+    { "id": "serrote_dos_sinos", "kind": "crista", "height": 10, "crest": 2.5, "foot": 17, "ledges": 2, "points": [{ "u": 212, "v": 96 }, { "u": 272, "v": 122 }, { "u": 336, "v": 108 }] },
+    { "id": "serrote_da_fazenda", "kind": "crista", "height": 10, "crest": 2, "foot": 15, "ledges": 2, "points": [{ "u": 856, "v": 128 }, { "u": 886, "v": 172 }, { "u": 872, "v": 214 }] },
+    { "id": "lombo_do_sudeste", "kind": "crista", "height": 12, "crest": 3, "foot": 19, "ledges": 2, "points": [{ "u": 902, "v": 52 }, { "u": 938, "v": 100 }, { "u": 944, "v": 148 }] },
+    { "id": "lajedo_do_poco", "kind": "crista", "height": 8, "crest": 2, "foot": 13, "ledges": 1, "points": [{ "u": 522, "v": 212 }, { "u": 556, "v": 244 }, { "u": 588, "v": 268 }] },
+    { "id": "lajedo_da_ponte", "kind": "crista", "height": 8, "crest": 2.5, "foot": 13, "ledges": 1, "points": [{ "u": 588, "v": 552 }, { "u": 606, "v": 592 }, { "u": 582, "v": 622 }] },
+    { "id": "grota_das_peras", "kind": "grota", "height": 4.5, "crest": 1.5, "foot": 12, "ledges": 1, "points": [{ "u": 388, "v": 286 }, { "u": 410, "v": 318 }, { "u": 420, "v": 338 }] },
+    { "id": "grota_do_mato", "kind": "grota", "height": 5.5, "crest": 1.5, "foot": 14, "ledges": 1, "points": [{ "u": 98, "v": 296 }, { "u": 150, "v": 282 }, { "u": 212, "v": 262 }, { "u": 262, "v": 244 }] },
+    { "id": "grota_da_fazenda", "kind": "grota", "height": 5, "crest": 1.5, "foot": 13, "ledges": 1, "points": [{ "u": 706, "v": 206 }, { "u": 738, "v": 160 }, { "u": 748, "v": 112 }] },
+    { "id": "grota_da_enseada", "kind": "grota", "height": 4, "crest": 1.5, "foot": 12, "ledges": 1, "points": [{ "u": 548, "v": 436 }, { "u": 562, "v": 392 }, { "u": 580, "v": 346 }] }
   ],
   "lake": {
     "id": "lago_principal",
@@ -454,6 +474,24 @@
         { "u": 802.4, "v": 175.4 },
         { "u": 806.8, "v": 174.2 }
       ]
+    },
+    {
+      "id": "estrada_do_sul",
+      "meets": true,
+      "name": "Estrada da Tropa",
+      "kind": "principal",
+      "width": 4,
+      "loop": false,
+      "maxGrade": 0.17,
+      "points": [
+        { "u": 500, "v": 112 },
+        { "u": 495, "v": 103 },
+        { "u": 487, "v": 88 },
+        { "u": 484, "v": 68 },
+        { "u": 474, "v": 40 },
+        { "u": 469, "v": 18 },
+        { "u": 470, "v": 0 }
+      ]
     }
   ],
   "bridges": [
@@ -501,12 +539,36 @@
     { "id": "rochas_vigia", "kind": "rochedo", "u": 575, "v": 700, "ru": 32, "rv": 27 },
     { "id": "clareira_entrada", "kind": "clareira", "u": 515, "v": 135, "ru": 42, "rv": 32 },
     { "id": "clareira_do_bosque", "kind": "clareira", "u": 172, "v": 590, "ru": 30, "rv": 26 },
-    { "id": "clareira_ancia", "kind": "clareira", "u": 365, "v": 470, "ru": 26, "rv": 26 }
+    { "id": "clareira_ancia", "kind": "clareira", "u": 365, "v": 470, "ru": 26, "rv": 26 },
+    { "id": "mata_velha", "kind": "mata", "u": 150, "v": 600, "ru": 85, "rv": 110, "falloff": 0.35 },
+    { "id": "mata_do_sudoeste", "kind": "mata", "u": 55, "v": 235, "ru": 55, "rv": 95, "falloff": 0.35 },
+    { "id": "mata_da_margem_norte", "kind": "mata", "u": 790, "v": 818, "ru": 85, "rv": 40, "falloff": 0.35 },
+    { "id": "mata_da_encosta", "kind": "mata", "u": 330, "v": 855, "ru": 75, "rv": 48, "falloff": 0.35 },
+    { "id": "mata_do_desfiladeiro", "kind": "mata", "u": 222, "v": 372, "ru": 44, "rv": 36, "falloff": 0.35 },
+    { "id": "capao_do_sul", "kind": "bosque", "u": 700, "v": 105, "ru": 42, "rv": 26, "strength": 0.9 },
+    { "id": "capao_da_foz", "kind": "bosque", "u": 590, "v": 440, "ru": 26, "rv": 20, "strength": 0.9 },
+    { "id": "ralo_sul", "kind": "bosque_ralo", "u": 330, "v": 60, "ru": 110, "rv": 40 },
+    { "id": "ralo_sudeste", "kind": "bosque_ralo", "u": 850, "v": 55, "ru": 110, "rv": 38 },
+    { "id": "florada_da_entrada", "kind": "florada", "u": 590, "v": 118, "ru": 46, "rv": 28 },
+    { "id": "florada_do_sul", "kind": "florada", "u": 440, "v": 78, "ru": 55, "rv": 25 },
+    { "id": "florada_do_mirante", "kind": "florada", "u": 500, "v": 700, "ru": 60, "rv": 35 },
+    { "id": "florada_da_peninsula", "kind": "florada", "u": 745, "v": 600, "ru": 40, "rv": 22 },
+    { "id": "florada_da_ponte", "kind": "florada", "u": 500, "v": 562, "ru": 40, "rv": 28 },
+    { "id": "florada_do_sudeste", "kind": "florada", "u": 880, "v": 112, "ru": 60, "rv": 30 },
+    { "id": "coqueiral_da_praia", "kind": "palmeiral", "u": 765, "v": 262, "ru": 95, "rv": 24 },
+    { "id": "coqueiral_da_enseada", "kind": "palmeiral", "u": 630, "v": 318, "ru": 40, "rv": 26 },
+    { "id": "palmeiral_da_peninsula", "kind": "palmeiral", "u": 800, "v": 598, "ru": 22, "rv": 12 },
+    { "id": "buritizal", "kind": "palmeiral", "u": 640, "v": 520, "ru": 35, "rv": 45 },
+    { "id": "capinzal_do_sul", "kind": "capinzal", "u": 640, "v": 62, "ru": 170, "rv": 40 },
+    { "id": "capinzal_do_oeste", "kind": "capinzal", "u": 215, "v": 75, "ru": 90, "rv": 40 },
+    { "id": "capinzal_do_riacho", "kind": "capinzal", "u": 560, "v": 520, "ru": 45, "rv": 40 },
+    { "id": "capinzal_do_norte", "kind": "capinzal", "u": 640, "v": 720, "ru": 45, "rv": 28 },
+    { "id": "mata_da_grota", "kind": "mata", "u": 178, "v": 14, "ru": 62, "rv": 50, "falloff": 0.5 }
   ],
   "pois": [
     { "id": "mirante_do_vale", "name": "Mirante do Vale", "kind": "mirante", "u": 540, "v": 772, "note": "Patamar na encosta norte com vista para o lago e o vale" },
     { "id": "mirante_do_pico", "name": "Mirante do Pico", "kind": "mirante", "u": 512, "v": 890, "note": "Topo da colina norte, ao pé da Mesa Norte" },
-    { "id": "arvore_ancia", "name": "Árvore Anciã", "kind": "arvore_ancia", "u": 365, "v": 470, "note": "Araucária milenar; quem chega pela trilha jura ver um rosto no tronco" },
+    { "id": "arvore_ancia", "name": "Árvore Anciã", "kind": "arvore_ancia", "u": 365, "v": 470, "note": "Araucária milenar, a árvore mais velha do vale" },
     { "id": "clareira_do_bosque", "name": "Clareira do Bosque", "kind": "clareira", "u": 172, "v": 590, "note": "Clareira cercada de árvores no meio do bosque ocidental" },
     { "id": "enseada", "name": "Enseada Rasa", "kind": "enseada", "u": 632, "v": 326, "note": "Pequena enseada de areia e pedras no sudoeste do lago" },
     { "id": "ponte_central", "name": "Ponte Central", "kind": "ponte", "u": 480, "v": 540, "note": "Travessia principal do riacho" },
@@ -535,7 +597,17 @@
     { "id": "passo_norte", "name": "Passo do Norte", "edge": "norte", "u": 408, "v": 1000, "direction": 90, "width": 2.6, "terrain": "sela entre colinas, encosta suave", "vegetation": "bosque ralo e campo alto", "material": "trilha de terra e pedras", "water": "nenhum", "restrictions": "manter a sela abaixo de 80 m e continuar a trilha para o norte" },
     { "id": "trilha_oeste", "name": "Trilha do Oeste", "edge": "oeste", "u": 0, "v": 634, "direction": 180, "width": 2.4, "terrain": "planalto ondulado", "vegetation": "bosque denso", "material": "trilha de terra com raízes", "water": "nenhum", "restrictions": "bosque deve continuar com a mesma densidade por 60 m" },
     { "id": "rio_saida", "name": "Rio da Saída", "edge": "leste", "u": 1000, "v": 176, "direction": -45, "width": 8, "terrain": "ravina baixa", "vegetation": "juncos e bosque ralo", "material": "leito de seixos e calcário", "water": "rio de 8 m, superfície 3,4 m abaixo do lago na borda, descendo", "restrictions": "o vizinho deve continuar descendo o leito, sem represas" },
-    { "id": "costa_leste", "name": "Trilha da Costa Leste", "edge": "leste", "u": 1000, "v": 630, "direction": 0, "width": 2.8, "terrain": "encosta média sobre o lago", "vegetation": "bosque ralo e rochas", "material": "trilha de terra", "water": "nenhum", "restrictions": "a colina leste continua e a trilha segue em patamar" }
+    { "id": "costa_leste", "name": "Trilha da Costa Leste", "edge": "leste", "u": 1000, "v": 630, "direction": 0, "width": 2.8, "terrain": "encosta média sobre o lago", "vegetation": "bosque ralo e rochas", "material": "trilha de terra", "water": "nenhum", "restrictions": "a colina leste continua e a trilha segue em patamar" },
+    {
+      "id": "garganta_da_tropa", "name": "Garganta da Tropa", "edge": "sul", "u": 470, "v": 0, "direction": 270, "width": 4,
+      "terrain": "garganta entre paredões", "vegetation": "campo e rocha", "material": "estrada de terra", "water": "nenhum",
+      "restrictions": "sai na Mata da Juçara (mata_da_jucara)"
+    },
+    {
+      "id": "grota_do_caipora", "name": "Grota do Caipora", "edge": "sul", "u": 176, "v": 0, "direction": 270, "width": 0,
+      "terrain": "grota de pedra", "vegetation": "mata fechada", "material": "terra e raízes", "water": "nenhum",
+      "restrictions": "sem estrada, sem placa e sem nome no mapa"
+    }
   ],
   "spawn": { "u": 503, "v": 116, "yaw": -12 },
   "shots": [

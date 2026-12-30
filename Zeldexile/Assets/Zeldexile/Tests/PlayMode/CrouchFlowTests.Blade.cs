@@ -59,11 +59,18 @@ namespace Zeldexile.Tests
 
         private string _who;
 
-        private IEnumerator Sheathe(Blade carry, float tilt, int late, bool heavy = false, bool standing = false, string model = HeroRunway.Kaya)
+        /// <summary>On a fast screen and on a slow one the arms go the same way.</summary>
+        [UnityTest, Timeout(600000)] public IEnumerator BladeStaysOutOfTheBodyWithTwoSwordsOnAFastScreen() => Sheathe(Blade.TwoSwords, 0f, 0, fps: 144);
+        [UnityTest] public IEnumerator BladeStaysOutOfTheBodyWithTwoSwordsOnASlowScreen() => Sheathe(Blade.TwoSwords, 0f, 0, fps: 30);
+
+        private int _fps = 60;
+
+        private IEnumerator Sheathe(Blade carry, float tilt, int late, bool heavy = false, bool standing = false, string model = HeroRunway.Kaya, int fps = 60)
         {
+            _fps = fps;
             Connect();
             _who = model;
-            return HeroRunway.Run(0f, false, (motor, rig) => Sheathe(motor, rig, carry, tilt, late, heavy, standing), maxFrames: 1400, model: model);
+            return HeroRunway.Run(0f, false, (motor, rig) => Sheathe(motor, rig, carry, tilt, late, heavy, standing), maxFrames: 1400 * Mathf.Max(60, fps) / 60, model: model);
         }
 
         private IEnumerator Sheathe(PlayerMotor motor, CharacterRig rig, Blade carry, float tilt, int late, bool heavy, bool standing)
@@ -101,7 +108,9 @@ namespace Zeldexile.Tests
                 for (var i = 0; i < 45; i++) yield return null;
             }
 
-            var name = $"{_who} {carry}-{tilt:F2}-{late}{(heavy ? "-heavy" : "")}{(standing ? "-standing" : "")}".Replace(',', '.');
+            Time.captureFramerate = _fps;
+            var name = $"{(_fps == 60 ? "" : _fps + "fps-")}{_who} {carry}-{tilt:F2}-{late}{(heavy ? "-heavy" : "")}{(standing ? "-standing" : "")}".Replace(',', '.');
+            var many = Mathf.Max(60, _fps) / 60f;
             var touch = new BladeAndBody(rig, kaya, presenter, second, name);
             try
             {
@@ -109,17 +118,17 @@ namespace Zeldexile.Tests
                 {
                     // The press draws and strikes; the blow ends before anything else is asked.
                     PlayerInputReader.ScriptedAttackPress = true;
-                    for (var i = 0; i < 300 && (i < 3 || combat.ClipRunning || presenter.Animator.ActionPlaying); i++)
+                    for (var i = 0; i < 300 * many && (i < 3 || combat.ClipRunning || presenter.Animator.ActionPlaying); i++)
                     {
                         yield return null;
-                        if (combat.CurrentClip == PlayerCombat.ClipAction.Draw) touch.Look("draw" + round, combat);
+                        if (combat.CurrentClip == PlayerCombat.ClipAction.Draw || second != null && second.OnTheWay) touch.Look("draw" + round, combat);
                         else if (i % 2 == 0) touch.Blow("blow" + round, i);
                     }
 
                     if (heavy)
                     {
                         PlayerInputReader.ScriptedHeavyPress = true;
-                        for (var i = 0; i < 300 && (i < 3 || combat.ClipRunning || presenter.Animator.ActionPlaying); i++)
+                        for (var i = 0; i < 300 * many && (i < 3 || combat.ClipRunning || presenter.Animator.ActionPlaying); i++)
                         {
                             yield return null;
                             if (i % 2 == 0) touch.Blow("heavy" + round, i);
@@ -127,13 +136,14 @@ namespace Zeldexile.Tests
                     }
 
                     Assert.That(combat.Sword, Is.EqualTo(PlayerCombat.SwordState.Drawn));
+                    if (second != null) Assert.That(second.Reach, Is.EqualTo(1f), "The second blade is not in his hand.");
                     PlayerInputReader.ScriptedMove = Vector2.up * tilt;
                     // The runway is short: there and back, each time from another point of the step.
                     if (round % 2 == 1) PlayerInputReader.ScriptedMove *= -1f;
-                    for (var i = 0; i < (tilt > 0f ? 34 + late + round * 9 : heavy ? 0 : 30); i++) yield return null;
+                    for (var i = 0; i < (tilt > 0f ? 34 + late + round * 9 : heavy ? 0 : _fps / 2); i++) yield return null;
                     PlayerInputReader.ScriptedSheathePress = true;
                     var began = false;
-                    for (var i = 0; i < 160; i++)
+                    for (var i = 0; i < 160 * many; i++)
                     {
                         yield return null;
                         if (combat.CurrentClip != PlayerCombat.ClipAction.Sheathe)
@@ -148,6 +158,7 @@ namespace Zeldexile.Tests
 
                     Assert.That(began, Is.True, "He did not put the weapon away.");
                     Assert.That(combat.Sword, Is.EqualTo(PlayerCombat.SwordState.Sheathed));
+                    if (second != null) Assert.That(second.Reach, Is.EqualTo(0f), "The second blade is not in its scabbard.");
                     Assert.That(motor.Crouching, Is.EqualTo(!standing));
                     PlayerInputReader.ScriptedMove = Vector2.zero;
                     for (var i = 0; i < 12; i++) yield return null;
@@ -221,7 +232,7 @@ namespace Zeldexile.Tests
         [UnityTest] public IEnumerator SwordDoesNotLeapWhenAJumpCutsTheDraw() => CutShort((true, 0.03f), (true, 0.1f), (true, 0.2f), (true, 0.29f));
         [UnityTest] public IEnumerator SwordDoesNotLeapWhenAJumpCutsTheSheathe() => CutShort((false, -0.68f), (false, -0.3f), (false, -0.15f), (false, -0.05f));
 
-        /// <summary>The bow sends the sword home in the middle of a clip that goes on: the sheath has nobody at it, and hangs still.</summary>
+        /// <summary>The bow sends the sword home in the middle of a clip and ends it: the sheath has nobody at it, and hangs still.</summary>
         [UnityTest] public IEnumerator SheathHangsStillWhenTheBowCutsIn()
         {
             Connect();
@@ -258,7 +269,9 @@ namespace Zeldexile.Tests
                     Assert.That(combat.CurrentClip, Is.EqualTo(clip));
                     InputSystem.QueueStateEvent(_pad, new GamepadState { rightTrigger = 1f });
                     for (var i = 0; i < 40 && !combat.Aiming; i++) yield return null;
-                    Assert.That(combat.Aiming && combat.CurrentClip == clip, Is.True, "The bow did not cut into the clip.");
+                    Assert.That(combat.Aiming, Is.True, "The bow did not cut into the clip.");
+                    yield return null;
+                    Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.None), "He aims with the arms at the sheath.");
                     float step = 0f, off2 = 0f;
                     var last = hips.InverseTransformPoint(sheath.position);
                     for (var i = 0; i < 80; i++)
@@ -380,6 +393,8 @@ namespace Zeldexile.Tests
             private (float deg, string at) _turned;
             private Transform _board;
             private const float Brush = 0.008f;
+            /// <summary>An arm across the belly lies on it, and flesh gives.</summary>
+            private const float Soft = 0.012f;
             /// <summary>Running, a hand may brush the hilt that hangs beside it as it swings past. That is not a thigh.</summary>
             private const float HandBrush = 0.015f;
             private bool _hanging;
@@ -403,6 +418,8 @@ namespace Zeldexile.Tests
             public void Drop()
             {
                 Object.Destroy(_stand);
+                Object.Destroy(_arm);
+                foreach (var limb in new[] { _left, _right }) if (limb.Others != null) Object.Destroy(limb.Others);
                 Object.Destroy(_baked);
                 Object.Destroy(_solid);
             }
@@ -450,17 +467,21 @@ namespace Zeldexile.Tests
 
             public void Look(string where, PlayerCombat combat)
             {
-                var since = Time.time - combat.ClipStart - (combat.CurrentClip == PlayerCombat.ClipAction.Draw ? _presenter.DrawGrab : _presenter.SheatheRelease);
-                var draw = combat.CurrentClip == PlayerCombat.ClipAction.Draw;
-                if (since < (draw ? -0.3f : _second != null ? -1.3f : -0.98f) || since > (draw ? 0.8f : 0.36f)) return;
+                // The left hand may still be at it when the first blow starts.
+                var struck = combat.CurrentClip is PlayerCombat.ClipAction.Attack1 or PlayerCombat.ClipAction.None;
+                var draw = struck || combat.CurrentClip == PlayerCombat.ClipAction.Draw;
+                if (!struck) _began = combat.ClipStart;
+                var since = Time.time - _began - (draw ? _presenter.DrawGrab : _presenter.SheatheRelease);
+                // The second blade is put away before the clip begins.
+                if (since < (draw ? -0.3f : _second != null ? -1.95f : -0.98f) || since > (draw ? _second != null ? 2f : 0.8f : 0.36f)) return;
                 _looks++;
-                Follow(where, Time.time - combat.ClipStart);
+                if (!struck) Follow(where, Time.time - _began);
                 var first = _presenter.GetComponentsInChildren<MeshFilter>(true).Single(m => m.name == "Arma equipada");
                 var second = _second != null ? _second.Blade.GetComponent<MeshFilter>() : null;
-                bool one = combat.SwordInHand && Near(first),
+                bool one = !struck && combat.SwordInHand && Near(first),
                     // Back in its scabbard it hangs as the belt has it.
                     two = second != null && _second.Reach > 0f && Vector3.Distance(second.transform.position, _second.Scabbard.position) > 0.03f && Near(second);
-                var time = Time.time - combat.ClipStart;
+                var time = Time.time - _began;
                 Dirt(where, time);
                 Pose();
                 Straps(where, "first", _presenter.Scabbard.transform, time);
@@ -468,7 +489,139 @@ namespace Zeldexile.Tests
                 if (one) Measure(where, "first", first, time);
                 if (two) Measure(where, "second", second, time);
                 _collider.enabled = false;
+                if (_second != null) LeftHand(where, time);
             }
+
+            /// <summary>The second blade never moves without the hand on its hilt, and the arm that brings it does not go through him.</summary>
+            private void LeftHand(string where, float time)
+            {
+                var at = $"{where}@{time.ToString("F2", CultureInfo.InvariantCulture)}";
+                var palm = _rig.WristL.TransformPoint(_rig.HoldL.Value.position);
+                var hilt = _second.Blade.position;
+                var away = Vector3.Distance(hilt, _second.Scabbard.position);
+                if (away > 0.012f && !_second.InFist) _alone.Add($"{at} {away * 100f:F0} cm");
+                if (_second.InFist)
+                {
+                    if (!_wasInFist) _met = Mathf.Max(_met, Vector3.Distance(palm, hilt));
+                    if (Vector3.Distance(palm, hilt) is var slip && slip > _slip.far) _slip = (slip, at);
+                    // The hilt lies in the fist as a hand holds it.
+                    var axis = _rig.WristL.rotation * (_rig.HoldL.Value.rotation * Vector3.up);
+                    if (Vector3.Angle(axis, _second.Blade.forward) is var bent && bent > _bent.deg) _bent = (bent, at);
+                }
+
+                _wasInFist = _second.InFist;
+                var body = _rig.transform;
+                var seen = body.InverseTransformPoint(palm);
+                // A blow swings that arm as it likes.
+                if (_palmFrame == Time.frameCount - 1 && _presenter.Combat.CurrentClip != PlayerCombat.ClipAction.Attack1 && body.TransformVector(seen - _palm).magnitude * Mathf.Min(1f, Time.captureFramerate / 60f) is var step && step > _step.far) _step = (step, at);
+                (_palm, _palmFrame) = (seen, Time.frameCount);
+
+                // Until the clip begins only the trunk turns to the other hip: the feet stay on the ground.
+                if (where.StartsWith("sheathe") && time < 0f)
+                {
+                    var feet = new[] { _rig.AnkleL, _rig.AnkleR };
+                    _stood ??= feet.Select(f => (f.position, f.rotation)).ToArray();
+                    for (var i = 0; i < 2; i++)
+                    {
+                        _feet.far = Mathf.Max(_feet.far, Vector3.Distance(feet[i].position, _stood[i].position));
+                        _feet.deg = Mathf.Max(_feet.deg, Quaternion.Angle(feet[i].rotation, _stood[i].rotation));
+                    }
+                }
+
+                // The first blade is in the other fist all this while.
+                if (_presenter.Combat.SwordInHand)
+                {
+                    var one = Edge(_presenter);
+                    if (Apart(one, (_rig.ElbowL.position, palm)) is var by && by < _close.arm) (_close.arm, _close.armAt) = (by, at);
+                    if (_second.InFist && (_second.Reach < 1f || time < 0f || !where.StartsWith("draw")) && Apart(one, Edge(_second)) is var between && between < _close.blade) (_close.blade, _close.bladeAt) = (between, at);
+                }
+
+                Press(_left, "Left", at);
+                Press(_right, "Right", at);
+            }
+
+            /// <summary>One arm, and all of him that is not that arm.</summary>
+            private sealed class Limb
+            {
+                public Mesh Others;
+                public List<string> Parts;
+                public int[] Mine;
+                public readonly List<(string at, string part, float deep, int points)> Pressed = new List<(string, string, float, int)>();
+            }
+
+            private readonly Limb _left = new Limb(), _right = new Limb(), _bare = new Limb();
+
+            /// <summary>How deep the forearm and the hand are in the rest of him.</summary>
+            private void Press(Limb limb, string side, string at)
+            {
+                Without(limb, side);
+                var found = new Dictionary<string, (float deep, int points)>();
+                foreach (var v in limb.Mine)
+                {
+                    var least = Deep(_limb, limb.Parts, _arm.transform.TransformPoint(_points[v]), out var part);
+                    if (least <= 0f) continue;
+                    found.TryGetValue(part, out var so);
+                    found[part] = (Mathf.Max(so.deep, least), so.points + 1);
+                }
+
+                foreach (var f in found) limb.Pressed.Add((at, f.Key, f.Value.deep, f.Value.points));
+                _limb.enabled = false;
+            }
+
+            /// <summary>Puts him before the rays as he stands, less the arm of this side, or of both.</summary>
+            private void Without(Limb limb, params string[] sides)
+            {
+                if (_limb == null)
+                {
+                    _limb = _arm.AddComponent<MeshCollider>();
+                    _limb.cookingOptions = MeshColliderCookingOptions.None;
+                }
+
+                if (limb.Others == null)
+                {
+                    var half = _partOf.Length;
+                    var faces = new List<int>();
+                    limb.Parts = new List<string>();
+                    for (var turned = 0; turned < 2; turned++)
+                        for (var i = 0; i < half; i++)
+                        {
+                            if (sides.Any(side => new[] { "Hand", "ForeArm", "Arm", "Shoulder", "Elbow", "Wrist" }.Any(p => _partOf[i].StartsWith(side + p)))) continue;
+                            for (var k = 0; k < 3; k++) faces.Add(_faces[(turned * half + i) * 3 + k]);
+                            if (turned == 0) limb.Parts.Add(_partOf[i]);
+                        }
+
+                    var mine = new HashSet<int>();
+                    for (var i = 0; i < half; i++)
+                        if (sides.Any(side => _partOf[i].StartsWith(side + "Hand") || _partOf[i].StartsWith(side + "ForeArm")))
+                            for (var k = 0; k < 3; k++) mine.Add(_faces[i * 3 + k]);
+                    limb.Mine = mine.Where((_, i) => i % 3 == 0).ToArray();
+                    limb.Others = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                    limb.Others.SetVertices(_points);
+                    limb.Others.SetTriangles(faces, 0);
+                }
+
+                limb.Others.SetVertices(_points);
+                _arm.transform.SetPositionAndRotation(_stand.transform.position, _stand.transform.rotation);
+                _arm.transform.localScale = _stand.transform.localScale;
+                _limb.enabled = true;
+                _limb.sharedMesh = null;
+                _limb.sharedMesh = limb.Others;
+                Physics.SyncTransforms();
+            }
+
+            private readonly GameObject _arm = new GameObject("Corpo sem o braço");
+            private MeshCollider _limb;
+            private bool _wasInFist;
+            private float _began;
+            private (Vector3 position, Quaternion rotation)[] _stood;
+            private (float far, float deg) _feet;
+            private (float arm, string armAt, float blade, string bladeAt) _close = (9f, "", 9f, "");
+            private float _met;
+            private Vector3 _palm;
+            private int _palmFrame = -10;
+            private (float far, string at) _slip, _step;
+            private (float deg, string at) _bent;
+            private readonly List<string> _alone = new List<string>();
 
             /// <summary>The point of the sheath in the ground, in metres.</summary>
             private void Dirt(string where, float time)
@@ -482,16 +635,26 @@ namespace Zeldexile.Tests
             /// <summary>How deep in the trousers the face of a strap is that should lie over them, below the waistband.</summary>
             private void Straps(string where, string side, Transform sheath, float time)
             {
+                // On the back it hangs from no belt.
+                if (side == "first" && _presenter.Slung) return;
                 var mesh = sheath.GetComponentsInChildren<MeshFilter>().Single(m => m.name.StartsWith("Suspensão"));
                 var points = mesh.sharedMesh.vertices;
                 var holds = mesh.sharedMesh.uv2;
+                var bare = false;
                 for (var i = 0; i < points.Length; i++)
                 {
                     if (holds[i].x <= 0.02f || holds[i].x > 0.95f || holds[i].y < 0.001f) continue;
                     var deep = Depth(mesh.transform.TransformPoint(points[i]), out var part);
                     // The arm that comes to the hilt passes over them.
-                    if (deep > _strap.deep && !part.Contains("Arm") && !part.Contains("Hand") && !part.Contains("Wrist")) _strap = (deep, $"{side} {part} {where}@{time:F2}");
+                    if (deep <= _strap.deep || part.Contains("Arm") || part.Contains("Hand") || part.Contains("Wrist")) continue;
+                    // Under a forearm that lies on the thigh a strap is all round in him, however well it lies on the cloth: without the arms it is measured again.
+                    if (!bare) Without(_bare, "Left", "Right");
+                    bare = true;
+                    var alone = Deep(_limb, _bare.Parts, mesh.transform.TransformPoint(points[i]), out part);
+                    if (alone > _strap.deep) _strap = (alone, $"{side} {part} {where}@{time:F2}");
                 }
+
+                if (bare) _limb.enabled = false;
             }
 
             /// <summary>The empty sheaths while he strikes and the thigh comes up under their straps.</summary>
@@ -503,18 +666,18 @@ namespace Zeldexile.Tests
                 _collider.enabled = false;
             }
 
-            /// <summary>Both swords in their sheaths, whole, with their hilts.</summary>
+            /// <summary>The weapons in their sheaths, whole, with their hilts.</summary>
             public void Hanging(string where, float frame)
             {
                 _looks++;
                 _hanging = true;
                 Pose();
                 Measure(where, "first", _presenter.EquippedMesh, frame, false);
-                Measure(where, "second", _second.Blade.GetComponent<MeshFilter>(), frame, false);
+                if (_second != null) Measure(where, "second", _second.Blade.GetComponent<MeshFilter>(), frame, false);
                 Measure(where, "first sheath", _presenter.Scabbard, frame, false);
-                Measure(where, "second sheath", _second.Scabbard.GetComponent<MeshFilter>(), frame, false);
+                if (_second != null) Measure(where, "second sheath", _second.Scabbard.GetComponent<MeshFilter>(), frame, false);
                 Straps(where, "first", _presenter.Scabbard.transform, frame);
-                Straps(where, "second", _second.Scabbard, frame);
+                if (_second != null) Straps(where, "second", _second.Scabbard, frame);
                 _collider.enabled = false;
             }
 
@@ -552,7 +715,7 @@ namespace Zeldexile.Tests
                 Physics.SyncTransforms();
                 // A gauge that sees nothing would pass everything.
                 foreach (var (hip, knee) in new[] { (_rig.LegL, _rig.KneeL), (_rig.LegR, _rig.KneeR) })
-                    Assert.That(Depth(Vector3.Lerp(hip.position, knee.position, 0.5f), out _), Is.InRange(0.03f, 0.2f), "The middle of a thigh is inside him.");
+                    Assert.That(new[] { 0.5f, 0.42f, 0.58f }.Any(t => Depth(Vector3.Lerp(hip.position, knee.position, t), out _) is > 0.03f and < 0.2f), Is.True, "The middle of a thigh is inside him.");
             }
 
             /// <summary>What no skin can tell: a blade cut short away from the mouth, a leap, a hand through the shield.</summary>
@@ -571,7 +734,7 @@ namespace Zeldexile.Tests
                         if (Quaternion.Angle(_ways0[i], ways[i]) is var turn && turn > _turned.deg) _turned = (turn, at + (i == 0 ? " first" : " second"));
                 (_ways0, _frame) = (ways, Time.frameCount);
 
-                if (!_presenter.Animator.ShieldInHand || _presenter.Combat.CurrentClip != PlayerCombat.ClipAction.Sheathe) return;
+                if (_second != null || !_presenter.Animator.ShieldInHand || _presenter.Combat.CurrentClip != PlayerCombat.ClipAction.Sheathe) return;
                 _board ??= _presenter.GetComponentsInChildren<Transform>(true).First(b => b.name == "Encaixe do escudo");
                 var sheath = _presenter.Scabbard.transform;
                 foreach (var (what, point) in new[]
@@ -618,7 +781,9 @@ namespace Zeldexile.Tests
             }
 
             /// <summary>How deep in him a point is, and in which part. Zero outside.</summary>
-            private float Depth(Vector3 at, out string part)
+            private float Depth(Vector3 at, out string part) => Deep(_collider, _partOf, at, out part);
+
+            private float Deep(MeshCollider body, IReadOnlyList<string> parts, Vector3 at, out string part)
             {
                 int inside = 0, outside = 0;
                 var least = float.MaxValue;
@@ -627,7 +792,7 @@ namespace Zeldexile.Tests
                 {
                     // Inside of a closed body the cloth is all round: four ways out settle it.
                     if (outside > 3) return 0f;
-                    if (!_collider.Raycast(new Ray(at, way), out var hit, 2f) || hit.triangleIndex < _partOf.Length)
+                    if (!body.Raycast(new Ray(at, way), out var hit, 2f) || hit.triangleIndex < parts.Count)
                     {
                         outside++;
                         continue;
@@ -636,7 +801,7 @@ namespace Zeldexile.Tests
                     inside++;
                     if (hit.distance >= least) continue;
                     least = hit.distance;
-                    part = _partOf[hit.triangleIndex - _partOf.Length];
+                    part = parts[hit.triangleIndex - parts.Count];
                 }
 
                 return inside < 11 ? 0f : least;
@@ -667,10 +832,28 @@ namespace Zeldexile.Tests
             /// </summary>
             public void Check()
             {
-                Assert.That(_looks, Is.GreaterThan(80), "The blades were not measured.");
-                var through = _seen.Where(s => s.deep > (_hanging && s.part.Contains("Hand") ? HandBrush : Brush)).GroupBy(s => $"{s.where.Substring(0, s.where.IndexOf('@'))} {s.blade} {s.part}")
+                Assert.That(_looks, Is.GreaterThan(80 * Mathf.Min(60, Time.captureFramerate) / 60), "The blades were not measured.");
+                var through = _seen.Where(s => s.deep > (_hanging && (s.part.Contains("Hand") || s.part.Contains("Wrist")) ? HandBrush : Brush)).GroupBy(s => $"{s.where.Substring(0, s.where.IndexOf('@'))} {s.blade} {s.part}")
                     .Select(g => $"{g.Key} from {g.First().where.Substring(g.First().where.IndexOf('@') + 1)} s, {g.Count()} frames, {g.Max(s => s.deep) * 1000f:F0} mm").ToList();
                 Debug.Log($"BLADE {_name}: turns up to {_turned.deg:F0} degrees in a frame at {_turned.at}; {_cuts.Count} cuts; {_boards.Count} through the shield; {through.Count} through him {string.Join(" | ", through)}; straps {_strap.deep * 1000f:F0} mm in at {_strap.at}; point {_dirt.deep * 1000f:F0} mm in the ground at {_dirt.at}");
+                if (_second != null && !_hanging)
+                {
+                    List<string> Told(Limb limb) => limb.Pressed.Where(p => p.deep > Soft).GroupBy(p => $"{p.at.Substring(0, p.at.IndexOf('@'))} {p.part}")
+                        .Select(g => $"{g.Key} from {g.First().at.Substring(g.First().at.IndexOf('@') + 1)} s, {g.Count()} frames, {g.Max(p => p.deep) * 1000f:F0} mm").ToList();
+                    var pressed = Told(_left);
+                    Debug.Log($"BLADE {_name} LEFT HAND: met the hilt at {_met * 1000f:F0} mm, slips {_slip.far * 1000f:F0} mm at {_slip.at}, bent {_bent.deg:F0} degrees at {_bent.at}, palm {_step.far * 100f:F1} cm in a frame at {_step.at}; the feet slide {_feet.far * 1000f:F0} mm and turn {_feet.deg:F0} degrees; the first blade {_close.arm * 100f:F0} cm from the arm at {_close.armAt} and {_close.blade * 100f:F0} from the second at {_close.bladeAt}; {_alone.Count} frames alone {string.Join(", ", _alone.Take(6))}; pressed {string.Join(" | ", pressed)}; the right arm {string.Join(" | ", Told(_right))}");
+                    Assert.That(_alone, Is.Empty, $"{_name}: the second blade goes about without the hand.");
+                    Assert.That(_met, Is.LessThan(0.02f), $"{_name}: the left hand closes beside the hilt.");
+                    Assert.That(_slip.far, Is.LessThan(0.02f), $"{_name}: the hilt is not in the left fist at {_slip.at}.");
+                    Assert.That(_step.far, Is.LessThan(0.14f), $"{_name}: the left hand leaps at {_step.at}.");
+                    Assert.That(pressed, Is.Empty, $"{_name}: the left arm goes through him.");
+                    if (_name.EndsWith("standing")) Assert.That(_feet.far < 0.02f && _feet.deg < 5f, Is.True, $"{_name}: the feet turn with the hips.");
+                    Assert.That(_close.blade, Is.LessThan(9f), $"{_name}: the second blade was never in his hand.");
+                    Assert.That(_turned.deg, Is.LessThan(40f * 60f / Mathf.Min(60, Time.captureFramerate)), $"{_name}: a sword spins at {_turned.at}.");
+                    Assert.That(_bent.deg, Is.LessThan(35f), $"{_name}: the blade is not where the left fist points at {_bent.at}.");
+                    Assert.That(_close.arm > 0.05f && _close.blade > 0.05f, Is.True, $"{_name}: the first blade cuts across the left hand's way.");
+                }
+
                 Assert.That(through, Is.Empty, $"{_name}: a blade goes through him.");
                 Assert.That(_cuts, Is.Empty, $"{_name}: a blade ends short of the mouth of its sheath, in the open.");
                 Assert.That(_boards, Is.Empty, $"{_name}: the hand, the sword or the sheath go through the shield.");

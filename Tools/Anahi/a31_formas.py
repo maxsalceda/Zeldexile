@@ -42,6 +42,8 @@ suave = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 formas = {}; ESP = np.ones(n)
 def espelha(D): return D[par] * [-1, 1, 1]
 par = np.where(par < 0, np.arange(n), par)
+# a sobrancelha: fina, em arco suave, mais alta que a do busto (o olho cresceu para cima)
+BX = np.array([.090, .122, .158, .198, .240, .282, .318]); BZ = np.array([.3925, .3985, .4040, .4085, .4100, .4060, .3960]); BH = np.array([.0062, .0082, .0084, .0076, .0062, .0042, .0006])
 # ---------------------------------------------------------------- olhos
 ob = X[OE]; aber = X[OE[1]][:, [0, 2]]; C0 = X[OE[3]]; esp = np.linalg.norm(C0 - CG, axis=1) - R
 def noglobo(xz, folga):
@@ -50,8 +52,8 @@ xz0 = C0[:, [0, 2]]; c0 = noglobo(xz0, 0); offC = C0 - c0       # a espessura da
 sup, inf = np.arange(MS + 1), np.r_[np.arange(MS, M), 0]; kx = xz0[:, 0]
 o_s, o_i = np.argsort(kx[sup]), np.argsort(kx[inf]); zsup = lambda x: np.interp(x, kx[sup][o_s], xz0[sup, 1][o_s]); zinf = lambda x: np.interp(x, kx[inf][o_i], xz0[inf, 1][o_i])
 meio = np.sin(np.pi * np.clip((kx - kx.min()) / np.ptp(kx), 0, 1)) ** .7; ecima = np.zeros(M, bool); ecima[1:MS] = True; ebaixo = np.zeros(M, bool); ebaixo[MS + 1:] = True
-distE = np.linalg.norm((X - np.array([.2, -.38, .285])) / [1., 1., .92], axis=1)
-patch = np.zeros(n, bool); patch[OE[4:].ravel()] = True; livreE = (patch | ((rot == 0) & (distE < .235) & (X[:, 0] > .035) & (X[:, 1] < -.05))) & ~((X[:, 2] > np.interp(X[:, 0], [.08, .115, .155, .2, .245, .287, .325], [.364, .378, .3905, .3995, .402, .3985, .389]) - .020) & (X[:, 0] > .02)); fixoE = OE[:4].ravel()
+distE = np.linalg.norm((X - np.array([CG[0] + .006, CG[1] - R - .002, CG[2] - .002])) / [1., 1., .92], axis=1)
+patch = np.zeros(n, bool); patch[OE[4:].ravel()] = True; livreE = (patch | ((rot == 0) & (distE < .235) & (X[:, 0] > .035) & (X[:, 1] < -.05))) & ~((X[:, 2] > np.interp(X[:, 0], BX, BZ) - .020) & (X[:, 0] > .02)); fixoE = OE[:4].ravel()
 def palpebra(xz):
     """desloca a borda para xz (visto de frente) e leva junto a quina, o encosto e a aba, sempre sobre o globo"""
     D = np.zeros((n, 3)); novo = noglobo(xz, 0) ; d3 = novo + offC - C0; D[OE[3]] = d3; D[OE[2]] = d3
@@ -63,7 +65,7 @@ def move_z(cs, ci, dx=0.):
     xz = xz0.copy(); xz[:, 1] += np.where(ecima, cs, 0) * meio + np.where(ebaixo, ci, 0) * meio; xz[:, 0] += dx * meio; return xz
 alt_ = np.where(np.abs(kx - kx.min()) < 1e-9, 0, zsup(kx) - zinf(kx)); fecha = zinf(kx) + .13 * alt_
 xzb = xz0.copy(); xzb[ecima | ebaixo, 1] = fecha[ecima | ebaixo]; xzb[ecima, 1] += .0008
-olho = dict(eyeBlink=palpebra(xzb), eyeWide=palpebra(move_z(.0150, -.0060)), eyeSquint=palpebra(move_z(-.0070, .0230)), eyeLookUp=palpebra(move_z(.0130, .0070)), eyeLookDown=palpebra(move_z(-.0370, -.0100)), eyeLookIn=palpebra(move_z(.000, .000, -.0040)), eyeLookOut=palpebra(move_z(.000, .000, .0040)))
+olho = dict(eyeBlink=palpebra(xzb), eyeWide=palpebra(move_z(.0190, -.0070)), eyeSquint=palpebra(move_z(-.0100, .0300)), eyeLookUp=palpebra(move_z(.0160, .0090)), eyeLookDown=palpebra(move_z(-.0480, -.0130)), eyeLookIn=palpebra(move_z(.000, .000, -.0050)), eyeLookOut=palpebra(move_z(.000, .000, .0050)))
 # bochecha sobe com o aperto do olho
 cheek = lambda p, r: np.exp(-(np.linalg.norm((X - np.array(p)) / np.array(r), axis=1)) ** 2) * (rot != 1)
 Db = np.zeros((n, 3)); w = cheek([.235, -.36, .12], [.11, .16, .075]) * ((rot == 0) | (rot >= 9) & (rot < 12)); 
@@ -75,11 +77,10 @@ for k_, D in olho.items(): formas[k_ + 'Left'] = D; formas[k_ + 'Right'] = espel
 diz('olhos prontos; corda do piscar: %.2f mm' % (np.linalg.norm(olho['eyeBlinkHalf'], axis=1).max() / mm))
 # ---------------------------------------------------------------- sobrancelha
 from mathutils.geometry import interpolate_bezier
-BX = np.array([.080, .115, .155, .200, .245, .287, .325]); BZ = np.array([.3640, .3780, .3905, .3995, .4020, .3985, .3890]); BH = np.array([.0105, .0132, .0128, .0110, .0086, .0056, .0007])
 brow_t = lambda x: np.interp(x, BX, BZ)
-arco = (rot == 0) & (np.abs(X[:, 2] - brow_t(X[:, 0])) < .030) & (X[:, 0] > .070) & (X[:, 0] < .335) & (X[:, 1] < -.10)
+arco = (rot == 0) & (np.abs(X[:, 2] - brow_t(X[:, 0])) < .030) & (X[:, 0] > BX[0] - .010) & (X[:, 0] < BX[-1] + .010) & (X[:, 1] < -.10)
 livreB = (~arco) & (((rot == 0) & (X[:, 1] < -.08) & (X[:, 0] > -.055) & (X[:, 0] < .42) & (X[:, 2] > .19) & (X[:, 2] < .60)) | np.isin(rot, np.arange(7, NO + 1)) & (lado == 1) & (X[:, 2] > .285))
-f = np.clip((X[:, 0] - .08) / .245, 0, 1)
+f = np.clip((X[:, 0] - BX[0]) / (BX[-1] - BX[0]), 0, 1)
 def testa(dx, dz, dy): D = np.zeros((n, 3)); D[arco, 0], D[arco, 1], D[arco, 2] = dx[arco], dy[arco], dz[arco]; return solta('sobrancelha', livreB, D)
 o_ = np.zeros(n)
 bd = testa(-.010 * (1 - f), -(.024 * (1 - f) ** .8 + .010 * f), -.004 * (1 - f)); formas['browDownLeft'] = bd; formas['browDownRight'] = espelha(bd)
@@ -93,7 +94,7 @@ for tb, sg in ((BE, 1), (BD, -1)):
     for i in range(NBo):
         lx = X[BE[3], 0] / X[BE[3], 0].max(); sL[tb[i]] = sg * lx; cimaL[tb[i]] = np.where(np.arange(NM) < NB, 1, np.where(np.arange(NM) > NB, -1, 0)); cam[tb[i]] = i
 eL = np.zeros(n, bool); eL[labios] = True; canto = np.abs(sL) ** 2.6
-qx = np.array([0, -.40, -.205]); queixo = (rot == 0) & (np.linalg.norm((X - qx) / [.115, .15, .062], axis=1) < 1) & (gola > .075)
+qx = np.array([0, -.40, -.178]); queixo = (rot == 0) & (np.linalg.norm((X - qx) / [.115, .15, .062], axis=1) < 1) & (gola > .075)
 PIVO = np.array([0, .02, .12])
 def gira(P, g): a = math.radians(g); v = P - PIVO; c, s = math.cos(a), math.sin(a); return np.stack([v[:, 0], v[:, 1] * c - v[:, 2] * s, v[:, 1] * s + v[:, 2] * c], 1) + PIVO - P
 frente_ = (X[:, 1] < .02) & (np.abs(X[:, 0]) < .43)
@@ -112,14 +113,14 @@ D = L(); wl = np.where(lo, 1 - .5 * canto, .5 * canto);
 for nome, v in (('jawForward', (0, -.030, 0)), ('jawLeft', (.034, 0, 0)), ('jawRight', (-.034, 0, 0))):
     D = np.zeros((n, 3)); D[eL] = (wl[:, None] * np.array(v))[eL]; D[queixo] = v; formas[nome] = boca(D, 'queixo')
 sg = np.sign(sL); cen_ = 1 - np.abs(sL) ** 2; dentro_ = np.clip((3.5 - cam) / 3.5, 0, 1); borda = np.clip((cam - 3) / 3, 0, 1); a_ = np.abs(sL)
-formas['mouthFunnel'] = boca(L(-sg * a_ * .032, -.030 - .008 * cen_, cimaL * cen_ * np.where(up, .024, .028)))
-formas['mouthPucker'] = boca(L(-sg * a_ * .044, -.036 - .012 * cen_, cimaL * borda * .007 * (1 - .4 * a_)))
-formas['mouthLeft'] = boca(L(.034, .004 * sL, .004 * sL)); formas['mouthRight'] = espelha(formas['mouthLeft'])
+formas['mouthFunnel'] = boca(L(-sg * a_ * .024, -.026 - .008 * cen_, cimaL * cen_ * np.where(up, .020, .023)))
+formas['mouthPucker'] = boca(L(-sg * a_ * .030, -.030 - .010 * cen_, cimaL * borda * .006 * (1 - .4 * a_)))
+formas['mouthLeft'] = boca(L(.028, .004 * sL, .004 * sL)); formas['mouthRight'] = espelha(formas['mouthLeft'])
 def lat(p=1.6, ini=-.25): return suave((sL - ini) / (1 - ini)) ** p        # só o lado esquerdo dela
 hl = lat(2.3); hf = lat(1.8); pico = np.exp(-((sL - .34) / .46) ** 2) * (1 - canto)
 lados = dict(
-    mouthSmile=L(hl * .023, hl * .013, hl * .030 + (.002 * lat(1, -.6))), mouthFrown=L(hf * .004, hf * .004, -hf * .027), mouthDimple=L(hl * .012, hl * .016, hl * .003), mouthStretch=L(hl * .028, hl * .012, -hl * .012),
-    mouthPress=L(0., lat(1, -.4) * .006, -cimaL * lat(1, -.4) * borda * .008), mouthLowerDown=L(pico * lo * .004, -pico * lo * .004, -pico * lo * .030), mouthUpperUp=L(pico * up * .003, -pico * up * .003, pico * up * .028))
+    mouthSmile=L(hl * .021, hl * .011, hl * .025 + (.002 * lat(1, -.6))), mouthFrown=L(hf * .004, hf * .004, -hf * .022), mouthDimple=L(hl * .011, hl * .014, hl * .003), mouthStretch=L(hl * .024, hl * .010, -hl * .010),
+    mouthPress=L(0., lat(1, -.4) * .006, -cimaL * lat(1, -.4) * borda * .008), mouthLowerDown=L(pico * lo * .004, -pico * lo * .004, -pico * lo * .026), mouthUpperUp=L(pico * up * .003, -pico * up * .003, pico * up * .024))
 pele__ = (rot == 0) | (rot >= 28) & (rot < 40)
 for k_, D in lados.items():
     D = boca(D)
@@ -132,9 +133,9 @@ formas['mouthShrugUpper'] = boca(L(0., -1. * up * (1 - canto) * .010, up * (1 - 
 # bochecha e nariz: manchas suaves
 Nv = np.zeros((n, 3)); fn = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]]); [np.add.at(Nv, F[:, c], fn) for c in range(3)]; Nv /= np.maximum(np.linalg.norm(Nv, axis=1), 1e-12)[:, None]
 pele_ = (rot == 0) | (rot >= 27) & (rot < 40)
-w = cheek([.215, -.36, -.045], [.105, .16, .095]) * pele_; D = Nv * (w * .040)[:, None]; formas['cheekPuff'] = D + espelha(D) + boca(L(-sg * a_ * .006, -.004, 0.))
+w = cheek([.215, -.36, -.030], [.105, .16, .095]) * pele_; D = Nv * (w * .040)[:, None]; formas['cheekPuff'] = D + espelha(D) + boca(L(-sg * a_ * .006, -.004, 0.))
 w = cheek([.225, -.38, .115], [.10, .16, .07]) * (pele_ | (rot >= 9) & (rot < 12)); D = w[:, None] * np.array([.002, -.010, .018]) + .30 * olho['eyeSquint']; formas['cheekSquintLeft'] = D; formas['cheekSquintRight'] = espelha(D)
-w = cheek([.062, -.49, .075], [.050, .10, .055]) * (rot == 0); D = w[:, None] * np.array([.004, .004, .018]) + boca(L(0., 0., up * np.exp(-((sL - .35) / .4) ** 2) * .012)) + .35 * bd; formas['noseSneerLeft'] = D; formas['noseSneerRight'] = espelha(D)
+w = cheek([.060, -.475, .088], [.050, .10, .055]) * (rot == 0); D = w[:, None] * np.array([.004, .004, .018]) + boca(L(0., 0., up * np.exp(-((sL - .35) / .4) ** 2) * .012)) + .35 * bd; formas['noseSneerLeft'] = D; formas['noseSneerRight'] = espelha(D)
 diz('boca, queixo, bochecha e nariz prontos')
 # ---------------------------------------------------------------- dentro da boca
 pecas = {k_: (un(z['X_' + k_]), z['F_' + k_]) for k_ in ('saco', 'dentes_cima', 'dentes_baixo', 'lingua')}
@@ -192,13 +193,16 @@ def fio(m_, larg, dirv, comp, curv, cor, sobe=0., avanco=.0025, baixo=False):
         off += [c - t * l_, c + t * l_] if i < N else [c]; q += [f_, f_] if i < N else [f_]
     P0, d = preso(np.full(len(off), float(m_)), np.array(off), np.array(q)); Fq = [t_ for i in range(N - 1) for t_ in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))] + [(2 * N - 2, 2 * N - 1, 2 * N)]; tria(P0, Fq, cor, np.array(q), d)
 ms = np.linspace(0, MS - .001, 44); fr_ = ms / MS
-faixa_borda(ms, np.interp(fr_, [0, .08, .3, .55, .8, .93, 1.], [.0035, .0070, .0110, .0125, .0170, .0190, .0100]), .0030, 0)
-# canto de fora: a cauda do traço
-fio(MS - 1.2, .0230, (1, -.10, .30), .058, (.0, .15, .28), 0, .006); fio(MS - 2.6, .0170, (.80, -.35, .55), .046, (.10, .10, .30), 0, .010)
-for m_, c, d_ in ((MS - 4.6, .034, (.72, -.42, .62)), (MS - 7.4, .025, (.52, -.50, .66)), (MS - 10.6, .017, (.32, -.55, .70))): fio(m_, .0150, d_, c, (.12, .05, .32), 0, .009)
-fio(.6, .010, (-.75, -.15, -.62), .020, (0, 0, -.1), 0, .000)
+# o traço de cima é grosso e escuro, como nas referências do dono (a mais próxima dela tem a linha dos cílios com um quarto da altura do olho):
+# fino no canto de dentro, engrossa até o terço de fora e fecha na cauda. Com 3 a 4 mm a linha sumia à distância de jogo. O terço de dentro
+# não engrossa: ali a fita aponta para a frente, e mais comprida vira uma barra escura no canto do olho visto de três quartos
+faixa_borda(ms, np.interp(fr_, [0, .08, .3, .55, .8, .93, 1.], [.0045, .0085, .0150, .0235, .0295, .0310, .0170]), .0030, 0)
+# canto de fora: a cauda do traço, curta e grossa, com um bico menor acima dela e um cílio pequeno. Eram quatro espetos compridos em leque, e o olho parecia uma aranha
+fio(MS - 1.0, .0300, (1, -.10, .26), .040, (.0, .15, .30), 0, .005); fio(MS - 2.6, .0220, (.86, -.28, .50), .022, (.10, .10, .30), 0, .009)
+fio(MS - 4.8, .0170, (.74, -.40, .60), .011, (.12, .05, .32), 0, .009)
+fio(.6, .010, (-.75, -.15, -.62), .013, (0, 0, -.1), 0, .000)
 ms = np.linspace(MS + .001, MS + MI * .62, 22); fr_ = np.linspace(0, 1, 22); faixa_borda(ms, np.interp(fr_, [0, .2, .6, 1], [.0060, .0042, .0028, .0008]), .0022, 1)
-for m_, c, d_ in ((MS + 2.2, .017, (.62, -.40, -.62)), (MS + 4.6, .015, (.40, -.45, -.75)), (MS + 7.2, .012, (.18, -.45, -.80))): fio(m_, .0065, d_, c, (.12, 0, -.05), 1, .002)
+fio(MS + 2.6, .0075, (.62, -.40, -.62), .009, (.12, 0, -.05), 1, .002)
 # coisas presas na pele: vinco e sobrancelha
 bv = BVHTree.FromPolygons([tuple(p) for p in X], [tuple(map(int, f_)) for f_ in F])
 def napele(q, sobe):
@@ -211,7 +215,7 @@ def fita(xs, zc, h, cor, sobe, linhas=3):
 def spl(x, xp, yp):
     m_ = np.gradient(yp, xp); i = np.clip(np.searchsorted(xp, x) - 1, 0, len(xp) - 2); h = xp[i + 1] - xp[i]; t = (x - xp[i]) / h; return (2 * t ** 3 - 3 * t ** 2 + 1) * yp[i] + (t ** 3 - 2 * t ** 2 + t) * h * m_[i] + (-2 * t ** 3 + 3 * t ** 2) * yp[i + 1] + (t ** 3 - t ** 2) * h * m_[i + 1]
 xs = np.linspace(BX[0], BX[-1], 26); fita(xs, spl(xs, BX, BZ), np.maximum(spl(xs, BX, BH), .0008) * np.r_[.30, .72, .93, np.ones(23)], 2, .0028)
-vx = np.array([.112, .135, .170, .205, .240, .272]); vz = np.array([.3085, .3290, .3425, .3465, .3430, .3310]); xs = np.linspace(vx[0], vx[-1], 24); fita(xs, spl(xs, vx, vz), .0011 * np.sin(np.pi * np.linspace(.06, .94, 24)) ** .6, 3, .0010, 2); b_, D_ = tr_D['eyeBlinkLeft'][-1]; q_ = tr_X[-1]; D_[:24] += .45 * (q_[24:] - q_[:24]); D_[24:] -= .45 * (q_[24:] - q_[:24])
+vx = np.array([.106, .128, .160, .196, .232, .262, .284]); vz = zsup(vx) + np.array([.0203, .0200, .0208, .0234, .0265, .0285, .0275]); xs = np.linspace(vx[0], vx[-1], 24); fita(xs, spl(xs, vx, vz), .0011 * np.sin(np.pi * np.linspace(.06, .94, 24)) ** .6, 3, .0010, 2); b_, D_ = tr_D['eyeBlinkLeft'][-1]; q_ = tr_X[-1]; D_[:24] += .45 * (q_[24:] - q_[:24]); D_[24:] -= .45 * (q_[24:] - q_[:24])
 XR = np.vstack(tr_X); FR = np.vstack(tr_F); cR, uR = np.concatenate(tr_c), np.concatenate(tr_u); nr = len(XR); DR = {}
 for k_, ls in tr_D.items():
     E = np.zeros((nr, 3)); [E.__setitem__(slice(b, b + len(d)), d) for b, d in ls]; DR[k_] = E

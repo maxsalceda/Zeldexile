@@ -281,7 +281,7 @@ namespace Zeldexile.Gameplay
                 _hud.enabled = false;
                 var sky = AtmosphereController.Current;
                 var n = 0;
-                foreach (var swarm in AndiraSwarm.All.FindAll(s => !s.Haunt.Cave))
+                foreach (var swarm in AndiraSwarm.All.FindAll(s => !s.Haunt.Cave && RegionWorld.At(s.Home) == _world))
                 {
                     var s0 = _world.Terrain.Sample(swarm.Haunt.U, swarm.Haunt.V);
                     var foot = _world.WorldAt(swarm.Haunt.U - 7f, swarm.Haunt.V - 5f, 0.1f);

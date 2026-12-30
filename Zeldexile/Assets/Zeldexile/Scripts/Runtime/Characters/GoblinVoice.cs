@@ -89,7 +89,8 @@ namespace Zeldexile.Characters
                         var s = second ? (t - 0.40f) / 0.60f : t / 0.34f;
                         hertz = second ? Mathf.Lerp(205f, 290f, Mathf.Sin(s * Mathf.PI)) : Mathf.Lerp(135f, 175f, s);
                         open = second ? Mathf.Lerp(0.5f, 1f, s) : 0.25f;
-                        loud = Mathf.Pow(Mathf.Sin(Mathf.Clamp01(s) * Mathf.PI), 0.6f);
+                        // The sine of pi falls a hair below zero, and a power of that is not a number: one such sample silences the whole game.
+                        loud = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.Clamp01(s) * Mathf.PI)), 0.6f);
                         break;
                     case Line.Attack: // a snarl that opens on the blow
                         hertz = Mathf.Lerp(120f, 230f, t * t) * (1f - 0.3f * Mathf.Clamp01((t - 0.75f) * 4f));

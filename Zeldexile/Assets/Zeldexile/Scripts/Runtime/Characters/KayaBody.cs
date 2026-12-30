@@ -87,20 +87,30 @@ namespace Zeldexile.Characters
             }
 
             public float sola;
+            /// <summary>Degrees the foot stands on its toes in it: the pitch of a high heel (<see cref="HeelLift"/>).</summary>
+            public float salto;
+            /// <summary>Trousers that dress the whole body: nothing of another set is drawn on the chest over it.</summary>
+            public bool inteiro;
+            /// <summary>The name its hanging columns start with. The file lists every bone in every mesh, so with two skirts in a set the bones do not say whose they are.</summary>
+            public string saia;
             /// <summary>Which measure of how far the skin draws in belongs to this piece: 1 or 2 (x or y of the third UV), 0 none.</summary>
             public int recuo;
             /// <summary>Starts put away: the game puts it on when it is needed.</summary>
             public bool guardada;
             /// <summary>The basic mesh whose corrective shapes this one follows, by the same names.</summary>
             public string formas_de;
-            /// <summary>Drawn in the place of that piece ("versao_de") while the other ("com") is worn: the hair pressed under a hat.</summary>
+            /// <summary>Drawn in the place of that piece ("versao_de") while the other ("com") is worn: the hair pressed under a hat. "a+b" asks for both.</summary>
             public string versao_de, com;
             /// <summary>Metres it stands out over the bare forearm, and how much further out than over the shirt a strap lies on his back (less than zero: closer): the shield's straps and catch follow.</summary>
             public float braco, costas;
             /// <summary>Metres a coat stands out over the shirt it is worn on, trunk and sleeves: long hair hangs that much further out.</summary>
             public float casaco;
+            /// <summary>Of hair under a hat: the share of the horse tail, from its band, that the hat holds still. The rest swings from there.</summary>
+            public float prende;
             /// <summary>What the cloth under the leather, his own, is dyed with (red, green, blue; empty: as it is).</summary>
             public float[] tinta;
+            /// <summary>What of the body it closes: "cima" (the chest), "baixo" (the hips), "tudo". The underclothes painted on her skin are left out there: they are only for when nothing is worn over them. An open coat closes nothing.</summary>
+            public string fecha;
             /// <summary>The still mesh of a pair set out side by side, upright and facing front: for its picture and for the ground.</summary>
             public string par;
 
@@ -113,6 +123,14 @@ namespace Zeldexile.Characters
         internal sealed class OutfitData
         {
             public Piece[] pecas;
+        }
+
+        /// <summary>A hairstyle of its own file: (hero)_(Hairstyle.File).fbx and .json, with its bones, its chains and what they may not enter (Tools/Anahi/a62_solto.py).</summary>
+        [System.Serializable]
+        internal sealed class HairData
+        {
+            public HairChainData[] cadeias;
+            public HairColliderData[] colisores;
         }
 
         [System.Serializable]
@@ -144,6 +162,10 @@ namespace Zeldexile.Characters
             public HairClothData[] panos;
             /// <summary>Eyeballs of a modelled face; empty where the face is drawn.</summary>
             public EyeData[] olhos;
+            /// <summary>The small bones under the skin (BodyMuscles) and those of the face (ModelledFace); empty for a body made without them.</summary>
+            public MuscleData[] musculos;
+            public string[] rostoOssos;
+            public FaceMove[] rostoFormas;
             public BodyMeasures medidas;
         }
 
@@ -234,6 +256,19 @@ namespace Zeldexile.Characters
             return pieces;
         }
 
+        /// <summary>The chains of a hairstyle that has a file of its own; its pieces come like those of any set (<see cref="Outfit(HeroModel, string)"/>).</summary>
+        internal static HairData HairOf(HeroModel hero, string file)
+        {
+            var asset = Resources.Load<TextAsset>(Folder + hero.Id + "_" + file);
+            return asset != null ? JsonUtility.FromJson<HairData>(asset.text) : null;
+        }
+
+        /// <summary>Reads a hairstyle from the disk without stopping the game: whoever may ask for it is close.</summary>
+        internal static void Await(HeroModel hero, Hairstyle style)
+        {
+            if (style.File != null) Resources.LoadAsync<GameObject>(Folder + hero.Id + "_" + style.File);
+        }
+
         internal static GameObject OutfitModel(HeroModel hero, string file) => ModelLibrary.Load("Skinned/" + hero.Id + "_" + file);
 
         /// <summary>
@@ -246,6 +281,8 @@ namespace Zeldexile.Characters
             {
                 var outfit = Outfit(hero, set.Id);
                 if (outfit == null) continue;
+                if (System.Array.Exists(outfit.pecas, p => !string.IsNullOrEmpty(p.fecha)))
+                    foreach (var bare in new[] { "_corpo_lisa_cor", "_corpo_semcima_cor", "_corpo_sembaixo_cor" }) MaterialOf(hero, hero.Id + bare, false);
                 foreach (var piece in outfit.pecas)
                 {
                     if (OutfitModel(hero, piece.Source) == null) continue;
@@ -306,6 +343,34 @@ namespace Zeldexile.Characters
                 }
             }
 
+            return false;
+        }
+
+        /// <summary>Where a bone is in the mesh that LayOut shows for an item (its own axes): to put a hat on some other head.</summary>
+        internal static bool BoneIn(ArmorPiece item, string bone, out Vector3 at)
+        {
+            at = Vector3.zero;
+            var hero = HeroModel.Current;
+            var garment = Garment(hero, item.Slot, item);
+            var pieces = Outfit(hero, item.Set.Id)?.pecas;
+            if (garment == null || pieces == null) return false;
+            foreach (var piece in pieces)
+            {
+                if (piece.id != garment) continue;
+                var prefab = OutfitModel(hero, piece.Source);
+                if (prefab == null) return false;
+                foreach (var skin in prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (skin.name != piece.malha) continue;
+                    var bones = skin.bones;
+                    for (var i = 0; i < bones.Length; i++)
+                    {
+                        if (bones[i] == null || bones[i].name.Substring(bones[i].name.LastIndexOf(':') + 1) != bone) continue;
+                        at = skin.sharedMesh.bindposes[i].inverse.MultiplyPoint3x4(Vector3.zero);
+                        return true;
+                    }
+                }
+            }
             return false;
         }
 
@@ -421,7 +486,7 @@ namespace Zeldexile.Characters
                 // The file gives the tips and the colliders with the bare soles on the ground; dressed, the body stands on its sandals.
                 var stands = model.transform.localPosition;
                 model.transform.localPosition = Vector3.zero;
-                HairChains.Fit(root, kaya, data.cadeias, data.colisores, HairCloth.Sew(kaya.Renderer(HairCloth.Shirt), data.panos));
+                kaya.Hair = HairChains.Fit(root, kaya, data.cadeias, data.colisores, HairCloth.Sew(kaya.Renderer(HairCloth.Shirt), data.panos));
                 model.transform.localPosition = stands;
             }
             else KayaHair.Fit(root, kaya, data.mechas);
@@ -440,6 +505,7 @@ namespace Zeldexile.Characters
 
             var rig = root.AddComponent<CharacterRig>();
             rig.Body = hero.Proportions;
+            rig.Bearing = HeroBearing.Of(hero);
             rig.StrideScale = LegReach(bones) / CaptureReach;
             rig.HeelBack = heel;
             rig.ToeAhead = toe;
@@ -453,12 +519,15 @@ namespace Zeldexile.Characters
             var face = kaya.Renderer(hero.DrawnFace ? "corpo" : Face);
             if (face == null) Debug.LogError(hero.Name + ": o " + hero.Id + ".fbx veio sem a malha do rosto.");
             else if (hero.DrawnFace) HeroExpression.Fit(rig, face, kaya.Bones.TryGetValue("Jaw", out var jaw) ? jaw : null);
-            else HeroExpression.FitModelled(rig, face, kaya, data.olhos ?? new EyeData[0]);
+            else HeroExpression.FitModelled(rig, face, kaya, data.olhos ?? new EyeData[0], data);
             rig.HipsHeight = rig.Hips.localPosition.y;
             rig.FindContacts(0f);
+            HeelLift.Attach(rig);
             rig.MeasureStance();
             SkinnedHero.LoadClips(root, rig, style, skeleton, driver);
-            if (rig.Sprint != null) rig.Sprint.Refine = new SprintRefinement(skeleton, hero.Proportions).Apply;
+            var refine = new SprintRefinement(skeleton, hero.Proportions);
+            if (rig.Sprint != null) rig.Sprint.Refine = refine.Apply;
+            if (rig.Direct?.Jog != null) rig.Direct.Jog.Clip.Refine = refine.Apply;
             kaya.Solve();
             return rig;
         }
@@ -724,7 +793,8 @@ namespace Zeldexile.Characters
             else Debug.Log(text);
         }
 
-        private const string Hair = "cabelo";
+        /// <summary>The hair the body came with, and the place in the wardrobe of every head of hair.</summary>
+        internal const string Hair = "cabelo";
 
         /// <summary>The material of one of the parts of a piece, from the largest: the cloth under the leather may be dyed.</summary>
         private static Material MaterialOf(HeroModel hero, Piece piece, int part)
@@ -741,11 +811,14 @@ namespace Zeldexile.Characters
             return dyed;
         }
 
+        /// <summary>The skin of the body, with her underclothes painted on it or without them.</summary>
+        internal static Material SkinOf(HeroModel hero, string texture) => MaterialOf(hero, texture, false);
+
         /// <param name="hollow">The garment lies empty: the inside of its back is seen through the front.</param>
         private static Material MaterialOf(HeroModel hero, string texture, bool hair, bool hollow = false)
         {
             var made = Of(hero).Materials;
-            var name = hair ? hero.Id + "_cabelo" : hollow ? texture + " (vazia)" : texture;
+            var name = hair ? texture + " (cabelo)" : hollow ? texture + " (vazia)" : texture;
             if (made.TryGetValue(name, out var m) && m != null) return m;
             var map = Resources.Load<Texture2D>(Folder + texture);
             if (map == null) Debug.LogError(hero.Name + ": falta a textura " + Folder + texture + ".");
@@ -762,7 +835,8 @@ namespace Zeldexile.Characters
             bool Is(string part) => texture == hero.Id + part;
             bool From(string set) => texture.StartsWith(hero.Id + set, System.StringComparison.Ordinal);
             bool hands = Is("_maos_cor"), face = Is("_rosto_cor");
-            var skin = hands || face || Is("_corpo_cor");
+            // The bare head of a base has no face to draw: it is skin like the rest.
+            var skin = hands || face || From("_corpo_") || From("_cabeca_");
             if (skin || hair) m.SetFloat("_RimStrength", 0.06f);
             m.SetFloat("_ShadowPull", hair ? 0.003f : hands ? 0.004f : skin ? 0.008f : 0.009f);
             if (skin)
@@ -773,6 +847,9 @@ namespace Zeldexile.Characters
                 m.SetColor("_ShadowTint", new Color(0.70f, 0.57f, 0.60f));
             }
 
+            var part = face ? HeroMaterials.Part.Face : skin ? HeroMaterials.Part.Skin : hair ? HeroMaterials.Part.Hair : HeroMaterials.Part.Cloth;
+            HeroMaterials.DrawLine(m, part);
+            HeroMaterials.DrawShade(m, part, hero.DrawnFace);
             if (face && hero.DrawnFace) m.EnableKeyword("ZX_FACE");
             if (hair) m.EnableKeyword("ZX_HAIR");
             // Cloth is open at the collar, the sleeves and the hems: its wrong side shows there.
@@ -787,9 +864,9 @@ namespace Zeldexile.Characters
             // The line of the sole keeps to the wall where it meets the ground (blue of the vertex colour, k53_exporta.py).
             if (Is("_alpercatas_cor")) m.SetFloat("_OutlineMask", 1f);
             // The armpit of a leather coat closes on itself like the shirt's (vq_exporta.py).
-            if (From("_vq_") || From("_ex_")) m.SetFloat("_OutlineMask", 1f);
+            if (From("_vq_") || From("_ex_") || From("_co_") || From("_ja_") || From("_so_")) m.SetFloat("_OutlineMask", 1f);
             // Lying in the bag, a boot has no ground under it: the line goes all the way round.
-            if (hollow && From("_ex_")) m.SetFloat("_OutlineMask", 0f);
+            if (hollow && (From("_ex_") || From("_co_") || From("_ja_"))) m.SetFloat("_OutlineMask", 0f);
             return made[name] = m;
         }
 
@@ -808,6 +885,9 @@ namespace Zeldexile.Characters
             for (var i = 0; i < order.Count; i++)
                 materials[order[i]] = MaterialOf(hero, piece, i);
             skin.sharedMaterials = materials;
+            // Long hair is drawn a little nearer to the eye down the back: its mesh says where.
+            if (piece.lugar == Hair && materials[0] != null && materials[0].HasProperty("_Lift") && materials[0].GetFloat("_Lift") > 0f)
+                HeroMaterials.Weigh(skin);
         }
     }
 }

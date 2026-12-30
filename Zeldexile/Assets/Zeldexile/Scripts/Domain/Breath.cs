@@ -9,7 +9,7 @@ namespace Zeldexile.Domain
     public sealed class BreathModel
     {
         /// <summary>Seconds a full breath lasts underwater.</summary>
-        public const float Seconds = 80f;
+        public const float Seconds = 40f;
         /// <summary>Seconds at the surface from empty to full.</summary>
         public const float RefillSeconds = 3f;
         public const float ChokeInterval = 1.5f;
@@ -27,7 +27,8 @@ namespace Zeldexile.Domain
         public bool Choking => Air <= 0f;
 
         /// <summary>Advances the breath; returns how many choking hits fall in this step.</summary>
-        public int Tick(float dt, bool submerged)
+        /// <param name="lasting">How many times longer the same lungs last: what she wears may stretch it.</param>
+        public int Tick(float dt, bool submerged, float lasting = 1f)
         {
             if (dt <= 0f) return 0;
             if (!submerged)
@@ -37,8 +38,9 @@ namespace Zeldexile.Domain
                 return 0;
             }
 
-            var left = Air * Seconds;
-            Air = Math.Max(0f, Air - dt / Seconds);
+            var seconds = Seconds * Math.Max(1f, lasting);
+            var left = Air * seconds;
+            Air = Math.Max(0f, Air - dt / seconds);
             if (Air > 0f) return 0;
             var before = _choke;
             _choke += dt - Math.Min(dt, left);

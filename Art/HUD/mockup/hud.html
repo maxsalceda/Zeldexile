@@ -1,0 +1,150 @@
+<!doctype html><meta charset="utf-8"><style>
+html,body{margin:0;background:#222}svg{display:block}
+text{font-family:Candara,sans-serif;font-weight:700;font-feature-settings:"lnum" 1}
+</style><body><script>
+const INK='#24130d',CREAM='#f6e8c8',RED='#c9342c',RED2='#96211f',OCRE='#e0a03c',BRZ='#b97a34',MANA='#58c4ff';
+let o='';const A=(...s)=>o+=s.join('');
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647, R=(a,b)=>a+(b-a)*rnd();
+const f=n=>n.toFixed(2);
+const pol=(cx,cy,r,deg)=>[cx+r*Math.cos(deg*Math.PI/180),cy+r*Math.sin(deg*Math.PI/180)];
+const poly=(p,fill,ex='')=>`<polygon points="${p.map(q=>f(q[0])+','+f(q[1])).join(' ')}" fill="${fill}" ${ex}/>`;
+const line=(p,st,w,ex='')=>`<polyline points="${p.map(q=>f(q[0])+','+f(q[1])).join(' ')}" fill="none" stroke="${st}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${ex}/>`;
+const arc=(cx,cy,r,a,b)=>{const p=pol(cx,cy,r,a),q=pol(cx,cy,r,b);return `M${f(p[0])} ${f(p[1])}A${r} ${r} 0 ${b-a>180?1:0} 1 ${f(q[0])} ${f(q[1])}`};
+// letters over the world: cream with an ink edge
+const T=(x,y,s,t,an='middle',c=CREAM,ex='')=>`<text x="${x}" y="${y}" font-size="${s}" text-anchor="${an}" fill="${c}" stroke="${INK}" stroke-width="${f(Math.max(3,s*.2))}" paint-order="stroke" stroke-linejoin="round" ${ex}>${t}</text>`;
+// key: a scrap of cloth with a stitched edge
+const key=(x,y,t,s=20)=>{const w=s*.62;return poly([[x-w-1,y-w],[x+w,y-w-1],[x+w+1,y+w-1],[x-w,y+w+1]],CREAM,`stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"`)+`<text x="${x}" y="${y+s*.29}" font-size="${s*.84}" text-anchor="middle" fill="${INK}">${t}</text>`};
+const mouse=(x,y,side)=>`<g transform="translate(${x} ${y})"><path d="M-8 -3Q-8 -13 0 -13Q8 -13 8 -3V4Q8 13 0 13Q-8 13 -8 4Z" fill="${CREAM}" stroke="${INK}" stroke-width="2.4"/><path d="${side<0?'M-7 -2Q-7 -12 -.5 -12V-2Z':'M7 -2Q7 -12 .5 -12V-2Z'}" fill="${RED}"/><path d="M-8 -2H8M0 -13V-2" stroke="${INK}" stroke-width="1.8"/></g>`;
+
+A(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><defs>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#1a0c06" flood-opacity=".55"/></filter>
+<filter id="gl" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5"/></filter>
+<filter id="hand" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.6"/></filter>
+<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".5 .08" numOctaves="3" seed="3" result="n"/><feColorMatrix in="n" values="0 0 0 0 .12  0 0 0 0 .05  0 0 0 0 .02  0 0 0 2.6 -1.25"/><feComposite in2="SourceGraphic" operator="in" result="g"/><feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="g"/></feMerge></filter>
+<radialGradient id="vL" cx="0" cy="1" r="1"><stop offset="0" stop-color="#1c0d07" stop-opacity=".62"/><stop offset="1" stop-color="#1c0d07" stop-opacity="0"/></radialGradient>
+<radialGradient id="vR" cx="1" cy="1" r="1"><stop offset="0" stop-color="#1c0d07" stop-opacity=".55"/><stop offset="1" stop-color="#1c0d07" stop-opacity="0"/></radialGradient>
+</defs><image href="fundo.jpg" width="1920" height="1080"/>
+<rect x="0" y="740" width="900" height="340" fill="url(#vL)"/><rect x="1300" y="780" width="620" height="300" fill="url(#vR)"/>`);
+
+/* ---------- LIFE: the woven ribbon ---------- */
+const X0=232,L=430,HW=18,life=28/40,yc=t=>903+5*Math.sin(t/62+.6)+t*.006;
+const P=(t,v)=>[X0+t+v*.06,yc(t)+v];
+const strip=(a,b,v0,v1)=>{const p=[];for(let t=a;t<=b;t+=4)p.push(P(t,v0));p.push(P(b,v0));p.push(P(b,v1));for(let t=b;t>=a;t-=4)p.push(P(t,v1));return p};
+const cut=L*life;
+A('<g filter="url(#sh)">');
+// lost part: only the warp is left
+for(let i=0;i<11;i++){const v=-HW+2+i*(2*HW-4)/10,ph=R(0,6),am=R(1.2,3.6),p=[];const stop=i%4==2?R(cut+30,L-40):L;
+ for(let t=cut-6;t<=stop;t+=5){const k=Math.sin(Math.PI*Math.min(1,(t-cut)/(L-cut)));p.push([X0+t,yc(t)+v*(1-.28*k)+am*k*Math.sin(t/21+ph)])}
+ A(line(p,INK,4.2),line(p,i%3==0?'#d8695a':'#ead7ae',1.9))}
+// whole part, with a frayed edge
+const edge=[];for(let v=-HW;v<=HW;v+=3)edge.push(P(cut+R(-5,9),v));
+const body=[];for(let t=0;t<=cut-6;t+=4)body.push(P(t,-HW));body.push(...edge);for(let t=cut-6;t>=0;t-=4)body.push(P(t,HW));
+A(poly(body,RED,`stroke="${INK}" stroke-width="5" stroke-linejoin="round"`),'<g filter="url(#grain)">',poly(body,RED));
+A(poly(strip(0,cut-4,-HW+3.5,-HW+6),OCRE),poly(strip(0,cut-4,HW-6,HW-3.5),OCRE));
+// basket pattern: stepped lozenges and small triangles
+const st=38;for(let t=20;t<cut-16;t+=st){const d=(w,h,c)=>poly([P(t-w,0),P(t-w*.5,-h*.5),P(t,-h),P(t+w*.5,-h*.5),P(t+w,0),P(t+w*.5,h*.5),P(t,h),P(t-w*.5,h*.5)],c);
+ A(d(14,10.5,CREAM),d(9.5,7,INK),d(5,3.8,OCRE));
+ const m=t+st/2;if(m<cut-10)A(poly([P(m-4.5,-9.5),P(m+4.5,-9.5),P(m,-2)],CREAM),poly([P(m-4.5,9.5),P(m+4.5,9.5),P(m,2)],CREAM))}
+A('</g>');
+for(let t=2;t<cut-3;t+=2.6)A(line([P(t,-HW+1),P(t,HW-1)],INK,.8,'opacity=".26"'));
+// folds
+for(let t=0;t<cut-8;t+=4){const s=Math.cos(t/62+.6);A(poly(strip(t,Math.min(t+4.3,cut-6),-HW+1,HW-1),s>0?'#2a0806':'#fff0c8',`opacity="${f(Math.abs(s)*(s>0?.27:.14))}"`))}
+for(const e of edge){const l=R(5,17);A(line([[e[0]-2,e[1]],[e[0]+l*.6,e[1]+R(-2,2)],[e[0]+l,e[1]+R(-4,4)]],INK,3.4),line([[e[0]-3,e[1]],[e[0]+l*.6,e[1]+R(-2,2)],[e[0]+l,e[1]+R(-4,4)]],rnd()>.5?RED:'#e0594b',1.7))}
+// shield of energy: a cyan stitch on the upper hem
+for(let t=6;t<L*.34;t+=13){const p=[P(t,-HW-1),P(t+7.5,-HW-1)];A(line(p,INK,6),line(p,'#8af2ff',3.2))}
+// knot and tails at the end (the maximum)
+const e=P(L,0);A(`<g transform="translate(${f(e[0])} ${f(e[1])})" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"><path d="M3 2Q26 8 30 32L21 27L15 35Q15 16 0 8Z" fill="${RED2}"/><path d="M4 -5Q30 -14 47 1L37 4L40 14Q24 2 4 6Z" fill="${RED}"/><path d="M-10 -12Q0 -17 9 -11Q14 0 8 11Q-1 16 -10 11Q-14 0 -10 -12Z" fill="${RED}"/><path d="M-4 -10Q2 0 -4 10M3 -9Q8 0 3 9" fill="none" stroke-width="1.6"/></g></g>`);
+A(T(X0+30,874,29,'28','start'),T(X0+63,874,19,'/ 40','start','#e6d3ab'));
+
+/* ---------- FLASKS: gourds ---------- */
+const gourd=(x,liq,liq2,lvl,sips,k,id)=>{const y=yc(x-X0)+HW+2;
+ A(`<g filter="url(#sh)"><path d="M${x} ${y-6}V${y+50}" stroke="${INK}" stroke-width="5"/><path d="M${x} ${y-6}V${y+50}" stroke="#c99a5a" stroke-width="2.2"/>`);
+ for(let i=0;i<3;i++)A(`<ellipse cx="${x}" cy="${y+8+i*13}" rx="6.6" ry="5.6" fill="${i>=3-sips?liq:'#4a3427'}" stroke="${INK}" stroke-width="2.4"/>`,i>=3-sips?`<ellipse cx="${x-2}" cy="${y+6+i*13}" rx="2" ry="1.3" fill="#fff" opacity=".7"/>`:'');
+ const g=y+46,sh=`M${x-6} ${g}Q${x} ${g-4} ${x+6} ${g}C${x+7} ${g+5} ${x+14} ${g+9} ${x+13} ${g+19}C${x+12} ${g+26} ${x+28} ${g+30} ${x+27} ${g+47}C${x+26} ${g+64} ${x+13} ${g+69} ${x} ${g+69}C${x-13} ${g+69} ${x-26} ${g+64} ${x-27} ${g+47}C${x-28} ${g+30} ${x-12} ${g+26} ${x-13} ${g+19}C${x-14} ${g+9} ${x-7} ${g+5} ${x-6} ${g}Z`;
+ const ty=g+69-44*lvl;
+ A(`<clipPath id="${id}"><path d="${sh}"/></clipPath><path d="${sh}" fill="#dca457" stroke="${INK}" stroke-width="5"/><g clip-path="url(#${id})" ><g filter="url(#grain)"><path d="${sh}" fill="#dca457"/></g><path d="M${x+4} ${g-6}C${x+22} ${g+20} ${x+18} ${g+60} ${x-10} ${g+72}H${x+40}V${g-6}Z" fill="#8a4f24" opacity=".5"/></g>`);
+ // window cut in the gourd, showing what is inside
+ const wy=g+47;A(`<clipPath id="${id}w"><circle cx="${x}" cy="${wy}" r="15"/></clipPath><circle cx="${x}" cy="${wy}" r="15" fill="#2b1710" stroke="${INK}" stroke-width="3"/><g clip-path="url(#${id}w)"><path d="M${x-16} ${wy+15-30*lvl}q8 -5 16 0t16 0V${wy+18}H${x-16}Z" fill="${liq}"/><path d="M${x-16} ${wy+15-30*lvl}q8 -5 16 0t16 0" stroke="${liq2}" stroke-width="3" fill="none"/></g>`);
+ for(let a=0;a<360;a+=30){const p=pol(x,wy,18.6,a);A(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="1.5" fill="${INK}"/>`)}
+ A(`<path d="M${x-9} ${g+13}q9 5 18 0" stroke="${RED2}" stroke-width="3" fill="none"/><path d="M${x-8} ${g+38}q3 -5 8 -5" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".75"/></g>`,key(x+36,g+18,k,19))};
+gourd(322,'#ea4238','#ff9a85',.68,2,'Q','ga');gourd(420,'#3d9df0','#a9e2ff',1,3,'E','gb');
+
+/* ---------- MANA + RUNES: the bracelet ---------- */
+const bx=138,by=912;
+A('<g filter="url(#sh)">',`<circle cx="${bx}" cy="${by}" r="69" fill="none" stroke="${INK}" stroke-width="47"/><g filter="url(#grain)"><circle cx="${bx}" cy="${by}" r="69" fill="none" stroke="#7b4526" stroke-width="41"/></g><circle cx="${bx}" cy="${by}" r="88" fill="none" stroke="${BRZ}" stroke-width="5"/><path d="${arc(bx,by,88,185,285)}" stroke="#ffd98a" stroke-width="2.6" fill="none"/>`);
+// braid
+for(let a=0;a<360;a+=12){for(const [r0,r1,c] of [[82,68.5,'#d9a565'],[68.5,82,'#b0713a']]){const q=[];for(let k=0;k<=1;k+=.25)q.push(pol(bx,by,r0+(r1-r0)*(k*k*(3-2*k)),a+13*k+(c=='#d9a565'?0:6)));A(line(q,INK,8),line(q,c,4.8))}}
+A(`<circle cx="${bx}" cy="${by}" r="57" fill="#102030" stroke="${INK}" stroke-width="3"/><circle cx="${bx}" cy="${by}" r="42" fill="#2a1710" stroke="${BRZ}" stroke-width="3.4"/><circle cx="${bx}" cy="${by}" r="44.5" fill="none" stroke="${INK}" stroke-width="1.6"/>`);
+const m0=-90,m1=-90+360*31/40;
+A(`<path d="${arc(bx,by,50.5,m0,m1)}" stroke="${MANA}" stroke-width="14" fill="none" filter="url(#gl)" opacity=".75"/><path d="${arc(bx,by,50.5,m0,m1)}" stroke="#2c8fe6" stroke-width="10" fill="none"/><path d="${arc(bx,by,52,m0+1,m1-1)}" stroke="#8fe0ff" stroke-width="4.6" fill="none"/>`);
+for(let a=m0+14;a<m1-6;a+=23){A(`<path d="${arc(bx,by,48.5,a,a+R(6,12))}" stroke="#e9fbff" stroke-width="1.7" stroke-linecap="round" fill="none"/>`)}
+for(let i=0;i<8;i++){const p=pol(bx,by,56.5,i*45-90),q=pol(bx,by,46,i*45-90);A(line([p,q],INK,1.8,'opacity=".6"'))}
+A('</g>',T(bx,by+8,27,'31'),T(bx,by+25,13,'mana','middle','#a9e2ff'));
+const glyph={
+ fogo:`<path d="M0 -17C3 -9 13 -6 11 6C10 14 4 17 0 17C-6 17 -12 13 -11 4C-10 -1 -6 -3 -6 -9C-2 -7 -1 -4 -1 -1C3 -5 2 -11 0 -17Z"/><path d="M0 3C3 6 5 8 4 11C3 14 -3 14 -4 11C-5 8 -1 7 0 3Z" fill="var(--b)"/>`,
+ gelo:[0,60,120,180,240,300].map(a=>`<path transform="rotate(${a})" d="M-1.4 0L-2.7 -12L0 -18L2.7 -12L1.4 0ZM-7 -13L-1 -7.5L-1 -4.5L-8 -10ZM7 -13L1 -7.5L1 -4.5L8 -10Z"/>`).join(''),
+ raio:`<path d="M5 -18L-10 3L-2 2L-6 18L11 -4L2 -3Z"/>`,
+ vento:`<path d="M-16 -4C-6 -5 2 -4 5 -7C8 -11 2 -14 0 -10C-1 -18 13 -17 11 -7C9 0 -4 -1 -16 -4ZM-13 4C-2 3 8 3 12 6C18 11 9 18 5 12C10 13 10 9 6 8C0 7 -6 6 -13 4Z"/>`};
+const stone=(a,g,base,hi,k,ready=1)=>{const [x,y]=pol(bx,by,90,a);const n=9,pt=[];for(let i=0;i<n;i++)pt.push(pol(0,0,R(27,30.5),i*360/n+a));
+ const pp=pt.map(q=>q.map(f).join(',')).join(' ');
+ const face=(b,h,c)=>`<polygon points="${pp}" fill="${b}"/><polygon points="${pt.map(q=>f(q[0]*.86-2)+','+f(q[1]*.86-3)).join(' ')}" fill="${h}"/><g style="--b:${h}" transform="translate(0 1.8)" fill="${INK}" opacity=".6">${glyph[g]}</g><g style="--b:${h}" fill="${c}">${glyph[g]}</g>`;
+ A(`<g filter="url(#sh)" transform="translate(${f(x)} ${f(y)})"><polygon points="${pp}" fill="${INK}" stroke="${INK}" stroke-width="7" stroke-linejoin="round"/>`);
+ if(ready==1)A(face(base,hi,'#fff6dc'));else{A(face('#3b3431','#4d4541','#8d8178'),`<clipPath id="cd"><rect x="-40" y="${30-60*ready}" width="80" height="80"/></clipPath><g clip-path="url(#cd)">${face(base,hi,'#fff6dc')}</g><path d="M-26 ${30-60*ready}H26" stroke="#ffeaa0" stroke-width="2.4"/>`)}
+ A('</g>');const q=pol(bx,by,90,a);const s=[Math.sign(q[0]-bx),Math.sign(q[1]-by)];A(key(q[0]+s[0]*24,q[1]+s[1]*23,k,18))};
+stone(-135,'fogo','#a83a1c','#d9592a','1');stone(-45,'gelo','#1f6d96','#3a9cc4','2');stone(45,'raio','#b3761a','#dda02e','3',.45);stone(135,'vento','#2d7a58','#4aa77c','4');
+
+/* ---------- WEAPON: the blade itself, rust = wear ---------- */
+const wx=1858,wy=968,bl=300;
+A(`<g filter="url(#sh)" transform="translate(${wx} ${wy}) scale(-1 1) rotate(-3)">`);
+const blade=`M62 -12L${62+bl-34} -10L${62+bl} 1L${62+bl-34} 11L62 12Z`;
+A(`<clipPath id="bl"><path d="${blade}"/></clipPath><path d="${blade}" fill="#dfe8ea" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/><g clip-path="url(#bl)"><rect x="55" y="-20" width="330" height="40" fill="#e9f0ee"/><rect x="55" y="1" width="330" height="20" fill="#8fa5ad"/><path d="M66 -3H300L310 0L300 3H66Z" fill="#5d727b"/>`);
+// lunar rust, from the point inwards
+const rx=62+bl*.72;let rp=[[400,-20]];for(let v=-16;v<=16;v+=3)rp.push([rx+R(-13,16)+Math.abs(v)*.4,v]);rp.push([400,20]);A(poly(rp,'#5b3d2c'),`<g filter="url(#grain)">`,poly(rp.map(q=>[q[0]+7,q[1]+2]),'#94603a'),'</g>');for(let i=0;i<9;i++)A(`<ellipse cx="${f(R(rx+16,rx+74))}" cy="${f(R(-9,9))}" rx="${f(R(3,8))}" ry="${f(R(1.4,3))}" fill="${i%2?'#b57a45':'#6d4630'}"/>`);
+for(let i=0;i<13;i++){const x=R(rx-42,rx+4),y=R(-9,9),r=R(1.2,3.6);A(`<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(r*1.5)}" ry="${f(r*.6)}" fill="#7d5a45" opacity=".7"/>`)}
+A('</g>');for(const [x,y,w] of [[rx+22,-13,7],[rx+48,-12,5],[rx+36,13,8],[rx-14,14,4]])A(poly([[x-w,y*1.25],[x-w*.2,y*.55],[x+w,y*1.25]],INK));A('<g clip-path="url(#bl)">');
+for(let i=0;i<5;i++){let x=rx+12+i*15,y=R(-9,6);A(line([[x,y],[x+6,y+R(-4,4)],[x+13,y+R(-5,5)],[x+18,y+R(-3,3)]],'#e9eef2',1.4))}
+A(`</g><g stroke="${INK}" stroke-width="3" stroke-linejoin="round"><path d="M52 -27Q61 -30 66 -24L64 0L66 24Q61 30 52 27Q55 0 52 -27Z" fill="${BRZ}"/><path d="M5 -7L53 -8V8L5 7Z" fill="${RED2}"/><path d="M12 -7L20 7M22 -7L30 7M32 -8L40 8M42 -8L50 8" stroke-width="2.4"/><path d="M-10 0L-1 -11L8 0L-1 11Z" fill="${OCRE}"/></g><path d="M56 -20L58 -4" stroke="#ffd98a" stroke-width="2.6" stroke-linecap="round"/></g>`);
+A(T(1868,1029,24,'Espada de viajante','end'));
+A(mouse(1500,1022,1),T(1516,1029,18,'golpe','start'),mouse(1586,1022,-1),T(1602,1029,18,'forte','start'));
+// shield and arrows
+A(`<g filter="url(#sh)" transform="translate(1720 886)"><circle r="33" fill="#1e6f74" stroke="${INK}" stroke-width="5"/><g filter="url(#grain)"><circle r="31" fill="#1f7a7d"/></g><circle r="28" fill="none" stroke="${OCRE}" stroke-width="4"/>${[...Array(8)].map((_,i)=>`<path transform="rotate(${i*45})" d="M-4.4 -7L0 ${i%2?-17:-23}L4.4 -7Z" fill="${OCRE}" stroke="${INK}" stroke-width="1.3"/>`).join('')}<circle r="7.5" fill="${CREAM}" stroke="${INK}" stroke-width="2.4"/></g>`);
+A(key(1690,860,'R',18),T(1748,914,19,'10','middle'));
+A(`<g filter="url(#sh)" transform="translate(1822 884)"><g stroke-linecap="round" fill="none"><path d="M-14 -36C24 -26 24 26 -14 36" stroke="${INK}" stroke-width="10"/><path d="M-14 -36C24 -26 24 26 -14 36" stroke="#a8652f" stroke-width="5.4"/><path d="M-14 -36V36" stroke="${INK}" stroke-width="3.6"/><path d="M-14 -36V36" stroke="${CREAM}" stroke-width="1.6"/><path d="M12 -9Q15 0 12 9" stroke="${RED}" stroke-width="6"/><path d="M-28 0H30" stroke="${INK}" stroke-width="6"/><path d="M-28 0H30" stroke="${CREAM}" stroke-width="2.6"/></g><path d="M28 -7L42 0L28 7Z" fill="#dfe8ea" stroke="${INK}" stroke-width="2.4"/><path d="M-32 -7L-19 0L-32 7L-26 0Z" fill="${RED}" stroke="${INK}" stroke-width="2"/></g>`,T(1856,914,19,'10','middle'));
+
+/* ---------- COMPASS: a bunting line ---------- */
+const cy=t=>20+20*(1-Math.pow((t-960)/330,2));
+let cp=[];for(let t=630;t<=1290;t+=10)cp.push([t,cy(t)]);
+A('<g filter="url(#sh)">',line(cp,INK,5),line(cp,'#d9b67a',2.2));
+const cols=['#c9342c','#e0a03c','#1f7a7d','#f0dfb8','#5b3a8c'];
+const flag=(x,w,h,c,t,op=1)=>{const y=cy(x),s=-(x-960)/330*7;return `<g transform="translate(${x} ${f(y)}) rotate(${f(s)})" opacity="${op}"><path d="M${-w} -2H${w}L${w-1} ${h}L0 ${h-w*.62}L${-w+1} ${h}Z" fill="${c}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><path d="M${-w+2} 3H${w-2}" stroke="${INK}" stroke-width="1.2" stroke-dasharray="3 2.4" opacity=".7"/>${t?`<text y="${h*.60}" font-size="${h*.55}" text-anchor="middle" fill="${c==CREAM?INK:CREAM}">${t}</text>`:''}</g>`};
+[[650,1],[690,2],[770,0],[810,4],[850,1],[890,2],[925,3],[1032,2],[1070,4],[1110,1],[1190,0],[1230,2],[1270,1]].forEach(([x,c])=>A(flag(x,8,17,cols[c],'',Math.min(1,.35+(330-Math.abs(x-960))/200))));
+A(flag(730,16,33,CREAM,'O',.95),flag(993,20,42,RED,'N'),flag(1150,16,33,CREAM,'L',.95));
+A(`<path d="M960 47L951 34L960 21L969 34Z" fill="${OCRE}" stroke="${INK}" stroke-width="2.4"/></g>`);
+
+/* ---------- SKY: day arc + five moons ---------- */
+const sx=1770,sy=146,sr=92;
+A(`<defs><linearGradient id="ceu" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f2a65a"/><stop offset=".22" stop-color="#5fb6d6"/><stop offset=".72" stop-color="#3f86c4"/><stop offset=".9" stop-color="#c9594a"/><stop offset="1" stop-color="#4a2f73"/></linearGradient><clipPath id="sk"><path d="M${sx-sr} ${sy}A${sr} ${sr} 0 0 1 ${sx+sr} ${sy}Z"/></clipPath></defs><g filter="url(#sh)"><path d="M${sx-sr} ${sy}A${sr} ${sr} 0 0 1 ${sx+sr} ${sy}Z" fill="${INK}" stroke="${INK}" stroke-width="12" stroke-linejoin="round"/><g clip-path="url(#sk)"><rect x="${sx-sr}" y="${sy-sr}" width="${2*sr}" height="${sr}" fill="url(#ceu)"/>`);
+for(let i=0;i<12;i++){const p=pol(sx,sy,R(76,88),R(-40,-14));A(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${f(R(.7,1.6))}" fill="#fff3cf"/>`)}
+A(`<path d="${arc(sx,sy,66,-180,0)}" stroke="#fff6dc" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round" fill="none" opacity=".85"/><path d="M${sx-sr} ${sy-16}L${sx-62} ${sy-34}L${sx-40} ${sy-20}L${sx-10} ${sy-30}L${sx+8} ${sy-30}L${sx+34} ${sy-14}L${sx+60} ${sy-26}L${sx+sr} ${sy-12}V${sy}H${sx-sr}Z" fill="#1d4a4c"/><path d="M${sx-sr} ${sy-8}Q${sx-40} ${sy-22} ${sx} ${sy-9}T${sx+sr} ${sy-6}V${sy}H${sx-sr}Z" fill="#12302f"/></g>`);
+const sp=pol(sx,sy,66,-180+45);A(`<g transform="translate(${f(sp[0])} ${f(sp[1])})">${[...Array(12)].map((_,i)=>`<path transform="rotate(${i*30})" d="M-3.4 -12L0 ${i%2?-18:-22}L3.4 -12Z" fill="${OCRE}" stroke="${INK}" stroke-width="1.6"/>`).join('')}<circle r="12" fill="#ffd45e" stroke="${INK}" stroke-width="2.4"/></g>`);
+A(`<path d="M${sx-sr-9} ${sy+2}H${sx+sr+9}" stroke="${INK}" stroke-width="10" stroke-linecap="round"/><path d="M${sx-sr-8} ${sy+2}H${sx+sr+8}" stroke="${BRZ}" stroke-width="5" stroke-linecap="round"/><path d="${arc(sx,sy,sr+3,-180,0)}" stroke="${BRZ}" stroke-width="4.6" fill="none"/><path d="${arc(sx,sy,sr+3,-160,-80)}" stroke="#ffd98a" stroke-width="2" fill="none"/>`);
+// five nights to the Blood Moon
+for(let i=0;i<5;i++){const x=sx-64+i*32,y=sy+20,r=i==4?11:8;A(`<circle cx="${x}" cy="${y}" r="${r}" fill="${i==4?'#d23a30':i==0?CREAM:'#3a2a26'}" stroke="${INK}" stroke-width="3"/>`,i==4?`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#ff9a7e" stroke-width="1.4"/><circle cx="${x-3}" cy="${y-2}" r="2.4" fill="#96211f"/><circle cx="${x+4}" cy="${y+3}" r="1.7" fill="#96211f"/>`:i==0?`<circle cx="${x+3}" cy="${y-1.5}" r="6" fill="#cdb88f"/>`:`<circle cx="${x}" cy="${y}" r="${r-1.6}" fill="none" stroke="#a98f70" stroke-width="1.2"/>`)}
+A('</g>',T(sx-26,sy+60,25,'09:00'),T(sx+46,sy+60,20,'19 °C','middle','#f2d9a4'));
+
+const cloud=(x,y,c)=>`<path transform="translate(${x} ${y})" d="M-12 7Q-18 6 -16 0Q-14 -5 -8 -4Q-5 -13 4 -10Q9 -8 9 -4Q17 -4 16 2Q15 7 10 7Z" fill="${c}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>`;
+A('<g filter="url(#sh)">',`<g transform="translate(${sx-50} 230)">${[...Array(8)].map((_,i)=>`<path transform="rotate(${i*45})" d="M-2.6 -8L0 -14L2.6 -8Z" fill="${OCRE}" stroke="${INK}" stroke-width="1.6"/>`).join('')}<circle r="7.5" fill="#ffd45e" stroke="${INK}" stroke-width="2.2"/></g>`,cloud(sx,229,'#8fa0ad'),`<path d="M${sx+2} 231L${sx-6} 243H${sx-1}L${sx-4} 252L${sx+7} 239H${sx+2}L${sx+6} 231Z" fill="#ffd45e" stroke="${INK}" stroke-width="1.8"/>`,cloud(sx+50,230,CREAM));
+for(const x of [sx-25,sx+25])A(`<path d="M${x-3} 225l5 5l-5 5" fill="none" stroke="${INK}" stroke-width="5"/><path d="M${x-3} 225l5 5l-5 5" fill="none" stroke="${CREAM}" stroke-width="2"/>`);
+A('</g>');
+
+/* ---------- BREATH: a braided vine beside the hero ---------- */
+const br=(a,b)=>{const p=[];for(let k=a;k<=b;k+=.02)p.push([1026+15*Math.sin(Math.PI*k),806-108*k]);return p};
+A('<g filter="url(#sh)">',line(br(0,1),INK,9),line(br(0,1),'#5a4632',4.6),line(br(0,.66),'#79c04a',5));
+for(let k=.02;k<.65;k+=.055){const y=806-108*k,x=1026+15*Math.sin(Math.PI*k);A(line([[x-2,y+1.6],[x+2,y-1.6]],'#d6f08e',1.6))}
+{const k=.67,y=806-108*k,x=1026+15*Math.sin(Math.PI*k);A(`<path d="M${f(x)} ${f(y)}q3 -15 17 -16q-1 14 -17 16Z" fill="#a4dc5c" stroke="${INK}" stroke-width="2.4"/>`)}
+A('</g>');
+
+/* ---------- PROMPT ---------- */
+A('<g filter="url(#sh)">',key(1078,532,'F',25),'</g>',T(1101,540,23,'Conversar com Cosme','start'));
+A('</svg>');document.body.innerHTML=o;
+</script></body>

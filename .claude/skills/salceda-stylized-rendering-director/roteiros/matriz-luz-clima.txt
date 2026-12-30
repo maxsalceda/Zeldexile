@@ -1,0 +1,255 @@
+# Matriz de luz e clima: os mesmos mirantes em várias horas e climas (C6, C5, C9).
+# Roteiro pronto da skill salceda-stylized-rendering-director, gerado por "roteiro.py prontos".
+# Não edite à mão: mude scripts/roteiro.py e refaça. Para outro ponto, hora ou clima, gere um novo:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/roteiro.py matriz ... --saida Builds/vis/<assunto>/<nome>.txt
+# 11 mirantes x 5 horas (6.2, 10, 17.8, 18.3, 23) x 2 climas (Clear, Rain) = 110 fotos.
+# Arquivos: <nome>-<mirante>-<clima>-<hhmm>.png. Rode o mesmo roteiro antes e depois da mudança.
+# Os mirantes são os 'shots' de vale_inicial.json; o alvo fica 40 m à frente. O til do alvo segue o chão do
+# ponto do alvo: em terreno inclinado a inclinação da câmera não é a do mirante, e nem o enquadramento nem
+# o custo são os do -zxbench ou do -zxvistas. Compare matriz com matriz.
+# Custo: a ordem "medir" vem só na primeira hora da lista (6.2 h), uma por mirante em cada clima;
+# no log sai "Custo <mirante>-<clima>-<hhmm>: X ms". Para medir em outra hora ou clima, gere outro roteiro
+# com essa hora primeiro:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/roteiro.py matriz --horas 23 --climas Clear --saida Builds/vis/<assunto>/<nome>.txt
+# Uma ordem por linha, separada por espaço, número com ponto. Gramática: references/bancada.md, seção 4.
+# O relógio do jogo anda durante a captura (1 minuto de jogo por segundo): a linha "tempo" antes de uma
+# foto faz o jogo reaplicar a hora do nome.
+# Os comandos citados rodam da raiz do repositório.
+
+tempo Clear
+foto entrada-limpo-0612 6.2 500 ~2.4 104 491.68 ~-0.4 143.13 58
+medir entrada-limpo-0612
+tempo Clear
+foto vale_amplo-limpo-0612 6.2 492 ~6 772 512 ~-0.34 737.36 60
+medir vale_amplo-limpo-0612
+tempo Clear
+foto pomar_lago-limpo-0612 6.2 600 ~2.2 214 630.64 ~0.1 239.71 58
+medir pomar_lago-limpo-0612
+tempo Clear
+foto ponte_riacho-limpo-0612 6.2 462 ~2.6 556 494.77 ~-1.6 533.06 56
+medir ponte_riacho-limpo-0612
+tempo Clear
+foto bosque-limpo-0612 6.2 164 ~2 520 174.35 ~-0.1 558.64 58
+medir bosque-limpo-0612
+tempo Clear
+foto margem_rasa-limpo-0612 6.2 742 ~1.8 268 755.68 ~0.4 305.59 58
+medir margem_rasa-limpo-0612
+tempo Clear
+foto mirante-limpo-0612 6.2 506 ~2.2 884 526 ~-6.3 849.36 60
+medir mirante-limpo-0612
+tempo Clear
+foto borda-limpo-0612 6.2 960 ~2.2 610 999.85 ~-0.6 613.49 58
+medir borda-limpo-0612
+tempo Clear
+foto cachoeira-limpo-0612 6.2 312 ~1.8 760 298.32 ~-2.4 797.59 56
+medir cachoeira-limpo-0612
+tempo Clear
+foto peninsula-limpo-0612 6.2 700 ~2 600 740 ~-0.1 600 58
+medir peninsula-limpo-0612
+tempo Clear
+foto arvore_ancia-limpo-0612 6.2 404 ~2.2 410 382.21 ~16.76 443.55 62
+medir arvore_ancia-limpo-0612
+tempo Clear
+foto entrada-limpo-1000 10 500 ~2.4 104 491.68 ~-0.4 143.13 58
+tempo Clear
+foto vale_amplo-limpo-1000 10 492 ~6 772 512 ~-0.34 737.36 60
+tempo Clear
+foto pomar_lago-limpo-1000 10 600 ~2.2 214 630.64 ~0.1 239.71 58
+tempo Clear
+foto ponte_riacho-limpo-1000 10 462 ~2.6 556 494.77 ~-1.6 533.06 56
+tempo Clear
+foto bosque-limpo-1000 10 164 ~2 520 174.35 ~-0.1 558.64 58
+tempo Clear
+foto margem_rasa-limpo-1000 10 742 ~1.8 268 755.68 ~0.4 305.59 58
+tempo Clear
+foto mirante-limpo-1000 10 506 ~2.2 884 526 ~-6.3 849.36 60
+tempo Clear
+foto borda-limpo-1000 10 960 ~2.2 610 999.85 ~-0.6 613.49 58
+tempo Clear
+foto cachoeira-limpo-1000 10 312 ~1.8 760 298.32 ~-2.4 797.59 56
+tempo Clear
+foto peninsula-limpo-1000 10 700 ~2 600 740 ~-0.1 600 58
+tempo Clear
+foto arvore_ancia-limpo-1000 10 404 ~2.2 410 382.21 ~16.76 443.55 62
+foto entrada-limpo-1748 17.8 500 ~2.4 104 491.68 ~-0.4 143.13 58
+tempo Clear
+foto vale_amplo-limpo-1748 17.8 492 ~6 772 512 ~-0.34 737.36 60
+tempo Clear
+foto pomar_lago-limpo-1748 17.8 600 ~2.2 214 630.64 ~0.1 239.71 58
+tempo Clear
+foto ponte_riacho-limpo-1748 17.8 462 ~2.6 556 494.77 ~-1.6 533.06 56
+tempo Clear
+foto bosque-limpo-1748 17.8 164 ~2 520 174.35 ~-0.1 558.64 58
+tempo Clear
+foto margem_rasa-limpo-1748 17.8 742 ~1.8 268 755.68 ~0.4 305.59 58
+tempo Clear
+foto mirante-limpo-1748 17.8 506 ~2.2 884 526 ~-6.3 849.36 60
+tempo Clear
+foto borda-limpo-1748 17.8 960 ~2.2 610 999.85 ~-0.6 613.49 58
+tempo Clear
+foto cachoeira-limpo-1748 17.8 312 ~1.8 760 298.32 ~-2.4 797.59 56
+tempo Clear
+foto peninsula-limpo-1748 17.8 700 ~2 600 740 ~-0.1 600 58
+tempo Clear
+foto arvore_ancia-limpo-1748 17.8 404 ~2.2 410 382.21 ~16.76 443.55 62
+foto entrada-limpo-1818 18.3 500 ~2.4 104 491.68 ~-0.4 143.13 58
+tempo Clear
+foto vale_amplo-limpo-1818 18.3 492 ~6 772 512 ~-0.34 737.36 60
+tempo Clear
+foto pomar_lago-limpo-1818 18.3 600 ~2.2 214 630.64 ~0.1 239.71 58
+tempo Clear
+foto ponte_riacho-limpo-1818 18.3 462 ~2.6 556 494.77 ~-1.6 533.06 56
+tempo Clear
+foto bosque-limpo-1818 18.3 164 ~2 520 174.35 ~-0.1 558.64 58
+tempo Clear
+foto margem_rasa-limpo-1818 18.3 742 ~1.8 268 755.68 ~0.4 305.59 58
+tempo Clear
+foto mirante-limpo-1818 18.3 506 ~2.2 884 526 ~-6.3 849.36 60
+tempo Clear
+foto borda-limpo-1818 18.3 960 ~2.2 610 999.85 ~-0.6 613.49 58
+tempo Clear
+foto cachoeira-limpo-1818 18.3 312 ~1.8 760 298.32 ~-2.4 797.59 56
+tempo Clear
+foto peninsula-limpo-1818 18.3 700 ~2 600 740 ~-0.1 600 58
+tempo Clear
+foto arvore_ancia-limpo-1818 18.3 404 ~2.2 410 382.21 ~16.76 443.55 62
+foto entrada-limpo-2300 23 500 ~2.4 104 491.68 ~-0.4 143.13 58
+tempo Clear
+foto vale_amplo-limpo-2300 23 492 ~6 772 512 ~-0.34 737.36 60
+tempo Clear
+foto pomar_lago-limpo-2300 23 600 ~2.2 214 630.64 ~0.1 239.71 58
+tempo Clear
+foto ponte_riacho-limpo-2300 23 462 ~2.6 556 494.77 ~-1.6 533.06 56
+tempo Clear
+foto bosque-limpo-2300 23 164 ~2 520 174.35 ~-0.1 558.64 58
+tempo Clear
+foto margem_rasa-limpo-2300 23 742 ~1.8 268 755.68 ~0.4 305.59 58
+tempo Clear
+foto mirante-limpo-2300 23 506 ~2.2 884 526 ~-6.3 849.36 60
+tempo Clear
+foto borda-limpo-2300 23 960 ~2.2 610 999.85 ~-0.6 613.49 58
+tempo Clear
+foto cachoeira-limpo-2300 23 312 ~1.8 760 298.32 ~-2.4 797.59 56
+tempo Clear
+foto peninsula-limpo-2300 23 700 ~2 600 740 ~-0.1 600 58
+tempo Clear
+foto arvore_ancia-limpo-2300 23 404 ~2.2 410 382.21 ~16.76 443.55 62
+
+tempo Rain
+foto entrada-chuva-0612 6.2 500 ~2.4 104 491.68 ~-0.4 143.13 58
+medir entrada-chuva-0612
+tempo Rain
+foto vale_amplo-chuva-0612 6.2 492 ~6 772 512 ~-0.34 737.36 60
+medir vale_amplo-chuva-0612
+tempo Rain
+foto pomar_lago-chuva-0612 6.2 600 ~2.2 214 630.64 ~0.1 239.71 58
+medir pomar_lago-chuva-0612
+tempo Rain
+foto ponte_riacho-chuva-0612 6.2 462 ~2.6 556 494.77 ~-1.6 533.06 56
+medir ponte_riacho-chuva-0612
+tempo Rain
+foto bosque-chuva-0612 6.2 164 ~2 520 174.35 ~-0.1 558.64 58
+medir bosque-chuva-0612
+tempo Rain
+foto margem_rasa-chuva-0612 6.2 742 ~1.8 268 755.68 ~0.4 305.59 58
+medir margem_rasa-chuva-0612
+tempo Rain
+foto mirante-chuva-0612 6.2 506 ~2.2 884 526 ~-6.3 849.36 60
+medir mirante-chuva-0612
+tempo Rain
+foto borda-chuva-0612 6.2 960 ~2.2 610 999.85 ~-0.6 613.49 58
+medir borda-chuva-0612
+tempo Rain
+foto cachoeira-chuva-0612 6.2 312 ~1.8 760 298.32 ~-2.4 797.59 56
+medir cachoeira-chuva-0612
+tempo Rain
+foto peninsula-chuva-0612 6.2 700 ~2 600 740 ~-0.1 600 58
+medir peninsula-chuva-0612
+tempo Rain
+foto arvore_ancia-chuva-0612 6.2 404 ~2.2 410 382.21 ~16.76 443.55 62
+medir arvore_ancia-chuva-0612
+tempo Rain
+foto entrada-chuva-1000 10 500 ~2.4 104 491.68 ~-0.4 143.13 58
+tempo Rain
+foto vale_amplo-chuva-1000 10 492 ~6 772 512 ~-0.34 737.36 60
+tempo Rain
+foto pomar_lago-chuva-1000 10 600 ~2.2 214 630.64 ~0.1 239.71 58
+tempo Rain
+foto ponte_riacho-chuva-1000 10 462 ~2.6 556 494.77 ~-1.6 533.06 56
+tempo Rain
+foto bosque-chuva-1000 10 164 ~2 520 174.35 ~-0.1 558.64 58
+tempo Rain
+foto margem_rasa-chuva-1000 10 742 ~1.8 268 755.68 ~0.4 305.59 58
+tempo Rain
+foto mirante-chuva-1000 10 506 ~2.2 884 526 ~-6.3 849.36 60
+tempo Rain
+foto borda-chuva-1000 10 960 ~2.2 610 999.85 ~-0.6 613.49 58
+tempo Rain
+foto cachoeira-chuva-1000 10 312 ~1.8 760 298.32 ~-2.4 797.59 56
+tempo Rain
+foto peninsula-chuva-1000 10 700 ~2 600 740 ~-0.1 600 58
+tempo Rain
+foto arvore_ancia-chuva-1000 10 404 ~2.2 410 382.21 ~16.76 443.55 62
+foto entrada-chuva-1748 17.8 500 ~2.4 104 491.68 ~-0.4 143.13 58
+tempo Rain
+foto vale_amplo-chuva-1748 17.8 492 ~6 772 512 ~-0.34 737.36 60
+tempo Rain
+foto pomar_lago-chuva-1748 17.8 600 ~2.2 214 630.64 ~0.1 239.71 58
+tempo Rain
+foto ponte_riacho-chuva-1748 17.8 462 ~2.6 556 494.77 ~-1.6 533.06 56
+tempo Rain
+foto bosque-chuva-1748 17.8 164 ~2 520 174.35 ~-0.1 558.64 58
+tempo Rain
+foto margem_rasa-chuva-1748 17.8 742 ~1.8 268 755.68 ~0.4 305.59 58
+tempo Rain
+foto mirante-chuva-1748 17.8 506 ~2.2 884 526 ~-6.3 849.36 60
+tempo Rain
+foto borda-chuva-1748 17.8 960 ~2.2 610 999.85 ~-0.6 613.49 58
+tempo Rain
+foto cachoeira-chuva-1748 17.8 312 ~1.8 760 298.32 ~-2.4 797.59 56
+tempo Rain
+foto peninsula-chuva-1748 17.8 700 ~2 600 740 ~-0.1 600 58
+tempo Rain
+foto arvore_ancia-chuva-1748 17.8 404 ~2.2 410 382.21 ~16.76 443.55 62
+foto entrada-chuva-1818 18.3 500 ~2.4 104 491.68 ~-0.4 143.13 58
+tempo Rain
+foto vale_amplo-chuva-1818 18.3 492 ~6 772 512 ~-0.34 737.36 60
+tempo Rain
+foto pomar_lago-chuva-1818 18.3 600 ~2.2 214 630.64 ~0.1 239.71 58
+tempo Rain
+foto ponte_riacho-chuva-1818 18.3 462 ~2.6 556 494.77 ~-1.6 533.06 56
+tempo Rain
+foto bosque-chuva-1818 18.3 164 ~2 520 174.35 ~-0.1 558.64 58
+tempo Rain
+foto margem_rasa-chuva-1818 18.3 742 ~1.8 268 755.68 ~0.4 305.59 58
+tempo Rain
+foto mirante-chuva-1818 18.3 506 ~2.2 884 526 ~-6.3 849.36 60
+tempo Rain
+foto borda-chuva-1818 18.3 960 ~2.2 610 999.85 ~-0.6 613.49 58
+tempo Rain
+foto cachoeira-chuva-1818 18.3 312 ~1.8 760 298.32 ~-2.4 797.59 56
+tempo Rain
+foto peninsula-chuva-1818 18.3 700 ~2 600 740 ~-0.1 600 58
+tempo Rain
+foto arvore_ancia-chuva-1818 18.3 404 ~2.2 410 382.21 ~16.76 443.55 62
+foto entrada-chuva-2300 23 500 ~2.4 104 491.68 ~-0.4 143.13 58
+tempo Rain
+foto vale_amplo-chuva-2300 23 492 ~6 772 512 ~-0.34 737.36 60
+tempo Rain
+foto pomar_lago-chuva-2300 23 600 ~2.2 214 630.64 ~0.1 239.71 58
+tempo Rain
+foto ponte_riacho-chuva-2300 23 462 ~2.6 556 494.77 ~-1.6 533.06 56
+tempo Rain
+foto bosque-chuva-2300 23 164 ~2 520 174.35 ~-0.1 558.64 58
+tempo Rain
+foto margem_rasa-chuva-2300 23 742 ~1.8 268 755.68 ~0.4 305.59 58
+tempo Rain
+foto mirante-chuva-2300 23 506 ~2.2 884 526 ~-6.3 849.36 60
+tempo Rain
+foto borda-chuva-2300 23 960 ~2.2 610 999.85 ~-0.6 613.49 58
+tempo Rain
+foto cachoeira-chuva-2300 23 312 ~1.8 760 298.32 ~-2.4 797.59 56
+tempo Rain
+foto peninsula-chuva-2300 23 700 ~2 600 740 ~-0.1 600 58
+tempo Rain
+foto arvore_ancia-chuva-2300 23 404 ~2.2 410 382.21 ~16.76 443.55 62

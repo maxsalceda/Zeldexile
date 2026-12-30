@@ -8,7 +8,7 @@ namespace Zeldexile.Player
 {
     /// <summary>
     /// Everything the character carries and is: hearts, stamina wheels, the weapon/bow/shield pouches,
-    /// worn armor, materials, cooked food, Spirit Orbs, solares, guizos and the four runes.
+    /// worn armor, materials, cooked food, Spirit Orbs, solares and guizos.
     /// Progression is horizontal: more options, never a level.
     /// </summary>
     public sealed partial class PlayerCharacter : MonoBehaviour
@@ -18,10 +18,6 @@ namespace Zeldexile.Player
         public LifeModel Life { get; } = new LifeModel();
         public StaminaModel Stamina { get; } = new StaminaModel();
         public ManaModel Mana { get; } = new ManaModel();
-        /// <summary>Q by default: gives back most of the life over a moment.</summary>
-        public FlaskModel LifeFlask { get; } = new FlaskModel(0.6f, 1.5f);
-        /// <summary>E by default: gives back most of the mana over a moment.</summary>
-        public FlaskModel ManaFlask { get; } = new FlaskModel(0.7f, 1.5f);
         public StatBlock Stats { get; } = new StatBlock();
         public GearInventory Gear { get; } = new GearInventory();
         public WorldLevel World { get; } = new WorldLevel();
@@ -36,12 +32,28 @@ namespace Zeldexile.Player
         public WeaponInstance SecondWeapon => OffHand != null && OffHand.Kind == GearKind.Weapon ? OffHand : null;
         /// <summary>The weapon in hand needs both of them, so the second place is closed.</summary>
         public bool BothHandsTaken => Weapon != null && Weapon.Hands > 1;
+        /// <summary>A jumpsuit on the chest covers the legs too: no trousers beside it.</summary>
+        public bool LegsTaken => Body != null && Body.IsJumpsuit;
         public ArmorPiece Head { get; private set; }
         public ArmorPiece Body { get; private set; }
         public ArmorPiece Legs { get; private set; }
         public ArmorPiece Hands { get; private set; }
         public ArmorPiece Feet { get; private set; }
+        private string _hair;
+        private Hairstyle _tried;
+        /// <summary>How the hair is worn now: the body and the figure of the inventory follow this one.</summary>
+        public Hairstyle Hair => _tried ?? Hairstyles.Find(Heroes.Current, _hair);
+        /// <summary>Shows a hairstyle without keeping it: the journey does not know of it. Null takes it back.</summary>
+        internal void TryHair(Hairstyle style) => _tried = style != null && style.Hero == Heroes.Current ? style : null;
+        /// <summary>Wears a hairstyle from here on; one that is not this hero's changes nothing.</summary>
+        internal void Comb(Hairstyle style)
+        {
+            _tried = null;
+            if (style != null && style.Hero == Heroes.Current) _hair = style.Id;
+        }
         public List<ArmorPiece> Wardrobe { get; } = new List<ArmorPiece>();
+        /// <summary>The flasks in the bag. The ones in use are in the two places of the belt (<see cref="Belt"/>).</summary>
+        public List<FlaskItem> Flasks { get; } = new List<FlaskItem>();
         public Dictionary<MaterialDefinition, int> Materials { get; } = new Dictionary<MaterialDefinition, int>();
         public List<CookedDish> Food { get; } = new List<CookedDish>();
 
@@ -56,7 +68,6 @@ namespace Zeldexile.Player
         public int ActiveEffectLevel { get; private set; }
         public float EffectRemaining => Mathf.Max(0f, _effectUntil - Time.time);
 
-        public IReadOnlyList<RuneDefinition> Runes => RuneCatalog.Actives;
         public int Defense { get; private set; }
 
         /// <summary>Short log of recent events for the HUD.</summary>
@@ -85,6 +96,8 @@ namespace Zeldexile.Player
         private void Awake()
         {
             if (Health == null) Health = GetComponent<Health>();
+            // Before anyone else hears of a change: things take their cells in the order they came.
+            Changed += SettleBag;
 
             // Starting kit: old clothes, nothing in hand or on the back, and in the bag a stick, a pot lid and a few
             // things to cook. What he wears and wields is found, or chosen, during the journey.
@@ -94,6 +107,8 @@ namespace Zeldexile.Player
             OffHand = null;
             Body = new ArmorPiece(ArmorCatalog.OldClothes, ArmorSlot.Body);
             Legs = new ArmorPiece(ArmorCatalog.OldClothes, ArmorSlot.Legs);
+            _belt[0] = new FlaskItem(FlaskCatalog.Life);
+            _belt[1] = new FlaskItem(FlaskCatalog.Mana);
             AddMaterial(MaterialCatalog.Find("maca"), 3, silent: true);
             AddMaterial(MaterialCatalog.Find("cogumelo"), 2, silent: true);
             AddMaterial(MaterialCatalog.Find("lenha"), 1, silent: true);
@@ -108,37 +123,15 @@ namespace Zeldexile.Player
 
         private void OnEnemyKilled(EnemyBrain _)
         {
-            LifeFlask.Gain(FlaskModel.KillCharge);
-            ManaFlask.Gain(FlaskModel.KillCharge);
+            GainFlasks();
             if (Health != null) Health.Heal(Stats.Get(StatId.LifeOnKill));
-        }
-
-        /// <summary>Drinks from the life flask. False when it is empty, still acting or there is nothing to heal.</summary>
-        public bool DrinkLife()
-        {
-            if (Health == null || Health.IsDead || Health.Current >= Health.Max) return false;
-            return LifeFlask.Use();
-        }
-
-        public bool DrinkMana() => !Mana.IsFull && (Health == null || !Health.IsDead) && ManaFlask.Use();
-
-        /// <summary>A statue or a cooking fire fills both flasks.</summary>
-        public void RefillFlasks()
-        {
-            if (LifeFlask.Charges >= FlaskModel.MaxCharges && ManaFlask.Charges >= FlaskModel.MaxCharges) return;
-            LifeFlask.Refill();
-            ManaFlask.Refill();
-            AddLog("Frascos reabastecidos.");
         }
 
         private void Update()
         {
             var dt = Time.deltaTime;
             Mana.Tick(dt);
-            var sip = LifeFlask.Tick(dt);
-            if (sip > 0f && Health != null) Health.Heal(sip * Health.Max * Stats.Multiplier(StatId.FlaskLifePercent));
-            sip = ManaFlask.Tick(dt);
-            if (sip > 0f) Mana.Restore(sip * Mana.Max);
+            TickFlasks(dt);
 
             if (ActiveEffect != FoodEffect.None && Time.time >= _effectUntil)
             {
@@ -161,6 +154,7 @@ namespace Zeldexile.Player
             Stats.Add(Bow);
             Stats.Add(OffHand);
             AddFoodStats();
+            AddFlaskStats();
 
             Defense = Mathf.Max(0, Armor.TotalDefense(Head, Body, Legs, Hands, Feet) + (int)Stats.Get(StatId.DefenseBonus));
             if (Health != null)
@@ -201,9 +195,11 @@ namespace Zeldexile.Player
 
         // ---------- Gear ----------
 
-        /// <summary>Puts a weapon in its pouch. Returns false when the pouch is full.</summary>
+        /// <summary>Puts a weapon in its pouch. Returns false when the pouch or the bag is full.</summary>
         public bool GiveWeapon(WeaponInstance weapon, bool equip = false, bool silent = false)
         {
+            var auto = SlotFor(weapon.Kind) == null && Fits(weapon);
+            if (!Gear.IsFull(weapon.Kind) && !Room(auto ? 0 : equip ? Mathf.Max(0, Displaced(weapon, false)) : 1, silent)) return false;
             if (!Gear.TryAdd(weapon))
             {
                 if (!silent) AddLog($"Bolsa de {GearInventory.KindName(weapon.Kind).ToLowerInvariant()} cheia.");
@@ -213,7 +209,7 @@ namespace Zeldexile.Player
             if (weapon.Traits?.Unique != null) UniquesFound.Add(weapon.Traits.Unique.Id);
             if (!silent) AddLog($"Pegou: {weapon.Name}" + (weapon.Modifier != WeaponModifier.None ? $" ({weapon.ModifierText})" : "") + Summary(weapon.Traits));
             // Found things go to a free place by themselves, but push nothing out of the hands.
-            if (equip || SlotFor(weapon.Kind) == null && Fits(weapon)) Equip(weapon);
+            if (equip || auto) Equip(weapon);
             else Changed?.Invoke();
             return true;
         }
@@ -221,6 +217,15 @@ namespace Zeldexile.Player
         /// <summary>It can be taken up without putting away what the other hand holds.</summary>
         private bool Fits(WeaponInstance item) =>
             item.Kind == GearKind.Bow || (item.Kind == GearKind.Shield ? OffHand == null && WeaponInstance.Pair(Weapon, item) : WeaponInstance.Pair(item, OffHand));
+
+        /// <summary>How many things go back to the bag when this is taken up.</summary>
+        private int Displaced(WeaponInstance item, bool left)
+        {
+            if (item.Kind == GearKind.Bow) return Bow != null ? 1 : 0;
+            var second = item.Kind == GearKind.Shield || left && item.Hands == 1;
+            var (same, other) = second ? (OffHand, Weapon) : (Weapon, OffHand);
+            return (same != null ? 1 : 0) + (other != null && !(second ? WeaponInstance.Pair(Weapon, item) : WeaponInstance.Pair(item, OffHand)) ? 1 : 0);
+        }
 
         public WeaponInstance SlotFor(GearKind kind) => kind == GearKind.Bow ? Bow : kind == GearKind.Shield ? Shield : Weapon;
 
@@ -231,6 +236,8 @@ namespace Zeldexile.Player
         public void Equip(WeaponInstance weapon, bool left = false)
         {
             if (weapon == null || !Gear.Contains(weapon)) return;
+            if (weapon != Weapon && weapon != OffHand && weapon != Bow && !Room(Displaced(weapon, left) - 1)) return;
+            _vacated = _bag.IndexOf(weapon);
             if (weapon.Kind == GearKind.Bow) Bow = weapon;
             else if (weapon == Weapon || weapon == OffHand)
             {
@@ -267,7 +274,7 @@ namespace Zeldexile.Player
         /// <summary>Puts one thing back in the bag, whatever place it is in.</summary>
         public void Unequip(WeaponInstance item)
         {
-            if (item == null) return;
+            if (item == null || item != OffHand && item != Bow && item != Weapon || !Room(1)) return;
             if (item == OffHand) OffHand = null;
             else if (item == Bow) Bow = null;
             else if (item == Weapon)
@@ -357,13 +364,16 @@ namespace Zeldexile.Player
 
         // ---------- Armor ----------
 
-        public void GiveArmor(ArmorPiece piece, bool wear = false)
+        /// <summary>Puts a piece in the bag, or on. False with the bag full.</summary>
+        public bool GiveArmor(ArmorPiece piece, bool wear = false)
         {
+            if (!Room(wear ? new List<ArmorPiece>(ReplacedBy(piece)).Count : 1)) return false;
             Wardrobe.Add(piece);
             if (piece.Traits?.Unique != null) UniquesFound.Add(piece.Traits.Unique.Id);
             AddLog($"Pegou: {piece.Name}" + Summary(piece.Traits));
             if (wear) Wear(piece);
             else Changed?.Invoke();
+            return true;
         }
 
         private static string Summary(ItemTraits traits)
@@ -374,10 +384,15 @@ namespace Zeldexile.Player
             return $" ({StatBlock.Describe(first.Stat, first.Value)}{more})";
         }
 
-        /// <summary>Takes a piece out of the wardrobe for good.</summary>
+        /// <summary>Takes a piece out of the bag, or off the body, for good.</summary>
         public bool DiscardArmor(ArmorPiece piece)
         {
-            if (!Wardrobe.Remove(piece)) return false;
+            if (piece != null && Worn(piece.Place) == piece)
+            {
+                Put(piece.Place, null);
+                Recalculate();
+            }
+            else if (!Wardrobe.Remove(piece)) return false;
             AddLog($"Largou {piece.Name}.");
             Changed?.Invoke();
             return true;
@@ -410,6 +425,12 @@ namespace Zeldexile.Player
             return Pay(piece.Rarity, power, to => ItemForge.Raise(piece, to, _forge, power), () => piece.Name);
         }
 
+        public bool Raise(FlaskItem flask)
+        {
+            var power = ItemCraft.PowerOf(flask);
+            return Pay(flask.Rarity, power, to => ItemForge.Raise(flask, to, _forge, power), () => flask.Name);
+        }
+
         private bool Pay(ItemRarity from, int power, Func<ItemRarity, bool> raise, Func<string> after)
         {
             if (!(ItemCraft.Next(from) is ItemRarity to) || !CanPay(to, power) || !raise(to)) return false;
@@ -434,20 +455,41 @@ namespace Zeldexile.Player
             }
         }
 
+        /// <summary>What goes back to the bag when this is worn: what is in its place and, with a jumpsuit on either side, what cannot stay beside it.</summary>
+        public IEnumerable<ArmorPiece> ReplacedBy(ArmorPiece piece)
+        {
+            foreach (var place in Armor.Slots)
+                if (Worn(place) is ArmorPiece worn && worn != piece && (piece.Covers(place) || worn.Covers(piece.Place))) yield return worn;
+        }
+
+        /// <summary>Found things are worn by themselves only when they take nothing off.</summary>
+        public bool HasPlaceFor(ArmorPiece piece)
+        {
+            foreach (var _ in ReplacedBy(piece)) return false;
+            return true;
+        }
+
+        /// <summary>Puts a piece on. As with the weapons, the last thing asked for stays, and whatever cannot stay beside it goes back to the bag.</summary>
         public void Wear(ArmorPiece piece)
         {
-            if (piece == null) return;
-            var current = Worn(piece.Slot);
-            if (current != null && !Wardrobe.Contains(current)) Wardrobe.Add(current);
+            if (piece == null || Worn(piece.Place) == piece) return;
+            if (!Room(new List<ArmorPiece>(ReplacedBy(piece)).Count - (Wardrobe.Contains(piece) ? 1 : 0))) return;
+            _vacated = _bag.IndexOf(piece);
+            foreach (var old in new List<ArmorPiece>(ReplacedBy(piece)))
+            {
+                Put(old.Place, null);
+                if (!Wardrobe.Contains(old)) Wardrobe.Add(old);
+            }
+
             Wardrobe.Remove(piece);
-            Put(piece.Slot, piece);
+            Put(piece.Place, piece);
             Recalculate();
         }
 
         public void TakeOff(ArmorSlot slot)
         {
             var current = Worn(slot);
-            if (current == null) return;
+            if (current == null || !Room(1)) return;
             Wardrobe.Add(current);
             Put(slot, null);
             Recalculate();
@@ -457,12 +499,14 @@ namespace Zeldexile.Player
 
         public int Count(MaterialDefinition material) => Materials.TryGetValue(material, out var c) ? c : 0;
 
-        public void AddMaterial(MaterialDefinition material, int amount, bool silent = false)
+        /// <summary>False with the bag full, unless there is some of it there already.</summary>
+        public bool AddMaterial(MaterialDefinition material, int amount, bool silent = false)
         {
-            if (material == null || amount <= 0) return;
+            if (material == null || amount <= 0 || Count(material) == 0 && !Room(1, silent)) return false;
             Materials[material] = Count(material) + amount;
             if (!silent) AddLog($"+{amount} {material.Name}");
             Changed?.Invoke();
+            return true;
         }
 
         public bool TakeMaterial(MaterialDefinition material, int amount)
@@ -470,6 +514,15 @@ namespace Zeldexile.Player
             if (Count(material) < amount) return false;
             Materials[material] -= amount;
             if (Materials[material] <= 0) Materials.Remove(material);
+            return true;
+        }
+
+        /// <summary>Takes a material out of the bag to leave it in the world.</summary>
+        public bool DiscardMaterial(MaterialDefinition material, int amount)
+        {
+            if (material == null || amount <= 0 || !TakeMaterial(material, amount)) return false;
+            AddLog(amount == 1 ? $"Largou {material.Name}." : $"Largou {amount} {material.Name}.");
+            Changed?.Invoke();
             return true;
         }
 

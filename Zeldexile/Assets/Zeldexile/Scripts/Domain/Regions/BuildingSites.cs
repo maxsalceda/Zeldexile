@@ -24,6 +24,8 @@ namespace Zeldexile.Domain.Regions
         public readonly float Width, Depth;
         /// <summary>Which of the looks of its kind it wears (colours, trim, furniture).</summary>
         public readonly int Look;
+        /// <summary>Height of the ground it stands on; NaN takes the mean of the land, which knows nothing of the sea beside it.</summary>
+        public float Ground = float.NaN;
         /// <summary>Steps, porch and eaves reach this far past the walls.</summary>
         public const float Apron = 3.2f;
         /// <summary>Ground kept free of trees and rocks around the middle.</summary>
@@ -71,9 +73,15 @@ namespace Zeldexile.Domain.Regions
             new BuildingSite("paiol_da_fazenda", "Paiol da Fazenda", BuildingKind.Barn, 815f, 172f, 285f, 11f, 13f, 0)
         };
 
+        // Mata da Juçara: the people of the boats, above the sand of the southern beach.
+        private static readonly BuildingSite[] South =
+        {
+            new BuildingSite("rancho_da_amarra", "Rancho da Amarra", BuildingKind.Manor, 466f, 330f, 205f, 12f, 9.6f, 2) { Ground = 3.4f }
+        };
+
         private static readonly BuildingSite[] None = new BuildingSite[0];
 
-        public static IReadOnlyList<BuildingSite> Of(string region) => region == "vale_inicial" ? Valley : None;
+        public static IReadOnlyList<BuildingSite> Of(string region) => region == "vale_inicial" ? Valley : region == RegionIds.South ? South : None;
     }
 
     /// <summary>Ground levelled by hand: a floor, a yard, a court. Flat inside, blended into the land around it.</summary>
@@ -84,9 +92,14 @@ namespace Zeldexile.Domain.Regions
         public readonly float Worn;
         /// <summary>Height above the lake; NaN takes the mean of the land under it.</summary>
         public float Height;
+        /// <summary>0..1 how much of it is pale loose shell and sand instead of earth.</summary>
+        public float Sand;
+        /// <summary>Another pad, earlier in the list, whose level this one shares.</summary>
+        public readonly GroundPad Upon;
 
-        public GroundPad(float u, float v, float yaw, float halfX, float halfZ, float blend, float worn, float height = float.NaN)
+        public GroundPad(float u, float v, float yaw, float halfX, float halfZ, float blend, float worn, float height = float.NaN, GroundPad upon = null)
         {
+            Upon = upon;
             U = u; V = v; Yaw = yaw; HalfX = halfX; HalfZ = halfZ; Blend = blend; Worn = worn; Height = height;
         }
 
@@ -112,13 +125,15 @@ namespace Zeldexile.Domain.Regions
                 // The paved round of the village well (ValleySiteKind.Square).
                 pads.Add(new GroundPad(372f, 214.5f, 262f, 6.6f, 6.2f, 6f, 0.75f));
                 pads.AddRange(RuinSites.Courts);
+                pads.AddRange(Encampment.Pads);
                 // The doorstep of the cave, cut into the foot of the northeastern mesa.
                 pads.Add(new GroundPad(LapaSite.MouthU, LapaSite.MouthV - 8f, 0f, 6.5f, 7.5f, 4f, 0.9f, LapaSite.Floor));
             }
+            else if (region == RegionIds.South) pads.AddRange(SouthSites.Pads());
 
             // Three metres past the walls: the grid of the ground is 2.5 m wide and must be flat under every wall.
             foreach (var b in BuildingSites.Of(region))
-                pads.Add(new GroundPad(b.U, b.V, b.Yaw, b.Width * 0.5f + 3f, b.Depth * 0.5f + 3.4f, 7f, 0.5f));
+                pads.Add(new GroundPad(b.U, b.V, b.Yaw, b.Width * 0.5f + 3f, b.Depth * 0.5f + 3.4f, 7f, 0.5f, b.Ground));
             return pads;
         }
     }

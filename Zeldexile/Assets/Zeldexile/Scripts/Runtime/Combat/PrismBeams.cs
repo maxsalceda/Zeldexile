@@ -184,6 +184,39 @@ namespace Zeldexile.Combat
             }
         }
 
+        /// <summary>One ray alone, from the pupil to a body, through whatever stands between them; not live, it only takes aim.</summary>
+        internal void Strike(Vector3 eye, Vector3 at, bool live, float strength)
+        {
+            if (!_root.gameObject.activeSelf) _root.gameObject.SetActive(true);
+            EyeAt = eye;
+            Focus = _ends[0] = at;
+            _count = 1;
+            _live = live;
+            _beam.SetFloat(Power, live ? 1.35f : 0.42f * strength);
+            _pool.SetFloat(Power, live ? 1.2f * strength : 0f);
+            _flare.SetFloat(Power, (live ? 1.3f : 0.9f) * strength);
+            _light.intensity = (live ? 1.6f : 0.6f) * strength;
+            var lens = Camera.main;
+            Quaternion Facing(Vector3 from) => Quaternion.LookRotation(lens != null ? from - lens.transform.position : at - eye);
+            var turn = Facing(eye);
+            _glare.SetPositionAndRotation(eye - turn * Vector3.forward * 0.35f, turn);
+            _glare.localScale = Vector3.one * (live ? 3.4f : Mathf.Lerp(0.8f, 2.2f, strength));
+            for (var i = 0; i < _rays.Length; i++)
+            {
+                if (_rays[i].gameObject.activeSelf != (i == 0)) _rays[i].gameObject.SetActive(i == 0);
+                if (_feet[i].gameObject.activeSelf != (i == 0 && live)) _feet[i].gameObject.SetActive(i == 0 && live);
+                _scars[i].emitting = false;
+            }
+
+            _rays[0].startWidth = live ? 0.55f * strength : 0.05f;
+            _rays[0].endWidth = live ? 1.25f * strength : 0.09f;
+            _rays[0].SetPosition(0, eye);
+            _rays[0].SetPosition(1, at);
+            var where = Facing(at);
+            _feet[0].SetPositionAndRotation(at - where * Vector3.forward * 0.5f, where);
+            _feet[0].localScale = Vector3.one * 3.2f;
+        }
+
         /// <summary>Where a ray ends: the first solid thing that is not a creature.</summary>
         private static bool Reach(Vector3 from, Vector3 aim, Transform owner, Transform hero, out Vector3 end, out Vector3 normal)
         {

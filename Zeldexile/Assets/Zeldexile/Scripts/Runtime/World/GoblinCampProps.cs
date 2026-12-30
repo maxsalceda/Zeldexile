@@ -42,6 +42,7 @@ namespace Zeldexile.World
             var box = root.gameObject.AddComponent<BoxCollider>();
             box.center = center;
             box.size = size;
+            if (root.GetComponent<Region.NoHolds>() == null) root.gameObject.AddComponent<Region.NoHolds>();
         }
 
         private static void Leaf(TravelGear.Form b, Vector3 at, Vector3 along, Vector3 up, float length, float width, Color tint)

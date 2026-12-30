@@ -12,7 +12,28 @@ def diz(*a): print('[a30]', *a, '(%.0f s)' % (time.time() - t0), flush=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 XB, FB, ob = A.busto(); XB = (XB - T) / S                    # daqui em diante em unidades do busto (u = 198 mm)
 gola = lambda P: (P[:, 2] * S + T[2]) - (1.357 + (P[:, 1] * S + T[1] + .045) * .29)
-bvh = BVHTree.FromPolygons([tuple(p) for p in XB], [tuple(map(int, f)) for f in FB])
+sv = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
+def porz(z, zs, vs, liso=.012):
+    """valor por altura, com as quinas da tabela alisadas"""
+    g = np.linspace(zs[0] - .1, zs[-1] + .1, 801); k = np.exp(-.5 * (np.arange(-60, 61) * (g[1] - g[0]) / liso) ** 2); return np.interp(z, g, np.convolve(np.pad(np.interp(g, zs, vs), 60, 'edge'), k / k.sum(), 'valid'))
+# ---- 0. os traços dela. O busto do Meshy tem queixo comprido e em ponta, nariz de ponte alta, lábios largos e pescoço grosso: aqui ele ganha
+# rosto mais curto do nariz para baixo, bochecha em curva, nariz pequeno de ponte baixa e pescoço fino (o mesmo tanto do corpo, a12). Os lábios
+# do busto somem (sem_labios, mais abaixo): os dela são anéis próprios, menores. Tabelas por altura, em unidades do busto.
+SOBE = ([-.40, -.36, -.27, -.22, -.12, -.05, .02, .08, .19, .30], [0, 0, .030, .030, .022, .016, .016, .012, 0, 0])
+BOCHECHA = ([-.20, -.17, -.13, -.09, -.05, .0, .06, .12], [0, .004, .010, .013, .011, .007, .003, 0])
+NARIZ = ([-.02, .036, .092, .15, .22, .29, .36, .43, .50], [0, .008, .040, .032, .034, .034, .020, .006, 0])
+ASA = ([.0, .04, .10, .16], [0, .22, .22, 0])                 # quanto a base do nariz estreita
+QUEIXO = ([-.24, -.20, -.15, -.11, -.075], [0, .008, .013, .009, 0])   # quanto o queixo avança (o do busto fugia para trás)
+PESCOCO = .92; MZ = -.0345                                    # MZ: a altura da linha da boca
+def tracos(P):
+    P = P.copy(); x, y = P[:, 0].copy(), P[:, 1].copy(); wf = sv(-y, .04, .20)
+    P[:, 2] += porz(P[:, 2], *SOBE) * wf; z = P[:, 2]
+    P[:, 0] += np.sign(x) * porz(z, *BOCHECHA) * sv(np.abs(x), .10, .24) * wf
+    P[:, 1] += porz(z, *NARIZ) * np.exp(-(x / np.interp(z, [.09, .22], [.040, .070])) ** 2) * sv(-y, .25, .33)
+    P[:, 0] *= 1 - porz(z, *ASA) * np.exp(-(x / .08) ** 2) * sv(-y, .25, .33)
+    P[:, 1] -= porz(z, *QUEIXO) * np.exp(-(x / .10) ** 2) * sv(-y, .30, .40)
+    w = (1 - sv(z, -.30, -.13)) * sv(y, -.20, -.10); k = 1 - (1 - PESCOCO) * w; P[:, 0] *= k; P[:, 1] = .15 + (P[:, 1] - .15) * k
+    return P
 def faz(nome, X, F):
     me = bpy.data.meshes.new(nome); me.from_pydata([tuple(p) for p in X], [], [tuple(map(int, f)) for f in F]); me.update(); o = bpy.data.objects.new(nome, me); bpy.context.scene.collection.objects.link(o); return o
 def frente(x, z, borra=.004):
@@ -27,6 +48,19 @@ def tps(P, v, liso=1e-6):
     def f(q):
         q = np.atleast_2d(q); r = np.linalg.norm(q[:, None] - P[None], axis=2); return np.where(r > 0, r * r * np.log(np.maximum(r, 1e-12)), 0) @ w[:n] + np.c_[np.ones(len(q)), q] @ w[n:]
     return f
+def sem_labios(P):
+    """a pele lisa onde ficavam os lábios do busto: a folha fina que passa pelas amostras em volta da boca (o nariz não entra na conta)"""
+    b = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(map(int, f)) for f in FB]); C = np.array([0, MZ + .0015]); ex, ez = .175, .066; am, vl = [], []
+    def fr(x, z): return float(np.mean([h.y for h in (b.ray_cast(Vector((x + a, -2, z + c)), Vector((0, 1, 0)))[0] for a, c in ((0, 0), (.004, 0), (-.004, 0), (0, .004), (0, -.004))) if h]))
+    for e in (1., 1.2):
+        for t in np.linspace(0, 2 * np.pi, 40, endpoint=False):
+            q = C + e * np.array([ex * np.cos(t), ez * np.sin(t)])
+            if not (e > 1 and q[1] > .025 and abs(q[0]) < .09): am.append(q); vl.append(fr(*q))
+    # o meio: um focinho leve, à frente da reta que vai da base do nariz ao queixo
+    alto, baixo = fr(0, C[1] + ez), fr(0, C[1] - ez)
+    for dz, av in ((.030, .0010), (0., .0040), (-.030, .0030)): am.append(C + [0, dz]); vl.append(baixo + (alto - baixo) * (dz + ez) / (2 * ez) - av)
+    f = tps(np.array(am), np.array(vl), 1e-5); k = np.nonzero((P[:, 1] < -.25) & (np.abs(P[:, 0]) < ex) & (np.abs(P[:, 2] - C[1]) < ez))[0]
+    P = P.copy(); P[k, 1] += (1 - sv(np.hypot(P[k, 0] / ex, (P[k, 2] - C[1]) / ez), .70, 1.)) * (f(P[k][:, [0, 2]]) - P[k, 1]); return P
 def dentro(P, pol):
     x, y = P[:, 0], P[:, 1]; c = np.zeros(len(P), bool); a = pol; b = np.roll(pol, -1, 0)
     for (x0, y0), (x1, y1) in zip(a, b):
@@ -60,6 +94,8 @@ def laco_de(F, cond, n):
         while b is not None and b not in visto: l.append(b); visto.add(b); b = d.get(b)
         o.append(l)
     return [l for l in o if cond(l)]
+XB = sem_labios(tracos(XB)); bvh = BVHTree.FromPolygons([tuple(p) for p in XB], [tuple(map(int, f)) for f in FB])
+diz('traços: perfil no meio (z: y) %s' % ' '.join('%+.2f:%.3f' % (z_, frente(0, z_)) for z_ in (.29, .22, .15, .092, .05, .03, .0, MZ, -.07, -.10, -.15, -.19)))
 
 # ---- 1. metade direita da folha (x >= 0), simplificada
 o = faz('meia', XB, FB); bm = bmesh.new(); bm.from_mesh(o.data)
@@ -70,17 +106,17 @@ g = bm.verts[:] + bm.edges[:] + bm.faces[:]; bmesh.ops.bisect_plane(bm, geom=g, 
 bmesh.ops.triangulate(bm, faces=bm.faces[:]); bm.to_mesh(o.data); bm.free(); n0 = len(o.data.vertices)
 X = U.co(o); F = U.tris(o)[0]; lab, nc, _ = U.componentes(F, len(X)); tam = np.bincount(lab); kf = lab == tam.argmax(); diz('ilhas do busto: %s' % sorted(tam.tolist())[::-1][:6])
 o = faz('meia2', X, F[kf]); bpy.context.view_layer.objects.active = o
-m = o.modifiers.new('d', 'DECIMATE'); m.ratio = .17; m.use_collapse_triangulate = True
+m = o.modifiers.new('d', 'DECIMATE'); m.ratio = .26; m.use_collapse_triangulate = True
 dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o2 = bpy.data.objects.new('m3', me); X = U.co(o2); F = U.tris(o2)[0]
 us = np.unique(F); r = -np.ones(len(X), int); r[us] = np.arange(len(us)); X = X[us]; F = r[F]
 X[np.abs(X[:, 0]) < 2e-4, 0] = 0
 diz('metade: %d -> %d vértices' % (n0, len(X)))
 
 # ---- 2. o olho (o esquerdo dela, x > 0)
-R = .138; CG = np.array([.1935, -.378 + R, .2877]); IRIS = .0452
-px = lambda l: np.array([(.18 + (a - 392) * .000408, .22 + (1176 - b) * .000408) for a, b in l])
-SUP = px([(243, 1072), (262, 1036), (290, 1000), (325, 969), (370, 943), (420, 929), (470, 926), (520, 932), (565, 945), (605, 964), (640, 988)])
-INF = px([(640, 988), (634, 1020), (612, 1056), (578, 1090), (535, 1113), (480, 1126), (420, 1127), (355, 1118), (300, 1103), (262, 1088), (243, 1072)])
+# olho grande: 38 mm de canto a canto e 20 de alto, com a íris de 23 mm um pouco coberta pelas duas pálpebras (só sobra branco dos lados); o globo vem 2 mm à frente do que o busto tinha
+R = .138; CG = np.array([.1875, -.388 + R, .2895]); IRIS = .0580
+SUP = np.array([(.100, .2570), (.106, .2770), (.118, .2975), (.136, .3155), (.160, .3290), (.186, .3360), (.212, .3365), (.236, .3318), (.258, .3228), (.276, .3110), (.290, .2980)])
+INF = np.array([(.290, .2980), (.2885, .2840), (.2805, .2680), (.2660, .2530), (.2460, .2425), (.2200, .2365), (.1930, .2350), (.1640, .2380), (.1380, .2435), (.1150, .2505), (.100, .2570)])
 MS, MI = 26, 24; cs = curva(SUP, MS, .35); ci = curva(INF, MI, .35); aber = np.vstack([cs[:-1], ci[:-1]]); M = len(aber)
 BE = math.radians(28); ah = np.array([math.cos(BE), math.sin(BE), 0]); dh = np.array([math.sin(BE), -math.cos(BE), 0]); zh = np.array([0, 0, 1.]); OE = np.array([.2, -.37, .285])
 pE = lambda P: np.stack([(P - OE) @ ah, (P - OE) @ zh], 1)
@@ -94,7 +130,7 @@ C0 = noglobo(aber, 0); nr = (C0 - CG) / np.linalg.norm(C0 - CG, axis=1)[:, None]
 p0 = pE(C0); cen = np.array([.008, .0]); f = np.arange(M + 1) / 1.
 th = np.interp(np.arange(M), [0, MS / 2, MS, MS + MI / 2, M], np.radians([190, 95, 6, -88, -170]))
 def raio(t):
-    c, s = np.cos(t), np.sin(t); a = np.where(c > 0, .196, .117); b = np.where(s > 0, .088, .084); e = 2.3; return (np.abs(c / a) ** e + np.abs(s / b) ** e) ** (-1 / e)
+    c, s = np.cos(t), np.sin(t); a = np.where(c > 0, .200, .121); b = np.where(s > 0, .100, .096); e = 2.3; return (np.abs(c / a) ** e + np.abs(s / b) ** e) ** (-1 / e)
 B = cen + np.stack([np.cos(th), np.sin(th)], 1) * raio(th)[:, None]
 def prof(q):
     """distância da pele do busto ao plano da projeção do olho"""
@@ -103,7 +139,7 @@ am, vl = [], []
 for e in (1.0, 1.10, 1.22):
     for t in np.linspace(0, 2 * np.pi, 44, endpoint=False):
         q = cen + np.array([np.cos(t), np.sin(t)]) * raio(np.array([t]))[0] * e; d_ = np.mean([prof(q + g) for g in ((0, 0), (.006, 0), (-.006, 0), (0, .006), (0, -.006))]); am.append(q); vl.append(d_)
-for a in np.linspace(-.05, .05, 7): am.append((a, -.066)); vl.append(prof((a, -.066)))
+for a in np.linspace(-.05, .05, 7): am.append((a, -.080)); vl.append(prof((a, -.080)))
 am = np.array(am + [tuple(p) for p in p0]); vl = np.array(vl + list((C0 - OE) @ dh)); pele = tps(am, vl, 3e-5)
 passos = [.07, .17, .30, .46, .64, .82, 1.0]; aneis = [C0]
 for t in passos:
@@ -112,32 +148,36 @@ for t in passos:
     v = P - CG; l = np.linalg.norm(v, axis=1); falta = np.clip(R + 1.6 * mm - l, 0, None); P += v / l[:, None] * falta[:, None]
     aneis.append(P)
 # dentro: quina da pálpebra, encosto no globo e aba escondida
-fora = np.stack([aber - np.array([.2, .283]), ], 0)[0]; fora /= np.linalg.norm(fora, axis=1)[:, None]
+fora = np.stack([aber - np.array([.195, .287]), ], 0)[0]; fora /= np.linalg.norm(fora, axis=1)[:, None]
 quina = (C0 * .45 + noglobo(aber, .15 * mm) * .55); enc = noglobo(aber + fora * .0012, .15 * mm); aba = noglobo(aber + fora * .012, -.10 * mm)
 canto = np.interp(np.arange(M + 1), [0, 1, 3, M - 2, M], [1, .7, 0, .5, 1])[:M]                    # canto de dentro: carúncula cobre o fundo
 OLHO = [aba, enc, quina] + aneis; diz('olho: %d pontos por anel, %d anéis; folga mínima ao globo %.2f mm' % (M, len(OLHO), min((np.linalg.norm(a - CG, axis=1) - R).min() for a in aneis) / mm))
 
 # ---- 3. a boca (metade x >= 0; upper do centro ao canto, lower do canto ao centro)
-CX = .100; linha = lambda x: np.interp(np.minimum(x, CX), [0, .012, .03, .05, .075, .09, CX], [-.0487, -.0482, -.0468, -.0462, -.0462, -.0452, -.0440])
+# boca pequena (29 mm de canto a canto), de arco marcado em cima e lábio de baixo mais cheio; os cantos sobem um pouco
+CX = .074; linha = lambda x: MZ + np.interp(np.minimum(x, CX), [0, .010, .025, .045, .060, CX], [0, .0003, .0012, .0015, .0019, .0035])
 NB = 13; ux = CX * np.sin(np.linspace(0, np.pi / 2, NB + 1)) ** .9
-sup = np.stack([np.interp(ux, [0, .012, .0224, .036, .053, .0816, .095, CX], [-.0125, -.0092, -.0078, -.0102, -.0165, -.0290, -.0360, linha(CX)]), np.interp(ux, [0, .0326, .061, .0816, .096, CX], [-.0898, -.0880, -.0780, -.0650, -.0530, linha(CX)])], 1)
+sup = np.stack([MZ + np.interp(ux, [0, .009, .016, .028, .042, .058, .068, CX], [.0200, .0222, .0235, .0215, .0165, .0098, .0058, .0035]), MZ + np.interp(ux, [0, .024, .045, .060, .070, CX], [-.0285, -.0272, -.0205, -.0115, -.0035, .0035])], 1)
 lx = np.r_[ux, ux[::-1][1:]]; NM = len(lx); cima = np.arange(NM) <= NB; L0 = np.stack([lx, linha(lx)], 1)
-V0 = np.stack([lx, np.where(cima, np.interp(lx, ux, sup[:, 0]), np.interp(lx, ux, sup[:, 1]))], 1); V0[:, 0] += .0075 * np.clip((lx - .070) / (CX - .070), 0, 1) ** 2
+V0 = np.stack([lx, np.where(cima, np.interp(lx, ux, sup[:, 0]), np.interp(lx, ux, sup[:, 1]))], 1); V0[:, 0] += .0050 * np.clip((lx - .052) / (CX - .052), 0, 1) ** 2
 tb = np.interp(np.arange(NM), [0, NB, NM - 1], [np.pi / 2, 0, -np.pi / 2]); tb = tb + .10 * np.sin(2 * tb)
-Bm = np.stack([.168 * np.cos(tb), -.043 + np.where(tb > 0, .069, .092) * np.sin(tb)], 1); Bm[[0, -1], 0] = 0
+Bm = np.stack([.132 * np.cos(tb), MZ + .004 + np.where(tb > 0, .052, .076) * np.sin(tb)], 1); Bm[[0, -1], 0] = 0; CM = np.array([0, MZ + .004])
 def ponto(q, borra=.004): return np.array([[x, frente(x, z, borra), z] for x, z in q])
 BOCA = []; lab_q = [L0 + (V0 - L0) * t for t in (.30, .62, 1.0)]; fora_q = [V0 + (Bm - V0) * t for t in (.14, .32, .54, .77, 1.0)]
 labio = [ponto(q, .003) for q in lab_q]; pelem = [ponto(q) for q in fora_q]
-linha3 = np.c_[L0[:, 0], labio[0][:, 1] + .0085, L0[:, 1]]; linha3[NB, 1] = labio[0][NB, 1] + .004; linha3[[NB - 1, NB + 1], 1] -= .002
+# o volume dos lábios: sai daqui, e não do busto (que ficou liso). Cheio no meio, nada nos cantos
+cheio = np.where(cima, .0090, .0125) * np.clip(1 - (lx / CX) ** 2, 0, 1) ** .7
+for P, f in zip(labio + pelem, (.70, 1., .55, .22, .06)): P[:, 1] -= f * cheio
+linha3 = np.c_[L0[:, 0], labio[0][:, 1] + .0080, L0[:, 1]]; linha3[NB, 1] = labio[0][NB, 1] + .004; linha3[[NB - 1, NB + 1], 1] -= .002
 sg = np.where(cima, 1., -1.); fc = np.clip(1 - (lx / CX) ** 6, 0, 1)
 def dent(dy, dz, ex=1.): P = linha3.copy(); P[:, 1] += dy; P[:, 2] += sg * dz * fc; P[:, 0] *= ex; return P
-BOCA = [dent(.052, .040, .93), dent(.036, .024, .95), dent(.018, .006, .975), linha3] + labio + pelem
+BOCA = [dent(.045, .032, .93), dent(.031, .019, .95), dent(.016, .005, .975), linha3] + labio + pelem
 diz('boca: linha z %s, profundidade dos lábios %s' % (np.round(linha(np.array([0, .04, .08, .1])), 4), np.round(linha3[[0, 6, NB], 1], 3)))
 
 # ---- 4. buracos na metade e costura
 c = X[F].mean(1); kE = dentro(pE(c), cen + (B - cen) * 1.03) & (((c - OE) @ dh) > -.16); 
 q = np.array([dentro(pE(X), cen + (B - cen) * 1.03) & (((X - OE) @ dh) > -.16)])[0]
-polM = np.vstack([Bm * [1, 1], Bm[::-1] * [-1, 1]]); polM = np.array([0, -.045]) + (polM - np.array([0, -.045])) * 1.05
+polM = np.vstack([Bm * [1, 1], Bm[::-1] * [-1, 1]]); polM = CM + (polM - CM) * 1.05
 kM = dentro(X[:, [0, 2]], polM) & (X[:, 1] < -.2)
 tira = q[F].any(1) | kM[F].any(1); F = F[~tira]
 nv = len(X); iE = nv + np.arange(len(OLHO) * M).reshape(len(OLHO), M); X = np.vstack([X] + OLHO); iM = len(X) + np.arange(len(BOCA) * NM).reshape(len(BOCA), NM); X = np.vstack([X] + BOCA)
@@ -161,7 +201,7 @@ for a in eixo:
     l = [a]; 
     while X[nx[l[-1]], 0] > 1e-9 and len(l) < 400: l.append(nx[l[-1]])
     l.append(nx[l[-1]])
-    if dentro(X[l][:, [0, 2]], np.array([0, -.045]) + (polM - np.array([0, -.045])) * 1.5).mean() > .9: melhor = l
+    if dentro(X[l][:, [0, 2]], CM + (polM - CM) * 1.5).mean() > .9: melhor = l
 trecho = melhor; an = list(iM[-1]);
 if X[trecho[0], 2] < X[trecho[-1], 2]: trecho = trecho[::-1]
 ids = an + trecho[::-1]; P2 = X[ids][:, [0, 2]]; n1 = len(ids); v, e_, f_, vo, *_ = delaunay_2d_cdt([Vector(p) for p in P2], [(i, (i + 1) % n1) for i in range(n1)], [], 0, 1e-9); assert len(v) == n1, 'boca cruzou %d %d' % (len(v), n1)
@@ -247,7 +287,7 @@ def arcada(z0, z1, rec, larg, n=26):
     for zz, dy in ((z0, .004), (z0 * .5 + z1 * .5, .0), (z1 * .85 + z0 * .15, .001), (z1, .006), (z1, .016), (z0, .016)):
         o.append([[larg * math.sin(t * 1.25) / math.sin(1.25), yl + rec + dy + .135 * (1 - math.cos(t * 1.25)) / (1 - math.cos(1.25)), z0 + (zz - z0) * (1 - .45 * abs(t) ** 4)] for t in a])
     return grade(o)
-pecas['dentes_cima'] = arcada(lz + .040, lz - .004, .030, .096); pecas['dentes_baixo'] = arcada(lz - .038, lz - .008, .043, .088)
+pecas['dentes_cima'] = arcada(lz + .034, lz - .003, .030, .082); pecas['dentes_baixo'] = arcada(lz - .033, lz - .007, .041, .076)
 la, lb = 12, 14; lin = []
 for a in range(la + 1):
     t = a / la; yy = yl + .056 + .20 * t; w = .050 * (1 - (1 - min(t / .35, 1)) ** 2) ** .5 if t < .35 else .050; h = .017 * (w / .050 + .15); zc_ = lz - .040 + .020 * math.sin(math.pi * min(t * 1.1, 1)) ; lin.append([[max(w, .002) * math.cos(b), yy, zc_ + h * math.sin(b) - (.004 * math.exp(-(math.cos(b) / .25) ** 2) if math.sin(b) > 0 else 0)] for b in np.linspace(0, 2 * np.pi, lb, endpoint=False)])

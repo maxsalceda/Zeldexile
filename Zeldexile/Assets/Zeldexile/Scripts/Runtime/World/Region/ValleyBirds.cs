@@ -2,14 +2,17 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Zeldexile.Domain;
+using Zeldexile.Domain.Regions;
 using Zeldexile.Gameplay;
 using Zeldexile.World.Atmosphere;
 
 namespace Zeldexile.World.Region
 {
     /// <summary>The birds of the valley by day: flocks of maritacas between the orchards, vultures circling the heights,
-    /// herons in the shallows and canaries on the ground that take wing when the hero comes near. Each flock is one
-    /// moving mesh; far flocks are neither moved nor drawn.</summary>
+    /// herons in the shallows and canaries on the ground that take wing when the hero comes near; over the woods of the
+    /// south, the same ones and the gulls of its beaches. Each flock is one moving mesh; far flocks are neither moved nor
+    /// drawn.</summary>
     internal sealed class ValleyBirds : MonoBehaviour
     {
         internal RegionWorld World;
@@ -24,14 +27,20 @@ namespace Zeldexile.World.Region
 
         internal static ValleyBirds Build(RegionWorld world, Transform root)
         {
-            if (world.Data.id != "vale_inicial") return null;
-            var go = new GameObject("Aves do vale");
+            var south = world.Data.id == RegionIds.South;
+            if (world.Data.id != RegionIds.Valley && !south) return null;
+            var go = new GameObject(south ? "Aves da mata" : "Aves do vale");
             go.transform.SetParent(root, false);
             var birds = go.AddComponent<ValleyBirds>();
             birds.World = world;
             birds.Hero = world.Player != null ? world.Player.transform : null;
             var plumage = RegionAssets.Own(go, new Material(Shader.Find("Zeldexile/Toon")) { name = "Plumagem" });
             plumage.SetFloat("_Specular", 0f);
+            if (south)
+            {
+                birds.South(plumage);
+                return birds;
+            }
 
             // Maritacas, always in company, from orchard to orchard.
             birds.Travel(Species.Maritaca, plumage, 13, 11.5f, 15f, (470, 130), (400, 190), (300, 240), (350, 330), (430, 420), (520, 330), (570, 210));
@@ -58,6 +67,28 @@ namespace Zeldexile.World.Region
             birds.Wait(Species.Canario, plumage, 8, 468f, 446f, 5f);
             birds.Wait(Species.Canario, plumage, 7, 566f, 164f, 3.5f);
             return birds;
+        }
+
+        /// <summary>Mata da Juçara: over the canopy, over the range, along the sand. The spots on the ground are BirdSites.</summary>
+        private void South(Material plumage)
+        {
+            // Maritacas well over the crowns, which stand twenty metres high here.
+            Travel(Species.Maritaca, plumage, 13, 11.5f, 27f, (440, 1210), (350, 1130), (300, 1010), (370, 900), (470, 830), (580, 900), (600, 1040), (560, 1160));
+            Travel(Species.Maritaca, plumage, 11, 11f, 27f, (560, 780), (660, 830), (740, 760), (800, 660), (720, 560), (600, 540), (530, 640));
+            Travel(Species.Maritaca, plumage, 12, 11f, 26f, (240, 860), (190, 760), (240, 640), (330, 560), (430, 520), (470, 640), (400, 760), (320, 830));
+            // Urubus in the wind that climbs the walls of the range, and over the two rocks that rise out of the woods.
+            Soar(plumage, 4, 330f, 1330f, 78f, 58f);
+            Soar(plumage, 3, 620f, 1340f, 84f, 52f);
+            Soar(plumage, 3, 860f, 1320f, 70f, 60f);
+            Soar(plumage, 3, 475f, 1000f, 46f, 50f);
+            Soar(plumage, 3, 828f, 1030f, 44f, 46f);
+            // Gulls that ride the wind over the line of the waves, up one beach and down the next.
+            Travel(Species.Gaivota, plumage, 7, 8.5f, 9f, (92, 1150), (72, 1060), (58, 960), (92, 850), (74, 720), (96, 620), (40, 700), (24, 860), (40, 1010), (62, 1110));
+            Travel(Species.Gaivota, plumage, 8, 8.5f, 10f, (190, 402), (262, 352), (350, 322), (430, 284), (404, 236), (310, 262), (216, 318), (166, 372));
+            Travel(Species.Gaivota, plumage, 6, 8.5f, 10f, (680, 306), (760, 340), (836, 372), (898, 470), (882, 590), (938, 590), (950, 440), (850, 300), (740, 262));
+            Travel(Species.Gaivota, plumage, 7, 8.5f, 9f, (884, 640), (912, 730), (930, 820), (890, 950), (920, 1070), (926, 1150), (966, 1100), (950, 930), (972, 800), (938, 680));
+            foreach (var (gull, count, u, v, spread) in BirdSites.South)
+                Wait(gull ? Species.Gaivota : Species.Garca, plumage, count, u, v, spread);
         }
 
         private void Travel(Species kind, Material material, int count, float speed, float clearance, params (float u, float v)[] stops)
@@ -148,7 +179,7 @@ namespace Zeldexile.World.Region
 
         // ---------------------------------------------------------------- the birds
 
-        internal enum Species { Maritaca, Urubu, Garca, Canario }
+        internal enum Species { Maritaca, Urubu, Garca, Canario, Gaivota }
 
         /// <summary>One bird at rest, in metres, looking towards +Z. Wings are stored by their place on the span.</summary>
         private sealed class Plan
@@ -266,6 +297,25 @@ namespace Zeldexile.World.Region
                         p.Span = 0.68f; p.Beat = 13.5f; p.Lift = 0.55f; p.Standing = 0.5f; p.Shoulder = 0.04f; p.Waist = 0.085f; p.Length = 0.36f;
                         break;
                     }
+                    case Species.Gaivota:
+                    {
+                        // Gaivotão: white, a slate mantle, black wing tips, a yellow bill.
+                        Color white = C(0.97f, 0.97f, 0.96f), slate = C(0.42f, 0.46f, 0.52f), black = C(0.09f, 0.09f, 0.11f), bill = C(0.97f, 0.76f, 0.14f), leg = C(0.88f, 0.72f, 0.34f);
+                        p.Tube((-0.21f, 0f, 0.012f, white), (-0.15f, 0f, 0.038f, white), (-0.02f, 0f, 0.072f, white), (0.08f, 0.008f, 0.066f, white), (0.145f, 0.034f, 0.046f, white), (0.185f, 0.052f, 0.042f, white), (0.222f, 0.052f, 0.026f, white), (0.236f, 0.046f, 0.013f, bill), (0.285f, 0.036f, 0.004f, bill));
+                        p.Sheet(new Vector3(-0.030f, 0.004f, -0.15f), new Vector3(0.030f, 0.004f, -0.15f), new Vector3(0.058f, 0f, -0.265f), new Vector3(-0.058f, 0f, -0.265f), white, white);
+                        p.LegsFrom = p.Body.Count;
+                        for (var s = -1; s <= 1; s += 2)
+                        {
+                            var hip = new Vector3(0.024f * s, -0.05f, 0f);
+                            var foot = new Vector3(0.028f * s, -0.165f, 0.012f);
+                            foreach (var w in new[] { Vector3.right, Vector3.forward })
+                                p.Sheet(hip - w * 0.006f, hip + w * 0.006f, foot + w * 0.007f, foot - w * 0.007f, leg, leg);
+                        }
+                        // Long and narrow, carried forward to the wrist and swept back to a point.
+                        p.Wings(p.Body.Count, new[] { 0f, 0.22f, 0.42f, 0.62f, 0.84f, 1f }, new[] { 0.075f, 0.105f, 0.125f, 0.085f, 0.005f, -0.085f }, new[] { -0.075f, -0.070f, -0.050f, -0.060f, -0.085f, -0.100f }, slate, black, white);
+                        p.Span = 0.60f; p.Beat = 15f; p.Lift = 0.46f; p.Standing = 0.158f; p.Shoulder = 0.02f; p.Waist = 0.068f; p.Length = 0.25f;
+                        break;
+                    }
                     default:
                     {
                         Color yellow = C(0.98f, 0.78f, 0.10f), olive = C(0.50f, 0.50f, 0.16f), crown = C(0.95f, 0.45f, 0.08f), bill = C(0.35f, 0.28f, 0.22f), leg = C(0.55f, 0.36f, 0.26f);
@@ -285,7 +335,7 @@ namespace Zeldexile.World.Region
                     }
                 }
                 // A little larger than life, like the fruit and the flowers of the valley.
-                var scale = kind == Species.Canario ? 1.7f : kind == Species.Maritaca ? 1.35f : kind == Species.Garca ? 1.15f : 1.2f;
+                var scale = kind == Species.Canario ? 1.7f : kind == Species.Maritaca ? 1.35f : kind == Species.Garca ? 1.15f : kind == Species.Gaivota ? 1.25f : 1.2f;
                 for (var i = 0; i < p.Body.Count; i++) p.Body[i] *= scale;
                 for (var i = 0; i < p.Wing.Count; i++) p.Wing[i] = new Vector3(p.Wing[i].x, p.Wing[i].y * scale, p.Wing[i].z);
                 p.Span *= scale; p.Standing *= scale; p.Shoulder *= scale; p.Waist *= scale; p.Length *= scale;
@@ -313,6 +363,8 @@ namespace Zeldexile.World.Region
             /// <summary>On the wing now, after being startled.</summary>
             internal bool Aloft { get; private set; }
             internal Vector3 Middle => _birds[0].At;
+            /// <summary>Where the flock is even while nobody is near enough for it to move.</summary>
+            internal Vector3 About => Route.Count > 0 ? Along(_travelled) : Home;
             internal bool Seen => _renderer.enabled;
 
             private readonly ValleyBirds _owner;
@@ -355,7 +407,7 @@ namespace Zeldexile.World.Region
                 go.AddComponent<MeshFilter>().sharedMesh = _mesh;
                 _renderer = go.AddComponent<MeshRenderer>();
                 _renderer.sharedMaterial = material;
-                _renderer.shadowCastingMode = kind == Species.Garca || kind == Species.Canario ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                _renderer.shadowCastingMode = kind == Species.Garca || kind == Species.Canario || kind == Species.Gaivota ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 _renderer.enabled = false;
             }
 
@@ -396,7 +448,7 @@ namespace Zeldexile.World.Region
                         float a = Roll(0f, 6.283f), r = Radius * Mathf.Sqrt(Roll(0.02f, 1f));
                         var p = Home + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                         float ground = world.Field.Height(p.x - world.Origin.x, p.z - world.Origin.z);
-                        if (attempt < 59 && (Kind == Species.Garca ? ground > -0.04f || ground < -0.32f : ground < 0.15f)) continue;
+                        if (attempt < 59 && (Kind == Species.Garca ? ground > -0.04f || ground < -0.32f : ground < 0.15f || Kind == Species.Gaivota && ground > 1.5f)) continue;
                         p.y = world.Origin.y + ground + _plan.Standing;
                         bird.Post = p;
                         break;
@@ -420,7 +472,7 @@ namespace Zeldexile.World.Region
             {
                 if (Route.Count > 0) _travelled += Speed * dt;
                 var about = Route.Count > 0 ? Along(_travelled) : Home;
-                var range = Kind == Species.Urubu ? 520f : Kind == Species.Maritaca ? 260f : Kind == Species.Garca ? 190f : 110f;
+                var range = Kind == Species.Urubu ? 520f : Kind == Species.Maritaca ? 260f : Kind == Species.Garca ? 190f : Kind == Species.Gaivota ? (Waiting ? 170f : 300f) : 110f;
                 var near = (eye - about).sqrMagnitude < range * range;
                 _renderer.enabled = awake > 0.01f && (near || Aloft);
                 if (!_renderer.enabled)
@@ -439,6 +491,11 @@ namespace Zeldexile.World.Region
 
             private void Cruise(float dt)
             {
+                if (Kind == Species.Gaivota)
+                {
+                    Sail(dt);
+                    return;
+                }
                 var t = Time.time;
                 for (var i = 0; i < _birds.Length; i++)
                 {
@@ -457,6 +514,30 @@ namespace Zeldexile.World.Region
                     bird.Fold = 0f;
                     // Maritacas beat hard, with a blink of rest.
                     bird.Nod = Mathf.Clamp01(1.4f + 2.6f * Mathf.Sin(t * 1.1f + i * 1.9f));
+                }
+            }
+
+            /// <summary>Gulls keep loose company: each on its own height and side of the way, long glides on the wind and a
+            /// few slow beats now and then.</summary>
+            private void Sail(float dt)
+            {
+                var t = Time.time;
+                for (var i = 0; i < _birds.Length; i++)
+                {
+                    ref var bird = ref _birds[i];
+                    var s = _travelled - i * 9.5f - Mathf.Sin(t * 0.13f + i * 2.3f) * 9f;
+                    Vector3 a = Along(s), b = Along(s + 4f);
+                    var f = (b - a).normalized;
+                    var r = Vector3.Cross(Vector3.up, f).normalized;
+                    float beside = Mathf.Sin(t * 0.21f + i * 1.7f) * 7f + (i % 3 - 1) * 5f, drift = Mathf.Cos(t * 0.21f + i * 1.7f) * 1.47f;
+                    float rise = Mathf.Sin(t * 0.27f + i * 2.9f) * 2.6f + (i * 37 % 7) * 0.8f, climb = Mathf.Cos(t * 0.27f + i * 2.9f) * 0.70f;
+                    var bend = Vector3.Dot((Along(s + 16f) - b).normalized, r);
+                    bird.Bank = Mathf.Lerp(bird.Bank, Mathf.Clamp(-bend * 70f - Mathf.Sin(t * 0.21f + i * 1.7f) * -9f, -38f, 38f), 1f - Mathf.Exp(-2f * dt));
+                    bird.At = a + r * beside + Vector3.up * rise;
+                    bird.Turn = Quaternion.LookRotation(f * Speed + r * drift + Vector3.up * climb) * Quaternion.Euler(0f, 0f, bird.Bank);
+                    bird.Fold = 0f;
+                    // They beat while they climb.
+                    bird.Nod = Mathf.Clamp01(climb * 1.5f + Mathf.Sin(t * 0.43f + i * 2.1f) * 2f - 1.2f) * 0.85f;
                 }
             }
 
@@ -486,7 +567,7 @@ namespace Zeldexile.World.Region
             private void Forage(float dt)
             {
                 var hero = _owner.Hero != null && !_owner.HeroHidden ? _owner.Hero.position : Vector3.positiveInfinity;
-                var shy = Kind == Species.Garca ? 15f : 7.5f;
+                var shy = Kind == Species.Garca ? 15f : Kind == Species.Gaivota ? 9f : 7.5f;
                 var close = (hero - Home).magnitude;
                 if (!Aloft)
                 {
@@ -505,8 +586,8 @@ namespace Zeldexile.World.Region
 
                 var back = _flown > 11f && close > shy * 2f + Radius;
                 var still = true;
-                var orbit = Kind == Species.Garca ? 34f : 15f;
-                var height = Kind == Species.Garca ? 12f : 9f;
+                var orbit = Kind == Species.Garca ? 34f : Kind == Species.Gaivota ? 27f : 15f;
+                var height = Kind == Species.Garca ? 12f : Kind == Species.Gaivota ? 11f : 9f;
                 for (var i = 0; i < _birds.Length; i++)
                 {
                     ref var bird = ref _birds[i];
@@ -563,7 +644,7 @@ namespace Zeldexile.World.Region
                         bird.Bank = Mathf.Lerp(bird.Bank, Mathf.Clamp(-side * 6f, -50f, 50f), 1f - Mathf.Exp(-4f * dt));
                         bird.Turn = Quaternion.Slerp(bird.Turn, Quaternion.LookRotation(flat) * Quaternion.Euler(back && speed < 4f ? -22f : 0f, 0f, bird.Bank), 1f - Mathf.Exp(-9f * dt));
                     }
-                    bird.Nod = Kind == Species.Garca ? Mathf.Clamp01(1.2f + Mathf.Sin(Time.time * 0.8f + bird.Phase) * 2f) : Mathf.Clamp01(0.9f + 1.4f * Mathf.Sin(Time.time * 5.2f + bird.Phase));
+                    bird.Nod = Kind == Species.Garca || Kind == Species.Gaivota ? Mathf.Clamp01(1.2f + Mathf.Sin(Time.time * 0.8f + bird.Phase) * 2f) : Mathf.Clamp01(0.9f + 1.4f * Mathf.Sin(Time.time * 5.2f + bird.Phase));
                     if (bird.Velocity.y > 1f || back && speed < 4f) bird.Nod = 1f;
                 }
                 if (Aloft && still) Aloft = false;
@@ -619,7 +700,7 @@ namespace Zeldexile.World.Region
                     }
 
                     var beat = Time.time * _plan.Beat + bird.Phase * 3f;
-                    var glide = Soaring ? 0.19f : 0.10f;
+                    var glide = Soaring ? 0.19f : Kind == Species.Gaivota ? 0.15f : 0.10f;
                     var power = _plan.Lift * bird.Nod;
                     // The hand follows the arm a moment later.
                     float arm = Mathf.Lerp(glide, 0.12f, bird.Nod) + power * Mathf.Sin(beat), hand = Mathf.Lerp(glide * 0.4f, 0f, bird.Nod) + power * 1.25f * Mathf.Sin(beat - 0.9f);

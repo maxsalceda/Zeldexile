@@ -11,7 +11,7 @@ namespace Zeldexile.World.Region
 {
     /// <summary>Furnishes the sites of <see cref="ValleySites"/>: statues and ruins of the Antigos, the carts, tents and
     /// stalls of the orchard people, road lanterns. Each site is one mesh of wood and cloth plus its sculptures.</summary>
-    internal static class Wayside
+    internal static partial class Wayside
     {
         private static readonly Color CloudWhite = new Color(0.93f, 0.85f, 0.67f, 0.63f), BrickRed = new Color(0.74f, 0.23f, 0.12f, 0.63f);
         private static readonly Color DeepTeal = new Color(0.07f, 0.43f, 0.44f, 0.63f), Gold = new Color(0.93f, 0.62f, 0.16f, 0.63f);
@@ -56,7 +56,8 @@ namespace Zeldexile.World.Region
             internal Transform Eye;
             private Light[] _lights = new Light[0];
 
-            internal void Collect() => _lights = GetComponentsInChildren<Light>(true);
+            // The name of an object is a new string each time it is asked for: once is enough.
+            internal void Collect() => _lights = System.Array.FindAll(GetComponentsInChildren<Light>(true), light => light.name == LampName);
 
             private void Update()
             {
@@ -65,11 +66,11 @@ namespace Zeldexile.World.Region
                 for (var i = 0; i < _lights.Length; i++)
                 {
                     var light = _lights[i];
-                    if (light == null || light.name != LampName) continue;
+                    if (light == null) continue;
                     var near = Eye == null ? 1f : Mathf.InverseLerp(75f, 48f, Vector3.Distance(Eye.position, light.transform.position));
                     var glow = night * near;
                     light.enabled = glow > 0.002f;
-                    if (light.enabled) light.intensity = glow * (1.75f + 0.12f * Mathf.Sin(Time.time * 2.7f + i * 1.9f));
+                    if (light.enabled) light.intensity = glow * (1.75f + 0.12f * Mathf.Sin(Time.time * 2.7f + i * 1.9f)) * Mathf.Min(1f, light.range / 7.5f);
                 }
             }
         }
@@ -96,7 +97,7 @@ namespace Zeldexile.World.Region
             }
         }
 
-        private sealed class Place
+        private sealed partial class Place
         {
             private readonly Kit _kit;
             private readonly RegionWorld _world;
@@ -143,8 +144,9 @@ namespace Zeldexile.World.Region
                     case ValleySiteKind.PassShrine: return "Mastro do passo";
                     case ValleySiteKind.Owl: return "Coruja de pedra";
                     case ValleySiteKind.Signpost: return "Placa de caminho";
+                    case ValleySiteKind.Encampment: return Encampment.Name;
                     case ValleySiteKind.Square: return "Poço da vila";
-                    default: return "Lampião da trilha";
+                    default: return SouthName(kind) ?? "Lampião da trilha";
                 }
             }
 
@@ -202,7 +204,7 @@ namespace Zeldexile.World.Region
             internal void Build()
             {
                 var c = _craft;
-                switch (_site.Kind)
+                if (!BuildSouth()) switch (_site.Kind)
                 {
                     case ValleySiteKind.Jaguar:
                         Carve("onca", 0f, 0f, 0f, 0.95f, 0.05f, 2f);
@@ -288,7 +290,7 @@ namespace Zeldexile.World.Region
 
                     case ValleySiteKind.KitchenGarden:
                         c.Put(-2.6f, -2.0f, 0f, () => c.Garden(5, 6.4f), 3.4f);
-                        c.Put(-2.6f, 2.0f, 12f, c.Scarecrow, 0.6f);
+                        c.Put(-2.6f, 2.0f, 12f, () => c.Scarecrow(5878724), 0.6f);
                         Carve("poco", 4.6f, -1.0f, 0f, 1f, 0.05f, 2f);
                         c.Put(4.6f, -1.0f, 90f, c.WellHead, 0f);
                         c.Put(5.2f, -5.6f, -32f, () => c.RidgeTent(Moss, CloudWhite), 2.2f);
@@ -355,7 +357,7 @@ namespace Zeldexile.World.Region
                         c.Put(1.0f, 0f, -34f, () => c.Cart(false), 2.2f, 0.8f);
                         c.Put(-4.4f, -2.4f, 20f, () => c.Hay(3), 1.5f, 0.5f);
                         c.Put(-5.6f, 1.4f, -50f, () => c.Hay(2), 1.4f, 0.5f);
-                        c.Put(4.8f, -3.4f, 12f, c.Scarecrow, 0.6f);
+                        c.Put(4.8f, -3.4f, 12f, () => c.Scarecrow(108724), 0.6f);
                         c.Put(4.0f, 2.6f, 0f, () => c.Crate(Pear), 0.8f, 0.7f);
                         c.Put(4.7f, 2.2f, 40f, () => c.Basket(Orange), 0.7f, 0.7f);
                         c.Fence(Run((-8f, 4f), (-8f, -6f), (2f, -7f), (7.4f, -6.2f)));
@@ -425,6 +427,14 @@ namespace Zeldexile.World.Region
                         Carve("tambor", -3.4f, 4.2f, 30f, 1f, 0.2f, 0.5f);
                         break;
 
+                    case ValleySiteKind.Encampment:
+                        Camp();
+                        break;
+
+                    case ValleySiteKind.Corral:
+                        Pasture();
+                        break;
+
                     case ValleySiteKind.Owl:
                         Carve("coruja", 0f, 0f, 0f, 0.85f, 0.04f, 1.3f);
                         break;
@@ -450,7 +460,7 @@ namespace Zeldexile.World.Region
             /// <summary>The lake in the axes of the site.</summary>
             private float LakeLevel => _world.Origin.y - _root.position.y;
 
-            private void Moored(float x, float z, float yaw)
+            private void Moored(float x, float z, float yaw, Color? trim = null, bool skiff = false)
             {
                 var canoe = new GameObject("Canoa").transform;
                 canoe.SetParent(_root, false);
@@ -458,7 +468,8 @@ namespace Zeldexile.World.Region
                 canoe.localPosition = new Vector3(at.x, LakeLevel - 0.10f, at.z);
                 canoe.localRotation = Quaternion.Euler(0f, _site.Yaw + yaw, 0f);
                 var hull = new CampCraft(null, Vector3.zero, 91);
-                hull.Canoe(new Color(0.70f, 0.22f, 0.12f, 0f));
+                if (skiff) hull.Skiff(trim ?? PaintBlue, PaintWhite);
+                else hull.Canoe(trim ?? new Color(0.70f, 0.22f, 0.12f, 0f));
                 Solidify(canoe, hull, Vector3.zero);
                 Show(canoe, hull, "Canoa");
                 var body = canoe.gameObject.AddComponent<Rigidbody>();
@@ -485,6 +496,7 @@ namespace Zeldexile.World.Region
                     var box = go.AddComponent<BoxCollider>();
                     box.size = block.Size;
                     if (block.Thin) _world.CameraCutouts.Add(box);
+                    if (!block.Holds) go.AddComponent<NoHolds>();
                 }
             }
 
@@ -515,14 +527,14 @@ namespace Zeldexile.World.Region
                 lod.RecalculateBounds();
             }
 
-            private void Light(Vector3 at)
+            private void Light(Vector3 at, float reach = 7.5f)
             {
                 var light = new GameObject(LampName).AddComponent<Light>();
                 light.transform.SetParent(_root, false);
                 light.transform.localPosition = at;
                 light.type = LightType.Point;
                 light.color = new Color(1f, 0.70f, 0.33f);
-                light.range = 7.5f;
+                light.range = reach;
                 light.intensity = 0f;
                 light.shadows = LightShadows.None;
                 light.enabled = false;

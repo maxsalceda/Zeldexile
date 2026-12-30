@@ -8,7 +8,7 @@ tom dos heróis de *Breath of the Wild* e *Tears of the Kingdom*, sem copiar ros
 âmbar. Começa com o básico: camisa de linho cru, calça de algodão azul-acinzentada com a barra dobrada, alpercatas de
 couro. Por baixo há um corpo inteiro, com calção verde-petróleo.
 
-**Começa sem nenhum acessório e de mãos vazias.** Um galho e uma tampa de panela esperam na mochila (Tab). Nas capturas
+**Começa sem nenhum acessório e de mãos vazias.** Um galho e um escudo esperam na mochila (Tab). Nas capturas
 e nos testes que precisam de armas, `PlayerCharacter.TakeUpArms()` põe nas mãos o que houver na mochila. Sem arma, o combo leve é soco de direita, soco de
 esquerda e chute; o golpe pesado é o mesmo chute, com 2,1 vezes a força do soco. O chute só sai com os pés no chão e de pé; agachado,
 vira soco. Trocar ou largar a arma no meio do golpe cancela o dano que ainda não saiu.
@@ -181,7 +181,7 @@ O que valeu a pena aprender, para o próximo conjunto:
 
 ## Luvas e botas
 
-Os três conjuntos que o jogador consegue no Vale têm luvas e botas no corpo:
+Três conjuntos têm luvas e botas feitas aqui (do campo e de penas, só elas existem):
 
 | Conjunto | Luvas | Botas |
 |---|---|---|
@@ -189,7 +189,7 @@ Os três conjuntos que o jogador consegue no Vale têm luvas e botas no corpo:
 | Traje do campo (`basico`) | Dedos inteiros, três nervuras no dorso, dois galões | Cano alto de amarrar, correia com fivela, galão na boca |
 | Traje de penas (`frio`) | Couro claro, duas fileiras de penas no punho | Cano alto com duas correias e penas na boca |
 
-Os outros conjuntos ainda não têm: com eles as mãos ficam nuas e as alpercatas continuam. Os ícones da mochila e os itens no chão são
+Roupa sem modelo não entra no jogo. Os ícones da mochila e os itens no chão são
 as mesmas malhas, arrumadas aos pares (campo `par` do `.json`).
 
 `bash Tools/Kaya/ex_refaz.sh [monta|pinta|exporta]` refaz tudo (de 2 a 4 min). `EX_SAIDA` e `EX_CORES` gravam fora de `Assets`.
@@ -213,6 +213,36 @@ O que valeu a pena aprender:
 - O jogo aviva as cores: o verde do Traje do campo foi pintado bem mais cinza do que parece na tela.
 - **Conjunto novo:** uma paleta em `ex_pinta.py`, o desenho em `ex_luvas.py` e `ex_botas.py` e o id em `CONJUNTOS` (`ex_comum.py`). O
   jogo acha as peças pelo começo do id, `<id>_luvas` e `<id>_botas`.
+
+## Porte
+
+O dono definiu em 27/12/2026: Kaya se porta "mais másculo, confiante, guerreiro". Fora o andar, que é de cada um, os dois usam os mesmos clipes; a diferença é uma camada de poucos graus por cima deles, só com as mãos vazias, em pé e sem luta
+(`CharacterAnimator.Bearing.cs`, números em `HeroBearing.cs`). Parado: pés afastados, peito aberto, braços longe do corpo, mãos meio fechadas. Andando: os ombros acompanham o passo e o quadril quase não balança. Conferir com `-zxjeito`.
+
+## Mãos fora do corpo e da roupa
+
+Pedido do dono em 28/12/2026, vale para os dois heróis em pé: parados, andando, trotando, correndo e nas passagens. Não há física na mão: o braço abre do ombro e do cotovelo só o que falta.
+
+- `BodyOutline.cs` mede, em cada altura e em cada lado, a distância do osso ao ponto mais de fora do que está vestido (bacia, tronco e coxas). Lê a malha da peça: **roupa nova já nasce protegida**, e trocar no inventário vale na hora. Pano com ossos próprios (saia, abas) fica de fora: é ele que cede.
+- `BodyClearance.cs` abre o braço de uma vez e fecha devagar, para não tremer a cada balanço. Sob casaco aberto vale a maior das duas necessidades, nunca a soma (substituiu `CoatClearance`).
+- `HeroPresenter.Body.cs` diz quando vale. Golpe, saque, arco, cajado, objeto, escalada e arma de duas mãos têm a mão onde precisam e não são empurrados. Agachado, quem cuida é `ClearThighs`.
+
+Conferir: `-zxfolga` com os dois heróis (`-zxsemfolga` desliga, para comparar); teste em `HandRoomTests`. O medidor (`HandGauge`) olha a malha desenhada, não o contorno, e só conta como dentro o ponto que a malha fecha em volta (número de voltas): ao lado de uma aba de uma face só, a normal sozinha dizia "47 mm dentro" com a mão fora.
+
+## Andar e correr
+
+O dono escolheu os clipes em 27/12/2026, do Mixamo: "Slow Run" para o trote, com um toque no Shift (`heroi_corrida_leve`, 4 m/s), e "Fast Run" para a corrida, com o Shift seguro (`heroi_corrida`, 7 m/s), nos dois heróis; "Catwalk Walk Forward" só na Anahí (`anahi_andar`).
+O Kaya anda como antes. Quem toca é `DirectLayer.Gait.cs`, osso a osso:
+
+- **Ritmo.** A velocidade gravada, o chão do clipe e o instante em que o pé esquerdo pousa são medidos uma vez no próprio corpo (`Measure`). O Slow Run foi gravado a 2,1 m/s e o Fast Run a 5,1: a diferença até a velocidade
+  do jogo se divide entre passo mais rápido e passo mais longo (`Gait.Quicker`), e o passo mais longo abre a coxa, não estica o joelho.
+- **Chão.** Cada pé acha o seu chão e o que carrega o peso fica onde pousou (até 1,6 cm de escorregão). No ar o pé passa a 4,5 cm do chão (`Clears`). A perna nunca trava esticada (`Step`).
+- **Troca.** Andar, trote e corrida trocam no mesmo ponto do passo. Parar, girar forte e as ações voltam ao corpo procedural.
+- **Braços soltos** (29/12/2026, pedido do dono). Os clipes são laços: antes, um balanço diferia do seguinte em 0,0 a 0,6%. Agora o antebraço e a mão pesam e atrasam, o corpo que parte, para ou vira os leva,
+  e nenhum balanço repete o anterior (`LooseLimbs.cs`; ver "Braços soltos" em [Movimento e animação](Padroes/movimento-e-animacao.md)). O Kaya tem braços pesados e afastados, ombros que trabalham e a mão da espada mais quieta; a Anahí, braços leves junto ao corpo, cotovelo macio e mãos que chegam por último; no trote, cotovelos recolhidos e quase quietos (`TrotArms`).
+- **Conserto do clipe.** Na emenda do ciclo do Slow Run o pé esquerdo parava no ar por um quadro: `DirectClip.Mend`, chamado em `SkinnedHero`, refaz só esses três quadros da perna.
+
+Conferir com `-zxgait -zxtri` (a parte `sprint` é a corrida com Shift) `-zxwalk` e `-zxmarchas` (os três ritmos e o pé de apoio); medir com `StrideChangeTests`, `WalkContinuityTests` e `RunningArmsTests`.
 
 ## Refazer o modelo
 
@@ -262,18 +292,30 @@ O que valeu a pena aprender:
   para o punho. Quem mexer na pose agachada precisa rodar os 21.
 - `CrouchFlowTests.BladeStaysOutOfTheBody*`: a lâmina e a guarda, das duas espadas, contra a pele e a roupa, em pé e agachado, ao sacar e ao
   guardar, com limite de 8 mm (antes a lâmina atravessava a coxa em até 84). São 19 casos com o Kaya (espada, escudo, galho, machado, lança, espada grande, duas espadas, couro) e 13 com a Anahí (`BladeStaysOutOfAnahi*`). Falham também se a lâmina aparecer cortada longe
-  da boca da bainha, se a mão, a espada ou a bainha atravessarem o escudo, se uma alça afundar mais de 15 mm na calça (medida também nos golpes) ou se a ponta da bainha entrar no chão. `SwordDoesNotLeapWhenAJumpCuts*` pula no meio do saque e da
+  da boca da bainha, se a mão, a espada ou a bainha atravessarem o escudo, se uma alça afundar mais de 15 mm na calça (medida também nos golpes, e sem os braços: a mão encostada na coxa contava como calça) ou se a ponta da bainha entrar no chão. `SwordDoesNotLeapWhenAJumpCuts*` pula no meio do saque e da
   guarda; `SheathHangsStillWhenTheBowCutsIn` mira com o arco no meio dos dois; `SwordsHangOutsideTheThighs` mede as duas espadas guardadas, parado, andando, correndo e agachado (`SwordsHangOutsideAnahisThighs`, nela).
   Como funciona (`HeroPresenter.Sheath.cs`): os clipes foram gravados em outro corpo e de pé, e levavam a lâmina ao lado da bainha.
   Agora, de quando a ponta chega à boca da bainha até o cabo encostar nela, a lâmina fica na reta do punho à boca (`_line`), a bainha se
   afasta do quadril ao encontro da mão (`_swing`), se inclina para a lâmina que vem (`_tip`), recua o que faltar ao braço para uma lâmina
   comprida (`_back`), vem 3,5 cm para a frente para a lâmina passar diante da coxa (`_fore`) e o punho gira até 42 graus. No saque a ponta só se solta quando saiu de verdade; a lança e o machado, mais compridos que o braço e presos num laço aberto, soltam-se antes, de lado. A guarda, que tem 19 cm, deita ao longo do
-  quadril antes de chegar nele (`_rolled`). A segunda espada é a última a sair e a primeira a voltar, e sai inteira pelo próprio eixo antes de ir
-  para a mão (`SecondBlade`). O braço do escudo o leva para a frente para a mão passar (`CarryShield`). Agachado, a coxa que sobe empurra o cabo para fora
-  (`HiltAside`), as alças ficam presas no cós enquanto a bainha se mexe e passam por cima da coxa, também quando ela sobe num golpe (`SheathSling`), e a ponta de uma bainha comprida sobe se for
+  quadril antes de chegar nele (`_rolled`). A segunda espada é a última a sair e a primeira a voltar (item seguinte). O braço do escudo o leva para a frente para a mão passar (`CarryShield`). Agachado, a coxa que sobe empurra o cabo para fora
+  (`HiltAside`); nas duas corridas o cabo fica 2,8 graus para fora o tempo todo (seguir a coxa a cada passo o faria bater), as alças ficam presas no cós enquanto a bainha se mexe e passam por cima da coxa, também quando ela sobe num golpe (`SheathSling`), e a ponta de uma bainha comprida sobe se for
   entrar no chão (`KeepOffGround`). Se a mira do arco ou a água mandam a espada para casa no meio do clipe, a bainha fica quieta (`_parted`). As folgas foram
   medidas no Kaya; num corpo de quadril mais largo e braço mais curto elas crescem com `Rig.Body` (`Fuller`). Quem mudar os clipes, a pose agachada ou o lugar da
   bainha precisa rodar esses testes.
+- **Armas de duas mãos nas costas** (`HeroPresenter.Back`, regra do dono, 28/12/2026): a mesma bainha sai do quadril e vai para trás do ombro direito, sobre a
+  correia. Espada e tronco ficam com o cabo para cima; lança e machado, com a cabeça para cima, e a mão desce pela haste. Não há clipe gravado: só o braço direito
+  se mexe (0,95 s para sacar, 1,15 s para guardar, em `PlayerCombat.BackDraw` e `BackSheathe`), as pernas seguem livres (`ArmsOnly`), e a lâmina longa sai pelo lado aberto da bainha,
+  porque nenhum braço a puxa inteira. O caminho é um número só, `_out`, de 0 (costas) a 1 (mão): cortado no meio, ele volta de onde está, sem salto. Agachado, o tronco inclina e a cabeça fica no caminho da lâmina: `PastTheHead` a desvia por fora. Cabelo comprido
+  fica entre a bainha e a camisa, por isso nela a bainha pende 4 cm mais para fora. `CrouchFlowTests.*OnTheBack` mede as cinco armas nos dois heróis: parado, andando, correndo e agachado.
+- `CrouchFlowTests.*SecondBlade*`: a mão esquerda com a segunda espada, quando algo corta o gesto no meio (arco, pulo, golpe, passo, arma retirada),
+  em pé e agachado, com os dois heróis: nem a espada, nem a bainha, nem a mão podem saltar. Também que ela chegue à mão com o jogador clicando sem parar,
+  com arco equipado ou emendando golpes pesados. O caminho inteiro, sem corte, é medido em `BladeStaysOutOf*WithTwoSwords` (linha `LEFT HAND` do log).
+  Como funciona (`SecondBlade` e `SecondBlade.Hand`): os clipes só sacam uma espada. Logo depois dela, a mão esquerda faz o mesmo clipe espelhado
+  (`ClipMirror`, `DirectLayer.PlayTwin`), da cintura para cima e com os pés parados, vai ao cabo no quadril direito, saca e volta à guarda; para guardar é o contrário, e
+  ela vai antes da primeira. O tronco gira o que falta ao braço (`TrunkClearance`), o braço direito abre com a primeira espada para a lâmina passar e a bainha vem ao
+  encontro da mão. Durante um golpe só o braço vai, sem o tronco. Num golpe pesado ela espera o último acerto. Se a mão precisar largar (arco, água, corda), a lâmina volta sozinha para a bainha.
+  **A segunda espada só acerta quando já está na mão** (`PlayerCombat.SecondInHand`).
 - `-zxcrouch`: agachar, andar, parar e levantar, em 248 quadros; com `-zxtri`, cada quadro de três lados. `-zxgolpes
   espada|galho|duas|grande|lanca|maos` troca o passeio por sacar, golpear, dar o pesado e guardar agachado, em 320 quadros;
   com `-zxempe`, em pé.
@@ -285,3 +327,37 @@ O que valeu a pena aprender:
 - `-zxcorpo`: giro, closes e poses extremas, com e sem equipamento (`-zxcorposet giro|closes|poses`).
 - `-zxmaos`: as mãos de perto, da mão aberta ao punho.
 - `-zxwalk`, `-zxclips`, `-zxbow` e `-zxequip`: em movimento, no combate, no arco e na tela de equipamento.
+
+## Traje da Corticeira
+
+A versão dele do conjunto que a Anahí também veste (`Docs/Personagem-Anahi.md`). O desenho aprovado é `Art/Kaya/corticeira/proposta-1.png`: testeira de pano
+amarrada atrás, colete sem mangas aberto no peito com lapela marfim, calça justa com faixa e casaca de pétalas em duas caudas, luvas sem dedos com braçal e botas até
+o joelho. Gema âmbar (a dela é violeta) e ombreira do lado direito (a dela é no esquerdo). Está escondido no vale e, para testar, também vem pelo console (F8): `item corticeira`. Os nomes das peças mudam com o herói
+(`ArmorSetDefinition.NameOf`); o id é um só.
+
+Refazer: `bash Tools/Kaya/corticeira/refaz.sh [pasta de fotos] [vistas]` (cerca de 40 s). Precisa de `Builds/kaya/k53.blend`.
+
+- `cor_modelo.py`, `cor_pinta.py` e `cor_exporta.py` leem trechos dos de mesmo nome em `Tools/Anahi/corticeira`: **quem mudar os dela refaz também os dele** (se um trecho sumir, o script para e diz qual).
+- `campos.py` é o recorte do colete, o mesmo para a malha e para a tinta. `desenho.py`, `proposta.py`, `rosto.py` e `prancha.py` só servem à proposta.
+- A casaca tem nove colunas de ossos (`Saia00` são as pontas da faixa; `Saia01` a `Saia08`, as caudas), movidas pelo mesmo `PetalSkirt` da saia dela, com as medidas de perna dele.
+- Conferir: `-zxkaya`, `-zxwalk`, `-zxcrouch -zxtri -zxgolpes espada`, sempre com `-zxroupa corticeira`; o log traz a linha `[saia]`. Testes: `CoralTreeOutfitTests`, `KayaOutfitTests`, `KayaExtremesTests`.
+
+## Umbigo
+
+Cavidade de 16 × 21 mm e 7 mm de fundo, feita por `Tools/umbigo.py` (medidas dos dois heróis em `MEDIDAS`). O `k53_exporta.py` refina e afunda a malha só no FBX; o `k53.blend` fica sem ele, porque roupas e zonas dependem daquela malha. A pintura sai no `k51g_pinta_corpo.py`. Ver em `-zxkaya -zxparte roupa` (`costuras-nu` e `nu`).
+
+## Traje do Jacarandá
+
+O mago, par da bruxa da Anahí (`Docs/Personagem-Anahi.md`). Desenho aprovado em 28/12/2026: `Art/Kaya/jacaranda/proposta-1.png`: chapéu de aba larga com a copa amassada para trás,
+gibão aberto em V com mangas em sino, manto curto com a lua nas costas, gola alta, calça escura justa, casaco comprido aberto na frente (noite no alto, lilás na barra, uma constelação de cada lado),
+livro de feitiços e frascos no cinto, luvas sem dedos e botas altas. Vem pelo console (F8), `item jacaranda`. **A corrida de onda e o fôlego de 10 vezes são só da Anahí**: o dono não pediu poder para o dele.
+
+Refazer: `bash Tools/Kaya/jacaranda/refaz.sh [--so-pinta] [pasta de fotos] [vistas]` (uns 80 s; 25 s com `--so-pinta`, que não refaz as malhas). As ferramentas são trechos de `Tools/Kaya/corticeira`, `Tools/Anahi/corticeira` e
+`Tools/Anahi/jacaranda`: quem mudar aqueles refaz este (se um trecho sumir, o script para e diz qual).
+
+- **Peças**: gibão, mangas, manto e gola vêm no peitoral; calça, cintos, casaco, livro e frascos, na calça.
+- **Casaco**: ossos próprios, `Casaco<coluna>_<nó>`, doze colunas da beirada esquerda da abertura à direita, por trás. `PetalSkirt` as liga todas e a bainha se pendura por fora do pano (`GoesRound`). Deitado ou nadando, o casaco acompanha as pernas (`_coat`): pendurado na vertical, caía entre elas.
+- **Livro e frascos** seguem o casaco, rígidos.
+- **Chapéu e cabelo**: com o chapéu entra `jacaranda_cabelo`, o mesmo cabelo assentado para caber na copa (como no Couro de vaqueiro).
+- **Axila**: a cava não tem vivo e a pele da axila fica sempre escondida; com o braço erguido, os dois apareciam.
+- Conferir: `-zxroupa jacaranda` com `-zxjeito`, `-zxwalk`, `-zxcorpo -zxcorposet closes|poses`, `-zxcrouch -zxtri -zxgolpes espada`, `-zxpesado -zxcombo -zxtri -zxescudo`. Teste: `JacarandaOutfitTests`.

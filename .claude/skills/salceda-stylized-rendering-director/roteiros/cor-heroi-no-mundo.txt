@@ -1,0 +1,58 @@
+# Cor do herói no mundo: a mesma vista em várias horas e climas (C5).
+# Roteiro pronto da skill salceda-stylized-rendering-director, gerado por "roteiro.py prontos".
+# Não edite à mão: mude scripts/roteiro.py e refaça. Para outro ponto, hora ou clima, gere um novo:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/roteiro.py cor ... --saida Builds/vis/<assunto>/<nome>.txt
+# Herói em u 503, v 116, rumo 0; câmera a 5.35 m, meio de lado (vista fixa).
+# Cada situação tem duas fotos: <nome>-cor-<clima>-<hhmm>.png (vista fixa) e <nome>-cor-<clima>-<hhmm>-jogo.png.
+# A foto '-jogo' usa a câmera do jogo na órbita em que ela nasceu (rumo -12, o do ponto de nascimento),
+# não atrás do herói: com o herói no rumo 0 ela fica a 12 graus de estar atrás dele. Ela sai
+# a cerca de 2 minutos de jogo da hora do nome (90 quadros depois da vista fixa): a ordem "jogo" não reaplica a hora.
+# A caixa do herói vale só para a vista fixa:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/paleta.py --regiao heroi=0.462,0.364,0.538,0.668 --regiao mundo=0,0.35,1,1 <nome>-cor-<clima>-<hhmm>.png
+# python .claude/skills/salceda-stylized-rendering-director/scripts/comparar.py --regiao 0.462,0.364,0.538,0.668 --antes <antes>/<foto> --depois <depois>/<foto> --saida <pasta>
+# (arquivo por arquivo: numa pasta inteira a caixa cairia também nas fotos '-jogo').
+# Nas fotos '-jogo' o herói fica à esquerda do centro e essa caixa cai no capim. Nelas use
+# heroi=0.41,0.50,0.47,0.78, a caixa que enquadra o herói nas fotos '-jogo' de Builds/vis/base (23/12/2026),
+# e confira olhando: a câmera do jogo pode ter saído em outro lugar.
+# Compare a sombra do herói com a do mundo (matiz e saturação) em cada hora: se o mundo esfria
+# e o herói não, ele parece colado na cena.
+# Uma ordem por linha, separada por espaço, número com ponto. Gramática: references/bancada.md, seção 4.
+# O relógio do jogo anda durante a captura (1 minuto de jogo por segundo): a linha "tempo" antes de uma
+# foto faz o jogo reaplicar a hora do nome.
+# Os comandos citados rodam da raiz do repositório.
+
+tempo Clear
+heroi 503 ~0 116 0
+espera 0.5
+foto cor-limpo-0612 6.2 505.68 ~1.5 120.63 503 ~1 116 60
+jogo cor-limpo-0612-jogo
+heroi 503 ~0 116 0
+espera 0.5
+foto cor-limpo-1000 10 505.68 ~1.5 120.63 503 ~1 116 60
+jogo cor-limpo-1000-jogo
+heroi 503 ~0 116 0
+espera 0.5
+foto cor-limpo-1748 17.8 505.68 ~1.5 120.63 503 ~1 116 60
+jogo cor-limpo-1748-jogo
+heroi 503 ~0 116 0
+espera 0.5
+foto cor-limpo-2300 23 505.68 ~1.5 120.63 503 ~1 116 60
+jogo cor-limpo-2300-jogo
+
+tempo Rain
+heroi 503 ~0 116 0
+espera 0.5
+foto cor-chuva-0612 6.2 505.68 ~1.5 120.63 503 ~1 116 60
+jogo cor-chuva-0612-jogo
+heroi 503 ~0 116 0
+espera 0.5
+foto cor-chuva-1000 10 505.68 ~1.5 120.63 503 ~1 116 60
+jogo cor-chuva-1000-jogo
+heroi 503 ~0 116 0
+espera 0.5
+foto cor-chuva-1748 17.8 505.68 ~1.5 120.63 503 ~1 116 60
+jogo cor-chuva-1748-jogo
+heroi 503 ~0 116 0
+espera 0.5
+foto cor-chuva-2300 23 505.68 ~1.5 120.63 503 ~1 116 60
+jogo cor-chuva-2300-jogo

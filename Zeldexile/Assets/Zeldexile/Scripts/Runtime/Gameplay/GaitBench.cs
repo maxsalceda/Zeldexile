@@ -61,13 +61,14 @@ namespace Zeldexile.Gameplay
             new("parar2", 40, 0f, 0f, 3, 40),
             new("arranque", 54, 4f, 4f, 3, 54),
             new("parar3", 45, 0f, 0f, 3, 45),
+            new("sprint", 66, 7f, 7f, 2, 34),
         };
 
         private static readonly TriView.View[] Sides = { new(-90f, 3f, 3.5f), new(180f, 4f, 3.5f), new(90f, 3f, 3.5f) };
         private static readonly TriView.View[] Around = { new(0f, 8f, 3.6f), new(-148f, 4f, 3.5f), new(148f, 4f, 3.5f) };
 
         // Walk up to half tilt, then the jog blends in up to the full stick (PlayerMotor).
-        private static float Tilt(float speed) => speed <= 1.6f ? speed / 3.2f : 0.5f + (speed - 1.6f) / 4.8f;
+        private static float Tilt(float speed) => speed <= 1.6f ? speed / 3.2f : Mathf.Min(1f, 0.5f + (speed - 1.6f) / 4.8f);
 
         private sealed class Gear
         {
@@ -151,7 +152,7 @@ namespace Zeldexile.Gameplay
             }
 
             // A level slab clear of every hill and tree along its length: the gait is judged without slope.
-            const float length = 96f, width = 12f, heading = 0f;
+            const float length = 108f, width = 12f, heading = 0f;
             var facing = Quaternion.Euler(0f, heading, 0f);
             var front = facing * Vector3.forward;
             var right = facing * Vector3.right;
@@ -329,6 +330,7 @@ namespace Zeldexile.Gameplay
                 {
                     float want = Mathf.Lerp(segment.From, segment.To, segment.Frames > 1 ? k / (segment.Frames - 1f) : 0f);
                     Pilot.ScriptedMove = forward * Tilt(want);
+                    Pilot.ScriptedSprint = want > 4.5f;
                     yield return null;
                     var body = motor.transform;
                     var root = body.position;

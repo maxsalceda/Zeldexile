@@ -1,0 +1,7 @@
+# `-zxsereno`: Sereno, o cachorro do acampamento
+
+Para o mascote do Pouso da Lua Mansa (corpo, rabo, movimentos, carinho, graveto, rotina e canto dele), rode com `-zxshot <foto.png> -zxsereno`: o jogo salva `<nome>-canto-1..7`, `-clipe-<nome>-1..6` (8 nos três andares), `-rosto-1..6`, `-festa-01..16`,
+`-carinho-aviso`, `-carinho-01..14`, `-sono-tecla`, `-sono-1..4`, `-mao-sentado-NNa|b` e `-mao-dormindo-NNa|b` (a mão de perto, dos dois lados), `-graveto-1-01..26` e `-graveto-2-...` (duas jogadas), `-graveto-<n>-espera`, `-dia-01..60` (quatro minutos livres), `-noite-1..3`, `-acorda-01..14` e `-chuva-1` e sai com código 1 se faltar o cachorro,
+se ele não alcançar um dos lugares dele, se um osso entrar no chão, se não receber quem volta, não sentar para o carinho, não deixar a mão chegar à cabeça ou acordar com ela, se a mão entrar mais de 5 mm no pelo (o braço, 4) ou a palma não encostar em mais da metade do tempo (medido malha contra malha ao longo do gesto), se a tecla do carinho não aparecer ao lado dele dormindo, se não pegar o graveto ou não o devolver aos pés do herói, se atravessar alguém, se o pé de apoio escorregar (3% dos quadros ou 6 seguidos acima de 0,42 m/s; cada um sai no log com a situação), se variar pouco o que faz,
+se não dormir de noite, não se espreguiçar de manhã ou não ir para o canto na chuva.
+`-zxparte canto,clipes,festa,carinho,mao,graveto,dia,noite` roda só essas partes; `carinho`, `mao` e `graveto` se conferem com os dois heróis. O modelo e os movimentos se refazem com `bash Tools/Cachorro/refaz.sh [malha]`.

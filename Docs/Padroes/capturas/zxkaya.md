@@ -1,0 +1,10 @@
+# `-zxkaya`: corpo, rosto, mãos e roupas do herói (`-zxkaya`, `-zxcorpo`, `-zxmaos`, `-zxroupa`, `-zxsem`, `-zxcajado`)
+
+Para o corpo, o rosto, as mãos e as roupas do herói (Kaya), rode com `-zxkaya`: o jogo salva `<nome>-vestido`, `<nome>-nu`,
+`<nome>-sem-<peça>`, `<nome>-rosto`, `<nome>-costuras`, `<nome>-pes`, `<nome>-pegada` e `<nome>-encaixes`, e sai com código 1
+se faltar osso, encaixe ou textura, se a roupa não esconder a pele ou se o corpo tiver furo. `-zxparte corpo,rosto` roda só
+essas partes (`corpo`, `roupa`, `rosto`, `mao`, `pes`, `costuras`, `pegada`, `encaixes`, `expressao`, `socos`, `couro`, `extremos`). Para poses extremas, com e sem
+equipamento, rode `-zxcorpo` (`-zxcorposet giro|closes|poses`); para as mãos, `-zxmaos`. Para uma armadura, `-zxkaya -zxparte couro` (o Couro de vaqueiro parado, de perto e nos golpes); para luvas e botas, `-zxkaya -zxparte extremos` (refazer com `bash Tools/Kaya/ex_refaz.sh`); `-zxroupa vaqueiro` veste o conjunto em qualquer outra captura (`-zxroupa corticeira`: o Traje da Corticeira, com uma versão para cada herói; refazer com `bash Tools/Anahi/corticeira/refaz.sh` e `bash Tools/Kaya/corticeira/refaz.sh`; o log traz a linha `[saia]`; `-zxroupa jacaranda`: a bruxa azul e roxa dela e o mago dele; refazer com `bash Tools/Anahi/jacaranda/refaz.sh` e `bash Tools/Kaya/jacaranda/refaz.sh`; `-zxheroi anahi -zxroupa araraazul`: macacão, jaqueta, luvas e botas de salto alto, só dela; refazer com `bash Tools/Anahi/arara/refaz.sh`; `-zxsem Body,Legs` ao lado de `-zxroupa` deixa essas peças de fora). `-zxcajado` põe o cajado mágico nas costas em qualquer captura e `-zxcajado mao`, na mão. Para o golpe do cajado, `-zxcajado mao -zxcrouch -zxtri -zxgolpes maos -zxempe`, quadros 040 a 080 (refazer com `bash Tools/Cajado/refaz.sh`; prova no Blender com `bash Tools/Cajado/ve.sh kaya|anahi`). O modelo se refaz com
+`bash Tools/Kaya/refaz.sh` (`Docs/Personagem-Kaya.md`). O herói começa de mãos vazias: captura ou teste que precise de arma
+chama `PlayerCharacter.TakeUpArms()`.
+`-zxheroi anahi -zxsemmusculos` deixa os músculos dela em repouso em qualquer captura, para comparar.

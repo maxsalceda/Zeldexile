@@ -1,5 +1,6 @@
 """Corpo do goblin como campo de distância (numpy). Metros, Z para cima, frente = -Y, esquerda do goblin = +X.
 O corpo é simétrico: tudo é avaliado em |x|. O mesmo campo serve para a malha, as normais, a oclusão e a pintura."""
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 HEAD = np.array([0.0, -0.125, 1.005])
@@ -64,6 +65,8 @@ def ear(p):
     g = np.sqrt((w / W ** 2) ** 2 + (tt / T ** 2) ** 2) / np.maximum(side, 1e-3)
     d = np.where(side > .6, (side - 1) / np.maximum(g, 1e-3), (side - 1) * T)
     d = np.maximum(d, (s - 1) * L); d = np.maximum(d, (-.10 - s) * L)
+    u = w / W; frente = np.clip(tt / T + .4, 0, 1) * np.clip((s - .04) / .08, 0, 1) * np.clip((1. - s) / .12, 0, 1)
+    d = d - (.0052 * np.exp(-((np.abs(u) - .87) / .085) ** 2) + .0030 * np.exp(-((u - .02 - .20 * s) / .085) ** 2) * np.clip((.85 - s) / .2, 0, 1)) * frente
     return d
 def notch(p):  # rasgo na orelha esquerda (só +X, aplicado fora do campo simétrico)
     s, w, t, L = ear_local(p)
@@ -92,7 +95,8 @@ def head(p, corte=True):
     def risco(a, b, larg, fundo):  # sulco que acompanha a superfície, desenhado de frente
         e = b - a; t = np.clip(((h[:, [0, 2]] - a) @ e) / (e @ e), 0, 1); q = np.linalg.norm(h[:, [0, 2]] - a - t[:, None] * e, axis=1)
         return fundo * np.exp(-(q / larg) ** 2) * np.sin(np.pi * np.clip(t * .86 + .10, 0, 1)) * np.clip((-.05 - h[:, 1]) / .04, 0, 1)
-    d = d + risco(V(.012, .058), V(.017, .016), .0055, .0050) + risco(V(.050, -.044), V(.139, -.096), .0060, .0055)
+    d = d + risco(V(.012, .066), V(.017, .014), .0050, .0062) + risco(V(.029, .074), V(.034, .044), .0045, .0040)
+    d = d + risco(V(.051, -.038), V(.108, -.066), .0052, .0055) + risco(V(.098, -.063), V(.157, -.092), .0055, .0062) + risco(V(.030, -.040), V(.150, -.034), .0050, .0034)
     d = smin(d, ell(h, V(.112, -.074, .002), np.full(3, .060)), .016)                  # têmpora: cobre o lado do globo
     d = smin(d, ell(h, V(.140, -.062, -.104), V(.026, .046, .022)), .020)              # canto da mandíbula
     d = smax(d, -ell(h, V(0, -.178, -.168), V(.0035, .012, .012)), .006)               # covinha do queixo
@@ -104,11 +108,11 @@ def head(p, corte=True):
 def limbs(p):
     d = cone(p, SHOULDER, ELBOW, .045, .032, .004, .45)
     eixo = unit(ELBOW - SHOULDER); fr = unit(V(0, -1, 0) + eixo * eixo[1])
-    d = smin(d, ell(p, SHOULDER + V(.020, -.004, -.010), V(.046, .050, .054)), .010)                      # deltoide
-    d = smin(d, cone(p, SHOULDER + eixo * .085 + fr * .020, SHOULDER + eixo * .170 + fr * .013, .025, .020), .008)  # bíceps
-    d = smin(d, cone(p, SHOULDER + eixo * .075 - fr * .018, SHOULDER + eixo * .165 - fr * .012, .027, .019), .010)  # tríceps
+    d = smin(d, ell(p, SHOULDER + V(.020, -.004, -.010), V(.047, .051, .055)), .006)                      # deltoide
+    d = smin(d, cone(p, SHOULDER + eixo * .085 + fr * .020, SHOULDER + eixo * .170 + fr * .013, .026, .020), .005)  # bíceps
+    d = smin(d, cone(p, SHOULDER + eixo * .075 - fr * .018, SHOULDER + eixo * .165 - fr * .012, .028, .019), .006)  # tríceps
     d = smin(d, cone(p, ELBOW, WRIST, .038, .031, .021, .32), .020)
-    d = smin(d, ell(p, ELBOW + V(.004, .024, -.004), V(.019, .021, .020)), .009)
+    d = smin(d, ell(p, ELBOW + V(.004, .024, -.004), V(.019, .023, .020)), .006)
     q = p - PALM; loc = np.stack([q @ HD, q @ HF, q @ HN], 1)
     g = ell(loc, V(0, 0, 0), V(.062, .054, .027)); g = smin(g, ell(loc, V(-.014, .036, .008), V(.038, .025, .022)), .016)
     d = smin(d, ell(p, WRIST + HF * -.022 - HN * .016, V(.013, .013, .013)), .008)                       # osso do pulso
@@ -117,13 +121,13 @@ def limbs(p):
     for i in range(4):
         a, b, c, e = finger_chain(i); r = .0225 if i == 0 else .0208
         f = smin(cone(p, a, b, r * .94, r * .86), cone(p, b, c, r * .94, r * .80), .006); f = smin(f, cone(p, c, e, r * .88, r * .66), .005)
-        for j in (b, c): f = smin(f, ell(p, j - HN * .004, np.full(3, r * .98)), .004)                    # nós dos dedos
+        for j in (b, c): f = smin(f, ell(p, j - HN * .004, np.full(3, r * 1.04)), .003)                    # nós dos dedos
         d = smin(d, f, .006)
     l = cone(p, HIP, KNEE, .063, .041, .006, .3)
-    l = smin(l, cone(p, HIP + V(.022, -.030, -.060), KNEE + V(.010, -.012, .062), .036, .025), .010)     # coxa
-    l = smin(l, ell(p, KNEE + V(.0, -.021, .002), V(.026, .025, .029)), .008)                              # patela
+    l = smin(l, cone(p, HIP + V(.022, -.030, -.060), KNEE + V(.010, -.012, .062), .038, .025), .006)     # coxa
+    l = smin(l, ell(p, KNEE + V(.0, -.021, .002), V(.026, .027, .029)), .005)                              # patela
     l = smin(l, cone(p, KNEE, ANKLE, .035, .025, .006, .30), .016)
-    l = smin(l, cone(p, KNEE + V(.006, .022, -.030), KNEE + V(.0, .034, -.105), .030, .019), .010)        # panturrilha
+    l = smin(l, cone(p, KNEE + V(.006, .022, -.030), KNEE + V(.0, .034, -.105), .031, .019), .006)        # panturrilha
     l = smin(l, ell(p, ANKLE + V(.024, -.002, .004), V(.013, .014, .014)), .014); l = smin(l, ell(p, ANKLE + V(-.024, -.004, .009), V(.013, .014, .014)), .014)  # tornozelo
     ft = cone(p, ANKLE + V(0, .004, -.028), V(.122, -.098, .033), .040, .049); ft = smin(ft, ell(p, V(.110, .058, .030), V(.032, .034, .030)), .025)
     for i, t in enumerate(TOES): ft = smin(ft, cone(p, t + V(-.004 if i == 0 else 0, .045, .004), t, .025, .025 if i else .029), .006)
@@ -135,14 +139,14 @@ def torso(p):
     d = smin(d, ell(p, V(0, .050, .790), V(.125, .070, .080)), .05)                    # corcunda
     d = smin(d, ell(p, V(0, -.044, .598), V(.122, .108, .098)), .055)                  # barriga
     d = smin(d, ell(p, V(0, .008, .500), V(.112, .088, .068)), .05)
-    d = smin(d, ell(p, V(.058, -.058, .752), V(.060, .040, .040)), .016)               # peito
-    d = smax(d, -cone(p, V(0, -.104, .790), V(0, -.100, .715), .0045, .0025), .012)     # meio do peito
+    d = smin(d, ell(p, V(.058, -.058, .752), V(.062, .043, .040)), .010)               # peito
+    d = smax(d, -cone(p, V(0, -.104, .790), V(0, -.100, .715), .0050, .0030), .009)     # meio do peito
     for zc, k in ((.700, 1.), (.676, .85), (.652, .6)):                                 # costelas
         arco = p[:, 2] - zc - .30 * (np.clip(-p[:, 1], 0, .1) - .05)
-        d = d - .0042 * k * np.exp(-(arco / .0065) ** 2) * np.clip((p[:, 0] - .050) / .03, 0, 1) * np.clip((.06 - p[:, 1]) / .03, 0, 1)
-    d = smin(d, cone(p, V(.015, -.074, .812), V(.140, -.020, .832), .011, .012), .009) # clavícula
+        d = d - .0060 * k * np.exp(-(arco / .0062) ** 2) * np.clip((p[:, 0] - .050) / .03, 0, 1) * np.clip((.06 - p[:, 1]) / .03, 0, 1)
+    d = smin(d, cone(p, V(.015, -.074, .812), V(.140, -.020, .832), .012, .012), .006) # clavícula
     d = smax(d, -ell(p, V(0, -.152, .588), V(.010, .015, .013)), .007)                 # umbigo
-    for zc in (.556, .634): d = d + .0035 * np.exp(-((p[:, 2] - zc - .9 * p[:, 0] ** 2) / .0045) ** 2) * np.clip((-p[:, 1] - .05) / .03, 0, 1) * np.clip((.095 - p[:, 0]) / .03, 0, 1)  # dobras da barriga
+    for zc in (.556, .634): d = d + .0062 * np.exp(-((p[:, 2] - zc - .9 * p[:, 0] ** 2) / .0050) ** 2) * np.clip((-p[:, 1] - .05) / .03, 0, 1) * np.clip((.104 - p[:, 0]) / .075, 0, 1)  # dobras da barriga
     return d
 
 def body(P):
@@ -156,7 +160,7 @@ def body_full(P):
     d = body(P); m = (P[:, 0] > .2) & (P[:, 2] > .95)
     if m.any(): d[m] = smax(d[m], -notch(P[m]), .004)
     return d
-def curva(P, e=.0045):
+def curva(P, e=.0034):
     """Laplaciano do campo: negativo nos vincos, positivo nas quinas. É dele que saem os traços internos."""
     s = -6 * body_full(P)
     for i in range(3):
@@ -196,9 +200,14 @@ def surface_nets(F, org, h):
 def polygonize(h=.004, lo=(0, -.42, -.012), hi=(.66, .26, 1.24)):
     lo = np.array(lo, float); n = np.ceil((np.array(hi) - lo) / h).astype(int) + 1
     ax = [lo[i] + h * np.arange(n[i]) for i in range(3)]; F = np.empty(n, np.float32)
-    for i, x in enumerate(ax[0]):
-        Y, Z = np.meshgrid(ax[1], ax[2], indexing='ij'); P = np.stack([np.full(Y.size, x), Y.ravel(), Z.ravel()], 1)
-        F[i] = body(P).reshape(n[1], n[2])
+    # grade grossa primeiro: só vale calcular os nós finos perto da superfície; no resto basta o sinal
+    c = [np.unique(np.append(np.arange(0, m, 4), m - 1)) for m in n]; g = np.stack(np.meshgrid(*[ax[i][c[i]] for i in range(3)], indexing='ij'), -1); Fc = np.concatenate([body(x.reshape(-1, 3)) for x in g]).reshape(g.shape[:3])
+    q = [np.minimum(np.arange(m) // 4, len(k) - 2) for m, k in zip(n, c)]; perto = np.zeros(n, bool); I = np.ix_(*q); F[...] = Fc[I]
+    for i in (0, 1):
+        for j in (0, 1):
+            for k in (0, 1): x = Fc[np.ix_(q[0] + i, q[1] + j, q[2] + k)]; perto |= (np.abs(x) < 9 * h) | ((x < 0) != (F < 0))
+    ii, jj, kk = np.nonzero(perto); P = np.stack([ax[0][ii], ax[1][jj], ax[2][kk]], 1); bl = 40000
+    with ThreadPoolExecutor(8) as ex: F[ii, jj, kk] = np.concatenate(list(ex.map(lambda a: body(P[a:a + bl]), range(0, len(P), bl))))
     X, Y, Z = np.meshgrid(*ax, indexing='ij'); m = (X > .25) & (Z > .95) & (Z < 1.2) & (Y > -.16) & (Y < .1)
     R = F.copy(); P = np.stack([X[m], Y[m], Z[m]], 1); R[m] = smax(F[m], -notch(P), .004)
     F = np.concatenate([F[:0:-1], R], 0); v, f = surface_nets(F, np.array([-ax[0][-1], lo[1], lo[2]]), h)

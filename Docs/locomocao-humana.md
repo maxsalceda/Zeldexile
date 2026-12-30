@@ -2,7 +2,7 @@
 
 ## Como conferir no jogo
 
-Use V + WASD para caminhar, WASD para correr e Shift + WASD para o sprint. Com o analógico, incline o direcional gradualmente para passar por passos curtos, caminhada, trote e corrida. Para conferir deslocamento lateral e de costas, mantenha a mira ou o foco em um alvo. Em terreno livre, inverter a direção faz o herói frear, girar e retomar o deslocamento.
+Use WASD para caminhar, um toque no Shift para trotar e Shift seguro para correr. No controle, B faz o papel do Shift; o analógico sozinho só caminha, e a inclinação dosa a velocidade. Para conferir deslocamento lateral e de costas, mantenha a mira ou o foco em um alvo. Em terreno livre, inverter a direção faz o herói frear, girar e retomar o deslocamento.
 
 | Tecla | Função do painel |
 | --- | --- |

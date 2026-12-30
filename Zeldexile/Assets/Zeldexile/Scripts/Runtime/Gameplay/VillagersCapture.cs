@@ -22,6 +22,15 @@ namespace Zeldexile.Gameplay
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Register() => BuildCapture.Register("-zxmoradores", Sequence);
 
+        /// <summary>The look that brings the middle of the view onto the chest of a person. Given again over some frames, because the
+        /// eye travels as the view turns.</summary>
+        internal static Vector2 Toward(Transform view, VillagerActor who)
+        {
+            var goal = Quaternion.LookRotation(who.Head.position + Vector3.down * 0.25f - view.position).eulerAngles;
+            var now = view.eulerAngles;
+            return new Vector2(Mathf.DeltaAngle(now.y, goal.y), -Mathf.DeltaAngle(now.x, goal.x)) * (0.6f / 1.6f);
+        }
+
         private static IEnumerator Sequence(string path)
         {
             var stem = System.IO.Path.ChangeExtension(path, null);
@@ -29,6 +38,9 @@ namespace Zeldexile.Gameplay
             var at = System.Array.IndexOf(args, "-zxparte");
             var parts = at >= 0 && at + 1 < args.Length ? new HashSet<string>(args[at + 1].Split(',')) : null;
             bool Wanted(string part) => parts == null || parts.Contains(part);
+            // "-zxquem jorge,cosme" photographs only these.
+            var named = System.Array.IndexOf(args, "-zxquem");
+            var picked = named >= 0 && named + 1 < args.Length ? new HashSet<string>(args[named + 1].Split(',')) : null;
             yield return new WaitForSecondsRealtime(3f);
             var world = RegionWorld.Current;
             var life = world != null ? world.Village : null;
@@ -50,6 +62,7 @@ namespace Zeldexile.Gameplay
             for (var i = 0; i < 1200 && !life.Paths.AllReady; i++) yield return null;
             if (!life.Paths.AllReady) failures.Add("os caminhos não ficaram prontos");
             Debug.Log($"Moradores: caminhos em {life.Paths.Seconds:0.0} s, {life.People.Count} pessoas, {life.Bells.Count} guizos");
+            var people = life.People.FindAll(p => picked == null || picked.Contains(p.Definition.Id));
             Time.captureFramerate = 60;
             var end = new WaitForEndOfFrame();
 
@@ -99,7 +112,7 @@ namespace Zeldexile.Gameplay
                 hud.enabled = false;
                 rig.enabled = false;
                 var hits = new Collider[24];
-                foreach (var who in life.People)
+                foreach (var who in people)
                 {
                     var seen = new HashSet<string>();
                     for (var k = 0; k <= who.Definition.Day.Length; k++)
@@ -120,12 +133,48 @@ namespace Zeldexile.Gameplay
                             if (n > 0) Debug.Log($"Moradores: {who.Definition.Id} em {post.Key} encosta em {hits[0].name}");
                         }
                         var (hips, foot) = who.Stature;
-                        Debug.Log($"Moradores: {who.Definition.Id} {post.Duty} {post.Key} assento {spot.Seat:0.00} quadril {hips:0.00} pé {foot:0.00}");
+                        Debug.Log($"Moradores: {who.Definition.Id} {post.Duty} {post.Key} assento {spot.Seat:0.00} quadril {hips:0.00} pé {foot:0.00} {who.Pose}");
+                        // Whoever sits holds the head well above the hips: nobody folds over the table.
+                        if (spot.Seat > 0f && post.Duty != Duty.Sleep && who.Upright < 0.62f) failures.Add($"{who.Definition.Id} está curvado em {post.Key} ({who.Upright:0.00})");
                         Aim(who, spot.Seat > 0f ? post.Duty == Duty.Sleep ? spot.Seat + 0.15f : 0.85f : 0.95f, 2.7f, 52f, around);
                         yield return null;
                         yield return Shot($"{who.Definition.Id}-{k}-{post.Duty}");
+                        // As it was drawn, not as it was worked out: the hips on the seat, not in it.
+                        var sunk = who.Body.GetBoneTransform(HumanBodyBones.Hips).position.y - who.transform.position.y;
+                        if (spot.Seat > 0f && sunk < spot.Seat - 0.03f) failures.Add($"{who.Definition.Id} afunda no assento em {post.Key} ({sunk:0.00} de {spot.Seat:0.00})");
                     }
                     life.Posed = null;
+                }
+            }
+
+            // What the hands of the first camp do, over a whole round of the work; two sides.
+            if (Wanted("gestos"))
+            {
+                hud.enabled = false;
+                rig.enabled = false;
+                foreach (var who in people)
+                {
+                    if (who.Definition.Body != "matinta" && who.Definition.Body != "justino" && who.Definition.Body != "carmem" && who.Definition.Body != "jorge" && who.Definition.Body != "cosme" && who.Definition.Body != "chiquinha") continue;
+                    var spot = life.SpotOf(who.Definition.PostAt(9f));
+                    Aside(spot.At);
+                    sky.Set(9f, WeatherKind.Clear);
+                    yield return Frames(50);
+                    var slack = 0f;
+                    Debug.Log($"Moradores: {who.Definition.Id} a {(who.transform.position - spot.At).ToString("F2")} do posto, giro {who.transform.eulerAngles.y - spot.Yaw:0.0}, cm");
+                    var tall = who.Head.position.y - who.transform.position.y;
+                    for (var i = 0; i < 12; i++)
+                    {
+                        for (var f = 0; f < (who.Definition.Id == "jorge" ? 15 : 62); f++) { yield return null; if (who.Slack > slack + 0.005f) { slack = who.Slack; Debug.Log($"Moradores: {who.Definition.Id} {who.Gap}"); } }
+                        var face = who.transform.position + Vector3.up * (tall - 0.20f);
+                        var way = Quaternion.Euler(-6f, who.transform.eulerAngles.y + (i % 2 == 0 ? 24f : -62f), 0f) * Vector3.forward;
+                        // Every third one from farther and higher, over the anvil and the cauldron.
+                        if (i % 3 == 2) { way = Quaternion.Euler(-24f, who.transform.eulerAngles.y + 40f, 0f) * Vector3.forward; face += Vector3.down * 0.35f; }
+                        cam.transform.SetPositionAndRotation(face + way * (i % 3 == 2 ? 1.9f : 1.75f), Quaternion.LookRotation(-way));
+                        cam.fieldOfView = 44f;
+                        yield return Shot($"gesto-{who.Definition.Id}-{i:00}");
+                    }
+                    Debug.Log($"Moradores: {who.Definition.Id}, mão a {slack * 100f:0.0} cm de onde devia");
+                    if (slack > 0.04f) failures.Add($"{who.Definition.Id} não alcança o que faz ({slack * 100f:0.0} cm)");
                 }
             }
 
@@ -144,7 +193,7 @@ namespace Zeldexile.Gameplay
                 hud.enabled = false;
                 rig.enabled = false;
                 sky.Set(10.5f, WeatherKind.Clear);
-                foreach (var who in life.People)
+                foreach (var who in people)
                 {
                     Aside(life.SpotOf(who.Definition.PostAt(10.5f)).At);
                     yield return Frames(20);
@@ -153,7 +202,8 @@ namespace Zeldexile.Gameplay
                     {
                         Portrait(who, 0.80f, 34f);
                         yield return null;
-                        open = Mathf.Max(open, who.Face.Open);
+                        // A mouth at work on a sweet or a pipe opens for a reason.
+                        if (!who.MouthBusy) open = Mathf.Max(open, who.Face.Open);
                     }
                     if (open > 0.30f) failures.Add($"{who.Definition.Id} descansa de boca aberta ({open:0.00})");
                     yield return Shot("rosto-" + who.Definition.Id);
@@ -166,7 +216,7 @@ namespace Zeldexile.Gameplay
                 rig.enabled = false;
                 sky.Set(10.5f, WeatherKind.Clear);
                 var bodies = new HashSet<string>();
-                foreach (var who in life.People)
+                foreach (var who in people)
                 {
                     if (!bodies.Add(who.Definition.Body)) continue;
                     Aside(life.SpotOf(who.Definition.PostAt(10.5f)).At);
@@ -174,16 +224,19 @@ namespace Zeldexile.Gameplay
                     foreach (var mood in new[] { Mood.Calm, Mood.Warm, Mood.Joy, Mood.Laugh, Mood.Sad, Mood.Worry, Mood.Surprise, Mood.Think, Mood.Stern })
                     {
                         who.Face.Hold(mood);
-                        for (var i = 0; i < 28; i++) { Portrait(who, 0.62f, 32f); yield return null; }
+                        // A sweet or a pipe between the lips would hide what the face is being judged for.
+                        for (int i = 0, wait = 0; i < 28; i += who.MouthBusy && ++wait < 420 ? 0 : 1) { Portrait(who, 0.62f, 32f); yield return null; }
                         yield return Shot($"expressao-{who.Definition.Body}-{(int)mood:00}-{mood}");
                     }
                     who.Face.Hold(null);
                     float least = 1f, most = 0f;
+                    var busy = 0;
                     for (var i = 0; i < 120; i++)
                     {
                         who.Speech = 1f;
                         Portrait(who, 0.62f, 32f);
                         yield return null;
+                        if (who.MouthBusy && ++busy < 420) { i--; continue; }
                         if (i < 20) continue;
                         least = Mathf.Min(least, who.Face.Open);
                         most = Mathf.Max(most, who.Face.Open);
@@ -294,6 +347,24 @@ namespace Zeldexile.Gameplay
                         yield return null;
                     }
                     yield return Frames(50);
+                    // The hour jumped: whoever changes post on the way is waited for.
+                    var gone = Vector3.Distance(who.transform.position, motor.transform.position);
+                    var wait = 0;
+                    for (; wait < 7200 && (who.Step != VillagerActor.Phase.Settled || Vector3.Distance(who.transform.position, motor.transform.position) > who.Range); wait++) yield return null;
+                    if (wait > 0) Debug.Log($"Moradores: {who.Definition.Id} estava a {gone:0.0} m e levou {wait} quadros para chegar ao posto");
+                    yield return Sight(who);
+                }
+
+                // The key serves whoever is under the dot in the middle of the view.
+                IEnumerator Sight(VillagerActor who)
+                {
+                    for (var i = 0; i < 24; i++)
+                    {
+                        PlayerInputReader.ScriptedLook = Toward(cam.transform, who);
+                        yield return null;
+                        PlayerInputReader.ScriptedLook = Vector2.zero;
+                        yield return null;
+                    }
                 }
 
                 IEnumerator Say(string starts, string shot = null)
@@ -319,6 +390,15 @@ namespace Zeldexile.Gameplay
                 var zefa = life.Find("zefa");
                 yield return Before(zefa, 1.9f);
                 yield return Shot("conversa-01-antes");
+                // Beside him but out of the middle of the view: the key does not call her.
+                PlayerInputReader.ScriptedLook = new Vector2(45f / 1.6f, 0f);
+                yield return null;
+                PlayerInputReader.ScriptedLook = Vector2.zero;
+                yield return Frames(20);
+                yield return Shot("conversa-01-fora-da-mira");
+                yield return Use();
+                if (life.Talk != null) { failures.Add("a tecla F abriu a conversa com a mira fora da Zefa"); life.Leave(); yield return Frames(60); }
+                yield return Sight(zefa);
                 yield return Use();
                 if (life.Talk == null || life.Talk.Who != zefa) failures.Add("a tecla F não abriu a conversa com a Zefa");
                 else
@@ -449,7 +529,7 @@ namespace Zeldexile.Gameplay
                 hud.enabled = true;
                 rig.enabled = true;
                 var hits = new RaycastHit[8];
-                foreach (var who in life.People)
+                foreach (var who in people)
                 {
                     var id = who.Definition.Id;
                     sky.Set(hour, WeatherKind.Clear);

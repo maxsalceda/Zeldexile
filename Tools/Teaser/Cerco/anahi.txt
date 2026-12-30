@@ -1,0 +1,250 @@
+# O CERCO — a vigília, a caçada e a resposta
+cena vale 5.65
+hora 22.48
+heroi 478 ~0 543 0
+cine 0 0.09
+cam mundo
+k 0 555 149 464 475 ~0 550 57 -8
+k 2.35 509 114 448 481 ~0 566 55 -3
+k 5.65 456 76 451 515 ~9 622 51 2
+
+cena vila 4.45
+hora 21.8
+heroi 377 ~0 214 0
+cine 0.5 0.1
+cam mundo
+k 0 364 ~35 184 376 ~0 219 44 3
+k 2 384 ~27 183 375 ~0 217 42 0
+k 4.45 403 ~16 193 372 ~4 219 41 -4
+
+cena astros 4.95
+hora 22.52
+heroi 537 ~0 756 180
+cine 0.45 0.09
+cam mundo
+k 0 565 92 794 472 9 489 50 5
+k 2.5 525 75 761 500 20 481 48 1
+k 4.95 486 61 732 543 18 432 43 -3
+
+cena lago 5.65
+lua 23.73
+heroi 749 ~0 272 0
+cine 0.4 0.06
+cam mundo
+k 0 759 1.03 351 806 12 488 47 0
+k 5.65 798 2.96 380 811 28 534 44 0
+
+cena vigia 2.55
+hora 17.38
+heroi 453 ~0 389 163
+figurino aguape
+arma arco_3
+cine 5.8 0.4
+cam rosto 0.01 163
+k 0 -0.72 0.06 1.65 0.26 -0.04 0 29 -3
+k 1.4 -0.35 0.028 0.95 0.06 0.04 0 23 2
+k 2.55 -0.16 0.032 0.72 0 0.04 0 19 4
+e -1.3 rosto 0 -0.68 -0.24 0 0 0.18 0 0
+e 0.53 rosto 0 0.23 0.24 1 0.12 0 0.48 0 0.16
+e 1.4 rosto 0 0 0.04 1 0.07 0.12 0.54 0 0.21
+
+cena armadilha 2.6
+hora 15.4
+planta 598 110 138 1.59
+figurino aguape
+cine 3.15 0.24
+cam planta 0 138
+k 0 1.52 1.13 -1.69 0 0.96 -0.48 39 -5
+k 1.4 1.85 0.95 -1.35 0 0.87 -0.84 41 1
+k 2.6 2.39 1.1 -1.11 0 0.86 -0.79 41 4
+e 0.02 morde 1
+e 0.22 tempo 0.55
+e 0.93 treme 2.35
+
+cena salto 4.2
+hora 15.85
+heroi 448 ~0 393 0
+figurino aguape
+geleca 448 396.6 180 1
+geleca 446.5 397.55 166 0
+geleca 449.5 397.75 191 2
+cine 3 0.45
+cam heroi 0 0
+k 0 1.26 0.56 0.64 0 0.61 3 39 4
+k 1.55 2.4 0.49 0.16 0 0.73 1.65 40 -4
+k 4.2 2.39 0.84 -0.6 0 0.94 0.53 42 1
+e -0.34 elenco 1
+e 0.73 tempo 0.62
+e 2.88 treme 2.6
+
+cena bicada 2.8
+hora 16.4
+heroi 455 ~0 394 0
+figurino aguape
+arma espada_3 escudo_3
+flamirubu 455 398.25 180 0
+flamirubu 453 399.5 160 1
+flamirubu 456.8 399.4 202 0
+cine 3.55 0.41
+cam heroi 0 0
+k 0 0.82 0.53 -0.28 0 1.17 3.4 39 -3
+k 1.6 1.75 0.74 -0.44 0 1.04 1.4 43 4
+k 2.8 2.34 0.92 0.03 0 1.2 0.84 44 5
+e -2.6 golpe
+e -0.55 elenco 1
+e -0.45 guarda 1
+e 0.83 tempo 0.52
+e 1.47 treme 2
+
+cena gancho 3.2
+hora 16.85
+heroi 448 ~0 395 0
+figurino aguape
+arma espada_3 escudo_3
+bugio 448 398.5 180 0
+alvo 0
+cine 3.3 0.54
+cam duelo 0.05 0
+k 0 2.72 0.51 0.5 0 0.96 0 40 -4
+k 1.6 2.71 0.39 -0.91 0 0.96 0 43 -1
+k 3.2 2.5 0.65 -1.13 0 0.95 0 45 6
+e -3 golpe
+e -1.73 elenco 1
+e -0.43 guarda 1
+e 0.49 tempo 0.56
+e 1.87 guarda 0
+e 1.91 persegue
+e 1.94 golpes 0.45
+
+cena presa 2.42
+hora 16.85
+heroi 448 ~0 381 0
+bugio 448 398 180 0
+alvo 0
+cine 4 0.6
+cam alvo 0 dele
+k 0 -0.65 0.25 2.66 0 0.88 0 44 -5
+k 2.42 0.14 0.59 1.0 0 0.89 0 57 4
+e -0.08 atua alvo Slam 2.28
+e 1.07 treme 3.2
+
+cena enxame 4
+hora 21.94
+heroi 157 ~0 167 250
+figurino aguape
+arma espada_3 escudo_3
+cine 2.3 0.49
+cam heroi 0.07 250
+k 0 2.28 0.47 2.4 0 1.4 0.25 41 -7
+k 1.9 0.7 0.96 2.83 0 1.57 0 45 1
+k 4 -1.25 0.95 1.95 0 1.42 0 47 8
+e -3.05 golpe
+e -1.66 bando 1
+e -0.1 guarda 1
+e 1.02 guarda 0
+e 1.21 golpes 0.42
+e 1.57 tempo 0.51
+e 1.75 treme 1.65
+
+cena flecheira 2.68
+lua 23.73
+heroi 454 ~0 391 0
+figurino aguape
+arma arco_3
+cine 5.35 0.36
+cam heroi 0 0
+k 0 1.25 0.83 2.28 -0.15 1.23 0.23 36 -4
+k 1.33 0.09 1.34 1.47 -0.08 1.39 0.12 32 0
+k 2.68 -0.87 1.4 1.07 0 1.39 0.13 31 4
+e -0.89 mira 1
+e -0.68 rosto 0 0 0 1 0 0 0.46 0
+e 1.08 tempo 0.45
+e 1.53 solta
+
+cena fogo 3.12
+lua 23.73
+heroi 455 ~0 393 0
+figurino aguape
+horda 455 398.2 24 11 180 8
+cine 3.7 0.38
+cam heroi 0 0
+k 0 -0.78 1.47 -1.06 0 0.85 4.67 43 -3 2.1
+k 1.06 -0.92 1.17 0.12 0 0.86 4.8 39 1 4.8
+k 3.12 0.03 0.59 2.12 0 0.79 4.5 44 5 2.3
+e -0.26 marcha 2.15
+e 0.24 runa 0
+e 0.29 marcha 0
+e 0.3 elenco 1
+e 0.39 tempo 0.24
+e 0.97 treme 3.8
+e 2.08 tempo 0.62
+
+cena frente 3.7
+lua 23.73
+heroi 455 ~0 375 0
+figurino aguape
+arma espada_3 escudo_3
+par kaya 456.4 ~0 374.8 0 SwordBack
+parfigurino guara
+cine 3.25 0.7
+cam heroi 0.08 0
+k 0 2.75 0.68 3.75 0.73 1.02 0.05 35 -6
+k 1.7 0.87 0.72 3.4 0.65 1.04 0.13 36 0
+k 3.7 0.22 1.02 2.63 0.42 1.22 0.16 37 5
+e -3.07 golpe
+e -1.48 parsegue
+e -1.2 corre 1
+e -1.05 anda 0
+e -0.74 rosto 0 0 0 1 0.16 0 0.48 0.19
+e 1.1 tempo 0.61
+
+
+cena alvorada 4.2
+hora 19.55
+heroi 715 ~0 562 120
+cine 0.05
+cam mundo
+k 0 677 6 575 840 75 479 45 -2
+k 4.2 741 2.85 548 850 52 480 41 0
+
+cena trilha 4.4
+hora 22.71
+heroi 509 ~0 117 0
+cine 0.5 0.07
+cam mundo
+k 0 474 62 116 512 ~0 125 45 -8
+k 2.6 491 46 92 508 ~2 125 44 0
+k 4.4 512 33 91 505 ~4.7 126 42 3
+
+cena brisa 2.7
+hora 17.71
+heroi 451 ~0 386 0
+figurino aguape
+cine 1.9 0.16
+cam mundo
+k 0 443 ~1.68 396 455 ~6.5 405 46 -6
+k 2.7 455 ~1.8 392 456 ~4.5 401 50 5
+flamirubu 450 399 170 0
+flamirubu 452 400 162 0 0.2
+flamirubu 454 399 160 1 0.4
+flamirubu 456 400 150 0 0.6
+flamirubu 458 402 154 2 0.55
+e -0.61 hora 18.1
+
+cena arvore 3.1
+hora 17.4
+heroi 453 ~0 393 0
+figurino aguape
+bugio 453 398 180 0
+bugio 454.65 398 196 1
+bugio 451.75 398.6 164 2
+cine 2 0.35
+cam heroi 0 0
+k 0 1.15 1.34 -1.48 0 1.03 3.85 36 3
+k 1.48 1.73 0.76 0.96 0 0.92 4.7 38 -3
+k 3.1 0.37 0.52 2.34 0 0.88 4.54 47 -7
+e -0.56 elenco 1
+e 0.18 runa 1
+e 0.6 tempo 0.47
+e 0.75 treme 2.45
+e 1.67 runa 2

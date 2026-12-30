@@ -5,7 +5,7 @@ using Zeldexile.Domain;
 namespace Zeldexile.World.Region
 {
     /// <summary>
-    /// A barrel, a pot, a crate or a basket. It rests without costing anything until somebody runs into it, strikes it
+    /// A barrel, a pot, a jar, a crate or a basket. It rests without costing anything until somebody runs into it, strikes it
     /// or another one falls on it; from then on it slides, tips over, rolls downhill, floats and breaks by its own weight.
     /// </summary>
     internal sealed class LooseProp : MonoBehaviour
@@ -31,6 +31,9 @@ namespace Zeldexile.World.Region
         private int _blows;
         private float _quiet, _pushed = -9f;
         private bool _wet;
+        private float _girth;
+        private Vector3 _taken;
+        private int _still;
 
         internal static Material Wood
         {
@@ -48,6 +51,12 @@ namespace Zeldexile.World.Region
         internal static void Place(Transform space, CampCraft.Block block)
         {
             var thing = block.Thing;
+            if (thing.Standing != LooseStand.None)
+            {
+                if (thing.Standing == LooseStand.Scarecrow) Scarecrow.Place(space, block);
+                else FruitLadder.Place(space, block);
+                return;
+            }
             var go = new GameObject(thing.Name);
             go.transform.SetParent(space, false);
             go.transform.localPosition = block.Centre - block.Turn * Vector3.up * (block.Size.y * 0.5f);
@@ -58,17 +67,19 @@ namespace Zeldexile.World.Region
             var prop = go.AddComponent<LooseProp>();
             prop.Thing = thing;
             go.AddComponent<ClosedToHands>();
-            go.AddComponent<MeshFilter>().sharedMesh = ShapeOf(thing, true);
-            var look = go.AddComponent<MeshRenderer>();
-            look.sharedMaterial = Wood;
+            // The hull comes before the look: a collider added after it would first try to use that mesh.
             prop.Solid = Hull(go, thing);
             prop.Solid.sharedMaterial = Grip;
+            go.AddComponent<MeshFilter>().sharedMesh = ShapeOf(thing, true);
+            var look = go.AddComponent<MeshRenderer>();
+            look.sharedMaterial = thing.Kind == LooseKind.Jar ? JarModels.Skin : Wood;
             var body = prop.Body = go.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.mass = thing.Mass(true);
             body.maxDepenetrationVelocity = 1.4f;
             body.maxAngularVelocity = 18f;
-            body.angularDamping = 0.25f;
+            body.angularDamping = thing.Drag;
+            if (thing.Kind == LooseKind.Jar && JarModels.TryFind(thing.Load, out var jar)) { body.centerOfMass = Vector3.up * jar.Weight; prop._girth = jar.Girth * go.transform.lossyScale.y; }
             var lod = go.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(0.011f, new Renderer[] { look }) });
             lod.RecalculateBounds();
@@ -83,11 +94,12 @@ namespace Zeldexile.World.Region
             Home = new Bounds(_place + transform.up * (reach.y * 0.5f), new Vector3(Mathf.Max(reach.x, reach.z), reach.y, Mathf.Max(reach.x, reach.z)));
         }
 
-        private static PhysicsMaterial Grip => _grip != null ? _grip : _grip = new PhysicsMaterial("Madeira e barro")
+        internal static PhysicsMaterial Grip => _grip != null ? _grip : _grip = new PhysicsMaterial("Madeira e barro")
             { dynamicFriction = 0.42f, staticFriction = 0.5f, bounciness = 0.08f, frictionCombine = PhysicsMaterialCombine.Average, bounceCombine = PhysicsMaterialCombine.Average };
 
         private static Mesh ShapeOf(LooseThing thing, bool full)
         {
+            if (thing.Kind == LooseKind.Jar && JarModels.TryFind(thing.Load, out var jar)) return jar.Mesh;
             var key = thing.Key + (full ? "/cheio" : "/vazio");
             if (!Shapes.TryGetValue(key, out var mesh) || mesh == null)
                 Shapes[key] = mesh = StylizedTree.Finish(CampCraft.Shape(thing, full), key);
@@ -104,7 +116,7 @@ namespace Zeldexile.World.Region
                 box.size = thing.Size;
                 return box;
             }
-            var key = thing.Kind + "/" + thing.Size.y.ToString("F2") + "/casco";
+            var key = thing.Kind + "/" + (thing.Kind == LooseKind.Jar ? thing.Load + "/" : "") + thing.Size.y.ToString("F2") + "/casco";
             if (!Shapes.TryGetValue(key, out var mesh) || mesh == null)
             {
                 const int sides = 20;
@@ -145,7 +157,7 @@ namespace Zeldexile.World.Region
         }
 
         /// <summary>Somebody walks into it. Slowly, it slides on its foot; at a run it is taken high and goes over.</summary>
-        internal void Shove(Vector3 at, Vector3 into, float speed, float depth)
+        internal void Shove(Vector3 at, Vector3 into, Vector3 going, float speed, float depth)
         {
             Stir();
             _pushed = Time.time;
@@ -168,6 +180,17 @@ namespace Zeldexile.World.Region
             var bounds = Solid.bounds;
             // What is heavy goes over once; taken at the rim it would turn somersaults.
             var rim = Mathf.Lerp(0.80f, 0.64f, Mathf.InverseLerp(10f, 40f, Body.mass));
+            if (Thing.Kind == LooseKind.Jar)
+            {
+                // Legs take a round jar beside its middle: it goes over sideways, so that it lies across the way and rolls on.
+                rim = 0.38f;
+                // Caught on one side, it goes over ahead of whoever runs, never back under the feet.
+                var ahead = Vector3.Dot(Vector3.Cross(into, Vector3.up), going.normalized);
+                var lean = into * ((Mathf.Abs(ahead) > 0.12f ? Mathf.Sign(ahead) : Lean) * 8.5f * Mathf.InverseLerp(1.6f, 3.4f, speed));
+                var turning = lean.sqrMagnitude > 0f ? Vector3.Dot(Body.angularVelocity, lean) / lean.sqrMagnitude : 1f;
+                if (speed > 2.6f) _taken = into * speed;
+                if (turning < 1f) Body.AddTorque(lean * ((1f - turning) * 0.7f), ForceMode.VelocityChange);
+            }
             at.y = bounds.min.y + bounds.size.y * Mathf.Lerp(0.34f, rim, Mathf.InverseLerp(1.6f, 4.6f, speed));
             Body.AddForceAtPosition(into * ((want - have) * Body.mass * 0.42f), at, ForceMode.Impulse);
         }
@@ -181,21 +204,26 @@ namespace Zeldexile.World.Region
             Body.AddForceAtPosition(change * Body.mass, bounds.center + Vector3.up * (bounds.extents.y * 0.55f), ForceMode.Impulse);
         }
 
-        /// <summary>The blow of a hero at everything loose in its reach. Clay breaks at a weapon; a fist only knocks it over.</summary>
-        internal static int Swing(Vector3 chest, Vector3 forward, Vector3 centre, float radius, bool armed, float power)
+        /// <summary>The blow meets it: within reach, in front, and with nothing solid between.</summary>
+        internal static bool Reached(Collider solid, Vector3 chest, Vector3 forward, Vector3 centre, float radius, out Vector3 to)
         {
-            var struck = 0;
+            var middle = solid.bounds.center;
+            to = Vector3.ProjectOnPlane(middle - chest, Vector3.up);
+            if ((solid.ClosestPoint(centre) - centre).sqrMagnitude > radius * radius) return false;
+            if (to.sqrMagnitude > 0.16f && Vector3.Dot(to.normalized, forward) < 0.15f) return false;
+            return !Physics.Linecast(chest, middle, out var wall, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || wall.collider == solid || wall.rigidbody != null;
+        }
+
+        /// <summary>The blow of a hero at everything loose in its reach. Clay breaks at a weapon; a fist only knocks it over.</summary>
+        internal static int Swing(Vector3 chest, Vector3 forward, Vector3 centre, float radius, bool armed, float power, bool cuts = false)
+        {
+            var struck = Scarecrow.Swing(chest, forward, centre, radius, armed, cuts, power) + FruitLadder.Swing(chest, forward, centre, radius, armed, cuts, power) + Dormideira.Swing(chest, forward, centre, radius);
             for (var i = All.Count - 1; i >= 0; i--)
             {
                 if (i >= All.Count) continue;
                 var prop = All[i];
-                var middle = prop.Solid.bounds.center;
-                if ((middle - centre).sqrMagnitude > (radius + 0.7f) * (radius + 0.7f)) continue;
-                if ((prop.Solid.ClosestPoint(centre) - centre).sqrMagnitude > radius * radius) continue;
-                var to = Vector3.ProjectOnPlane(middle - chest, Vector3.up);
-                if (to.sqrMagnitude > 0.16f && Vector3.Dot(to.normalized, forward) < 0.15f) continue;
-                if (Physics.Linecast(chest, middle, out var wall, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                    && wall.collider != prop.Solid && wall.rigidbody == null) continue;
+                if ((prop.Solid.bounds.center - centre).sqrMagnitude > (radius + 0.7f) * (radius + 0.7f)) continue;
+                if (!Reached(prop.Solid, chest, forward, centre, radius, out var to)) continue;
                 prop.Struck((to.normalized + forward).normalized, armed, power);
                 struck++;
             }
@@ -214,7 +242,7 @@ namespace Zeldexile.World.Region
             LooseProps.Sound(Thing.Brittle ? LooseProps.Noise.Clay : LooseProps.Noise.Wood, Solid.bounds.center, 0.75f);
         }
 
-        /// <summary>An arrow, a thrown weapon, a rune or a gust.</summary>
+        /// <summary>An arrow, a thrown weapon, or lightning.</summary>
         internal void Blast(ElementalImpact impact)
         {
             var way = Solid.bounds.center - impact.Position;
@@ -238,7 +266,7 @@ namespace Zeldexile.World.Region
             }
             if (force < 0.8f || Time.time < _quiet) return;
             _quiet = Time.time + 0.12f;
-            if (Thing.Brittle && force > 4.4f)
+            if (Thing.Brittle && force > Thing.Frailty)
             {
                 Break(Body.linearVelocity * 0.4f);
                 return;
@@ -252,7 +280,7 @@ namespace Zeldexile.World.Region
         {
             if (Body.IsSleeping()) return;
             // The rays that look for ground and walls pass over it while it lies.
-            var layer = Thing.Low || Toppled ? 2 : 0;
+            var layer = Thing.Yields || Toppled ? 2 : 0;
             if (gameObject.layer != layer) gameObject.layer = layer;
             var middle = Body.worldCenterOfMass;
             if (middle.y < _place.y - 90f)
@@ -263,15 +291,25 @@ namespace Zeldexile.World.Region
             }
             if (!Spent && (Thing.Spills || Thing.Kind == LooseKind.Barrel && Thing.Full) && transform.up.y < 0.42f) Spill();
             if (Round) Settle();
+            if (_taken != Vector3.zero) Roll();
             Float(middle);
+            if (Thing.Kind != LooseKind.Jar) return;
+            // Half a second hardly moving: it has found its place, and does not creep down the least slope.
+            _still = !_wet && Time.time - _pushed > 1f && Body.linearVelocity.sqrMagnitude < 0.05f && Body.angularVelocity.sqrMagnitude < 1.5f ? _still + 1 : 0;
+            if (_still < 25) return;
+            _still = 0;
+            Body.Sleep();
         }
 
-        private bool Round => Thing.Kind == LooseKind.Barrel || Thing.Kind == LooseKind.Pot;
+        /// <summary>To which side it goes over: each its own, the same every time.</summary>
+        private float Lean => (Mathf.FloorToInt((_place.x + _place.z) * 10f) & 1) == 0 ? 1f : -1f;
 
-        /// <summary>Under the feet of somebody it falls on its side and stays there, instead of going end over end.</summary>
+        private bool Round => Thing.Rolls;
+
+        /// <summary>Under the feet of somebody it falls on its side and stays there, instead of going end over end. A jar never rocks itself back onto its foot.</summary>
         private void Settle()
         {
-            if (Time.time - _pushed > 0.4f || Mathf.Abs(transform.up.y) > 0.75f) return;
+            if (Time.time - _pushed > 0.4f && Thing.Kind != LooseKind.Jar || Mathf.Abs(transform.up.y) > 0.75f) return;
             var turn = Body.angularVelocity;
             var tumble = turn - Vector3.Project(turn, transform.up);
             tumble.y = 0f;
@@ -280,13 +318,42 @@ namespace Zeldexile.World.Region
             if (much > most) Body.angularVelocity = turn - tumble * ((1f - most / much) * 0.8f);
         }
 
+        /// <summary>A jar taken at a run comes down on its belly and goes on the way it was sent: across that way, turning as fast as it travels.</summary>
+        private void Roll()
+        {
+            var axis = Vector3.ProjectOnPlane(transform.up, Vector3.up);
+            if (axis.sqrMagnitude < 0.55f)
+            {
+                if (Time.time - _pushed > 1.5f) _taken = Vector3.zero;
+                return;
+            }
+            axis.Normalize();
+            var going = Vector3.ProjectOnPlane(Body.linearVelocity, Vector3.up);
+            var way = _taken.normalized;
+            var lacks = _taken.magnitude * 0.55f - Vector3.Dot(going, way);
+            var with = Vector3.Dot(axis, way);
+            if (lacks > 0f) Body.AddForce(way * (lacks * 0.3f), ForceMode.VelocityChange);
+            // Once across its way and moving it is left to itself.
+            else if (Time.time - _pushed > 0.15f && Mathf.Abs(with) < 0.25f) _taken = Vector3.zero;
+            if (Time.time - _pushed > 1.1f) _taken = Vector3.zero;
+            var turn = Body.angularVelocity;
+            var spin = Vector3.Dot(Vector3.Cross(Vector3.up, going), axis) / Mathf.Max(0.05f, _girth) - Vector3.Dot(turn, axis);
+            var tumble = turn - Vector3.Project(turn, axis);
+            tumble.y = 0f;
+            var swing = with * (Vector3.Cross(way, axis).y < 0f ? -9f : 9f) - turn.y;
+            Body.angularVelocity = turn + axis * (spin * 0.3f) - tumble * 0.3f + Vector3.up * (swing * 0.3f);
+        }
+
         private void Float(Vector3 middle)
         {
             var half = Thing.Size.y * 0.4f;
             var water = WaterVolume.At(middle) ?? WaterVolume.At(middle - Vector3.up * half);
             var under = water == null ? 0f : Mathf.Clamp01((water.HeightAt(middle) - middle.y + half) / (2f * half));
             Body.linearDamping = 0.05f + 2.4f * under;
-            Body.angularDamping = 0.25f + 1.8f * under;
+            // Grass and earth stop a jar little by little, or it would rock for a long time.
+            var tires = Thing.Kind == LooseKind.Jar ? Mathf.Clamp(Time.time - _pushed - 1f, 0f, 6f) * 0.9f : 0f;
+            if (tires > 0f && Body.linearVelocity.sqrMagnitude < 0.16f) tires += 3f;
+            Body.angularDamping = Thing.Drag + tires + 1.8f * under;
             if (under <= 0f) { _wet = false; return; }
             if (!_wet)
             {
@@ -341,7 +408,7 @@ namespace Zeldexile.World.Region
             }
             var carried = Body.isKinematic ? Vector3.zero : Body.linearVelocity * 0.6f;
             foreach (var (mesh, middle) in parts) LooseProps.Scatter(mesh, transform, middle, carried + push * Random.Range(0.35f, 1f), Thing.Brittle ? 0.25f : 0.8f);
-            LooseProps.Dust(Solid.bounds.center, Thing.Brittle ? new Color(0.72f, 0.42f, 0.28f, 0.5f) : new Color(0.62f, 0.50f, 0.36f, 0.4f), Thing.Size.y);
+            LooseProps.Dust(Solid.bounds.center, Thing.Kind == LooseKind.Jar ? Color.Lerp(Thing.Tint, new Color(0.80f, 0.72f, 0.64f), 0.6f) * new Color(1f, 1f, 1f, 0.72f) : Thing.Brittle ? new Color(0.72f, 0.42f, 0.28f, 0.5f) : new Color(0.62f, 0.50f, 0.36f, 0.4f), Thing.Size.y);
             LooseProps.Sound(Thing.Brittle ? LooseProps.Noise.Smash : LooseProps.Noise.Splinter, Solid.bounds.center, 1f);
             gameObject.SetActive(false);
             Destroy(gameObject);
@@ -351,7 +418,7 @@ namespace Zeldexile.World.Region
     /// <summary>A fruit that fell out of a crate: it rolls until it finds rest and can be picked up at any moment.</summary>
     internal sealed class RollingFruit : MonoBehaviour
     {
-        private const float Radius = 0.1f;
+        private float _radius;
         private Rigidbody _body;
         private Collider _solid;
         private MaterialPickup _pickup;
@@ -362,18 +429,20 @@ namespace Zeldexile.World.Region
 
         internal static void Drop(Transform parent, MaterialDefinition material, Vector3 at, Vector3 speed)
         {
-            var pickup = MaterialPickup.Create(material, at - Vector3.up * Radius);
+            var radius = FruitModels.TryFind(material.Id, out var model) ? model.Middle : 0.1f;
+            var pickup = MaterialPickup.Create(material, at - Vector3.up * radius);
             pickup.gameObject.layer = 2;
             pickup.transform.SetParent(parent, true);
             var fruit = pickup.gameObject.AddComponent<RollingFruit>();
+            fruit._radius = radius;
             fruit._pickup = pickup;
             fruit._art = GatheredGoods.Build(pickup.transform, material);
-            fruit._foot = fruit._art.localPosition - Vector3.up * Radius;
+            fruit._foot = fruit._art.localPosition - Vector3.up * radius;
             fruit._base = fruit._art.localRotation;
             fruit._born = Time.time;
             var ball = pickup.gameObject.AddComponent<SphereCollider>();
-            ball.radius = Radius * 0.95f;
-            ball.center = Vector3.up * Radius;
+            ball.radius = radius * 0.95f;
+            ball.center = Vector3.up * radius;
             ball.sharedMaterial = Skin;
             fruit._solid = ball;
             var body = fruit._body = pickup.gameObject.AddComponent<Rigidbody>();
@@ -401,9 +470,9 @@ namespace Zeldexile.World.Region
             }
             var v = _body.linearVelocity;
             v.y = 0f;
-            _roll = Quaternion.AngleAxis(v.magnitude * Time.deltaTime / Radius * Mathf.Rad2Deg, Vector3.Cross(Vector3.up, v).normalized) * _roll;
+            _roll = Quaternion.AngleAxis(v.magnitude * Time.deltaTime / _radius * Mathf.Rad2Deg, Vector3.Cross(Vector3.up, v).normalized) * _roll;
             _art.localRotation = _roll * _base;
-            _art.localPosition = Vector3.up * Radius + _roll * _foot;
+            _art.localPosition = Vector3.up * _radius + _roll * _foot;
         }
     }
 }

@@ -69,7 +69,7 @@ Shader "Zeldexile/ToonOutlineSmooth"
 
                 // Meters to pixels at this depth (works for perspective and orthographic: w = 1 there).
                 float pxPerMeter = _ScreenParams.y * UNITY_MATRIX_P[1][1] * 0.5 / pos.w;
-                float px = clamp(_OutlineWidth * pxPerMeter, _OutlineMinPx, _OutlineMaxPx);
+                float px = clamp(_OutlineWidth * pxPerMeter, _OutlineMinPx * ZxFiner(), _OutlineMaxPx * ZxFiner());
                 float len = length(n.xy);
                 float2 dir = len > 1e-4 ? n.xy / len : float2(0, 0);
                 pos.xy += dir * px * 2.0 / _ScreenParams.xy * pos.w;

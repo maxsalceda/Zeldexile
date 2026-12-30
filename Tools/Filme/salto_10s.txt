@@ -1,0 +1,66 @@
+# Exzel - 10 s. Com a câmera a 90 graus, o MP4 gira para a esquerda na montagem.
+# Aquece o vale e equipa a heroína na sessão de captura.
+cena campo 0.1
+hora 16.1
+heroi 467 ~0 403 0
+cam heroi 0 0
+k 0 0 2 -5 0 1 1 50 90
+
+cena salto 4.03
+hora 16.1
+heroi 467 22.55 394 0
+goblin 467 423 180 0
+goblin 465.4 424.3 165 0
+goblin 469 424.5 200 1
+arma espada_3 escudo_3
+cam heroi 0.04 0
+k 0 0.02 4.7 -5.54 0 0.19 1.1 37 90
+k 0.88 -0.46 3.16 -5.65 0 0.43 1.8 41 92
+k 2.4 1.68 1.85 -4.22 0 0.87 0.53 44 87
+k 3.23 0.68 1.22 -3.17 0 1.07 0.3 49 90
+k 4 0.96 1.03 -2.37 0 0.9 0.69 40 92
+e -1 anda 0
+e -1 pula
+e 2.95 elenco 1
+e 3.33 persegue
+e 3.47 golpes 0.45
+
+cena bote 3.18
+hora 16.1
+heroi 467 ~0 419 0
+goblin 467 422 180 0
+goblin 465.65 422.9 165 0
+goblin 468.2 423.27 200 0
+arma espada_3 escudo_3
+cam heroi 0.062 0
+k 0 3.24 0.86 -1.3 0 0.97 1.27 45 87
+k 0.7 3.26 0.36 1.02 0 1.17 0.69 46 84
+k 1.13 2.85 0.45 1.57 0 1.27 0.7 48 88
+k 1.5 2.96 1.32 1.82 0 0.72 0.14 52 93
+k 2.2 2.92 1.38 1.09 -0.65 0.95 0.36 52 93
+k 3.18 1.91 0.9 1.37 -0.46 0.96 0.34 44 86
+e -1.45 golpe
+e -0.39 elenco 1
+e 0.1 pesado
+e 1.22 persegue
+e 1.23 golpes 0.44
+
+cena encara 2.22
+hora 16.1
+heroi 467 ~0 417 0
+cam rosto 0.012 0
+k 0 0.67 -0.63 2.34 0 -0.54 0 27.5 92
+k 0.56 0.28 -0.31 2.08 0 -0.42 0 23 91
+k 1.20 0.10 -0.04 1.44 0 -0.09 0 17.3 90
+k 1.81 0.004 0.08 0.79 0 0.072 0 14.9 90
+k 2.22 0.003 0.105 0.69 0 0.084 0 13.35 90
+e -2.42 anda 0 0.32
+e 0 tempo 0.84
+e 1.3 tempo 0.58
+
+cena vale 2.4
+hora 17.14
+heroi 467 ~0 417 0
+cam mundo
+k 0 462 23 406 471 13.5 507 48 90
+k 2.4 465.5 23.4 428 470 14.1 509 46 90

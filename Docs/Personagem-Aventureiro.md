@@ -103,7 +103,7 @@ pescoço, clavículas, pés no chão, altura do quadril e bolsa são derivados a
 | Ataque duas mãos | Golpe de cima com o corpo todo | — |
 | Pegar objeto / interagir | Agachar e alcançar o chão | 5 (agachado) |
 | Panela e estátua | Ajoelhar | 5 |
-| Arremesso, tiro, runa, dano, defesa perfeita, aterrissagem, pulo, escalada, salto de escalada, planador, nado, dash aquático | Poses próprias | — |
+| Arremesso, tiro, dano, defesa perfeita, aterrissagem, pulo, escalada, salto de escalada, planador, nado | Poses próprias | — |
 
 ## Arquivos
 

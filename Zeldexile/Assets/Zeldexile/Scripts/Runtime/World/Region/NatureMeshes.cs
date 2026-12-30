@@ -21,7 +21,7 @@ namespace Zeldexile.World.Region
             if (Cache.TryGetValue(name, out var cached)) return cached;
             Mesh mesh = null;
             // Trees, bushes, rocks and forest floor plants are generated in code, not loaded from Blender.
-            mesh = StylizedTree.ForModel(name) ?? StylizedRock.ForModel(name) ?? ForestFloor.ForModel(name);
+            mesh = HewnStone.ForModel(name) ?? StylizedTree.ForModel(name) ?? StylizedTree.Rainforest(name) ?? StylizedRock.ForModel(name) ?? ForestFloor.ForModel(name) ?? CoastLitter.ForModel(name);
             if (mesh != null)
             {
                 Cache[name] = mesh;

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="itens" content="@@ASSINATURA@@">
+<title>Exzel: itens do jogo</title>
+<style>
+:root { --fundo:#f4efe4; --papel:#fffdf7; --tinta:#1d2b2f; --fraca:#5d6a6b; --linha:#d9cfba; --quadro:#23424a; --ouro:#8a5a12; --roxo:#6a3b8f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--fundo); color:var(--tinta); font:16px/1.45 "Segoe UI", system-ui, sans-serif; }
+header, main { max-width:1180px; margin:0 auto; padding:0 20px; }
+header { padding-top:32px; }
+h1 { margin:0 0 8px; font-size:32px; line-height:1.15; }
+header p { margin:0 0 8px; max-width:72ch; }
+code { background:#e6dcc6; padding:2px 6px; border-radius:4px; font:600 15px Consolas, monospace; display:inline-block; max-width:100%; }
+.barra { position:sticky; top:0; z-index:2; background:var(--fundo); border-bottom:1px solid var(--linha); }
+.barra > div { max-width:1180px; margin:0 auto; padding:12px 20px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+input, select { font:inherit; padding:8px 12px; border:1px solid #a89b80; border-radius:6px; background:var(--papel); color:inherit; }
+input { flex:1 1 260px; min-width:0; }
+#conta { color:var(--fraca); }
+nav { display:flex; flex-wrap:wrap; gap:4px 16px; margin:12px 0 20px; }
+nav a { color:var(--ouro); }
+section { scroll-margin-top:72px; margin:28px 0; }
+h2 { font-size:22px; margin:0 0 12px; border-bottom:2px solid var(--linha); padding-bottom:4px; }
+h2 small { color:var(--fraca); font-weight:400; font-size:15px; }
+.grade { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:14px; }
+article { background:var(--papel); border:1px solid var(--linha); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:6px; break-inside:avoid; }
+.fotos { display:flex; background:var(--quadro); border-radius:6px; height:132px; }
+figure { margin:0; flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px 4px 4px; }
+figure img { max-width:100%; max-height:100px; min-height:0; margin:auto; object-fit:contain; }
+figcaption { color:#e8efe9; font-size:12px; }
+h3 { margin:2px 0 0; font-size:16px; line-height:1.3; }
+h3 small { font-weight:400; color:var(--fraca); }
+.so { margin:0; color:var(--roxo); font-weight:600; font-size:14px; }
+.drop { margin-top:auto; display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
+.drop button { font:600 14px Consolas, monospace; color:var(--ouro); background:#f3e8cf; border:1px solid #dcc794; border-radius:4px; padding:4px 7px; cursor:pointer; text-align:left; }
+.drop button:hover, .drop button:focus-visible { background:#ead7a8; }
+.ou { font-size:12px; color:var(--fraca); }
+[hidden] { display:none !important; }
+@media print {
+  @page { size:A4; margin:12mm 10mm; }
+  body { background:#fff; font-size:12px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .barra, .tela { display:none; }
+  header { padding-top:0; }
+  header, main { padding:0 1px; }
+  code { font-size:11.5px; }
+  .grade { grid-template-columns:repeat(5, minmax(0, 1fr)); gap:7px; }
+  article { padding:7px; }
+  .fotos { height:96px; }
+  figure img { max-height:70px; }
+  h2 { break-after:avoid; font-size:18px; }
+  h3 { font-size:12.5px; }
+  .drop button { font-size:9.5px; padding:2px 4px; }
+  section { margin:16px 0; }
+}
+</style>
+</head>
+<body>
+<header>
+<h1>Itens do jogo</h1>
+<p>Os @@TOTAL@@ itens do Exzel, com o nome que aparece no jogo e o nome de drop. No jogo, aperte F8 e digite <code>item nome quantidade</code>, por exemplo <code>item macacao_arara_azul_anahi 1</code>.</p>
+<p>Sem quantidade, vem um. O máximo por vez é 20, ou 999 para materiais, flechas e guizos. Item sem herói indicado serve para os dois. Atualizado em @@DATA@@.</p>
+<p class="tela">Clique em um nome de drop para copiar o comando pronto e cole no F8 com Ctrl+V.</p>
+</header>
+<div class="barra"><div>
+<input id="busca" type="search" placeholder="Procurar: espada, arara, frasco…" aria-label="Procurar item">
+<select id="heroi" aria-label="Mostrar"><option value="">Todos os itens</option><option value="Kaya">Exclusivos do Kaya</option><option value="Anahí">Exclusivos da Anahí</option></select>
+<span id="conta" role="status"></span>
+</div></div>
+<main>
+<nav aria-label="Seções">@@INDICE@@</nav>
+@@CORPO@@
+</main>
+<script>
+const limpa = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/_/g, ' ');
+const busca = document.getElementById('busca'), heroi = document.getElementById('heroi'), conta = document.getElementById('conta');
+const itens = [...document.querySelectorAll('article')].map(a => [a, limpa(a.dataset.busca)]);
+function filtra() {
+  const palavras = limpa(busca.value).split(/\s+/).filter(Boolean);
+  let n = 0;
+  for (const [a, texto] of itens) {
+    a.hidden = !(palavras.every(p => texto.includes(p)) && (!heroi.value || a.dataset.so === heroi.value));
+    if (!a.hidden) n++;
+  }
+  document.querySelectorAll('section').forEach(s => s.hidden = !s.querySelector('article:not([hidden])'));
+  conta.textContent = n === 1 ? '1 item' : n + ' itens';
+}
+busca.addEventListener('input', filtra);
+heroi.addEventListener('change', filtra);
+document.addEventListener('click', async e => {
+  const b = e.target.closest('.drop button');
+  if (!b) return;
+  const comando = 'item ' + b.textContent + ' 1';
+  try { await navigator.clipboard.writeText(comando); }
+  catch {
+    const t = document.createElement('textarea');
+    t.value = comando; document.body.append(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+  conta.textContent = 'Copiado: ' + comando;
+});
+filtra();
+</script>
+</body>
+</html>

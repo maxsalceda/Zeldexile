@@ -120,7 +120,7 @@ namespace Zeldexile.Characters
                 return;
             }
 
-            var wind = Shader.GetGlobalVector(Wind);
+            var wind = World.Atmosphere.WindField.At(transform.position);
             var air = new Vector3(wind.x, 0f, wind.y) * (wind.z * (2.1f + wind.w));
             var swims = _actor != null && _actor.Source != null && _actor.Source.Locomotion == Locomotion.Swimming;
             // Under the surface there is no wind: the hair drifts up and sways with the water.

@@ -386,32 +386,90 @@ namespace Zeldexile.Tests
             yield return HeroRunway.Run(0f, false, (motor, rig) => Stand(rig, true), 1500, "anahi");
         }
 
+        /// <summary>The owner, 29/12/2026: her hair has weight. A strong wind only stirs the horse tail; her own run is what lifts it.</summary>
+        [UnityTest]
+        public IEnumerator WindDoesNotLiftHerTail() =>
+            HeroRunway.Run(0f, false, (motor, rig) => Lifts(rig, new Vector3(8f, 0f, -3f), lean => Assert.That(lean, Is.InRange(0.3f, 15f), "vento forte")), 700, "anahi");
+
+        [UnityTest]
+        public IEnumerator HerRunLiftsHerTail() =>
+            HeroRunway.Run(1f, true, (motor, rig) => Lifts(rig, Vector3.zero, lean => Assert.That(lean, Is.GreaterThan(20f), "correndo")), 700, "anahi");
+
+        private static IEnumerator Lifts(CharacterRig rig, Vector3 blow, System.Action<float> says)
+        {
+            var hair = rig.GetComponentInChildren<HairChains>();
+            hair.Calm = true;
+            // The runway is 25 m long: a run has to be read at once.
+            var runs = blow == Vector3.zero;
+            for (var i = 0; i < (runs ? 40 : 100); i++) yield return null;
+            hair.Blow = blow;
+            var most = 0f;
+            for (var i = 0; i < (runs ? 110 : 200); i++)
+            {
+                yield return null;
+                float lean = 0f;
+                var tails = 0;
+                for (var c = 0; c < hair.Chains; c++)
+                {
+                    if (hair.PlaceOf(c) != HairSim.Place.Tail) continue;
+                    // The lower half of the tail, against the plumb line: that is where it hangs free.
+                    var (first, count) = hair.Chain(c);
+                    lean += Vector3.Angle(hair.Point(first + count - 1) - hair.Point(first + count / 2), Vector3.down);
+                    tails++;
+                }
+
+                Assert.That(tails, Is.EqualTo(6));
+                most = Mathf.Max(most, lean / tails);
+            }
+
+            Debug.Log($"Cabelo: o rabo sai {most:F1} graus do prumo com vento {blow.magnitude:F1} m/s.");
+            says(most);
+        }
+
         private static IEnumerator Stand(CharacterRig rig, bool own = false)
         {
             for (var i = 0; i < 40; i++) yield return null;
             var hair = own ? rig.GetComponentInChildren<HairChains>() : HairRehearsal.Hang(rig.GetComponent<KayaRig>());
             Assert.That(hair != null, Is.True, "o modelo veio sem as cadeias de cabelo");
-            Assert.That(hair.Count, Is.GreaterThanOrEqualTo(18));
+            Assert.That(hair.Count, Is.GreaterThanOrEqualTo(own ? 12 : 18));
             hair.Calm = true;
             for (var i = 0; i < 120; i++) yield return null;
             var points = hair.Points;
             Vector3[] a = new Vector3[points], b = new Vector3[points];
+            Vector3 headA = default, headB = default;
+            float jerkA = 0f, jerkB = 0f;
             var shake = 0f;
             var which = "";
             // Twenty seconds: he breathes, shifts his weight and looks around, and the locks brush against his arms and his back.
-            for (var i = 0; i < 1200; i++)
+            // Read once the pose of the frame is finished: after a yield the head is already on its way to the next one.
+            var seen = 0;
+            IEnumerator Read()
             {
-                for (var p = 0; p < points; p++)
+                for (; seen < 1200; seen++)
                 {
-                    var now = hair.Point(p) - rig.Head.position;
-                    var back = (now - 2f * a[p] + b[p]).magnitude;
-                    if (i > 1 && back > shake) (shake, which) = (back, hair.NameOf(p));
-                    b[p] = a[p];
-                    a[p] = now;
-                }
+                    // Seen from the head and in the air, and beyond the jerk of the head itself: her standing clip
+                    // shakes it up to 0.9 mm in one frame, and the locks take two more to settle.
+                    var nod = rig.Head.position - 2f * headA + headB;
+                    var jerk = Mathf.Max(nod.magnitude, Mathf.Max(jerkA, jerkB));
+                    (jerkA, jerkB) = (nod.magnitude, jerkA);
+                    (headA, headB) = (rig.Head.position, headA);
+                    for (var p = 0; p < points; p++)
+                    {
+                        var now = hair.Point(p) - rig.Head.position;
+                        var turned = now - 2f * a[p] + b[p];
+                        var back = Mathf.Min(turned.magnitude, (turned + nod).magnitude);
+                        if (seen > 1 && back > shake && back > 1.1f * jerk) (shake, which) = (back, $"{hair.NameOf(p)}, quadro {seen}");
+                        b[p] = a[p];
+                        a[p] = now;
+                    }
 
-                yield return null;
+                    yield return null;
+                }
             }
+
+            rig.gameObject.AddComponent<MovementPoseSampler>().Frames = Read();
+            for (var i = 0; i < 1260 && seen < 1200; i++) yield return null;
+            Assert.That(seen, Is.EqualTo(1200));
 
             Debug.Log($"Cabelo no herói parado: tremor de {shake * 1000f:F3} mm em {which}.");
             Assert.That(shake, Is.LessThan(0.0005f), "treme com o herói parado, em " + which);

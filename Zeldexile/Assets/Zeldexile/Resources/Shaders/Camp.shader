@@ -9,6 +9,8 @@ Shader "Zeldexile/Camp"
         _Specular ("Specular", Range(0,1)) = 0.015
         // 1 around a fire at the origin of the mesh; 0 for what stands elsewhere.
         _Hearth ("Hearth Warmth", Range(0,1)) = 1
+        // 1 on cloth that moves by itself: its weave is laid along its UVs (metres of cloth) and goes with it.
+        [Toggle] _Sewn ("Weave Follows UVs", Float) = 0
     }
 
     SubShader
@@ -21,7 +23,8 @@ Shader "Zeldexile/Camp"
         #define ZX_MATTER
         #include "ToonLighting.cginc"
 
-        half _Hearth;
+        half _Hearth, _Sewn;
+        sampler2D _ZxFruitPaint;   // the sheet of the ten fruits (FruitModels.cs)
 
         void CampVert(inout appdata_full v, out Input o)
         {
@@ -33,7 +36,7 @@ Shader "Zeldexile/Camp"
             float time = _Time.y;
             if (id > 0.47 && id < 0.65)
             {
-                float weight = v.texcoord1.x * (0.38 + 0.64 * _ZxWind.z);
+                float weight = v.texcoord1.x * (0.38 + 0.64 * ZxWindAt(mul(unity_ObjectToWorld, v.vertex).xz));
                 float wave = time * 2.35 + v.vertex.x * 2.5 + v.vertex.z * 3.4 - v.texcoord.y * 4.4;
                 v.vertex.xz += weight * (_ZxWind.xy * 0.054 + float2(sin(wave), cos(wave * 1.32)) * 0.043);
                 v.vertex.y += weight * (sin(wave * 0.87) + 0.37 * sin(wave * 2.51)) * 0.052;
@@ -62,9 +65,13 @@ Shader "Zeldexile/Camp"
                 bool cloth = id < 0.15 || id > 0.47;
                 float slice = cloth ? ZX_CLOTH : id < 0.25 ? ZX_IRON : id < 0.2725 ? ZX_WICKER : id < 0.29 ? ZX_STRAW : id < 0.32 ? ZX_TILE : ZX_STONE;
                 float side = cloth ? 0.42 : id < 0.25 ? 0.55 : id < 0.2725 ? 0.62 : id < 0.29 ? 0.75 : id < 0.32 ? 0.70 : 1.15;
+                if (cloth && _Sewn > 0.5) skin = ZxSkinAlong(IN.foliage.xy, slice, side, w, n);
+                else
+                {
                 skin = ZxSkinAround(p, on, slice, side);
                 skin.lean = normalize(mul((float3x3)unity_ObjectToWorld, float3(1, 0, 0))) * skin.lean.x + normalize(mul((float3x3)unity_ObjectToWorld, float3(0, 1, 0))) * skin.lean.y
                           + normalize(mul((float3x3)unity_ObjectToWorld, float3(0, 0, 1))) * skin.lean.z;
+                }
                 if (id > 0.15 && id < 0.25) skin = ZxFaint(skin, max(o.Albedo.r, o.Albedo.b) > 0.38 ? 0.30 : 0.62);
                 else if (id > 0.29 && id < 0.32) skin = ZxFaint(skin, 0.42);
                 else if (id > 0.32 && id < 0.47) o.Albedo = lerp(o.Albedo, float3(0.62, 0.62, 0.48), skin.mark * 0.30);
@@ -140,11 +147,43 @@ Shader "Zeldexile/Camp"
             return lerp(cloth, ochre, stitch(edge, 0.014));
         }
 
+        // A spark with four thin points, and with four short ones between them. Inside it the value is above 0 (metres).
+        float spark(float2 p, float r)
+        {
+            float2 a = sqrt(abs(p) + 1e-6), b = sqrt(abs(float2(p.x + p.y, p.x - p.y)) * 0.7071 + 1e-6);
+            float s = a.x + a.y, t = b.x + b.y;
+            return max(r - s * s, r * 0.52 - t * t) * 0.5;
+        }
+
+        // What Matinta embroidered on her curtain: a moon that looks to the middle of the doorway, and stars around it.
+        // uv: metres of cloth from the jamb and from the rail; it hangs in folds, 1.55 m of cloth to the metre.
+        float3 needlework(float3 cloth, float2 uv, float range)
+        {
+            float2 p = float2(uv.x / 1.55, 1.94 - uv.y);
+            float2 m = p - float2(0.385, 1.16);
+            float moon = min(0.205 - length(m), length(m - float2(0.098, 0.0)) - 0.163);
+            float gold = max(moon, max(spark(p - float2(0.60, 0.70), 0.085), spark(p - float2(0.66, 1.58), 0.060)));
+            float pale = max(max(spark(p - float2(0.535, 1.16), 0.105), spark(p - float2(0.20, 1.52), 0.080)), spark(p - float2(0.20, 0.62), 0.070));
+            float fold = Luminance(cloth) / 0.215;
+            float d = max(gold, pale);
+            float aa = clamp(fwidth(d) * 0.75, 0.0006, 0.02);
+            float near = 1.0 - smoothstep(1.6, 5.0, range);
+            // Satin stitch: threads side by side, and a darker cord around the figure.
+            float thread = sin((p.x * 0.42 + p.y) * 1450.0);
+            float3 silk = (gold > pale ? float3(0.93,0.66,0.21) : float3(0.88,0.86,0.80)) * fold * (1.0 + 0.13 * near * thread);
+            silk *= 1.0 - 0.38 * near * (1.0 - smoothstep(0.0, 0.0035, d));
+            return lerp(cloth, silk, smoothstep(-aa, aa, d));
+        }
+
         void CampSurf(Input IN, inout SurfaceOutput o)
         {
-            ToonSurf(IN, o);
             float id = IN.color.a;
-            float2 uv = IN.foliage.xy;
+            float2 uv = IN.foliage.xy, across = ddx(uv), down = ddy(uv);
+            // 0.12 is a fruit: its paint comes from its own sheet, the colour of the vertex only shades it.
+            bool fruit = abs(id - 0.12) < 0.008;
+            UNITY_BRANCH
+            if (fruit) IN.color = float4(IN.color.rgb * tex2Dgrad(_ZxFruitPaint, uv, across, down).rgb, 1.0);
+            ToonSurf(IN, o);
             float2 xz = IN.foliage.zw;
             float time = _Time.y;
             float range = distance(IN.worldPos, _WorldSpaceCameraPos);
@@ -180,6 +219,7 @@ Shader "Zeldexile/Camp"
             {
                 // Above 0.615 the cloth is plain dyed: awnings, tents, flags.
                 if (id < 0.615) IN.color.rgb = weave(IN.color.rgb, id, uv);
+                else if (_Sewn > 0.5 && uv.y < 5.0) IN.color.rgb = needlework(IN.color.rgb, uv, range);
                 ToonSurf(IN, o);
                 Clothe(IN, o, id, range);
                 o.Emission = o.Albedo * 0.105 * ZxAmbientFor(n);
@@ -240,7 +280,8 @@ Shader "Zeldexile/Camp"
                     }
                 }
             }
-            else Clothe(IN, o, id, range);
+            // 0.14 is flesh: a tongue has no weave. Nor has a fruit.
+            else if (!fruit && abs(id - 0.14) > 0.004) Clothe(IN, o, id, range);
 
             // Radiant warmth on the shaded side of the stones and iron,
             // including the underside of the pot even at noon.

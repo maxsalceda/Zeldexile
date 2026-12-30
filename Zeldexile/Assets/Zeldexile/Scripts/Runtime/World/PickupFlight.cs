@@ -16,7 +16,7 @@ namespace Zeldexile.World
         private Vector3 _origin, _size, _from, _scale;
         private Quaternion _rotation, _turn;
         private bool _keep, _gear, _touched;
-        private float _start, _contact, _height, _duration, _side;
+        private float _start, _contact, _height, _duration, _side, _grip;
 
         internal static void Lift(Transform root, PlayerCharacter player, bool gear, bool respawn)
         {
@@ -43,6 +43,13 @@ namespace Zeldexile.World
             _touched = false;
             _cue = player.TryGetComponent<PlayerInteractor>(out var use) ? use.Cue : null;
             _height = gear ? 0f : 0.098f;
+            _grip = gear ? 1f : 0.66f;
+            if (!gear && TryGetComponent<MaterialPickup>(out var goods) && FruitModels.TryFind(goods.Material.Id, out var fruit))
+            {
+                // A pear goes to the bag as it is; what is larger than the hand shrinks to be carried.
+                _height = Mathf.Min(_height, fruit.Middle);
+                _grip = Mathf.Clamp(0.17f / fruit.Spread, 0.5f, 1f);
+            }
             var actor = player.GetComponent<CharacterAnimator>();
             _rig = actor != null ? actor.Rig : null;
             _reach = actor != null && actor.Gathering.Begin(actor, art.position + Vector3.up * _height)
@@ -73,7 +80,7 @@ namespace Zeldexile.World
             var leave = _reach != null ? _contact + 0.145f : 0f;
             var toBag = Mathf.SmoothStep(0f, 1f, (t - leave) / (_duration - leave));
             float close = Mathf.SmoothStep(0f, 1f, 1f + elapsed / 0.14f);
-            var scale = (1f - toBag) * (_gear || _reach == null ? 1f : 1f - close * 0.34f);
+            var scale = (1f - toBag) * (_reach == null ? 1f : Mathf.Lerp(1f, _grip, close));
             var pos = start;
             var rot = rest;
             if (_reach != null && _reach.Active)

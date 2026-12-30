@@ -278,10 +278,39 @@ namespace Zeldexile.World.Region
             if (!tall) return;
 
             // Slow mist that climbs in front of the curtain and drifts away.
-            Puffs(parent, "Névoa da queda", at + Vector3.up * 0.25f, Vector3.up + current * 0.7f, current, new Vector3(width * 0.9f, 0.6f, 0.1f),
+            var mist = Puffs(parent, "Névoa da queda", at + Vector3.up * 0.25f, Vector3.up + current * 0.7f, current, new Vector3(width * 0.9f, 0.6f, 0.1f),
                 MistMaterial(), width * 1.6f, new Vector2(1.8f, 3.4f), new Vector2(0.18f, 0.42f) * power,
                 new Vector2(0.9f, 1.5f) * Mathf.Lerp(0.8f, 1.35f, (d.Height - 2f) / 3f), -0.01f, 1.9f);
+            mist.gameObject.AddComponent<MistInWind>().Current = current * 0.12f;
             Drops(parent, at, current, width, power);
+        }
+
+        /// <summary>The mist of a fall goes where the wind of the moment takes it, further in a gust.</summary>
+        private sealed class MistInWind : MonoBehaviour
+        {
+            internal Vector3 Current;
+            private ParticleSystem _mist;
+            private Renderer _shown;
+
+            private void Awake()
+            {
+                _mist = GetComponent<ParticleSystem>();
+                _shown = GetComponent<Renderer>();
+                var drift = _mist.velocityOverLifetime;
+                drift.enabled = true;
+                drift.space = ParticleSystemSimulationSpace.World;
+            }
+
+            private void Update()
+            {
+                if (!_shown.isVisible) return;
+                var wind = Atmosphere.WindField.At(transform.position);
+                var drift = _mist.velocityOverLifetime;
+                var force = 0.10f + 0.95f * wind.z;
+                drift.x = Current.x + wind.x * force;
+                drift.y = 0f;
+                drift.z = Current.z + wind.y * force;
+            }
         }
 
         private static ParticleSystem Emitter(Transform parent, string name, Vector3 at, Vector3 direction, Vector3 current, Vector3 box,

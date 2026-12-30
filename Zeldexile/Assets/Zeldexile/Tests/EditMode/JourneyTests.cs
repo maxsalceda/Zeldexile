@@ -15,7 +15,7 @@ namespace Zeldexile.Tests
         public void EveryWeaponComesBackAsWornAsItWas()
         {
             var dice = new System.Random(3);
-            foreach (var definition in WeaponCatalog.All)
+            foreach (var definition in Enumerable.Range(0, 25).Select(i => WeaponCatalog.ForTier((WeaponClass)(i % 5), i / 5)).Append(WeaponCatalog.MacawStaff))
             {
                 var weapon = new WeaponInstance(definition);
                 ItemForge.Raise(weapon, ItemRarity.Rare, dice, 2);
@@ -43,6 +43,12 @@ namespace Zeldexile.Tests
                 foreach (var slot in Armor.Slots)
                 {
                     var piece = new ArmorPiece(set, slot, 2);
+                    if (!set.Has(slot))
+                    {
+                        Assert.That(Again(SavedArmor.Of(piece)).Back(), Is.Null, set.Id + slot + " is not in the game.");
+                        continue;
+                    }
+
                     ItemForge.Raise(piece, slot == ArmorSlot.Head ? ItemRarity.Magic : ItemRarity.Rare, dice, 1);
                     var back = Again(SavedArmor.Of(piece)).Back();
                     Assert.That((back.Set, back.Slot, back.Level, back.Defense, back.Name), Is.EqualTo((piece.Set, piece.Slot, piece.Level, piece.Defense, piece.Name)));
@@ -63,10 +69,17 @@ namespace Zeldexile.Tests
             foreach (var one in Uniques.All)
             {
                 var item = one.Forge();
-                var traits = item.Weapon != null ? Again(SavedWeapon.Of(item.Weapon)).Back().Traits : Again(SavedArmor.Of(item.Armor)).Back().Traits;
+                var traits = item.Weapon != null ? Again(SavedWeapon.Of(item.Weapon)).Back().Traits
+                    : item.Flask != null ? Again(SavedFlask.Of(item.Flask)).Back().Traits : Again(SavedArmor.Of(item.Armor)).Back().Traits;
                 Assert.That(traits.Unique, Is.SameAs(one));
                 Assert.That(traits.Rolled, Is.EqualTo(one.Gives));
             }
+
+            // A unique weapon that left the game on 28/12/2026: the plain one of the same model stays.
+            var gone = SavedWeapon.Of(new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 3)));
+            gone.traits = new SavedTraits { rarity = "Unique", unique = "lingua_do_boitata" };
+            var left = Again(gone).Back();
+            Assert.That((left.Rarity, left.Definition), Is.EqualTo((ItemRarity.Common, WeaponCatalog.ForTier(WeaponClass.OneHanded, 3))));
 
             // Written by the game before 22/12/2026.
             ItemTraits Old(string rarity, params string[] stats)
@@ -81,6 +94,12 @@ namespace Zeldexile.Tests
             Assert.That(Old("Rare", "AttackPercent", "ManaBonus", "LifeOnKill").Rarity, Is.EqualTo(ItemRarity.Rare));
             var legendary = Old("Legendary", "AttackPercent", "ManaBonus", "LifeOnKill", "CriticalChance");
             Assert.That((legendary.Rarity, legendary.Rolled.Count, legendary.Epithet), Is.EqualTo((ItemRarity.Rare, 4, "da Onça")));
+
+            // Written before 28/12/2026, in the time of the runes: their damage counts as attack.
+            var ardent = Old("Magic", "RuneDamagePercent", "CriticalChance");
+            Assert.That((ardent.Rarity, ardent.Rolled.Count, ardent.Of(StatId.AttackPercent)), Is.EqualTo((ItemRarity.Magic, 2, 5f)));
+            var both = Old("Rare", "RuneDamagePercent", "AttackPercent", "ManaBonus", "CriticalChance");
+            Assert.That((both.Rarity, both.Rolled.Count, both.Of(StatId.AttackPercent)), Is.EqualTo((ItemRarity.Rare, 3, 10f)));
         }
 
         [Test]

@@ -21,8 +21,9 @@ namespace Zeldexile.Characters
         private static readonly Color Blue = new Color32(34, 66, 84, 50);
 
         private static readonly Dictionary<WeaponDefinition, (Mesh hand, Mesh sheath)> Arsenal = new();
-        private static Mesh _boss, _sling, _arrow;
-        private static float _slingFor;
+        private static Mesh _boss, _arrow;
+        private static readonly Mesh[] _slings = new Mesh[2];
+        private static readonly float[] _slingFor = new float[2];
         private static Material _surface;
         public static Material Surface
         {
@@ -409,10 +410,26 @@ namespace Zeldexile.Characters
             }
         }
 
+        /// <summary>From the middle of the fist to the mouth of its scabbard, in metres. A guard with horns keeps it further down.</summary>
+        internal static float Mouth(WeaponDefinition item) => WideGuard(item) ? 0.188f : 0.118f;
+
+        /// <summary>The guard reaches past where other scabbards begin: it has a scabbard, and straps, made for it.</summary>
+        internal static bool WideGuard(WeaponDefinition item) => item != null && item.Modelled && item.Class == WeaponClass.TwoHanded;
+
+        /// <summary>How much further down the loops of that scabbard are, in millimetres.</summary>
+        private const float LowLoops = 56f;
+
         public static (Mesh hand, Mesh sheath) For(WeaponDefinition item)
         {
             if (Arsenal.TryGetValue(item, out var pair) && pair.hand != null && pair.sheath != null)
                 return pair;
+            if (item.Channels) return Arsenal[item] = (Modelled(item), new Mesh { name = "Sem bainha" });
+            if (item.Modelled)
+            {
+                var holder = new Form();
+                Holder(holder, true, false, Gold, true);
+                return Arsenal[item] = (Modelled(item), holder.Build("Bainha de " + item.Name, true));
+            }
             var shaft = item.Class == WeaponClass.Spear;
             var heavy = item.Class == WeaponClass.TwoHanded;
             bool stick = item.IsWood && !shaft;
@@ -428,6 +445,39 @@ namespace Zeldexile.Characters
             pair = (body.Build(item.Name, true), scabbard.Build("Bainha de " + item.Name, true));
             Arsenal[item] = pair;
             return pair;
+        }
+
+        /// <summary>
+        /// A weapon modelled outside the game (Tools/Anahi/arara/ara_cajado.py, Tools/Espadas/jura_exporta.py): points in metres with the grip at zero and the head
+        /// at +Z, a colour and the shine of metal at each, and the faces.
+        /// </summary>
+        private static Mesh Modelled(WeaponDefinition item)
+        {
+            var mesh = new Mesh { name = item.Name, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            var file = Resources.Load<TextAsset>("Models/Props/" + item.Id);
+            if (file == null)
+            {
+                Debug.LogError("Falta Models/Props/" + item.Id + ".bytes: " + item.Name + " não aparece.");
+                return mesh;
+            }
+
+            var data = file.bytes;
+            int points = System.BitConverter.ToInt32(data, 0), faces = System.BitConverter.ToInt32(data, 4), at = 8;
+            var place = new List<Vector3>(points);
+            for (var i = 0; i < points; i++, at += 12)
+                place.Add(new Vector3(System.BitConverter.ToSingle(data, at), System.BitConverter.ToSingle(data, at + 4), System.BitConverter.ToSingle(data, at + 8)));
+            var colors = new Color32[points];
+            for (var i = 0; i < points; i++, at += 4) colors[i] = new Color32(data[at], data[at + 1], data[at + 2], data[at + 3]);
+            var triangles = new List<int>(faces * 3);
+            for (var i = 0; i < faces * 3; i++, at += 4) triangles.Add(System.BitConverter.ToInt32(data, at));
+            mesh.SetVertices(place);
+            mesh.colors32 = colors;
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.tangents = Hull(place, triangles);
+            mesh.RecalculateBounds();
+            Resources.UnloadAsset(file);
+            return mesh;
         }
 
         private static void Wrap(Form b, float start, float end, float r, Color binding)
@@ -531,19 +581,21 @@ namespace Zeldexile.Characters
             }
         }
 
-        private static void Holder(Form b, bool heavy, bool open, Color trim)
+        /// <param name="low">For a wide blade under a guard with horns: the mouth and the loops are further down.</param>
+        private static void Holder(Form b, bool heavy, bool open, Color trim, bool low = false)
         {
             // A pair of open belt loops can take a branch or haft. A blade also gets
             // a stitched leather scabbard below the second loop.
             const int round = 28;
-            float w = open ? 26 : heavy ? 54 : 39;
-            float d = open ? 23 : 18;
-            b.Band(174, w + 6, d + 7, 54, Leather, round);
-            b.Band(157, w + 8, d + 9, 9, trim, round);
-            b.Band(192, w + 8, d + 9, 9, trim, round);
-            b.Band(242, w + 3, d + 4, 21, Hide, round);
-            b.Band(244, w + 4, d + 6, 8, trim, round);
-            Jewel(b, new Vector3(0, d + 3, 174), Vector3.up, 13f);
+            float w = open ? 26 : low ? 67 : heavy ? 54 : 39;
+            float d = open ? 23 : low ? 21 : 18;
+            float down = low ? LowLoops : 0f, slim = low ? 0.80f : 0.72f;
+            b.Band(174 + down, w + 6, d + 7, 54, Leather, round);
+            b.Band(157 + down, w + 8, d + 9, 9, trim, round);
+            b.Band(192 + down, w + 8, d + 9, 9, trim, round);
+            b.Band(242 + down, w + 3, d + 4, 21, Hide, round);
+            b.Band(244 + down, w + 4, d + 6, 8, trim, round);
+            Jewel(b, new Vector3(0, d + 3, 174 + down), Vector3.up, 13f);
             if (open)
             {
                 b.Rod(new Vector3(0, -20, 182), new Vector3(0, -24, 349), 12, 9, Leather, 14);
@@ -551,21 +603,21 @@ namespace Zeldexile.Characters
                 b.Band(351, 38, 29, 6, Brass, round);
                 return;
             }
-            float end = heavy ? 981 : 825;
-            b.Loft(round, Curve(3, new Ring(111, w, d, Ink), new Ring(153, w, d, Leather),
-                new Ring(320, w - 2, d, Blue), new Ring(end - 95, w * 0.72f, d * 0.85f, Blue),
+            float end = low ? 1032 : heavy ? 981 : 825, mouth = low ? 186 : 111;
+            b.Loft(round, Curve(3, new Ring(mouth, w, d, Ink), new Ring(mouth + 42, w, d, Leather),
+                new Ring(320 + down, w - 2, d, Blue), new Ring(end - 95, w * slim, d * 0.85f, Blue),
                 new Ring(end - 12, w * 0.37f, d * 0.6f, Ink)));
-            b.Band(118, w + 2, d + 3, 13, trim, round);
-            b.Band(282, w, d + 2, 14, Teal, round);
-            b.Band(end - 92, w * 0.80f, d, 17, trim, round);
+            b.Band(mouth + 7, w + 2, d + 3, 13, trim, round);
+            b.Band(282 + down, w, d + 2, 14, Teal, round);
+            b.Band(end - 92, w * (slim + 0.08f), d, 17, trim, round);
             b.Loft(22, Curve(3, new Ring(end - 60, w * 0.66f, d, Bronze),
                 new Ring(end - 31, w * 0.6f, d, trim), new Ring(end - 8, 12, 10, Gold), new Ring(end, 7, 6, Gold)));
             b.Line = 0f;
             for (int side = -1; side <= 1; side += 2)
             {
-                for (float z = 310; z < end - 127; z += 21)
+                for (float z = 310 + down; z < end - 127; z += 21)
                 {
-                    float t = (z - 310) / (end - 405);
+                    float t = (z - 310 - down) / (end - 405 - down);
                     var p = new Vector3(w * side * (0.53f - 0.14f * t), d * (0.84f - 0.13f * t), z);
                     b.Rod(p, p + Vector3.forward * 12f, 1.4f, 1.4f, Cord, 4);
                 }
@@ -576,12 +628,14 @@ namespace Zeldexile.Characters
         // Fit a pair of leather keepers to the two actual sockets at rest. Both
         // endpoints follow the same pelvis bone, including in direct animation clips.
         /// <param name="fuller">How much wider than the arm is long the hips are: the front strap has a fuller pocket to pass over.</param>
-        public static Mesh Sling(Transform hips, Transform sheath, float fuller = 0f)
+        /// <param name="low">For the scabbard whose loops are further down.</param>
+        public static Mesh Sling(Transform hips, Transform sheath, float fuller = 0f, bool low = false)
         {
             // Made for one body; whoever wears it has a copy.
-            if (_sling != null && _slingFor == fuller) return _sling;
-            if (_sling != null) Object.Destroy(_sling);
-            _slingFor = fuller;
+            var kind = low ? 1 : 0;
+            if (_slings[kind] != null && _slingFor[kind] == fuller) return _slings[kind];
+            if (_slings[kind] != null) Object.Destroy(_slings[kind]);
+            _slingFor[kind] = fuller;
             var b = new Form();
             var holds = new System.Collections.Generic.List<Vector2>();
             Vector3 OnBelt(Vector3 location) => sheath.InverseTransformPoint(hips.TransformPoint(location * 0.001f)) * 1000f;
@@ -597,7 +651,7 @@ namespace Zeldexile.Characters
                 var further = i == 0 ? 340f * fuller : 0f;
                 var over = OnBelt(new Vector3((i == 0 ? -139 : -136) - further, 45, 46 * side));
                 var hip = OnBelt(new Vector3(-145 - further, 30, 47 * side));
-                var loop = new Vector3(0, 0, i == 0 ? 174 : 242);
+                var loop = new Vector3(0, 0, (i == 0 ? 174 : 242) + (low ? LowLoops : 0f));
                 var lower = loop + Vector3.ProjectOnPlane(up, Vector3.forward).normalized * 24f + Vector3.down * 9f;
                 var mid = Vector3.Lerp(hip, lower, 0.5f) + face * 9f;
                 var path = new[] { top, over, hip, mid, lower };
@@ -613,9 +667,9 @@ namespace Zeldexile.Characters
                 }
             }
 
-            _sling = b.Build("Suspensão da bainha", true);
-            _sling.SetUVs(1, holds);
-            return _sling;
+            var sling = _slings[kind] = b.Build("Suspensão da bainha", true);
+            sling.SetUVs(1, holds);
+            return sling;
 
             // Which leg of the path is nearest to a point, and how far along it.
             static float Along(Vector3[] path, Vector3 point, out Vector3 centre)

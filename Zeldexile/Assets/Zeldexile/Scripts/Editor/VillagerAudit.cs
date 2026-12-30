@@ -47,6 +47,9 @@ namespace Zeldexile.EditorTools
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(bodies[row]);
                 var avatar = AssetDatabase.LoadAllAssetsAtPath(bodies[row]).OfType<Avatar>().FirstOrDefault();
                 var ok = avatar != null && avatar.isValid && avatar.isHuman;
+                // The joints of our own (zx_) must stay out of the humanoid: a clip that knows nothing of them would pose them.
+                var strange = avatar == null ? "" : string.Join(", ", avatar.humanDescription.human.Where(h => h.boneName.StartsWith("zx_")).Select(h => h.humanName + "=" + h.boneName));
+                if (strange != "") Debug.Log($"[mor] {Path.GetFileName(bodies[row])} mapeou {strange}");
                 if (!ok) bad++;
                 Debug.Log($"[mor] {Path.GetFileName(bodies[row])} avatar {(ok ? "ok" : "RUIM")} malhas " + string.Join(", ",
                     prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).Select(s => $"{s.name} {s.sharedMesh.triangles.Length / 3}t {s.sharedMesh.blendShapeCount}f {s.bones.Length}o {s.localBounds.size}")));

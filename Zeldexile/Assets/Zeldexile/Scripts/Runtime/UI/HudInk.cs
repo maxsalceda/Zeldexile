@@ -8,26 +8,37 @@ namespace Zeldexile.UI
         internal enum Mark
         {
             Empty, Ruby1, Ruby2, Ruby3, Ruby4, Gold1, Gold2, Gold3, Gold4,
-            Seal, Fire, Ice, Bolt, Wind, Sword, Bow, Shield, Sun, Moon, Cloud, Rain, Storm, Leaf, Dot, Sight, Diamond, Lock
+            Seal, Fire, Sword, Shield, Sun, Moon, Cloud, Rain, Storm, Leaf, Dot, Sight, Diamond, Lock
         }
 
         private const int Width = 1024, Height = 600;
         internal const int Steps = 36;
         private readonly Texture2D _sheet;
-        private Color32[] _pixels = new Color32[Width * Height];
+        /// <summary>
+        /// Texels for each unit the shapes are described in. On screens finer than 1080 lines the HUD is drawn larger than the
+        /// sheet, so there it is painted twice as fine.
+        /// </summary>
+        internal readonly int Fine;
+        private readonly float _step, _first;
+        private Color32[] _pixels;
         private static readonly Color Ink = new Color32(12, 27, 35, 242);
         private static readonly Color Brass = new Color32(229, 190, 116, 255);
         private int _x, _y;
 
-        internal HudInk()
+        internal static int FineFor(int height) => height > 1080 ? 2 : 1;
+
+        internal HudInk(int fine = 1)
         {
+            Fine = fine;
+            _step = 1f / fine;
+            _first = 0.5f * _step - 0.5f;
+            _pixels = new Color32[Width * Height * fine * fine];
             Plate(0, 128, 448, 324, 24);
             Plate(450, 128, 572, 130, 18);
             for (int i = 0; i <= 8; i++) Heart(i);
             Symbols();
-            CompassStrip();
             Rings();
-            _sheet = new Texture2D(Width, Height, TextureFormat.RGBA32, true)
+            _sheet = new Texture2D(Width * fine, Height * fine, TextureFormat.RGBA32, true)
             {
                 name = "Insígnias do vale", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
                 hideFlags = HideFlags.HideAndDontSave
@@ -60,31 +71,25 @@ namespace Zeldexile.UI
             Draw(r, tall ? 0 : 450, 128, tall ? 448 : 572, tall ? 324 : 130, new Color(1f, 1f, 1f, alpha));
         }
 
-        internal const int CompassHeight = 24;
-
-        internal void Compass(float center, float top, float halfWidth)
-        {
-            // Stretch only the background. The needle keeps its size at every aspect ratio.
-            Draw(new Rect(center - halfWidth, top, halfWidth * 2f, CompassHeight), 4, 464, 360, CompassHeight, Color.white);
-            Draw(new Rect(center - 12f, top - 5f, 24f, 12f), 372, 464, 24, 12, Color.white);
-        }
-
         internal void Ring(Rect r, int count, Color tint)
         {
             if (count > 0) Draw(r, 450 + count % 9 * 64, 276 + count / 9 * 64, 60, 60, tint);
         }
 
-        private void Put(int x, int y, Color c) => _pixels[(Height - 1 - y) * Width + x] = c;
+        private int Texel(float x, float y) =>
+            (Height * Fine - 1 - Mathf.RoundToInt((y + 0.5f) * Fine - 0.5f)) * Width * Fine + Mathf.RoundToInt((x + 0.5f) * Fine - 0.5f);
+
+        private void Put(float x, float y, Color c) => _pixels[Texel(x, y)] = c;
 
         // Stepped shoulders and a fine inlaid rule. Keep the ink opaque enough
         // to read cream lettering over the sun and snow.
         private void Plate(int x0, int y0, int w, int h, int cut)
         {
-            for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
+            for (float y = _first; y < h - 0.5f; y += _step)
+            for (float x = _first; x < w - 0.5f; x += _step)
             {
-                int side = Mathf.Min(x, w - 1 - x);
-                int end = Mathf.Min(y, h - 1 - y);
+                float side = Mathf.Min(x, w - 1 - x);
+                float end = Mathf.Min(y, h - 1 - y);
                 float edge = Mathf.Min(Mathf.Min(side, end), (side + end - cut) * 0.7071f);
                 if (edge < 1f) continue;
                 float t = x / (float)w;
@@ -95,36 +100,6 @@ namespace Zeldexile.UI
                 else if (edge < 5f) c = Color.Lerp(c, Brass, side < cut * 2 ? 0.81f : 0.23f);
                 else if (edge < 10f && side < cut + 3 && end < cut + 3) c = Color.Lerp(c, Brass, 0.47f);
                 Put(x0 + x, y0 + y, c);
-            }
-        }
-
-        // The ribbon and fixed brass point occupy the space below the equipment
-        // plate. Fade the ends into the sky instead of framing another panel.
-        private void CompassStrip()
-        {
-            for (int x = 0; x < 360; ++x)
-            {
-                float d = Mathf.Abs(x - 179.5f);
-                float fade = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(130f, 180f, d));
-                for (int y = 0; y < CompassHeight; ++y)
-                {
-                    float edge = Mathf.Min(y, CompassHeight - 1 - y);
-                    var c = Color.Lerp(new Color32(17, 46, 55, 255), Ink, y / 42f);
-                    if (edge == 0) c = Ink;
-                    if (edge == 1) c = Color.Lerp(c, Brass, 0.28f + 0.54f * Mathf.Clamp01(1f - d / 36f));
-                    c.a = fade * (edge <= 1 ? 0.62f : 0.48f);
-                    Put(4 + x, 464 + y, c);
-                }
-            }
-
-            for (int x = 0; x < 24; ++x)
-            for (int y = 0; y < 12; ++y)
-            {
-                float d = Mathf.Abs(x - 11.5f) + y;
-                if (y < 1 || d > 11f) continue;
-                Color c = Ink;
-                if (y >= 3 && d <= 9.5f) c = x < 12 ? new Color32(255, 234, 174, 255) : Brass;
-                Put(372 + x, 464 + y, c);
             }
         }
 
@@ -141,8 +116,8 @@ namespace Zeldexile.UI
             int quarters = i > 4 ? i - 4 : i;
             Color light = i > 4 ? new Color32(255, 239, 120, 255) : new Color32(255, 108, 98, 255);
             Color deep = i > 4 ? new Color32(233, 141, 23, 255) : new Color32(187, 26, 58, 255);
-            for (int v = 0; v < 60; v++)
-            for (int u = 0; u < 60; u++)
+            for (float v = _first; v < 60 - 0.5f; v += _step)
+            for (float u = _first; u < 60 - 0.5f; u += _step)
             {
                 float x = u - 29.5f, y = v - 29f;
                 Color c = Ink;
@@ -177,18 +152,29 @@ namespace Zeldexile.UI
             float dx = bx - ax, dy = by - ay;
             float denom = Mathf.Max(0.0001f, dx * dx + dy * dy);
             float r = 0.5f * width;
-            int x0 = Mathf.Max(0, (int)(Mathf.Min(ax, bx) - r));
-            int x1 = Mathf.Min(59, (int)(Mathf.Max(ax, bx) + r));
-            int y0 = Mathf.Max(0, (int)(Mathf.Min(ay, by) - r));
-            int y1 = Mathf.Min(59, (int)(Mathf.Max(ay, by) + r));
-            for (int y = y0; y <= y1; y++)
-            for (int x = x0; x <= x1; x++)
+            float x0 = Mathf.Max(0, (int)(Mathf.Min(ax, bx) - r)) + _first;
+            float x1 = Mathf.Min(59, (int)(Mathf.Max(ax, bx) + r)) + 0.5f;
+            float y0 = Mathf.Max(0, (int)(Mathf.Min(ay, by) - r)) + _first;
+            float y1 = Mathf.Min(59, (int)(Mathf.Max(ay, by) + r)) + 0.5f;
+            for (float y = y0; y < y1; y += _step)
+            for (float x = x0; x < x1; x += _step)
             {
                 float u = x - ax, v = y - ay;
                 float t = Mathf.Clamp01((u * dx + v * dy) / denom);
                 u -= dx * t;
                 v -= dy * t;
-                if (u * u + v * v <= r * r) Put(_x + x, _y + y, color);
+                if (Fine == 1)
+                {
+                    if (u * u + v * v <= r * r) Put(_x + x, _y + y, color);
+                    continue;
+                }
+                float cover = Mathf.Clamp01((r - Mathf.Sqrt(u * u + v * v)) * Fine + 0.5f);
+                if (cover <= 0f) continue;
+                int i = Texel(_x + x, _y + y);
+                Color under = _pixels[i];
+                // An edge over nothing keeps the colour of the stroke, one that erases keeps the colour under it.
+                var over = under.a <= 0f ? new Color(color.r, color.g, color.b, 0f) : under;
+                _pixels[i] = Color.Lerp(over, color.a <= 0f ? new Color(under.r, under.g, under.b, 0f) : color, cover);
             }
         }
 
@@ -211,30 +197,11 @@ namespace Zeldexile.UI
             Cell(Mark.Fire);
             Line(5, 25, 51, 15, 44, 12, 32, 20, 19, 21, 28, 30, 18, 29, 7, 40, 17, 47, 31, 46, 41, 37, 51);
             Line(6, 28, 50, 26, 43, 32, 32, 37, 42, 34, 50);
-            Cell(Mark.Ice);
-            for (int i = 0; i < 6; i++)
-            {
-                float t = i * Mathf.PI / 3f, x = Mathf.Sin(t), y = Mathf.Cos(t);
-                Line(4, 30, 30, 30 + 23 * x, 30 + 23 * y);
-                Line(4, 30 + 16 * x, 30 + 16 * y, 30 + 12 * x - 6 * y, 30 + 12 * y + 6 * x);
-            }
-            Cell(Mark.Bolt);
-            Line(7, 36, 8, 17, 32, 39, 28, 24, 51);
-            Line(4, 35, 12, 27, 30, 36, 28, 25, 50);
-            Cell(Mark.Wind);
-            Line(5, 7, 24, 36, 24, 44, 19, 43, 12, 37, 10, 33, 13);
-            Line(5, 16, 32, 49, 32, 54, 27);
-            Line(5, 9, 40, 34, 40, 39, 45, 36, 51, 30, 51);
             Cell(Mark.Sword);
             Line(5, 20, 32, 41, 11, 51, 9, 49, 19, 28, 40);
             Line(5, 12, 29, 31, 48);
             Line(6, 10, 50, 23, 37);
             Disc(10, 50, 4, white);
-            Cell(Mark.Bow);
-            Line(5, 10, 9, 25, 14, 35, 22, 38, 30, 35, 38, 25, 46, 10, 51);
-            Line(3, 10, 9, 17, 30, 10, 51);
-            Line(4, 10, 30, 51, 30, 44, 23);
-            Line(4, 51, 30, 44, 37);
             Cell(Mark.Shield);
             Line(5, 30, 8, 49, 16, 46, 37, 40, 46, 30, 53, 20, 46, 14, 37, 11, 16, 30, 8);
             Line(5, 30, 20, 38, 29, 30, 40, 22, 29, 30, 20);
@@ -288,8 +255,8 @@ namespace Zeldexile.UI
         private void LockArrow()
         {
             Cell(Mark.Lock);
-            for (int v = 0; v < 60; v++)
-            for (int u = 0; u < 60; u++)
+            for (float v = _first; v < 60 - 0.5f; v += _step)
+            for (float u = _first; u < 60 - 0.5f; u += _step)
             {
                 // Half of the shape, mirrored: under the edge from the notch to the shoulder, inside the one to the tip.
                 float x = Mathf.Abs(u - 29.5f), y = v;
@@ -297,7 +264,7 @@ namespace Zeldexile.UI
                 float side = ((51f - y) * 21f / 40f - x) / 1.129f;
                 float d = Mathf.Min(top, side);
                 if (d < -3.6f) continue;
-                bool lit = u < 30;
+                bool lit = u < 29.5f;
                 var light = lit ? new Color32(255, 226, 142, 255) : new Color32(250, 168, 62, 255);
                 var deep = lit ? new Color32(247, 152, 44, 255) : new Color32(203, 92, 24, 255);
                 var c = Color.Lerp(light, deep, (y - 11f) / 38f);
@@ -312,8 +279,8 @@ namespace Zeldexile.UI
         {
             // Cache angular coverage once. Each extra stamina vessel uses
             // a maximum of three quads, including the temporary gold layer.
-            for (int v = 0; v < 60; v++)
-            for (int u = 0; u < 60; u++)
+            for (float v = _first; v < 60 - 0.5f; v += _step)
+            for (float u = _first; u < 60 - 0.5f; u += _step)
             {
                 float x = u - 29.5f, y = v - 29.5f;
                 float r = Mathf.Sqrt(x * x + y * y);

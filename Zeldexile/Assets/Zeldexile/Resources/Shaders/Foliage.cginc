@@ -62,17 +62,20 @@ float3 ZxFoliageRoot()
     return mul(unity_ObjectToWorld, float4(0, 0, 0, 1)).xyz;
 }
 
-// Two versions of a model trade places over a stretch of distance instead of in one frame (InstancedNature.cs).
-// Band: x..y where this version arrives, z..w where it leaves; zero outside a change. Eye: where it was measured from.
+// Two versions of a model trade places over a short time instead of in one frame (InstancedNature.cs). Now: x how much
+// of this version has arrived, y how much has left, z 1 during a change. The change always finishes, because a share
+// that stays halfway is a crown in checkers for as long as the camera stands still.
+float4 _ZxLodNow;
+// Band: z..w where small plants thin out at the end of their reach. Eye: where it was measured from.
 float4 _ZxLodBand;
 float4 _ZxLodEye;
 
 // x how much of this version has arrived, y how much has left.
 float2 ZxLodShare(float3 root)
 {
-    float d = distance(root, _ZxLodEye.xyz);
-    return float2(_ZxLodBand.y > 0.0 ? saturate((d - _ZxLodBand.x) / (_ZxLodBand.y - _ZxLodBand.x)) : 1.0,
-                  _ZxLodBand.w > 0.0 ? saturate((d - _ZxLodBand.z) / (_ZxLodBand.w - _ZxLodBand.z)) : 0.0);
+    float2 s = _ZxLodNow.z > 0.5 ? _ZxLodNow.xy : float2(1, 0);
+    if (_ZxLodBand.w > 0.0) s.y = max(s.y, saturate((distance(root, _ZxLodEye.xyz) - _ZxLodBand.z) / (_ZxLodBand.w - _ZxLodBand.z)));
+    return s;
 }
 
 // Leaves change spray by spray: the new ones open first, then the old ones close, so the crown never thins.
@@ -85,7 +88,7 @@ float ZxLodSpray(float3 root, float roll)
 // Solid parts change grain by grain. Both versions ask the same grain, so together they always cover the place.
 void ZxLodGrain(float3 root, float3 world)
 {
-    if (_ZxLodBand.y <= 0.0 && _ZxLodBand.w <= 0.0) return;
+    if (_ZxLodNow.z < 0.5 && _ZxLodBand.w <= 0.0) return;
     float2 s = ZxLodShare(root);
     float4 c = mul(UNITY_MATRIX_VP, float4(world, 1));
     float2 pixel = floor((c.xy / c.w * 0.5 + 0.5) * _ScreenParams.xy);
@@ -121,10 +124,13 @@ float3 ZxFoliageWind(float3 root, float3 world, float weight)
     if (_WindStrength < 0.0) return ZxCurrent(root, world, weight);
     float t = _Time.y;
     float gust = ZxNoise(root.xz * 0.045 - _ZxAirTravel.xy * 0.55);
-    float sway = (gust - 0.3) * (0.55 + _ZxWind.z * 0.8);
     float h = max(0.0, world.y - root.y);
+    // The same gust that lays the grass over (ZxGust) crosses the crown from side to side. The taller the plant, the later
+    // it gives way: read against the wind, the map is what it was a moment ago.
+    float front = ZxGust(lerp(root.xz, world.xz, 0.7) + _ZxWind.xy * min(h * 0.5, 5.0));
+    float sway = ((gust - 0.3) * 0.5 + (front - 0.35) * 1.7) * (0.55 + _ZxWind.z * 0.8);
     float bend = weight * (0.03 + 0.016 * h) * _WindStrength;
-    float flutter = sin(t * 2.9 + dot(world.xz, float2(0.83, 1.27)) + root.x) * 0.22;
+    float flutter = sin(t * 2.9 + dot(world.xz, float2(0.83, 1.27)) + root.x) * (0.10 + 0.30 * front);
     return float3(_ZxWind.x, 0, _ZxWind.y) * sway * bend + float3(flutter, 0, flutter * 0.6) * bend * 0.35;
 }
 

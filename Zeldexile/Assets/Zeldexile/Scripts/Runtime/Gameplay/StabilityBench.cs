@@ -122,7 +122,7 @@ namespace Zeldexile.Gameplay
             var wait = new WaitForEndOfFrame();
             var places = new[]
             {
-                ("bosque", 164f, 520f, 2.2f, 15f, 3f), ("entrada", 500f, 104f, 2.4f, -12f, 4f), ("pomar", 600f, 214f, 2.2f, 50f, 3f), ("vale", 492f, 772f, 6f, 150f, 9f)
+                ("bosque", 164f, 520f, 2.2f, 15f, 3f), ("entrada", 500f, 104f, 2.4f, -12f, 4f), ("pomar", 600f, 214f, 2.2f, 50f, 3f), ("vale", 492f, 772f, 6f, 150f, 9f), ("florada", 581f, 101f, 1.6f, 39f, -7f)
             };
             var winds = new Dictionary<Material, float>();
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())

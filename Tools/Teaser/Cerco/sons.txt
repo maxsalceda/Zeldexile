@@ -1,0 +1,151 @@
+# Vozes e impactos isolados por distância do microfone
+cena troll 10
+hora 13.25
+toca 5.15
+junto 2.8 0
+arma espada_3 escudo_3
+cam duelo 0.08 dele
+k 0 -2.1 1.3 0.7 0 1.3 0 60
+e -3 golpe
+e 0.69 duelar
+e 2.7 guarda 1
+e 5.3 guarda 0
+e 5.44 persegue
+e 5.45 golpes 0.47
+
+cena espada 7.5
+lua 23.73
+heroi 455 ~0 397 0
+arma espada_3 escudo_3
+gigante 455 403 180 0
+alvo 0
+cam duelo 0.08 0
+k 0 0.85 2.25 -1.2 0 2.8 0 46
+e -2 golpe
+e 0.5 espada Overhead
+e 3 guarda 1
+
+cena raio 9.5
+lua 23.73
+heroi 455 ~0 394 0
+gigante 455 403 180 0
+alvo 0
+cam alvo 0 0
+k 0 0.7 4.11 -4 0 4 0 50
+e 0.6 raio Cross
+
+cena tropa 5.5
+hora 14
+heroi 455 ~0 393 0
+horda 455 405 16 12 180 8
+arma espada_3 escudo_3
+cam heroi 0 0
+k 0 0 1.1 6.5 0 1 13 50
+e -2 golpe
+e 0.85 elenco 1
+
+cena enxame 5.5
+hora 21.94
+heroi 157 ~0 167 250
+arma espada_3 escudo_3
+cam heroi 0.07 250
+k 0 0.22 1.21 1.7 0 1.51 0 60
+e -2.1 golpe
+e 0.57 bando 1
+e 1.6 guarda 1
+e 3.52 guarda 0
+e 3.65 golpes 0.45
+
+cena planta 3.0
+hora 15.4
+planta 598 110 138 1.58
+cam planta 0 138
+k 0 0.6 1 -1.46 0 0.85 -0.48 45
+e 0.66 morde 1
+
+cena corrida 4.4
+hora 22.6
+heroi 455 ~0 390 0
+arma espada_3 escudo_3
+cam heroi 0 0
+k 0 0.36 0.5 -0.5 0 0.4 2 40
+e 0.51 corre 1
+e 0.55 anda 0
+e 2.7 golpe
+e 3.44 pesado
+
+cena ecos 8.5
+hora 22.06
+heroi 382 ~0 215 0
+cam heroi 0 0
+k 0 1 1.45 0.6 0 1.35 5 45
+
+# Faixas de efeitos em tempo real. A câmera segue o acontecimento, pois leva o ouvinte.
+cena chamado 5.4
+hora 16.25
+heroi 438.3 ~0 400.6 76
+bugio 448 403 256 0
+cam mundo
+k 0 446 ~0.9 402 448 ~1 403 40
+e 0.54 elenco 1
+
+cena asa 5
+hora 9.5
+heroi 448 ~0 393 0
+flamirubu 448 399 180 0
+flamirubu 447 400.5 178 1
+cam heroi 0 0
+k 0 0 1.32 2 0 1.25 5.8 45
+e 0.6 elenco 1
+
+cena pingo 4.5
+hora 11.3
+heroi 448 ~0 393 0
+geleca 448 397 180 0
+cam heroi 0 0
+k 0 0 0.62 1 0 0.4 4 55
+e 0.52 elenco 1
+
+cena estocada 3.2
+hora 16.6
+heroi 448 ~0 399 0
+arma lanca_3
+bugio 448 402.8 180 0
+cam heroi 0 0
+k 0 1.4 0.93 0 0 0.92 1.35 40
+e -2 golpe
+e 0.02 elenco 1
+e 0.5 persegue
+e 0.91 golpes 0.52
+
+cena flecha 3.7
+hora 16.2
+heroi 447 ~0 392 0
+arma arco_3
+cam heroi 0 0
+k 0 0.45 1.38 -0.61 0 1.21 12 34
+e 0.4 mira 1
+e 2.05 solta
+
+cena runas 5
+hora 17
+heroi 447 ~0 393 0
+bugio 447 398 180 0
+bugio 448.3 398.3 192 1
+cam heroi 0 0
+k 0 0.31 1.35 -0.81 0 0.9 4 40
+e 0.5 runa 1
+e 1.9 runa 2
+e 3.4 runa 0
+
+cena lago 6.6
+hora 7
+heroi 768 ~0 279 355
+cam heroi 0 355
+k 0 0.1 1.3 1.1 0.2 0.9 6 40
+
+cena queda 4
+hora 8.1
+heroi 313 ~0 786 200
+cam mundo
+k 0 303 ~1.45 780 301.5 ~1.4 789 47

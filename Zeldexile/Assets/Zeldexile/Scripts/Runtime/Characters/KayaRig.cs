@@ -84,6 +84,10 @@ namespace Zeldexile.Characters
             Hero = hero;
             foreach (var t in model.GetComponentsInChildren<Transform>(true))
                 if (!_bones.ContainsKey(t.name)) _bones[t.name] = t;
+            // Parents first, as they were modelled: a head of hair hung later is measured on this pose.
+            if (_bones.TryGetValue("Hips", out var first))
+                foreach (var t in first.GetComponentsInChildren<Transform>(true)) _bind.Add((t, t.localPosition, t.localRotation, t.localScale));
+            _data = data;
             SkeletonBones = 0;
             if (_bones.TryGetValue("Hips", out var hips))
                 foreach (var t in hips.GetComponentsInChildren<Transform>(true))
@@ -134,6 +138,8 @@ namespace Zeldexile.Characters
 
                 _halves.Add(new HalfJoint { Mode = mode, Bone = bone, Follows = follows, Rest = follows.localRotation, Axis = axis });
             }
+
+            _muscles = BodyMuscles.Bind(Hero?.Name, _bones, data.musculos, transform.lossyScale.x);
 
             foreach (var socket in data.encaixes)
                 if (_bones.TryGetValue(socket.nome, out var t)) _sockets[socket.nome] = t;
@@ -404,7 +410,13 @@ namespace Zeldexile.Characters
             }
 
             Correct();
+            _muscles?.Solve();
         }
+
+        private BodyMuscles _muscles;
+
+        /// <summary>The flesh that swells and stretches with the pose; null for a body made without it (Kaya).</summary>
+        internal BodyMuscles Muscles => _muscles;
 
         // ---------------------------------------------------------------- wardrobe
 
@@ -412,30 +424,40 @@ namespace Zeldexile.Characters
         {
             public KayaBody.Piece Data;
             public SkinnedMeshRenderer Skin;
+            /// <summary>The same piece with fewer triangles, nearest first, for a body seen from afar; empty on the heroes and on their clothes.</summary>
+            public SkinnedMeshRenderer[] Far = new SkinnedMeshRenderer[0];
             public bool On = true;
+            public string[] Garments;
         }
 
         private readonly Dictionary<string, Worn> _pieces = new Dictionary<string, Worn>();
         private string[] _zones = new string[0];
         private SkinnedMeshRenderer _body;
-        private Mesh _bodyMesh;
-        private int[][] _bodyTriangles;
-        private byte[][] _triangleZones;
-        private Vector3[] _skin, _skinOut;
-        private Vector2[] _sink;
-        private float _sinkScale;
-        private Vector3[] _drawn;
+        /// <summary>The body's skin at each level of distance: one for the heroes.</summary>
+        private readonly List<Hide> _hides = new List<Hide>();
         private Vector2 _sunk = new Vector2(-1f, -1f);
         private string _covered;
-        private Vector2[] _bodyUv = new Vector2[0];
-        private readonly List<int> _kept = new List<int>();
         private Transform _lift;
 
         /// <summary>Thickness of the sole worn now: the body stands that much above the ground.</summary>
         public float Sole { get; private set; }
 
+        /// <summary>Degrees the feet are pitched onto the toes by the heels worn now; 0 in flat soles.</summary>
+        public float Heel { get; private set; }
+
         /// <summary>The pieces by id, in the order of the hero's rig.json ("corpo", "cabelo", "rosto" and "olhos" are no clothes), then the armour hung on it.</summary>
         public IEnumerable<string> Pieces => _pieces.Keys;
+
+        /// <summary>The piece drawn on the feet now; null with bare feet.</summary>
+        public string OnFeet
+        {
+            get
+            {
+                foreach (var pair in _pieces)
+                    if (pair.Value.Data.lugar == "pes" && pair.Value.Skin != null && pair.Value.Skin.enabled) return pair.Key;
+                return null;
+            }
+        }
 
         public bool IsWorn(string id) => _pieces.TryGetValue(id, out var p) && p.On;
 
@@ -449,6 +471,8 @@ namespace Zeldexile.Characters
         internal float BackBulk { get; private set; }
         /// <summary>Metres the coat stands out over the shirt; 0 without one.</summary>
         internal float CoatBulk { get; private set; }
+        /// <summary>The share of a horse tail that the hat worn now holds still, from the band; 0 without one.</summary>
+        internal float TailHeld { get; private set; }
         internal System.Action Fitted;
 
         private readonly ArmorPiece[] _items = new ArmorPiece[5];
@@ -464,11 +488,19 @@ namespace Zeldexile.Characters
             _items[2] = legs;
             _items[3] = hands;
             _items[4] = feet;
+            // A jumpsuit is worn on the chest, and hangs from the bones where its model was made for.
+            // On a hero it was not made for, it shows as the basic shirt and trousers, like any set without a model.
+            if (body != null && body.IsJumpsuit)
+            {
+                if (KayaBody.Outfit(Hero, body.Set.Id) == null) legs = body;
+                else if (body.Slot == ArmorSlot.Legs) (body, legs) = (null, body);
+            }
+            var shown = new[] { head, body, legs, hands, feet };
             var changed = false;
             for (var i = 0; i < _items.Length; i++)
             {
-                var garment = KayaBody.Garment(Hero, (ArmorSlot)i, _items[i]);
-                if (garment != null && _items[i] != null && !_pieces.ContainsKey(garment)) Hang(_items[i].Set.Id);
+                var garment = KayaBody.Garment(Hero, (ArmorSlot)i, shown[i]);
+                if (garment != null && shown[i] != null && !_pieces.ContainsKey(garment)) Hang(shown[i].Set.Id);
                 // What is on him, not what was last matched: Wear changes it too.
                 var place = KayaBody.PlaceOf((ArmorSlot)i);
                 foreach (var piece in _pieces.Values)
@@ -487,21 +519,38 @@ namespace Zeldexile.Characters
         /// <summary>Hangs the meshes of a set of armour on his bones, none of them worn yet.</summary>
         internal bool Hang(string set)
         {
-            var outfit = KayaBody.Outfit(Hero, set);
+            // A base wears what was made for it and, besides, what was made for the hero of its shape.
+            var owner = Hero;
+            var outfit = KayaBody.Outfit(owner, set);
+            if (outfit == null && Hero.Wardrobe != null) outfit = KayaBody.Outfit(owner = Hero.Wardrobe, set);
             if (outfit == null || _body == null)
             {
                 Debug.LogError(Hero.Name + ": falta " + Hero.Id + "_" + set + ".json; a armadura não aparece no corpo.");
                 return false;
             }
 
+            return Hang(owner, outfit.pecas);
+        }
+
+        /// <summary>The basic clothes come inside the hero's own file: a base borrows them from there.</summary>
+        internal bool HangBasic(string id)
+        {
+            var piece = Hero.Wardrobe == null ? null : System.Array.Find(KayaBody.Data(Hero.Wardrobe)?.pecas ?? new KayaBody.Piece[0], p => p.id == id && !IsBody(p) && p.lugar != KayaBody.Hair);
+            if (piece != null && _body != null) return Hang(Hero.Wardrobe, new[] { piece });
+            Debug.LogError(Hero.Name + ": a roupa básica " + id + " não existe no guarda-roupa que ele usa.");
+            return false;
+        }
+
+        private bool Hang(HeroModel owner, KayaBody.Piece[] pieces)
+        {
             var whole = true;
-            foreach (var piece in outfit.pecas)
+            foreach (var piece in pieces)
             {
                 if (_pieces.ContainsKey(piece.id)) continue;
-                var model = KayaBody.OutfitModel(Hero, piece.Source);
+                var model = piece.Source != null ? KayaBody.OutfitModel(owner, piece.Source) : ModelLibrary.Load("Skinned/" + owner.Id);
                 if (model == null)
                 {
-                    Debug.LogError(Hero.Name + ": falta " + Hero.Id + "_" + piece.Source + ".fbx; " + piece.id + " não aparece no corpo.");
+                    Debug.LogError(Hero.Name + ": falta " + owner.Id + "_" + piece.Source + ".fbx; " + piece.id + " não aparece no corpo.");
                     whole = false;
                     continue;
                 }
@@ -511,14 +560,15 @@ namespace Zeldexile.Characters
                     if (s.name == piece.malha) source = s;
                 if (source == null)
                 {
-                    Debug.LogError(Hero.Name + ": o " + Hero.Id + "_" + piece.Source + ".fbx veio sem a malha " + piece.malha + ".");
+                    Debug.LogError(Hero.Name + ": o " + owner.Id + "_" + piece.Source + ".fbx veio sem a malha " + piece.malha + ".");
                     whole = false;
                     continue;
                 }
 
                 var bones = source.bones;
                 for (var i = 0; i < bones.Length; i++)
-                    if (!_bones.TryGetValue(bones[i].name, out bones[i])) Debug.LogError(Hero.Name + ": " + piece.malha + " pede um osso que o esqueleto não tem.");
+                    if (!_bones.TryGetValue(bones[i].name, out var own) && (own = Graft(bones[i]) ?? Lent(owner, bones[i])) == null) Debug.LogError(Hero.Name + ": " + piece.malha + " pede o osso " + (bones[i] != null ? bones[i].name : "nulo") + ", que o esqueleto não tem.");
+                    else bones[i] = own;
                 var go = new GameObject(piece.malha) { layer = _body.gameObject.layer };
                 go.transform.SetParent(_body.transform.parent, false);
                 go.transform.localPosition = _body.transform.localPosition;
@@ -530,12 +580,191 @@ namespace Zeldexile.Characters
                 skin.rootBone = source.rootBone != null && _bones.TryGetValue(source.rootBone.name, out var root) ? root : _body.rootBone;
                 skin.localBounds = source.localBounds;
                 skin.enabled = false;
-                KayaBody.Paint(Hero, skin, piece);
+                KayaBody.Paint(owner, skin, piece);
                 _pieces[piece.id] = new Worn { Data = piece, Skin = skin, On = false };
+                var column = System.Array.Find(bones, b => b != null && PetalSkirt.PrefixOf(b.name) != null);
+                var hangs = !string.IsNullOrEmpty(piece.saia) ? piece.saia : column != null ? PetalSkirt.PrefixOf(column.name) : null;
+                if (hangs == null || _skirts.ContainsKey(hangs)) continue;
+                // Some files list every bone in every mesh: the skirt goes with the piece that has the cloth, not with the first of the set.
+                if (string.IsNullOrEmpty(piece.saia) && !Carries(skin, hangs)) continue;
+                // A column no point leans on (a coat is open in front) is not among the mesh's bones, and the skirt wants them all.
+                foreach (var other in model.GetComponentsInChildren<Transform>(true))
+                    if (PetalSkirt.PrefixOf(other.name) == hangs) Graft(other);
+                var skirt = PetalSkirt.Fit(this, skin, hangs);
+                if (skirt != null) _skirts[hangs] = skirt;
             }
 
             FindShapes();
             return whole;
+        }
+
+        /// <summary>Does this mesh hang from the columns of this kind of skirt, or does it only list them?</summary>
+        private static bool Carries(SkinnedMeshRenderer skin, string hangs)
+        {
+            var mesh = skin.sharedMesh;
+            if (!mesh.isReadable) return true;
+            var mine = System.Array.ConvertAll(skin.bones, b => b != null && PetalSkirt.PrefixOf(b.name) == hangs);
+            var many = 0;
+            foreach (var w in mesh.boneWeights)
+                if (mine[w.boneIndex0] && w.weight0 > 0.3f && ++many >= 40) return true;
+            return false;
+        }
+
+        // ---------------------------------------------------------------- hair
+
+        /// <summary>How the names of the bones of every hairstyle but the first begin: both have a fringe, and each hangs from its own place.</summary>
+        private const string OtherHair = "Solto";
+
+        private readonly List<(Transform bone, Vector3 at, Quaternion turn, Vector3 size)> _bind = new List<(Transform, Vector3, Quaternion, Vector3)>();
+        private KayaBody.RigData _data;
+        private Dictionary<string, HairChains> _styles;
+
+        /// <summary>The long hair in motion that is worn now; null on a hero whose hair is short. The others stand still, unseen.</summary>
+        internal HairChains Hair { get; set; }
+
+        /// <summary>The head of hair that is drawn, pressed under a hat or not.</summary>
+        internal SkinnedMeshRenderer HairShown
+        {
+            get
+            {
+                foreach (var piece in _pieces.Values)
+                    if (piece.Data.lugar == KayaBody.Hair && piece.Skin.enabled) return piece.Skin;
+                return null;
+            }
+        }
+
+        /// <summary>Which hairstyle is worn, by the id of <see cref="Hairstyles"/>; null while nobody chose: the one the body came with.</summary>
+        internal string HairStyle { get; private set; }
+
+        /// <summary>
+        /// Shows a hairstyle on the head. Cheap to call every frame, like <see cref="Match"/>. One with a file of its own is hung on
+        /// the skeleton the first time it is worn, and stays there: going back and forth costs nothing.
+        /// </summary>
+        internal void WearHair(Hairstyle style)
+        {
+            if (style == null || HairStyle == style.Id || style.Hero.Id != Hero.Id) return;
+            _styles ??= new Dictionary<string, HairChains> { [KayaBody.Hair] = Hair };
+            var id = style.File == null ? KayaBody.Hair : KayaBody.Hair + "_" + style.File;
+            HairStyle = style.Id;
+            if (!_styles.ContainsKey(id)) _styles[id] = HangHair(style.File, id);
+            var next = _styles[id];
+            // A file that is missing was told in the log: the head keeps the hair it has.
+            if (next == null || next == Hair) return;
+            if (Hair != null)
+            {
+                (next.Calm, next.Blow) = (Hair.Calm, Hair.Blow);
+                Hair.enabled = false;
+            }
+
+            Hair = next;
+            Hair.enabled = true;
+            Hair.Restart();
+            Wear(id, true);
+        }
+
+        /// <summary>
+        /// Hangs a head of hair and its versions on the skeleton, in the middle of whatever the hero is doing: for that the bones go
+        /// back to the pose they were modelled in, with the visual at the origin, and then return to where they were.
+        /// </summary>
+        private HairChains HangHair(string file, string id)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var data = KayaBody.HairOf(Hero, file);
+            if (data?.cadeias == null || data.cadeias.Length == 0 || !Hang(file)) return null;
+            foreach (var bone in KayaBody.OutfitModel(Hero, file).GetComponentsInChildren<Transform>(true))
+                if (bone.name.StartsWith(OtherHair, System.StringComparison.Ordinal)) Graft(bone);
+
+            var held = (transform.position, transform.rotation, lift: _lift.localPosition);
+            var pose = new (Vector3 at, Quaternion turn, Vector3 size)[_bind.Count];
+            for (var i = 0; i < pose.Length; i++) pose[i] = (_bind[i].bone.localPosition, _bind[i].bone.localRotation, _bind[i].bone.localScale);
+            transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            // The file has the bare soles on the ground.
+            _lift.localPosition = Vector3.zero;
+            foreach (var (bone, at, turn, size) in _bind)
+            {
+                bone.SetLocalPositionAndRotation(at, turn);
+                bone.localScale = size;
+            }
+
+            var hair = HairChains.Fit(gameObject, this, data.cadeias, data.colisores, HairCloth.Sew(Renderer(HairCloth.Shirt), _data.panos), id);
+            for (var i = 0; i < pose.Length; i++)
+            {
+                _bind[i].bone.SetLocalPositionAndRotation(pose[i].at, pose[i].turn);
+                _bind[i].bone.localScale = pose[i].size;
+            }
+
+            _lift.localPosition = held.lift;
+            transform.SetPositionAndRotation(held.position, held.rotation);
+            if (hair != null) hair.Weighs();
+            Debug.Log($"{Hero.Name}: cabelo \"{file}\" pendurado em {watch.ElapsedMilliseconds} ms");
+            return hair;
+        }
+
+        /// <summary>The clothes of a hero list the bones of the hero's hair, with no weight on them (HumanBaseTests looks). A body that borrows them has other hair: they fall to the bone under it.</summary>
+        private Transform Lent(HeroModel owner, Transform source)
+        {
+            if (owner == Hero || source == null || !source.name.StartsWith(HeroHair, System.StringComparison.Ordinal)) return null;
+            for (var up = source.parent; up != null; up = up.parent)
+                if (_bones.TryGetValue(up.name, out var own)) return own;
+            return null;
+        }
+
+        private const string HeroHair = "Cabelo";
+
+        /// <summary>A bone only this garment has (the columns of a skirt), hung on the skeleton as it hangs in the garment's file.</summary>
+        private Transform Graft(Transform source)
+        {
+            if (source == null) return null;
+            if (_bones.TryGetValue(source.name, out var own)) return own;
+            if (PetalSkirt.PrefixOf(source.name) == null && !source.name.StartsWith(OtherHair, System.StringComparison.Ordinal)) return null;
+            var parent = Graft(source.parent);
+            if (parent == null) return null;
+            var bone = new GameObject(source.name) { layer = _body.gameObject.layer }.transform;
+            bone.SetParent(parent, false);
+            bone.localPosition = source.localPosition;
+            bone.localRotation = source.localRotation;
+            bone.localScale = source.localScale;
+            return _bones[source.name] = bone;
+        }
+
+        private readonly Dictionary<string, PetalSkirt> _skirts = new Dictionary<string, PetalSkirt>();
+
+        /// <summary>The skirt in motion that is worn now, or the last one hung; null before any with columns of its own.</summary>
+        internal PetalSkirt Skirt
+        {
+            get
+            {
+                PetalSkirt last = null;
+                foreach (var skirt in _skirts.Values)
+                {
+                    if (skirt.Worn) return skirt;
+                    last = skirt;
+                }
+
+                return last;
+            }
+        }
+
+        /// <summary>The open coat in motion while it is worn, or null.</summary>
+        internal PetalSkirt OpenCoat
+        {
+            get
+            {
+                foreach (var skirt in _skirts.Values)
+                    if (skirt.IsCoat && skirt.Worn) return skirt;
+                return null;
+            }
+        }
+
+        /// <summary>What is drawn on the legs now; the bare body without trousers.</summary>
+        internal SkinnedMeshRenderer LegsShown
+        {
+            get
+            {
+                foreach (var piece in _pieces.Values)
+                    if (piece.Data.lugar == KayaBody.PlaceOf(ArmorSlot.Legs) && piece.Skin.enabled) return piece.Skin;
+                return _body;
+            }
         }
 
         internal void Dress(Transform model, KayaBody.RigData data)
@@ -548,48 +777,185 @@ namespace Zeldexile.Characters
                 foreach (var s in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                     if (s.name == piece.malha) skin = s;
                 if (skin == null) continue;
-                _pieces[piece.id] = new Worn { Data = piece, Skin = skin, On = !piece.guardada || IsBody(piece) };
+                var far = new List<SkinnedMeshRenderer>();
+                foreach (var s in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (s.name.StartsWith(piece.malha + Level, System.StringComparison.Ordinal)) far.Add(s);
+                far.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+                _pieces[piece.id] = new Worn { Data = piece, Skin = skin, Far = far.ToArray(), On = !piece.guardada || IsBody(piece) };
                 if (piece.lugar == "corpo") _body = skin;
             }
 
-            if (_body != null && _body.sharedMesh != null && _body.sharedMesh.isReadable)
+            if (_body != null)
+                foreach (var piece in _pieces.Values)
+                    if (piece.Skin == _body)
+                    {
+                        Cut(_body);
+                        foreach (var skin in piece.Far) Cut(skin);
+                    }
+
+            FindShapes();
+            Refresh();
+
+            void Cut(SkinnedMeshRenderer skin)
+            {
+                if (skin.sharedMesh == null || !skin.sharedMesh.isReadable) return;
+                var hide = new Hide(skin, data.recuo_max);
+                if (!hide.Sinks) Debug.LogError(Hero.Name + ": o corpo veio sem o recuo da pele (terceiro UV); ela pode atravessar a roupa.");
+                _hides.Add(hide);
+            }
+        }
+
+        /// <summary>What the name of a mesh ends with at each level of distance: "_lod1" is the first after the whole one.</summary>
+        internal const string Level = "_lod";
+
+        /// <summary>The skin of the body, of which only what the clothes leave bare is drawn.</summary>
+        private sealed class Hide
+        {
+            private readonly Mesh _mesh;
+            private readonly int[][] _triangles;
+            private readonly byte[][] _zones;
+            private readonly Vector2[] _uv, _sink;
+            private readonly Vector3[] _skin, _out;
+            private readonly float _scale;
+            private readonly List<int> _kept = new List<int>();
+            private Vector3[] _drawn;
+
+            internal bool Sinks => _sink != null;
+
+            internal Hide(SkinnedMeshRenderer skin, float most)
             {
                 // Its own copy: the triangles drawn change with what he wears.
-                var source = _body.sharedMesh;
-                _bodyMesh = Instantiate(source);
-                _bodyMesh.name = source.name + " (vestido)";
-                _body.sharedMesh = _bodyMesh;
+                var source = skin.sharedMesh;
+                _mesh = Instantiate(source);
+                _mesh.name = source.name + " (vestido)";
+                skin.sharedMesh = _mesh;
                 var zone = source.uv2;
-                _bodyUv = source.uv;
+                _uv = source.uv;
                 var sink = new List<Vector2>();
                 source.GetUVs(2, sink);
-                if (sink.Count == source.vertexCount && data.recuo_max > 0f)
+                if (sink.Count == source.vertexCount && most > 0f)
                 {
                     _sink = sink.ToArray();
                     _skin = source.vertices;
-                    _skinOut = source.normals;
+                    _out = source.normals;
                     var size = source.bounds.size;
                     // The importer may keep the file's centimetres in the mesh and a scale on the bones.
-                    _sinkScale = data.recuo_max * (Mathf.Max(size.x, Mathf.Max(size.y, size.z)) > 20f ? 100f : 1f);
+                    _scale = most * (Mathf.Max(size.x, Mathf.Max(size.y, size.z)) > 20f ? 100f : 1f);
                 }
-                else Debug.LogError(Hero.Name + ": o corpo veio sem o recuo da pele (terceiro UV); ela pode atravessar a roupa.");
 
-                _bodyTriangles = new int[source.subMeshCount][];
-                _triangleZones = new byte[source.subMeshCount][];
+                _triangles = new int[source.subMeshCount][];
+                _zones = new byte[source.subMeshCount][];
                 for (var s = 0; s < source.subMeshCount; s++)
                 {
                     var tris = source.GetTriangles(s);
-                    _bodyTriangles[s] = tris;
+                    _triangles[s] = tris;
                     // Three zones a triangle: it goes only when all its corners are covered.
                     var zones = new byte[tris.Length];
                     for (var i = 0; i < tris.Length; i++)
                         zones[i] = zone != null && zone.Length > tris[i] ? (byte)Mathf.Clamp((int)(zone[tris[i]].x * 256f), 0, 255) : (byte)255;
-                    _triangleZones[s] = zones;
+                    _zones[s] = zones;
                 }
             }
 
-            FindShapes();
+            /// <summary>Leaves out what is under these zones and these masks. Returns how many triangles that is.</summary>
+            internal int Cover(bool[] hidden, List<KayaBody.Piece> masks)
+            {
+                var under = new bool[_uv.Length];
+                foreach (var piece in masks) UnderMask(piece, under);
+                var gone = 0;
+                for (var s = 0; s < _triangles.Length; s++)
+                {
+                    var tris = _triangles[s];
+                    var zones = _zones[s];
+                    _kept.Clear();
+                    for (var i = 0; i + 2 < tris.Length; i += 3)
+                    {
+                        if ((hidden[zones[i]] || under[tris[i]]) && (hidden[zones[i + 1]] || under[tris[i + 1]]) && (hidden[zones[i + 2]] || under[tris[i + 2]]))
+                        {
+                            gone++;
+                            continue;
+                        }
+
+                        _kept.Add(tris[i]);
+                        _kept.Add(tris[i + 1]);
+                        _kept.Add(tris[i + 2]);
+                    }
+
+                    _mesh.SetTriangles(_kept, s, false);
+                }
+
+                return gone;
+            }
+
+            /// <summary>Marks the vertices of the body that lie in a lit cell of the piece's mask.</summary>
+            private void UnderMask(KayaBody.Piece piece, bool[] under)
+            {
+                if (string.IsNullOrEmpty(piece.mascara)) return;
+                var bits = piece.Mask();
+                var side = piece.mascara_lado;
+                for (var v = 0; v < under.Length; v++)
+                {
+                    var x = Mathf.Clamp((int)(_uv[v].x * side), 0, side - 1);
+                    var y = Mathf.Clamp((int)(_uv[v].y * side), 0, side - 1);
+                    var cell = y * side + x;
+                    if ((bits[cell >> 3] >> (cell & 7) & 1) != 0) under[v] = true;
+                }
+            }
+
+            /// <summary>Draws the skin in under the pieces he wears, each vertex by the most any of them asks.</summary>
+            internal void Sink(float x, float y)
+            {
+                if (_sink == null) return;
+                if (_drawn == null) _drawn = new Vector3[_skin.Length];
+                for (var i = 0; i < _drawn.Length; i++)
+                    _drawn[i] = _skin[i] - _out[i] * (Mathf.Max(_sink[i].x * x, _sink[i].y * y) * _scale);
+                _mesh.SetVertices(_drawn);
+            }
+
+            internal void Drop() => Destroy(_mesh);
+        }
+
+        /// <summary>The meshes of a piece at each level of distance, the whole one first. What was made for a hero has only that one.</summary>
+        internal IEnumerable<SkinnedMeshRenderer> Levels(string id)
+        {
+            if (!_pieces.TryGetValue(id, out var piece)) yield break;
+            yield return piece.Skin;
+            foreach (var skin in piece.Far) yield return skin;
+        }
+
+        /// <summary>Other meshes take the place of a piece from now on, on the same bones: a person's own head instead of the bare one.</summary>
+        internal void Lend(string id, SkinnedMeshRenderer[] levels)
+        {
+            if (!_pieces.TryGetValue(id, out var piece) || levels.Length == 0) return;
+            piece.Skin = levels[0];
+            piece.Far = new SkinnedMeshRenderer[levels.Length - 1];
+            System.Array.Copy(levels, 1, piece.Far, 0, piece.Far.Length);
             Refresh();
+        }
+
+        /// <summary>Which place a piece takes ("tronco", "cabelo"...), or null.</summary>
+        internal string PlaceOf(string id) => _pieces.TryGetValue(id, out var piece) ? piece.Data.lugar : null;
+
+        /// <summary>Degrees a piece pitches the foot: 0 in a flat sole.</summary>
+        internal float HeelOf(string id) => _pieces.TryGetValue(id, out var piece) ? piece.Data.salto : 0f;
+
+        /// <summary>The underclothes of a base are pieces of their own, and give way to what is worn over them.</summary>
+        internal const string UnderTop = "baixo_cima", UnderBottom = "baixo_baixo";
+
+        private bool IsUnder(Worn piece)
+        {
+            var top = piece.Data.lugar == UnderTop;
+            if (!top && piece.Data.lugar != UnderBottom) return false;
+            foreach (var other in _pieces.Values)
+            {
+                if (!other.On) continue;
+                if (other.Data.fecha == "tudo" || other.Data.inteiro) return true;
+                // An open coat closes nothing; Kaya's clothes do not say what they close, and all of them do.
+                if (top && other.Data.lugar == KayaBody.PlaceOf(ArmorSlot.Body) && (other.Data.fecha == "cima" || other.Data.casaco == 0f)) return true;
+                if (!top && other.Data.lugar == KayaBody.PlaceOf(ArmorSlot.Legs)) return true;
+            }
+
+            return false;
         }
 
         /// <summary>Puts a piece on, in the place of what is there, or takes it off. The body, the face and the eyes cannot be taken off.</summary>
@@ -609,32 +975,88 @@ namespace Zeldexile.Characters
 
         private static bool IsVersion(Worn piece) => !string.IsNullOrEmpty(piece.Data.versao_de);
 
+        /// <summary>How many garments a version asks for ("a+b" is two), or none while one of them is not worn.</summary>
+        private int Calls(Worn version)
+        {
+            var with = version.Garments ??= (version.Data.com ?? string.Empty).Split('+');
+            foreach (var id in with)
+                if (!IsWorn(id)) return 0;
+            return with.Length;
+        }
+
         /// <summary>Whether a piece is drawn: it is worn and nothing worn asks for another version of it, or it is that version.</summary>
         private bool IsShown(Worn piece)
         {
-            if (IsVersion(piece)) return IsWorn(piece.Data.versao_de) && IsWorn(piece.Data.com);
-            if (!piece.On) return false;
+            if (IsVersion(piece))
+            {
+                if (!IsWorn(piece.Data.versao_de) || Calls(piece) == 0) return false;
+                // Two worn garments may each have a version of it (the strap over a jumpsuit and over its coat): the last one is
+                // the outer, unless one was made for both together (the hair under a hat and inside a collar).
+                Worn outer = null;
+                var most = 1;
+                foreach (var other in _pieces.Values)
+                {
+                    if (!IsVersion(other) || other.Data.versao_de != piece.Data.versao_de) continue;
+                    var calls = Calls(other);
+                    if (calls < most) continue;
+                    most = calls;
+                    outer = other;
+                }
+
+                return outer == piece;
+            }
+
+            if (!piece.On || UnderSuit(piece) || IsUnder(piece)) return false;
             foreach (var other in _pieces.Values)
-                if (IsVersion(other) && other.Data.versao_de == piece.Data.id && IsWorn(other.Data.com)) return false;
+                if (IsVersion(other) && other.Data.versao_de == piece.Data.id && Calls(other) > 0) return false;
             return true;
+        }
+
+        /// <summary>A jumpsuit has a chest of its own: only the coat made to go over it is drawn there with it.</summary>
+        private bool UnderSuit(Worn piece)
+        {
+            if (piece.Data.lugar != KayaBody.PlaceOf(ArmorSlot.Body)) return false;
+            foreach (var other in _pieces.Values)
+                if (other.On && other.Data.inteiro) return other.Data.Source != piece.Data.Source;
+            return false;
+        }
+
+        /// <summary>Goes up each time what is drawn on the body changes.</summary>
+        internal int Dressing { get; private set; }
+
+        /// <summary>The meshes drawn now that give the body its girth: the skin and the clothes, not the face nor the hair.</summary>
+        internal IEnumerable<SkinnedMeshRenderer> Drawn
+        {
+            get
+            {
+                foreach (var piece in _pieces.Values)
+                    if (piece.Skin != null && piece.Skin.enabled && piece.Data.lugar is "corpo" or "tronco" or "pernas" or "maos" or "pes") yield return piece.Skin;
+            }
         }
 
         private void Refresh()
         {
+            Dressing++;
             var hidden = new bool[256];
             var cover = string.Empty;
-            var sole = 0f;
-            float shirt = 0f, trousers = 0f, sleeve = 0f, back = 0f, coat = 0f;
+            float sole = 0f, heel = 0f;
+            bool chest = false, hips = false;
+            float shirt = 0f, trousers = 0f, sleeve = 0f, back = 0f, coat = 0f, held = 0f;
             foreach (var piece in _pieces.Values)
             {
                 var shown = IsShown(piece);
                 piece.Skin.enabled = shown;
+                foreach (var skin in piece.Far) skin.enabled = shown;
+                if (shown) held = Mathf.Max(held, piece.Data.prende);
                 // The zones, the mask and the measures of how far skin draws in speak of clothes over the body's skin.
                 if (!shown || IsFace(piece.Data)) continue;
+                chest |= piece.Data.fecha == "cima" || piece.Data.fecha == "tudo";
+                hips |= piece.Data.fecha == "baixo" || piece.Data.fecha == "tudo";
                 sleeve = Mathf.Max(sleeve, piece.Data.braco);
                 if (piece.Data.costas != 0f) back = piece.Data.costas;
                 coat = Mathf.Max(coat, piece.Data.casaco);
                 sole = Mathf.Max(sole, piece.Data.sola);
+                heel = Mathf.Max(heel, piece.Data.salto);
                 if (piece.Data.recuo == 1) shirt = 1f;
                 if (piece.Data.recuo == 2) trousers = 1f;
                 if (piece.Data.cobre == null || piece.Data.cobre.Length == 0 && string.IsNullOrEmpty(piece.Data.mascara)) continue;
@@ -647,40 +1069,29 @@ namespace Zeldexile.Characters
             }
 
             // Sandals, a hat or a strap change nothing under them: the body is only written again when its cover changed.
-            if (_bodyMesh != null) Sink(shirt, trousers);
-            if (_bodyMesh != null && cover != _covered)
+            if (_sunk.x != shirt || _sunk.y != trousers)
             {
-                _covered = cover;
-                var under = new bool[_bodyUv.Length];
-                foreach (var piece in _pieces.Values)
-                    if (piece.Skin.enabled && !IsFace(piece.Data)) UnderMask(piece.Data, under);
-                HiddenTriangles = 0;
-                var kept = _kept;
-                for (var s = 0; s < _bodyTriangles.Length; s++)
-                {
-                    var tris = _bodyTriangles[s];
-                    var zones = _triangleZones[s];
-                    kept.Clear();
-                    for (var i = 0; i + 2 < tris.Length; i += 3)
-                    {
-                        if ((hidden[zones[i]] || under[tris[i]]) && (hidden[zones[i + 1]] || under[tris[i + 1]]) && (hidden[zones[i + 2]] || under[tris[i + 2]]))
-                        {
-                            HiddenTriangles++;
-                            continue;
-                        }
-
-                        kept.Add(tris[i]);
-                        kept.Add(tris[i + 1]);
-                        kept.Add(tris[i + 2]);
-                    }
-
-                    _bodyMesh.SetTriangles(kept, s, false);
-                }
+                _sunk = new Vector2(shirt, trousers);
+                foreach (var hide in _hides) hide.Sink(shirt, trousers);
             }
 
+            if (_hides.Count > 0 && cover != _covered)
+            {
+                _covered = cover;
+                var masks = new List<KayaBody.Piece>();
+                foreach (var piece in _pieces.Values)
+                    if (piece.Skin.enabled && !IsFace(piece.Data)) masks.Add(piece.Data);
+                HiddenTriangles = 0;
+                foreach (var hide in _hides) HiddenTriangles += hide.Cover(hidden, masks);
+            }
+
+            // The underclothes of a base are not painted on its skin.
+            if (Hero.Wardrobe == null) Bare(!chest && !hips ? null : Hero.Id + (chest && hips ? "_corpo_lisa_cor" : chest ? "_corpo_semcima_cor" : "_corpo_sembaixo_cor"));
             Sole = sole;
+            Heel = heel;
             BackBulk = back;
             CoatBulk = coat;
+            TailHeld = held;
             if (sleeve != SleeveBulk)
             {
                 SleeveBulk = sleeve;
@@ -694,35 +1105,24 @@ namespace Zeldexile.Characters
             }
         }
 
-        /// <summary>Marks the vertices of the body that lie in a lit cell of the piece's mask.</summary>
-        private void UnderMask(KayaBody.Piece piece, bool[] under)
-        {
-            if (string.IsNullOrEmpty(piece.mascara)) return;
-            var bits = piece.Mask();
-            var side = piece.mascara_lado;
-            for (var v = 0; v < under.Length; v++)
-            {
-                var x = Mathf.Clamp((int)(_bodyUv[v].x * side), 0, side - 1);
-                var y = Mathf.Clamp((int)(_bodyUv[v].y * side), 0, side - 1);
-                var cell = y * side + x;
-                if ((bits[cell >> 3] >> (cell & 7) & 1) != 0) under[v] = true;
-            }
-        }
+        private string _bare;
 
-        /// <summary>Draws the skin in under the pieces he wears, each vertex by the most any of them asks.</summary>
-        private void Sink(float x, float y)
+        /// <summary>Paints the body without the underclothes that the clothes cover, or with all of them again (null).</summary>
+        private void Bare(string texture)
         {
-            if (_sink == null || _sunk.x == x && _sunk.y == y) return;
-            _sunk = new Vector2(x, y);
-            if (_drawn == null) _drawn = new Vector3[_skin.Length];
-            for (var i = 0; i < _drawn.Length; i++)
-                _drawn[i] = _skin[i] - _skinOut[i] * (Mathf.Max(_sink[i].x * x, _sink[i].y * y) * _sinkScale);
-            _bodyMesh.SetVertices(_drawn);
+            if (_body == null || texture == _bare) return;
+            var materials = _body.sharedMaterials;
+            var worn = KayaBody.SkinOf(Hero, _bare ?? Hero.Id + "_corpo_cor");
+            var wanted = KayaBody.SkinOf(Hero, texture ?? Hero.Id + "_corpo_cor");
+            for (var i = 0; i < materials.Length; i++)
+                if (materials[i] == worn) materials[i] = wanted;
+            _body.sharedMaterials = materials;
+            _bare = texture;
         }
 
         private void OnDestroy()
         {
-            if (_bodyMesh != null) Destroy(_bodyMesh);
+            foreach (var hide in _hides) hide.Drop();
         }
     }
 }

@@ -3,7 +3,7 @@
 
 #include "Foliage.cginc"
 #define ZX_FOLIAGE_SURFACE
-#ifdef ZX_STONES
+#if defined(ZX_STONES) || defined(ZX_HEWN)
 // Loose blocks near the eye wear the broken rock of the cliffs they fell from.
 #define ZX_MATTER
 #endif
@@ -31,6 +31,18 @@ void FoliageFinal(Input IN, SurfaceOutput o, inout fixed4 color)
 sampler2D _LeafTex;
 sampler2D _HeartTex;
 sampler2D _BarkTex;
+// The modelled trees (Tools/Arvores/modelos). Their sprays carry colour, half = the mean of the crown. Timber: the bark of each
+// model, colour the same way and A = how open it is; relief = where its surface looks, in the axes of the tree.
+sampler2D _TimberTone;
+sampler2D _TimberRelief;
+half _Modelled;
+#endif
+
+#ifdef ZX_HEWN
+// Painted by Tools/Pedras. Tone: R = light and dark of the stone (0.5 neutral), G = moss, B = how open it is (0 in a cleft).
+// Relief: where the modelled surface looks, in the axes of the stone.
+sampler2D _HewnTone;
+sampler2D _HewnRelief;
 #endif
 
 // The pattern follows the tree, even when wind bends its crown. The part code is
@@ -39,8 +51,13 @@ void FoliageVert(inout appdata_full v, out Input o)
 {
     UNITY_INITIALIZE_OUTPUT(Input, o);
     float3 root = ZxFoliageRoot();
+#ifdef ZX_HEWN
+    float2 mark = float2(0.0, -4.0);
+    o.paint = v.texcoord;
+#else
     float2 mark = v.texcoord.xy;
     v.vertex.xyz = ZxFruitVertex(v.vertex.xyz, mark, v.texcoord1.xyz, root);
+#endif
 #ifdef ZX_TREE_TEXTURES
 #if defined(UNITY_PASS_SHADOWCASTER)
     if (!any(unity_LightShadowBias))
@@ -51,6 +68,7 @@ void FoliageVert(inout appdata_full v, out Input o)
     o.foliage = float4(v.vertex.xyz, mark.y);
     float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
     float3 wind = ZxFoliageWind(root, world, v.color.a);
+    float breeze = ZxWindAt(root.xz);
     if (_WindStrength > 0.0)
     {
 #ifdef ZX_TREE_TEXTURES
@@ -64,7 +82,7 @@ void FoliageVert(inout appdata_full v, out Input o)
     {
         // The base of a spray moves with its branch. Its tips yield to gusts.
         float phase = dot(world.xz, float2(2.7, 3.5)) + world.y * 2.0;
-        float wag = sin(_Time.y * 4.6 + phase) * _ZxWind.z * mark.x * _WindStrength;
+        float wag = sin(_Time.y * 4.6 + phase) * breeze * mark.x * _WindStrength;
         wind += float3(_ZxWind.x, 0.68, _ZxWind.y) * wag * 0.045;
     }
 #ifdef ZX_TREE_TEXTURES
@@ -73,7 +91,7 @@ void FoliageVert(inout appdata_full v, out Input o)
     {
         // Each tuft has its own beat; its free end travels further than its stem.
         float beat = _Time.y * 3.1 + v.texcoord2.w * 40.0 + dot(root.xz, float2(0.7, 1.3));
-        float stir = (sin(beat) + 0.4 * sin(beat * 2.3 + 1.0)) * (0.35 + _ZxWind.z) * v.texcoord2.z * _WindStrength;
+        float stir = (sin(beat) + 0.4 * sin(beat * 2.3 + 1.0)) * (0.35 + breeze) * v.texcoord2.z * _WindStrength;
         // Far away the flutter is smaller than a pixel: there it would only make the crown sparkle.
         stir *= 1.0 - 0.85 * smoothstep(18.0, 70.0, distance(world, _WorldSpaceCameraPos));
         wind += float3(_ZxWind.x, 0.55, _ZxWind.y) * stir * 0.032;
@@ -81,7 +99,7 @@ void FoliageVert(inout appdata_full v, out Input o)
     else if (mark.y > 0.5)
     {
         // Fruit hangs from its stem: whole, it swings slower than the leaves around it.
-        float swing = sin(_Time.y * 2.2 + mark.x * 60.0 + root.x) * (0.3 + _ZxWind.z) * _WindStrength;
+        float swing = sin(_Time.y * 2.2 + mark.x * 60.0 + root.x) * (0.3 + breeze) * _WindStrength;
         wind += float3(_ZxWind.x, 0.1, _ZxWind.y) * swing * 0.016;
     }
 #if defined(UNITY_PASS_SHADOWCASTER)
@@ -95,7 +113,8 @@ void FoliageVert(inout appdata_full v, out Input o)
     v.vertex.xyz += mul((float3x3)unity_WorldToObject, wind);
     float3 tint = ZxFoliageTint(root);
     // Keep orange fruit and warm bark distinct from the temperature of the grove.
-    v.color.rgb *= lerp(tint, 1.0, mark.y < -2.5 || mark.y > 0.5 ? 0.75 : 0.0);
+    // So do the trees in flower (TEXCOORD1.w = 2): pink stays pink in a cold grove and in a warm one.
+    v.color.rgb *= lerp(tint, 1.0, mark.y < -2.5 || mark.y > 0.5 ? 0.75 : v.texcoord1.w > 1.5 ? 0.82 : 0.0);
     v.color.a = mark.x;
     o.color = v.color;
 }
@@ -206,6 +225,80 @@ void ZxWeatheredBlock(Input IN, float pixel, inout SurfaceOutput o)
     o.Alpha = 0.22;
 }
 
+#ifdef ZX_HEWN
+// A modelled stone: its cracks and worn edges come from the painting, its colour from the limestone of the valley,
+// so it belongs with the cliffs and the other boulders. The grain of the cliffs shows only near the eye.
+void ZxHewnStone(Input IN, inout SurfaceOutput o)
+{
+    float3 w = IN.worldPos;
+    float3 n = normalize(IN.worldNormal);
+    float3 paint = tex2D(_HewnTone, IN.paint.xy).rgb;
+    float3 bent = normalize(mul((float3x3)unity_ObjectToWorld, tex2D(_HewnRelief, IN.paint.xy).xyz * 2.0 - 1.0));
+    float away = distance(w, _WorldSpaceCameraPos);
+    // Far off it settles into the quieter tone of the other boulders.
+    float far = smoothstep(35.0, 120.0, away);
+    bent = normalize(lerp(bent, n, far * 0.45));
+    paint.r = lerp(paint.r, 0.5, far * 0.45);
+    zxLean = bent - n;
+    zxCleft = paint.b;
+    float up = saturate(bent.y);
+    float3 root = ZxFoliageRoot();
+    float own = ZxHash(floor(root.xz * 0.7) + 3.1);
+    float broad = ZxNoise(float2(w.x + w.z * 0.6, w.y * 1.6 - w.z * 0.3) * 0.42 + own * 9.0);
+    float fine = ZxNoise(float2(w.x - w.z * 0.7, w.y + w.z * 0.5) * 2.3);
+
+    float light = dot(o.Albedo, float3(0.32, 0.55, 0.13)) * 2.1;
+    float3 stone = lerp(float3(0.56, 0.57, 0.59), float3(0.75, 0.71, 0.64), own) * light;
+    stone *= lerp(float3(0.88, 0.91, 0.97), float3(1.10, 1.04, 0.95), smoothstep(0.28, 0.66, broad));
+    stone *= lerp(0.94, 0.78, far);
+    stone *= (0.42 + 1.16 * paint.r) * lerp(0.66, 1.0, paint.b);
+    float3 bite = 1.0;
+    float high = fine;
+    float handy = 1.0 - smoothstep(34.0, 70.0, away);
+    zxCornered = 1.0 - smoothstep(30.0, 44.0, away);
+    UNITY_BRANCH
+    if (handy > 0.0)
+    {
+        ZxSkin skin = ZxFaint(ZxSkinAround(w + own * 5.0, n, ZX_ROCK, 2.7), handy * 0.6);
+        bite = skin.tint * lerp(1.0, skin.cleft, 0.4);
+        zxLean += skin.lean * 0.7;
+        zxCleft *= skin.cleft;
+        high = lerp(high, skin.high, 0.5 * handy);
+    }
+
+    // The moss of the painting, and a little that settles by itself on shelves and at the damp foot.
+    float damp = 1.0 - smoothstep(0.05, 1.1, w.y - root.y);
+    float settled = smoothstep(0.80, 0.98, up * 0.52 + broad * 0.34 + fine * 0.18 + damp * 0.10 + own * 0.10 - paint.b * 0.06);
+    // Near the eye it is made of little cushions, thinning out where the patch ends; far away only the patch is left.
+    float tuft = 0.5, spread = paint.g;
+    float pixel = max(length(ddx(w)), length(ddy(w)));
+    float close = 1.0 - smoothstep(0.008, 0.035, pixel);
+    UNITY_BRANCH
+    if (close > 0.0)
+    {
+        float3 q = w + own * 3.0;
+        float3 side = abs(n);
+        float2 flat = side.y > max(side.x, side.z) ? q.xz : side.x > side.z ? q.zy : q.xy;
+        float cushion = ZxNoise(mul(float2x2(0.80, 0.60, -0.60, 0.80), flat) * 9.0) * 0.36 + ZxNoise(mul(float2x2(0.28, 0.96, -0.96, 0.28), flat) * 21.0 + 4.7) * 0.36
+            + ZxNoise(mul(float2x2(0.92, -0.39, 0.39, 0.92), flat) * 53.0 + 1.3) * 0.28;
+        tuft = lerp(0.5, saturate((cushion - 0.5) * 1.7 + 0.5), close);
+        spread = lerp(paint.g, tex2Dbias(_HewnTone, float4(IN.paint.xy, 0.0, 4.5)).g * 0.75 + paint.g * 0.25, close);
+    }
+    // Bites a hand wide or more break the outline of a patch, so none keeps the clean shape it was painted with.
+    float gnaw = ZxNoise(float2(w.x * 0.82 + w.z * 0.71 + own * 5.0, w.y * 0.93 - w.x * 0.42 + w.z * 0.35) * 4.6);
+    spread *= lerp(0.30, 1.12, smoothstep(0.22, 0.60, gnaw));
+    float moss = max(smoothstep(0.40, lerp(0.62, 0.50, close), spread * 0.92 + ((fine - 0.5) * 0.40 + (tuft - 0.5) * 0.85) * saturate(spread * 3.0)), settled * 0.8 * saturate(0.4 + tuft * 1.2));
+    float3 green = lerp(float3(0.27, 0.36, 0.19), float3(0.57, 0.62, 0.31), saturate(fine * 0.45 + paint.r * 0.4 + (high - 0.5) * 0.3 + (tuft - 0.5) * 1.3 + 0.08));
+    float wet = lerp(1.0, 0.68, _ZxWetness * (0.4 + 0.6 * up));
+    o.Albedo = lerp(stone * bite, green * light * wet * lerp(0.7, 1.0, paint.b) * lerp(1.0, bite, 0.35), moss * 0.80);
+    // It lies over the cracks instead of letting them show through.
+    zxLean = lerp(zxLean, bent - n + float3(0.0, (tuft - 0.5) * 0.7, 0.0), moss * 0.7);
+    o.Emission = o.Albedo * float3(0.06, 0.05, 0.035) * ZxAmbientFor(bent);
+    o.Specular *= 0.2;
+    o.Alpha = 0.22;
+}
+#endif
+
 #ifdef ZX_TREE_TEXTURES
 // The skin of a fruit, painted around it. d: direction from its middle (y toward the stem).
 void ZxFruitSkin(Input IN, inout SurfaceOutput o)
@@ -256,6 +349,41 @@ void ZxFruitSkin(Input IN, inout SurfaceOutput o)
     o.Emission = base * saturate(_ZxSunDir.y * 4.0) * o.Gloss * (0.09 + 0.14 * back * back);
 }
 
+// Trunk and limbs of a modelled tree: its own bark, with the grain of the painted one laid over it at arm's length.
+void ZxModelledTimber(Input IN, inout SurfaceOutput o, float2 dx, float2 dy, float3 fx, float3 fy)
+{
+    ToonSurf(IN, o);
+    float3 p = IN.foliage.xyz;
+    float3 n = normalize(IN.worldNormal);
+    half4 paint = tex2Dgrad(_TimberTone, IN.paint.xy, dx, dy);
+    float3 bent = tex2Dgrad(_TimberRelief, IN.paint.xy, dx, dy).xyz * 2.0 - 1.0;
+    bent.x *= IN.paint.z;
+    bent = normalize(mul((float3x3)unity_ObjectToWorld, bent));
+    float away = distance(IN.worldPos, _WorldSpaceCameraPos);
+    float handy = 1.0 - smoothstep(5.0, 16.0, away);
+    float3 bark = o.Albedo * lerp(1.0, paint.rgb * 2.0, 0.85);
+    // Object axes choose the side, so the grain does not jump as the tree turns on its spot.
+    float3 side = abs(cross(fx, fy));
+    bool across = side.x > side.z;
+    float2 lay = float2(0.95, 0.50);
+    half4 grain = tex2Dgrad(_BarkTex, (across ? p.zy : p.xy) * lay, (across ? fx.zy : fx.xy) * lay, (across ? fy.zy : fy.xy) * lay);
+    bark *= lerp(1.0, lerp(float3(0.92,0.97,1.04), float3(1.08,1.01,0.95), grain.b) * (0.56 + grain.r * 0.88) + grain.g * 0.22, handy * 0.8);
+    bark *= lerp(0.62, 1.0, paint.a);
+    float3 lean = bent - n;
+    bark *= 1.0 + 0.55 * clamp(dot(lean, float3(0.36,0.80,0.48)), -0.6, 0.6);
+#if !defined(UNITY_PASS_FORWARDADD)
+    zxTurn = clamp(dot(lean, _WorldSpaceLightPos0.xyz), -0.6, 0.6) * 0.8;
+#endif
+    float damp = 1.0 - smoothstep(0.1, 2.2, p.y);
+    float north = saturate(dot(n, float3(0.35,0.35,0.87)));
+    float moss = smoothstep(0.66, 0.84, ZxNoise(p.xz * 2.1 + p.y * float2(1.3,0.7)) * 0.55 + damp * 0.30 + north * 0.20 + dot(paint.rgb, 0.05));
+    float light = dot(paint.rgb, 0.6667);
+    bark = lerp(bark, float3(0.20,0.33,0.11) * (0.35 + 0.65 * light) * (0.8 + grain.b * 0.4), moss * 0.62);
+    o.Albedo = bark * lerp(float3(0.56,0.62,0.58), 1.0, smoothstep(-0.1, 0.75, p.y));
+    o.Specular *= 0.12;
+    o.Alpha = 0.6;
+}
+
 // Leaf tufts and bark of the near trees. Returns false for the parts without a texture (the dark core, fruit).
 bool ZxTreePaint(Input IN, inout SurfaceOutput o)
 {
@@ -266,6 +394,15 @@ bool ZxTreePaint(Input IN, inout SurfaceOutput o)
     float3 place = IN.foliage.xyz * IN.paint.x;
     float3 px = ddx(place), py = ddy(place);
     float2 dx = ddx(uv), dy = ddy(uv);
+    float3 fx = ddx(IN.foliage.xyz), fy = ddy(IN.foliage.xyz);
+    UNITY_BRANCH
+    if (kind < -2.5)
+    {
+#if !defined(UNITY_PASS_SHADOWCASTER)
+        ZxModelledTimber(IN, o, dx, dy, fx, fy);
+#endif
+        return true;
+    }
     UNITY_BRANCH
     if (kind < -1.5)
     {
@@ -295,7 +432,8 @@ bool ZxTreePaint(Input IN, inout SurfaceOutput o)
             float3 toEye = _WorldSpaceCameraPos - IN.worldPos;
             float away = length(toEye);
             // Half-covered leaves look dotted up close, so there the change is quick.
-            cover *= saturate((abs(dot(plane_, toEye / max(away, 0.001))) - 0.09 - t.b * 0.20) / lerp(0.02, 0.17, smoothstep(2.0, 9.0, away)));
+            // Kind 3 and up lies on the ground: dead leaves are meant to be seen from the side.
+            cover *= kind > 3.0 ? 1.0 : saturate((abs(dot(plane_, toEye / max(away, 0.001))) - 0.09 - t.b * 0.20) / lerp(0.02, 0.17, smoothstep(2.0, 9.0, away)));
         }
 #if !defined(UNITY_PASS_SHADOWCASTER)
         if (_ZxCoverage > 0.5)
@@ -308,6 +446,14 @@ bool ZxTreePaint(Input IN, inout SurfaceOutput o)
         clip(cover - 0.5);
 #if !defined(UNITY_PASS_SHADOWCASTER)
         ToonSurf(IN, o);
+        float3 dye = 1.0;
+        if (_Modelled > 0.5)
+        {
+            // Light and dark of the photographed spray go through the same masses as the painted ones; its colour stays.
+            float tone = dot(t.rgb, 0.3333);
+            dye = lerp(1.0, clamp(t.rgb / max(tone, 0.05), 0.4, 1.8), 0.85);
+            t.rgb = half3(tone, saturate((tone - 0.58) * 1.6), saturate(0.5 + (tone - 0.5) * 0.9));
+        }
         float exposure = IN.color.a;
         float roll = frac(kind);
         // A crown is painted like the rest of the valley: a few flat masses, sunlit, plain and deep, whose edges run along
@@ -318,10 +464,15 @@ bool ZxTreePaint(Input IN, inout SurfaceOutput o)
         float sunlit = smoothstep(0.55, 0.65, light), deep = 1.0 - smoothstep(0.25, 0.37, light);
         float3 hue = lerp(float3(0.95,0.99,0.95), float3(1.10,1.03,0.80), sunlit);
         hue = lerp(hue, float3(0.62,0.79,0.88), deep);
+        // Flowers (kind 2 and up) are not leaves: the sun does not yellow them and their shade keeps the hue.
+        float petals = step(1.995, kind);
+        o.Albedo *= dye;
+        float3 bloom = lerp(float3(0.96,0.95,0.97), float3(1.07,1.02,0.96), sunlit);
+        hue = lerp(hue, lerp(bloom, _Modelled > 0.5 ? float3(0.82,0.66,0.78) : float3(0.70,0.66,0.84), deep), petals);
         hue *= lerp(float3(0.97,1.0,1.02), float3(1.04,1.0,0.94), t.b * 0.6 + roll * 0.4);
         float tone = lerp(0.24 + t.r * 1.62, 0.97, 0.18 + 0.52 * calm);
-        o.Albedo = o.Albedo * hue * tone + o.Albedo * float3(0.60,0.52,0.26) * t.g * (0.25 + 0.75 * sunlit) * (1.0 - 0.6 * calm);
-        o.Albedo = lerp(dot(o.Albedo, float3(0.30,0.59,0.11)), o.Albedo, 0.84) * 0.94;
+        o.Albedo = o.Albedo * hue * tone + o.Albedo * lerp(float3(0.60,0.52,0.26), float3(0.46,0.42,0.44), petals) * t.g * (0.25 + 0.75 * sunlit) * (1.0 - 0.6 * calm);
+        o.Albedo = lerp(dot(o.Albedo, float3(0.30,0.59,0.11)), o.Albedo, lerp(0.84, 0.97, petals)) * 0.94;
         zxTurn = turn * 0.85;
         float back = saturate(dot(normalize(IN.worldPos - _WorldSpaceCameraPos), _ZxSunDir.xyz));
         float sun = saturate(_ZxSunDir.y * 4.0) * o.Gloss;
@@ -363,6 +514,10 @@ void FoliageSurf(Input IN, inout SurfaceOutput o)
     if (ZxTreePaint(IN, o)) return;
 #endif
     ToonSurf(IN, o);
+#ifdef ZX_HEWN
+    ZxHewnStone(IN, o);
+    return;
+#endif
     float id = IN.foliage.w;
     if (abs(id) < 0.5) return;
     if (id < -3.5)

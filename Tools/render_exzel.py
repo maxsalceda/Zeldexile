@@ -24,40 +24,42 @@ with wave.open(str(out/'exzel.wav'),'wb') as f:
     f.setparams((1,2,48000,0,'NONE',''))
     f.writeframes((sound*32000).astype('<i2').tobytes())
 
-W,H = 1600,900
-bg = Image.open(root/'Art/Exzel/Vale.png').convert('RGB').resize((W,H))
-logo = Image.open(next(root.glob('Logotipo EXZEL*.png'))).convert('RGBA').resize((900,450),Image.Resampling.LANCZOS)
-y,x = np.mgrid[-225:225,-450:450].astype('f')
+# Pixels for each unit of the 1600 x 900 the scene is composed in: the logo is 1774 wide, so 2 shows all of it on a 4K screen.
+K = 2
+W,H = 1600*K,900*K
+bg = Image.open(root/'Art/Exzel/Vale.png').convert('RGB').resize((W,H),Image.Resampling.LANCZOS)
+logo = Image.open(next(root.glob('Logotipo EXZEL*.png'))).convert('RGBA').resize((900*K,450*K),Image.Resampling.LANCZOS)
+y,x = np.mgrid[-225*K:225*K,-450*K:450*K].astype('f')/K
 r = np.hypot(x,y)
 angle = np.abs(np.arctan2(x,-y))
 a = np.array(logo)[:,:,3].astype('f')
 cyan = np.array(logo)[:,:,2].astype('f') > np.array(logo)[:,:,0].astype('f')+20
-shadow = logo.getchannel('A').filter(ImageFilter.GaussianBlur(13))
+shadow = logo.getchannel('A').filter(ImageFilter.GaussianBlur(13*K))
 def smooth(v):
     z = np.clip(v,0,1)
     return z*z*(3-2*z)
 def mask(v):
     return Image.fromarray(np.clip(v,0,255).astype('uint8'))
-proc = subprocess.Popen([get_ffmpeg_exe(),'-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','1600x900','-r','30','-i','-','-i',str(out/'exzel.wav'),'-c:v','libx264','-profile:v','baseline','-vf','scale=out_color_matrix=bt709','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',str(assets/'StreamingAssets/Exzel.mp4')],stdin=subprocess.PIPE)
+proc = subprocess.Popen([get_ffmpeg_exe(),'-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r','30','-i','-','-i',str(out/'exzel.wav'),'-c:v','libx264','-profile:v','baseline','-vf','scale=out_color_matrix=bt709','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-crf','15','-pix_fmt','yuv420p','-c:a','aac','-movflags','+faststart',str(assets/'StreamingAssets/Exzel.mp4')],stdin=subprocess.PIPE)
 rng = np.random.default_rng(42)
 sparks = rng.uniform(size=(125,3))
 for i in range(fps*duration):
     s = i/fps
     rise = smooth((s-3)/2.3)
-    cy = round(443-151*rise)
+    cy = round((443-151*rise)*K)
     frame = Image.blend(Image.new('RGB',bg.size,(1,6,14)),bg,float(smooth((s-.8)/3.95)))
-    box = (350,cy-225,1250,cy+225)
+    box = (350*K,cy-225*K,1250*K,cy+225*K)
     layer = frame.crop(box)
     arc = (s-.3)*2.15
     reveal = np.where(cyan,smooth((arc-angle)*4),smooth((s-1.56)*1.55-r/530))
-    layer.paste((0,6,15),(0,9,900,459),shadow.point(lambda p:p*.86*smooth((s-1.55)/.9)))
+    layer.paste((0,6,15),(0,9*K,900*K,459*K),shadow.point(lambda p:p*.86*smooth((s-1.55)/.9)))
     layer.paste(logo,(0,0),mask(a*reveal))
     fx = Image.new('RGB',logo.size)
     ring = np.exp(-((r-198)/4)**2)*np.exp(-((angle-arc)/.38)**2)
     shine = np.exp(-((x+y*.38+560-(s-2.95)*830)/49)**2)
-    fx.paste((255,228,154),(0,0,900,450),mask(a*(shine*.82+np.maximum(0,1-abs(s-2.43)*3)*.5)))
-    fx.paste((104,255,255),(0,0,900,450),mask(ring*255))
-    frame.paste(ImageChops.add(layer,ImageChops.add(fx,fx.filter(ImageFilter.GaussianBlur(9)))),box)
+    fx.paste((255,228,154),(0,0,900*K,450*K),mask(a*(shine*.82+np.maximum(0,1-abs(s-2.43)*3)*.5)))
+    fx.paste((104,255,255),(0,0,900*K,450*K),mask(ring*255))
+    frame.paste(ImageChops.add(layer,ImageChops.add(fx,fx.filter(ImageFilter.GaussianBlur(9*K)))),box)
     glow = Image.new('RGB',(800,450))
     draw = ImageDraw.Draw(glow)
     for q,b,c in sparks:
@@ -71,7 +73,7 @@ for i in range(fps*duration):
     draw.ellipse((310,218,490,224),fill=(v,v,v*2//3))
     draw.ellipse((378,199,422,243),fill=(v,v,v))
     glow = ImageChops.add(glow,glow.filter(ImageFilter.GaussianBlur(12)))
-    frame = ImageChops.add(frame,glow.resize(bg.size))
+    frame = ImageChops.add(frame,glow.resize(bg.size,Image.Resampling.BICUBIC))
     proc.stdin.write(frame.tobytes())
 proc.stdin.close()
 assert proc.wait()==0

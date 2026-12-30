@@ -58,12 +58,14 @@ namespace Zeldexile.World.Underwater
             var watch = System.Diagnostics.Stopwatch.StartNew();
             _deep = new GameObject("Natureza do fundo").AddComponent<InstancedNature>();
             _deep.transform.SetParent(transform, false);
-            _basin = _world.Water.LakeSurface.GetComponentInChildren<Renderer>().bounds;
+            var sea = _world.Data.lake.sea;
+            _basin = sea ? _world.Water.LakeVolume.GetComponent<BoxCollider>().bounds : _world.Water.LakeSurface.GetComponentInChildren<Renderer>().bounds;
             var sites = LakeSites.For(_world.Data.id);
             foreach (var site in sites) Stand(site);
-            Sow(sites);
+            if (sea) SowSea();
+            else Sow(sites);
             _bubbles = Bubbles.Create("Nascentes", transform, 700);
-            Debug.Log($"Exzel: fundo do lago com {Count} plantas e pedras em {watch.ElapsedMilliseconds} ms.");
+            Debug.Log($"Exzel: fundo do {(sea ? "mar" : "lago")} com {Count} plantas e pedras em {watch.ElapsedMilliseconds} ms.");
             Show(false);
         }
 
@@ -234,6 +236,78 @@ namespace Zeldexile.World.Underwater
                     else if (pick < 0.012f) Put(sponge[(int)(R(22) * 2.99f)], u, v, 0f, turn, Vector3.one * Mathf.Lerp(0.9f, 1.8f, R(23)));
                 }
                 else if (pick < 0.055f) Put(sponge[(int)(R(22) * 2.99f)], u, v, 0f, turn, Vector3.one * Mathf.Lerp(0.9f, 2.4f, R(23)));
+            }
+        }
+
+        /// <summary>
+        /// The bed of the sea: bare sand with meadows of seagrass, reefs of boulders with sponges, thicker at the foot of the
+        /// rocky shores, and pebbles. Nothing in the surf, where the waves would take it.
+        /// </summary>
+        private void SowSea()
+        {
+            const float tile = 1.7f;
+            var field = _world.Field;
+            var data = _world.Data;
+            var seed = data.seed + 823;
+            Crop[] Several(string name, System.Func<int, Mesh> near, System.Func<int, Mesh> far, int count, float lod, float reach, float radius, float wind, bool shadows)
+            {
+                var all = new Crop[count];
+                for (var k = 0; k < count; k++) all[k] = Plant($"{name} {k}", near(k), far?.Invoke(k), lod, reach, radius, wind, shadows);
+                return all;
+            }
+            var grass = Several("capim-marinho", k => WaterPlants.Ribbons(k, false), k => WaterPlants.Ribbons(k, true), 2, 13f, 62f, 1.7f, -1f, false);
+            var sponge = Several("esponja", WaterPlants.Sponge, null, 3, 0f, 46f, 0.7f, 0f, false);
+            var boulders = Several("rocha do mar grande", k => NatureMeshes.Get($"rocha_grande_{k}"), k => NatureMeshes.Get($"rocha_grande_{k}_lod"), 3, 45f, 110f, 1.3f, 0f, true);
+            var rocks = Several("rocha do mar", k => NatureMeshes.Get($"rocha_{k}"), k => NatureMeshes.Get($"rocha_{k}_lod"), 3, 26f, 80f, 1.1f, 0f, true);
+            var pebbles = Several("seixo do mar", k => NatureMeshes.Get($"seixo_{k}"), null, 3, 0f, 34f, 0.8f, 0f, false);
+            var solids = new GameObject("Pedras do fundo").transform;
+            solids.SetParent(transform, false);
+
+            for (var j = 0; j * tile < data.sizeV; j++)
+            for (var i = 0; i * tile < data.sizeU; i++)
+            {
+                float R(int n) => RegionMath.Hash01(seed, i, j, n);
+                float u = (i + R(0)) * tile, v = (j + R(1)) * tile;
+                if (!field.Contains(u, v)) continue;
+                ref var sample = ref field.Nearest(u, v);
+                // Past this distance from the sand nobody dives.
+                if (sample.Water != WaterKind.Lake || sample.LakeDistance > -14f || sample.LakeDistance < -230f) continue;
+                var depth = -field.Height(u, v);
+                if (depth < 0.7f) continue;
+                var turn = Quaternion.Euler(0f, R(2) * 360f, 0f);
+                var rocky = sample.RockyShore;
+                var reef = RegionMath.SmoothStep(0.66f, 0.76f, 0.5f + 0.5f * RegionMath.Fbm(u * 0.034f, v * 0.034f + 60f, seed + 3, 3)) * RegionMath.SmoothStep(1.5f, 2.4f, depth);
+                var stone = 0.003f + 0.13f * reef + 0.10f * rocky * RegionMath.SmoothStep(-60f, -18f, sample.LakeDistance);
+                if (R(3) < stone && !(data.id == RegionIds.South && SouthSites.InTheLane(u, v, 3f)))
+                {
+                    var roll = R(5);
+                    var big = roll < 0.30f * Mathf.Max(reef, rocky);
+                    var some = big ? boulders : roll < 0.66f ? rocks : pebbles;
+                    var s = big ? Mathf.Lerp(0.9f, 2.7f, R(7) * R(7)) : roll < 0.66f ? Mathf.Lerp(0.5f, 1.35f, R(7)) : Mathf.Lerp(0.8f, 1.6f, R(7));
+                    // Under a swimmer, never through the surface of the shallows.
+                    s = Mathf.Min(s, 0.35f + depth * 0.62f);
+                    var tilt = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, _world.GroundNormal(u, v)), 0.6f) * turn * Quaternion.Euler(R(8) * 20f - 10f, 0f, R(9) * 20f - 10f);
+                    var k = (int)(R(6) * 2.99f);
+                    var sink = s * (big ? 0.30f : 0.16f);
+                    Put(some[k], u, v, sink, tilt, Vector3.one * s);
+                    if (big || roll < 0.66f && s > 0.8f) Solid(solids, some[k].Deep.Near, u, v, sink, tilt, s);
+                    if (roll < 0.66f) Bulk.Add(new Vector3(u, v, s * 1.05f));
+                    if (!big || depth < 2.2f) continue;
+                    for (var n = 0; n < 2; n++)
+                    {
+                        if (R(10 + n) > 0.6f) continue;
+                        var a = R(12 + n) * 6.283f;
+                        Put(sponge[(int)(R(14 + n) * 2.99f)], u + Mathf.Cos(a) * s * 0.95f, v + Mathf.Sin(a) * s * 0.85f, 0f, turn, Vector3.one * Mathf.Lerp(0.7f, 1.6f, R(16 + n)));
+                    }
+                    continue;
+                }
+
+                var meadow = SeaSurface.Meadow(u, v, depth, rocky, data.seed);
+                if (R(20) < 0.92f * meadow)
+                {
+                    var size = Mathf.Lerp(0.85f, 1.45f, R(4)) * Mathf.Clamp(depth * 0.36f, 0.55f, 1f);
+                    Put(grass[(int)(R(19) * 1.99f)], u, v, 0f, turn, new Vector3(size * 1.15f, size, size * 1.15f));
+                }
             }
         }
 

@@ -69,6 +69,8 @@ namespace Zeldexile.UI
 
         /// <summary>Somebody may come to choose: from here on the bodies are built.</summary>
         internal bool Wanted;
+        /// <summary>They are wanted and somebody is still being read or built.</summary>
+        internal bool Waited => Wanted && _actors.Exists(a => !a.Built && !a.Missing);
         /// <summary>How far up the picture the ground under the feet lies, 0 to 1.</summary>
         internal float Ground { get; private set; }
 

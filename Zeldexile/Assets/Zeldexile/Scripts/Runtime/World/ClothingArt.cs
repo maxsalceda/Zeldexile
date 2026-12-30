@@ -25,7 +25,7 @@ namespace Zeldexile.World
             else if (piece.Slot == ArmorSlot.Hands) Gloves(form, piece.Set, main, shade, trim);
             else if (piece.Slot == ArmorSlot.Feet) Boots(form, piece.Set, main, shade, trim);
             else Trousers(form, main, shade, trim);
-            return Meshes[key] = form.Build(piece.Set.PieceNames[(int)piece.Slot]);
+            return Meshes[key] = form.Build(piece.Set.NameOf(piece.Slot));
         }
 
         // Alpha below 0.3 keeps the gear shader on leather and cloth; above it, polished metal.
@@ -38,12 +38,7 @@ namespace Zeldexile.World
                 case "velha": return (C(176, 160, 132), C(122, 106, 88), C(98, 80, 66));
                 case "basico": return (C(72, 124, 84), C(44, 84, 66), C(222, 184, 112));
                 case "vaqueiro": return (C(168, 96, 50), C(112, 58, 34), C(234, 196, 132));
-                case "furtivo": return (C(60, 62, 92), C(38, 38, 62), C(126, 206, 200));
                 case "frio": return (C(224, 218, 206), C(150, 160, 180), C(196, 84, 60));
-                case "deserto": return (C(220, 178, 104), C(168, 116, 62), C(60, 144, 152));
-                case "fogo": return (C(150, 62, 48), C(92, 38, 42), C(250, 176, 70));
-                case "nado": return (C(60, 134, 176), C(36, 84, 128), C(214, 232, 226));
-                case "ancestral": return (C(92, 96, 122), C(58, 60, 84), C(96, 240, 240));
                 default: return (C(134, 126, 88), C(90, 82, 60), C(220, 130, 70));
             }
         }
@@ -320,9 +315,9 @@ namespace Zeldexile.World
         public override void Interact(Player.PlayerCharacter player)
         {
             if (Taken || Piece == null) return;
+            if (!player.GiveArmor(Piece, wear: player.HasPlaceFor(Piece))) return;
             Taken = true;
             enabled = false;
-            player.GiveArmor(Piece, wear: player.Worn(Piece.Slot) == null);
             var beam = GetComponentInChildren<LootBeam>();
             if (beam != null) Destroy(beam.gameObject);
             PickupFlight.Lift(transform, player, true, false);

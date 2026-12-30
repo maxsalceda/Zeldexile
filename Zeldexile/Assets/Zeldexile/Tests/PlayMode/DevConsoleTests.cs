@@ -124,7 +124,7 @@ namespace Zeldexile.Tests
                 foreach (var key in new[] { Key.M, Key.K, Key.I, Key.Tab, Key.Quote, Key.Backquote })
                 {
                     yield return Tap(key);
-                    Assert.That(input.MapPressed || input.MenuPressed || input.GearPressed || input.SkillsPressed, Is.False, key.ToString());
+                    Assert.That(input.MapPressed || input.MenuPressed || input.GearPressed || input.KeysPressed, Is.False, key.ToString());
                     Assert.That(Object.FindAnyObjectByType<DevMenu>().IsOpen, Is.False, key.ToString());
                 }
 

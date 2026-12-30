@@ -5,7 +5,9 @@ namespace Zeldexile.Domain.Regions
     public enum ValleySiteKind
     {
         TravellersRest, Market, Guardian, DawnCourt, FallenHead, WestRuin, KitchenGarden, Woodcutter, LostCart, Hives,
-        Lookout, Pier, Capybaras, RisingHand, Jaguar, Well, NorthStones, DroverCamp, Harvest, PassShrine, Owl, Lamp, Signpost, Square
+        Lookout, Pier, Capybaras, RisingHand, Jaguar, Well, NorthStones, DroverCamp, Harvest, PassShrine, Owl, Lamp, Signpost, Square, Encampment, Corral,
+        // Mata da Juçara (SouthSites).
+        GorgeRest, ForestKing, ShellMound, FishingRanch, BastiaoBoat, Shipwreck, IslandLookout, TideChapel, JungleShrine, HiddenHollow, GathererCamp, SwallowedWall, WaysideSeat, BeachedCanoe
     }
 
     /// <summary>A place people of the valley left something: where it stands, which way it faces and the ground it keeps.</summary>
@@ -15,6 +17,9 @@ namespace Zeldexile.Domain.Regions
         public readonly float U, V, Yaw, Clearing;
         /// <summary>Stands at the edge of the lake on purpose.</summary>
         public bool Shore => Kind == ValleySiteKind.Pier || Kind == ValleySiteKind.Capybaras || Kind == ValleySiteKind.RisingHand;
+
+        /// <summary>Set in a finished region after its land was shaped: it takes the ground as it is.</summary>
+        internal bool AsFound;
 
         public ValleySite(ValleySiteKind kind, float u, float v, float yaw, float clearing)
         {
@@ -74,7 +79,15 @@ namespace Zeldexile.Domain.Regions
             Lamp(511f, 576f, 200f), Lamp(83f, 595f, 90f),
 
             Sign(355f, 260f, 268f), Sign(461f, 474f, 282f), Sign(536f, 660f, 220f), Sign(553f, 152f, 142f), Sign(897f, 764f, 225f),
-            Sign(360.5f, 214f, 250f), Sign(317f, 214f, 180f), Sign(780f, 258.5f, 180f), Sign(861f, 795f, 315f), Sign(504f, 562f, 250f), Sign(73f, 588f, 40f)
+            Sign(360.5f, 214f, 250f), Sign(317f, 214f, 180f), Sign(780f, 258.5f, 180f), Sign(861f, 795f, 315f), Sign(504f, 562f, 250f), Sign(73f, 588f, 40f),
+
+            // The camp around the first fire.
+            new ValleySite(ValleySiteKind.Encampment, Encampment.U, Encampment.V, 0f, 17f),
+            // The pasture beside the tent of the hero.
+            new ValleySite(ValleySiteKind.Corral, Corral.U, Corral.V, 0f, 9f),
+            // Where the road leaves for the gorge and the forest beyond it.
+            new ValleySite(ValleySiteKind.Signpost, 483.9f, 54.6f, 290f, 1.2f) { AsFound = true },
+            new ValleySite(ValleySiteKind.Lamp, 474.2f, 21f, 283f, 1.2f) { AsFound = true }
         };
 
         private static readonly ValleySite[] None = new ValleySite[0];
@@ -82,6 +95,6 @@ namespace Zeldexile.Domain.Regions
         private static ValleySite Lamp(float u, float v, float yaw) => new ValleySite(ValleySiteKind.Lamp, u + 0.5f, v + 0.5f, yaw, 1.2f);
         private static ValleySite Sign(float u, float v, float yaw) => new ValleySite(ValleySiteKind.Signpost, u + 0.5f, v + 0.5f, yaw, 1.2f);
 
-        public static IReadOnlyList<ValleySite> Of(string region) => region == "vale_inicial" ? Valley : None;
+        public static IReadOnlyList<ValleySite> Of(string region) => region == "vale_inicial" ? Valley : region == RegionIds.South ? SouthSites.All : None;
     }
 }

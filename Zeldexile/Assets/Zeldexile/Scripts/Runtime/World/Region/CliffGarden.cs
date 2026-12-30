@@ -55,6 +55,32 @@ namespace Zeldexile.World.Region
 
             Vector3 At(int i, int j) => new Vector3(i * field.Cell, field.At(i, j).H, j * field.Cell);
             var seed = field.Data.seed + 837;
+            // The wet rock of the rain forest wears a thicker coat, thickest inside the cleft the jungle closed.
+            var rainforest = RainforestPlants.In(world);
+            var way = rainforest ? JungleWay.Of(world.Terrain) : null;
+            var coats = new InstancedNature.Kind[rainforest ? 3 : 0];
+            for (int i = 0; i < coats.Length; i++) coats[i] = world.Kind("manto_de_parede_" + i);
+            void Coat(int id, int j, Vector3 a, Vector3 b, Vector3 c, Vector3 n, float area)
+            {
+                ref var s = ref field.Nearest(a.x, a.z);
+                if (s.Jungle < 0.2f || s.Water != WaterKind.None) return;
+                float Roll(int k) => RegionMath.Hash01(seed + 5, id, j, k);
+                var closed = way != null ? way.Inside(new P2(a.x, a.z)) : 0f;
+                var patches = Mathf.InverseLerp(-0.12f, 0.35f, RegionMath.Fbm(a.x * 0.09f + a.y * 0.06f, a.z * 0.09f, seed + 5, 2));
+                // One coat covers some seven square metres.
+                var count = area * s.Jungle * Mathf.Lerp(0.085f * patches, 0.22f, closed);
+                for (int k = 0; k < 4 && Roll(k * 5) < count - k; k++)
+                {
+                    var at = Vector3.Lerp(a, Vector3.Lerp(b, c, Roll(k * 5 + 1)), Mathf.Sqrt(Roll(k * 5 + 2)));
+                    var size = Mathf.Lerp(0.75f, 1.25f, Roll(k * 5 + 3));
+                    var pick = Roll(k * 5 + 4);
+                    var rotation = Quaternion.LookRotation(n, Vector3.up);
+                    // It hangs from its own middle: half of it over the spot, half under.
+                    var origin = world.Origin + at - rotation * Vector3.up * (1.6f * size) - n * 0.05f;
+                    nature.Add(coats[pick < 0.45f ? 0 : pick < 0.8f ? 1 : 2], Matrix4x4.TRS(origin, rotation, Vector3.one * size), 3f * size);
+                }
+            }
+
             void Plant(int i, int j, int face, Vector3 a, Vector3 b, Vector3 c)
             {
                 var n = Vector3.Cross(b - a, c - a);
@@ -62,6 +88,7 @@ namespace Zeldexile.World.Region
                 n.Normalize();
                 if (n.y > 0.62f) return;
                 var id = 2 * i + face;
+                if (rainforest) Coat(id, j, a, b, c, n, area);
                 float Roll(int k) => RegionMath.Hash01(seed, id, j, k);
                 // A wet belt supports more runners. Leave large areas of bare stone.
                 float groups = RegionMath.Fbm(a.x * 0.13f + a.y * 0.047f, a.z * 0.13f, seed, 2);
@@ -102,6 +129,8 @@ namespace Zeldexile.World.Region
                     Plant(i,j,1,b,c,d);
                 }
             }
+
+            if (rainforest) RainforestPlants.CloseCleft(world);
         }
 
         private static Mesh Sprig(int variant, bool far)

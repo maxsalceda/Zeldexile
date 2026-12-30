@@ -87,7 +87,9 @@ half4 LightingToon (SurfaceOutput s, half3 lightDir, half3 viewDir, half atten)
     half3 litSide = s.Albedo * _LightColor0.rgb;
 #ifdef ZX_MATTER
     // Relief reads in the flat of the light and in the shade, not only along the edge between them.
-    half nook = zxCornered > 0.0 ? lerp(1.0, ZxNookAt(zxAt), zxCornered) : 1.0;
+    half nook = 1.0;
+    UNITY_BRANCH
+    if (zxCornered > 0.0) nook = lerp(1.0, ZxNookAt(zxAt), zxCornered);
     litSide *= (1.0 + 0.95 * cut) * lerp(1.0, nook, 0.42);
     shadowSide *= (1.0 + 0.85 * clamp(dot(carve, half3(0.36, 0.80, 0.48)), -0.5, 0.5)) * nook * lerp(1.0, zxCleft, 0.5);
 #endif

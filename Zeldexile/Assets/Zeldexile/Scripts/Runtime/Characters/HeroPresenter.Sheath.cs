@@ -16,14 +16,14 @@ namespace Zeldexile.Characters
         /// <summary>From the middle of the fist on the hilt to the mouth of the sheath, in metres.</summary>
         private const float Mouth = 0.118f;
         /// <summary>How far the sheath swings out from the hip for the hand, standing, and how much of that it keeps crouched, over what the thigh asks.</summary>
-        private const float SwingOut = 0.06f, SwingOutLow = 0.02f;
+        internal const float SwingOut = 0.06f, SwingOutLow = 0.02f;
         /// <summary>And how many degrees its point goes further out than the hilt, standing and crouched.</summary>
-        private const float FlareOut = 9f, FlareOutLow = 13f;
+        internal const float FlareOut = 9f, FlareOutLow = 13f;
 
         /// <summary>How much further from the mouth than the arm takes it a long blade may be: the sheath goes back that much along itself.</summary>
-        private float PullBack => 0.14f + 0.35f * Fuller;
+        internal float PullBack => 0.14f + 0.35f * Fuller;
         /// <summary>And how far a sheath comes forward for the blade, on his feet: the line from the hand to its mouth goes over the front of the thigh.</summary>
-        private float Forward => 0.035f + 0.5f * Fuller;
+        internal float Forward => 0.035f + 0.5f * Fuller;
         /// <summary>The reach of this arm, over the one all this was measured on.</summary>
         private float Arm => Rig.Body.Arm;
         /// <summary>How much wider than the arm is long these hips are: the blade has that much more leg to pass.</summary>
@@ -57,7 +57,7 @@ namespace Zeldexile.Characters
         /// How much the flat of the blade is still as the hand has it, not as the sheath does. The guard is a palm to each
         /// side: it lies along the hip before it gets there, and turns away from it only once it is off.
         /// </summary>
-        private static float Rolled(bool draw, float since) => Mathf.SmoothStep(0f, 1f, draw ? (since - 0.05f) / 0.18f : (-0.1f - since) / 0.18f);
+        internal static float Rolled(bool draw, float since) => Mathf.SmoothStep(0f, 1f, draw ? (since - 0.05f) / 0.18f : (-0.1f - since) / 0.18f);
 
         /// <summary>The draw or the sheathe that plays now, and the seconds since its hand was on the hilt in the sheath.</summary>
         private bool AtSheath(out bool draw, out float since)
@@ -72,11 +72,13 @@ namespace Zeldexile.Characters
         /// <summary>How much he is down on his thighs.</summary>
         private float Low => Rig.Direct != null && Rig.LegL != null && Rig.LegR != null && Rig.KneeL != null ? Rig.Direct.LowStance : 0f;
 
+        private float HighKnees => Rig.Direct != null && Rig.LegL != null && Rig.LegR != null && Rig.KneeL != null ? Rig.Direct.HighKnees : 0f;
+
         /// <summary>Straight out from the left hip. The hips say where that is, not the chest: they turn half away from him as he puts the weapon up.</summary>
         private Vector3 Aside => Vector3.ProjectOnPlane(Rig.LegL != null && Rig.LegR != null ? Rig.LegL.position - Rig.LegR.position : -Rig.transform.right, Rig.transform.up).normalized;
 
         /// <summary>From nothing to one as the hand comes to the hilt in the sheath, and back as it leaves.</summary>
-        private static float AtHilt(bool draw, float since) => Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(since) / (since < 0f == draw ? 0.24f : 0.19f));
+        internal static float AtHilt(bool draw, float since) => Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(since) / (since < 0f == draw ? 0.24f : 0.19f));
 
         /// <summary>The whole length of the weapon in the hand, from the middle of the fist.</summary>
         private float Whole => _weaponMesh != null && _weaponMesh.sharedMesh != null ? _weaponMesh.sharedMesh.bounds.max.z : 0.8f;
@@ -145,27 +147,39 @@ namespace Zeldexile.Characters
             _fore = (Forward + _back * (0.3f + 6f * Fuller)) * (1f - _low) * _line * Mathf.SmoothStep(0f, 1f, (-0.1f - since) / 0.28f);
         }
 
+        /// <summary>The short skirt she has on, if any: it stands off the thighs, and the sheath hangs outside it.</summary>
+        internal PetalSkirt Pleats { get; private set; }
+
+        /// <summary>How far out of its place a sheath hangs over that skirt, m, and how much wider that makes the leg for its straps.</summary>
+        internal const float OverPleats = 0.034f;
+        /// <summary>Over a skirt or a fuller thigh the sheath hangs that much further out, m, and its straps go round it.</summary>
+        private float Out => (Pleats != null ? OverPleats : 0f) + Rig.Body.Fleshed;
+        internal float Skirted => ((Pleats != null ? OverPleats : 0f) + Rig.Body.Fleshed * 3f) / 0.3f;
+
         private void HangSheath()
         {
             if (_sheath == null || Combat == null || !Combat.UsesSheath) return;
+            var skirt = _kaya != null ? _kaya.Skirt : null;
+            Pleats = skirt != null && skirt.GoesRound && skirt.Worn ? skirt : null;
             // Tip the belt loop about the hilt so the point clears the dirt
             // when the hero settles on one knee. Restore the exact draw grip.
             // A two-handed blade is longer than his leg and always hangs flatter.
             var load = Mathf.Max(22f * (Animator != null ? Animator.KneeLoad : 0f), _equipped != null && _equipped.Class == WeaponClass.TwoHanded ? 15f : 0f);
             var turned = Quaternion.Angle(_tip, Quaternion.identity) > 0.01f;
-            var moves = load > 0f || _swing > 0f || turned || _line > 0f || _back > 0f || _fore > 0f || _hiltAside.Active || Low > 0f;
+            var moves = load > 0f || _swing > 0f || turned || _line > 0f || _back > 0f || _fore > 0f || _hiltAside.Active || Low > 0f || HighKnees > 0f || Out > 0f;
             if (moves || _movedSheath)
             {
                 var tilt = Quaternion.AngleAxis(load, _hangAxis);
                 _sheath.localPosition = _hangPivot + tilt * (_hangOrigin - _hangPivot);
                 _sheath.localRotation = tilt * _hangRotation;
+                if (Out > 0f) _sheath.position += Aside * (Out * Rig.transform.lossyScale.x);
             }
 
             if (_scabbard != null) HungScabbard = _sheath.parent.worldToLocalMatrix * _scabbard.transform.localToWorldMatrix;
             _movedSheath = moves;
             if (!moves) return;
             if (_scabbard != null && Rig.LegL != null && Rig.KneeL != null)
-                _hiltAside.Apply(_sheath, _scabbard.transform, Rig.LegL.position, Rig.KneeL.position, LegClearance.Radii(Rig), Aside, Rig.transform.up, Low, Time.deltaTime);
+                _hiltAside.Apply(_sheath, _scabbard.transform, Rig.LegL.position, Rig.KneeL.position, LegClearance.Radii(Rig), Aside, Rig.transform.up, Low, HighKnees, Time.deltaTime);
             if (_swing > 0f)
             {
                 // Crouched, the thigh comes up beside the hilt and leaves no room for a fist round it: while the hand is there
@@ -183,21 +197,21 @@ namespace Zeldexile.Characters
             LeanSheath();
             if ((_back > 0f || _fore > 0f) && _scabbard != null)
                 _sheath.position += _scabbard.transform.forward * _back + Vector3.Cross(Rig.transform.up, Aside) * _fore;
-            if (_line > 0f || _back > 0f || _swing > 0f) KeepOffGround();
+            if ((_line > 0f || _back > 0f || _swing > 0f) && _scabbard != null) KeepOffGround(_sheath, _scabbard);
         }
 
         /// <summary>A long sheath that stands on end for its blade would go into the dirt: there it turns up about its mouth.</summary>
-        private void KeepOffGround()
+        internal static void KeepOffGround(Transform holder, MeshFilter scabbard)
         {
-            if (_scabbard == null || _scabbard.sharedMesh == null) return;
-            var sheath = _scabbard.transform;
-            Vector3 mouth = sheath.position + sheath.forward * Mouth, run = sheath.TransformPoint(0f, 0f, _scabbard.sharedMesh.bounds.max.z) - mouth;
+            if (scabbard.sharedMesh == null) return;
+            var sheath = scabbard.transform;
+            Vector3 mouth = sheath.position + sheath.forward * Mouth, run = sheath.TransformPoint(0f, 0f, scabbard.sharedMesh.bounds.max.z) - mouth;
             const float room = 0.035f;
             if (run.y > -0.1f || !Physics.Raycast(mouth + new Vector3(run.x, 0f, run.z), Vector3.down, out var ground, room - run.y, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
             var whole = run.magnitude;
             var turn = Mathf.Asin(Mathf.Clamp((room - ground.distance) / whole, -1f, 1f)) - Mathf.Asin(run.y / whole);
-            _sheath.rotation = Quaternion.AngleAxis(Mathf.Clamp(turn * Mathf.Rad2Deg, 0f, 30f), Vector3.Cross(run, Vector3.up)) * _sheath.rotation;
-            _sheath.position += mouth - (sheath.position + sheath.forward * Mouth);
+            holder.rotation = Quaternion.AngleAxis(Mathf.Clamp(turn * Mathf.Rad2Deg, 0f, 30f), Vector3.Cross(run, Vector3.up)) * holder.rotation;
+            holder.position += mouth - (sheath.position + sheath.forward * Mouth);
         }
 
         /// <summary>Turns the sheath about the hilt.</summary>
@@ -263,9 +277,10 @@ namespace Zeldexile.Characters
         }
 
         /// <summary>Moves the right wrist from the shoulder and the elbow, and turns the hand on it.</summary>
-        private void CarryHand(Vector3 by, Quaternion turn)
+        private void CarryHand(Vector3 by, Quaternion turn) => CarryHand(Rig.ArmR, Rig.ElbowR, Rig.WristR, by, turn);
+
+        private void CarryHand(Transform arm, Transform elbow, Transform wrist, Vector3 by, Quaternion turn)
         {
-            Transform arm = Rig.ArmR, elbow = Rig.ElbowR, wrist = Rig.WristR;
             var hand = turn * wrist.rotation;
             LimbReach.Solve(arm, elbow, wrist, wrist.position + by, elbow.position - (arm.position + wrist.position) * 0.5f, 1f);
             wrist.rotation = hand;
@@ -363,7 +378,7 @@ namespace Zeldexile.Characters
             var blade = _weaponMesh.transform;
             var way = ToMouth(_bladeRoot.position, blade.forward, bound);
             _bladeRoot.rotation = Quaternion.FromToRotation(blade.forward, way) * _bladeRoot.rotation;
-            return Outside(_scabbard.transform, _bladeRoot.position, way, Whole);
+            return Mathf.Max(TravelGear.Mouth(_equipped), Outside(_scabbard.transform, _bladeRoot.position, way, Whole) + TravelGear.Mouth(_equipped) - Mouth);
         }
 
         /// <summary>How much of a blade held here shows. Only what goes in at the mouth of the sheath is hidden: one that points past it is whole.</summary>

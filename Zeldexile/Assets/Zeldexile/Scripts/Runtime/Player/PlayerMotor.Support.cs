@@ -43,7 +43,7 @@ namespace Zeldexile.Player
             _surface = null;
             if (!IsGrounded || !Physics.Raycast(transform.position + Vector3.up * 0.22f, Vector3.down,
                     out var hit, _controller.skinWidth + 0.36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                || hit.normal.y < 0.55f || hit.collider.gameObject.isStatic) return;
+                || hit.normal.y < 0.55f || hit.collider.gameObject.isStatic || hit.collider == _waveFloor) return;
             _surface = hit.transform;
             _lastStand = transform.position;
             _localStand = _surface.InverseTransformPoint(_lastStand);

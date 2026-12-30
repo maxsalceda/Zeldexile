@@ -23,19 +23,104 @@ namespace Zeldexile.Gameplay
     internal static class HairCapture
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void Register() => BuildCapture.Register("-zxcabelo", path => new Session(Path.ChangeExtension(path, null), Environment.GetCommandLineArgs()).Run());
+        private static void Register()
+        {
+            BuildCapture.Register("-zxcabelo", path => new Session(Path.ChangeExtension(path, null), Environment.GetCommandLineArgs()).Run());
+        }
+
+        /// <summary>
+        /// The body test follows the centre of each chain. At the temples several thin ribbons share a
+        /// chain, so measure their edges too, against the actual animated skin. Only for -zxperto.
+        /// </summary>
+        internal sealed class FaceCheck
+        {
+            private readonly SkinnedMeshRenderer _skin, _hair;
+            private readonly Mesh _face = new Mesh(), _locks = new Mesh();
+            private readonly List<Vector3> _points = new List<Vector3>();
+            private readonly List<int> _sample = new List<int>();
+            private readonly Matrix4x4 _fromHead;
+            private readonly Transform _head;
+            private readonly MeshCollider _probe;
+            internal float Gap;
+            internal int Frame, Hits;
+            internal Vector3 At;
+
+            internal FaceCheck(SkinnedMeshRenderer skin, SkinnedMeshRenderer hair, Transform head, int boneIndex)
+            {
+                _skin = skin;
+                _hair = hair;
+                _head = head;
+                var node = hair.transform;
+                var rest = Matrix4x4.TRS(node.localPosition, node.localRotation, node.localScale);
+                var mesh = hair.sharedMesh;
+                _fromHead = rest * mesh.bindposes[boneIndex].inverse;
+                var positions = mesh.vertices;
+                var weights = mesh.boneWeights;
+                var near = Array.ConvertAll(hair.bones, b => b != null && (b.name.Contains("Franja") || b.name.Contains("Lateral")));
+                for (var i = 0; i < positions.Length; i++)
+                {
+                    // Below the roots, above the neck. Test the same vertices even if they disappear into the face.
+                    var p = rest.MultiplyPoint3x4(positions[i]);
+                    if (p.y < 1.46f || p.y > 1.59f || p.z < 0.035f) continue;
+                    var w = weights[i];
+                    if (near[w.boneIndex0] || w.weight1 > 0f && near[w.boneIndex1]) _sample.Add(i);
+                }
+                _probe = new GameObject("Medição da pele") { layer = Physics.IgnoreRaycastLayer }.AddComponent<MeshCollider>();
+                _probe.enabled = false;
+                Clear();
+            }
+
+            internal void Clear() { Gap = float.PositiveInfinity; Frame = Hits = 0; }
+
+            internal void Measure(int frame)
+            {
+                var model = _fromHead * _head.worldToLocalMatrix;
+                var hair = model * _hair.localToWorldMatrix;
+                var face = model * _skin.localToWorldMatrix;
+                _skin.BakeMesh(_face);
+                _face.GetVertices(_points);
+                for (var i = 0; i < _points.Count; i++) _points[i] = face.MultiplyPoint3x4(_points[i]);
+                _face.SetVertices(_points);
+                _hair.BakeMesh(_locks);
+                _locks.GetVertices(_points);
+                // Both meshes in upright bind axes. The collider lives only for the queries, never a physics step.
+                _probe.sharedMesh = _face;
+                _probe.enabled = true;
+                foreach (var index in _sample)
+                {
+                    var p = hair.MultiplyPoint3x4(_points[index]);
+                    var outward = new Vector3(p.x, 0f, p.z - 0.02f).normalized;
+                    if (!_probe.Raycast(new Ray(p + 0.04f * outward, -outward), out var hit, 0.09f)) continue;
+                    Hits++;
+                    // The ray starts 40 mm outside the lock. A hit before the lock means penetration.
+                    var gap = (hit.distance - 0.04f) * Mathf.Abs(Vector3.Dot(outward, hit.normal));
+                    if (gap < Gap) (Gap, At, Frame) = (gap, p, frame);
+                }
+                _probe.enabled = false;
+                _probe.sharedMesh = null;
+            }
+
+            internal void Release()
+            {
+                UnityEngine.Object.Destroy(_probe.gameObject);
+                UnityEngine.Object.Destroy(_face);
+                UnityEngine.Object.Destroy(_locks);
+            }
+        }
 
         /// <summary>Reads the hair after it has moved, every frame.</summary>
         [DefaultExecutionOrder(1300)]
         internal sealed class Meter : MonoBehaviour
         {
             internal HairChains Hair;
+            internal FaceCheck Face;
             internal Transform Head;
             internal float Swing, Stray, Body, Arms, Step, Shake, Cost;
-            internal string Where = "", Shaking = "";
+            internal string Where = "", Shaking = "", Detail = "", ArmDetail = "";
             internal int Frames, Caught;
             private int _caught;
             private Vector3[] _a, _b;
+            private Vector3 _headA, _headB;
             private int _seen;
             private Mesh _baked;
             private readonly List<Vector3> _at = new List<Vector3>(), _out = new List<Vector3>();
@@ -102,7 +187,8 @@ namespace Zeldexile.Gameplay
                 Swing = Stray = Body = Arms = Step = Shake = Cost = 0f;
                 Frames = Caught = _caught = _seen = 0;
                 Cloth = FrontCloth = 0f;
-                Where = Under = FrontUnder = "";
+                Face?.Clear();
+                Where = Under = FrontUnder = Detail = ArmDetail = "";
             }
 
             private void LateUpdate()
@@ -115,18 +201,23 @@ namespace Zeldexile.Gameplay
                 Swing = Mathf.Max(Swing, Hair.Swing);
                 Stray = Mathf.Max(Stray, Hair.Stray());
                 var deep = Hair.Depth(false, out var where);
-                if (deep > Body) (Body, Where) = (deep, $"{where}, {Hair.NameOf(Hair.Deepest)}, quadro {Frames}");
+                if (deep > Body) (Body, Where, Detail) = (deep, $"{where}, {Hair.NameOf(Hair.Deepest)}, quadro {Frames}", deep > 0.01f ? Hair.Report() : "");
                 if (Frames % 6 == 1) Clothes();
-                deep = Hair.Depth(true, out _);
-                Arms = Mathf.Max(Arms, deep);
+                if (Frames % 3 == 1) Face?.Measure(Frames);
+                deep = Hair.Depth(true, out where);
+                if (deep > Arms) (Arms, ArmDetail) = (deep, deep > 0.015f ? $"{where}, {Hair.NameOf(Hair.Deepest)}, quadro {Frames}: {Hair.Report()}" : "");
                 _caught = deep > 0.015f ? _caught + 1 : 0;
                 Caught = Mathf.Max(Caught, _caught);
-                // Seen from the head: how far each point goes in a frame, and how much of that it takes back in the next.
+                // Seen from the head: how far each point goes in a frame, and how much of that it takes back in the next. A head that
+                // jerks makes a lock that stays where it is seem to jerk too: only what trembles in the air as well trembles.
+                var nod = Head.position - 2f * _headA + _headB;
+                (_headA, _headB) = (Head.position, _headA);
                 for (var i = 0; i < _a.Length; i++)
                 {
                     var p = Hair.Point(i) - Head.position;
                     if (_seen > 0) Step = Mathf.Max(Step, (p - _a[i]).magnitude);
-                    var back = (p - 2f * _a[i] + _b[i]).magnitude;
+                    var turned = p - 2f * _a[i] + _b[i];
+                    var back = Mathf.Min(turned.magnitude, (turned + nod).magnitude);
                     if (_seen > 1 && back > Shake) (Shake, Shaking) = (back, Hair.NameOf(i));
                     _b[i] = _a[i];
                     _a[i] = p;
@@ -214,7 +305,7 @@ namespace Zeldexile.Gameplay
                     return false;
                 }
 
-                _hair = _rig.GetComponent<HairChains>();
+                _hair = _rig.TryGetComponent<KayaRig>(out var worn) ? worn.Hair : null;
                 if (_hair == null && Array.IndexOf(_args, "-zxensaio") >= 0 && _rig.TryGetComponent<KayaRig>(out var kaya)) _hair = HairRehearsal.Hang(kaya);
                 if (_hair == null)
                 {
@@ -226,6 +317,15 @@ namespace Zeldexile.Gameplay
                 _meter = _rig.gameObject.AddComponent<Meter>();
                 _meter.Hair = _hair;
                 _meter.Head = _rig.Head;
+                if (Array.IndexOf(_args, "-zxperto") >= 0 && _rig.TryGetComponent<KayaRig>(out var body)
+                    && body.Renderer("rosto") is SkinnedMeshRenderer skin && body.HairShown is SkinnedMeshRenderer locks)
+                {
+                    // CharacterRig.Head is the pose control. The mesh is bound to the imported Head.
+                    var bones = locks.bones;
+                    var id = Array.FindIndex(bones, b => b != null && b.name == "Head");
+                    if (id < 0 || id >= locks.sharedMesh.bindposeCount) Errors.Add("faltou o osso Head na malha do cabelo");
+                    else _meter.Face = new FaceCheck(skin, locks, bones[id], id);
+                }
                 _sky.Set(10f, WeatherKind.Clear);
                 if (_motor.CameraRig != null) _motor.CameraRig.enabled = false;
                 var hud = UnityEngine.Object.FindAnyObjectByType<UI.GameHud>();
@@ -267,6 +367,21 @@ namespace Zeldexile.Gameplay
                 var sheet = new Texture2D(4 * Wide, High, TextureFormat.RGB24, false);
                 for (var side = 0; side < 4; side++) Shot(sheet, side, 0, 1, side * 90f);
                 Save(sheet, "parada");
+                // Standing still is how she is seen the most: the same two close sheets as the situations, all the way round.
+                if (Array.IndexOf(_args, "-zxperto") >= 0)
+                {
+                    var near = new Texture2D(Columns * Wide, High, TextureFormat.RGB24, false);
+                    for (var side = 0; side < Columns; side++) Shot(near, side, 0, 1, side * 360f / Columns, 0.95f);
+                    Save(near, "parada-perto");
+                }
+
+                if (Array.IndexOf(_args, "-zxcostas") >= 0)
+                {
+                    var back = new Texture2D(Columns * Wide, High, TextureFormat.RGB24, false);
+                    for (var side = 0; side < Columns; side++) Shot(back, side, 0, 1, 110f + side * 20f, 0.8f, true);
+                    Save(back, "parada-costas");
+                }
+
                 _meter.Clear();
                 for (var i = 0; i < 2 * Rate; i++) yield return null;
                 Report("parada", 0f);
@@ -357,12 +472,73 @@ namespace Zeldexile.Gameplay
                 if (!dodged) Errors.Add("rolar: o herói não se esquivou");
             }
 
+            private const float MostWindLean = 12f;
+
+            /// <summary>
+            /// The valley's everyday breeze and then a strong wind, both from his left and a little from the front, with the weather's own
+            /// left out: five seconds of each. The fall on the back has to sway in it, lock after lock, and bend on its way down.
+            /// A horse tail must not: past <see cref="MostWindLean"/> degrees the wind is lifting it.
+            /// </summary>
             private IEnumerator Windy()
             {
-                yield return Place(Vector3.zero, 0f, 60);
-                _hair.Blow = new Vector3(3.6f, 0f, -1.2f);
-                yield return Act("vento", 180, 0f, null);
-                _hair.Blow = Vector3.zero;
+                foreach (var (name, blow, least) in new[] { ("brisa", new Vector3(1.3f, 0f, -0.45f), 0.012f), ("vento", new Vector3(3.6f, 0f, -1.2f), 0.03f) })
+                {
+                    _hair.Calm = true;
+                    // A tail that has just come down from a jump takes seconds to hang still again.
+                    yield return Place(Vector3.zero, 0f, 300);
+                    // Where every point hangs in still air, from the head; then how far the wind takes it, and how far it goes to and fro.
+                    var rest = new Vector3[_hair.Points];
+                    for (var i = 0; i < rest.Length; i++) rest[i] = _hair.Point(i) - _rig.Head.position;
+                    var low = new float[_hair.Chains];
+                    var high = new float[_hair.Chains];
+                    for (var c = 0; c < low.Length; c++) (low[c], high[c]) = (float.MaxValue, float.MinValue);
+                    float upper = 0f, lower = 0f;
+                    var read = 0;
+                    var tail = false;
+                    var way = blow.normalized;
+                    _hair.Blow = blow;
+                    yield return Act(name, 300, 0f, frame =>
+                    {
+                        if (frame < 90) return;
+                        read++;
+                        for (var c = 0; c < _hair.Chains; c++)
+                        {
+                            if (_hair.PlaceOf(c) != HairSim.Place.Back && _hair.PlaceOf(c) != HairSim.Place.Nape && _hair.PlaceOf(c) != HairSim.Place.Tail) continue;
+                            tail |= _hair.PlaceOf(c) == HairSim.Place.Tail;
+                            var (first, count) = _hair.Chain(c);
+                            int tip = first + count - 1, middle = first + count / 2;
+                            var gone = Vector3.Dot(_hair.Point(tip) - _rig.Head.position - rest[tip], way);
+                            // How far each half of the lock leans from the way it hangs: a board leans the same all the way down.
+                            upper += Vector3.Angle(rest[middle] - rest[first], _hair.Point(middle) - _hair.Point(first));
+                            lower += Vector3.Angle(rest[tip] - rest[middle], _hair.Point(tip) - _hair.Point(middle));
+                            low[c] = Mathf.Min(low[c], gone);
+                            high[c] = Mathf.Max(high[c], gone);
+                        }
+                    });
+                    _hair.Blow = Vector3.zero;
+                    _hair.Calm = false;
+                    float sway = 0f, most = 0f;
+                    var locks = 0;
+                    for (var c = 0; c < low.Length; c++)
+                    {
+                        if (high[c] < low[c]) continue;
+                        locks++;
+                        sway += high[c] - low[c];
+                        most = Mathf.Max(most, high[c] - low[c]);
+                    }
+
+                    if (locks == 0 || read == 0) continue;
+                    sway /= locks;
+                    upper /= locks * read;
+                    lower /= locks * read;
+                    Debug.Log($"Cabelo {name}: as pontas de trás vão e vêm {sway * 100f:F1} cm (a que mais, {most * 100f:F1}); a mecha inclina {upper:F1} graus até o meio e {lower:F1} do meio à ponta.");
+                    // A horse tail has weight: the wind may stir it, not lift it.
+                    if (tail)
+                    {
+                        if (Mathf.Max(upper, lower) > MostWindLean) Errors.Add($"{name}: o vento inclina o rabo {Mathf.Max(upper, lower):F1} graus (limite {MostWindLean:F0}): só o movimento pode levantá-lo");
+                    }
+                    else if (sway < least) Errors.Add($"{name}: as pontas de trás só vão e vêm {sway * 100f:F1} cm no vento (mínimo {least * 100f:F1})");
+                }
             }
 
             private IEnumerator Rainy()
@@ -436,8 +612,8 @@ namespace Zeldexile.Gameplay
                 yield return Swim();
                 yield return Act("nadar", 320, 0f, i => Go(Vector3.forward, i < 200 ? 1f : 0f));
 
-                // Worn out in deep water the hero is taken back to the shore, still lying as he swam, and stands up there: four times,
-                // each at another moment of the stroke.
+                // Worn out in deep water the hero stops and floats, his body rising from the crawl: four times, each at another moment
+                // of the stroke.
                 float deepest = 0f;
                 for (var turn = 0; turn < 4; turn++)
                 {
@@ -445,19 +621,19 @@ namespace Zeldexile.Gameplay
                     Go(Vector3.forward, 1f);
                     for (var i = 0; i < 11 * turn; i++) yield return null;
                     _meter.Clear();
-                    var lands = 0;
-                    for (var i = 0; i < 400 && lands < 90; i++)
+                    var rests = 0;
+                    for (var i = 0; i < 400 && rests < 90; i++)
                     {
-                        if (lands == 0) _world.Player.Stamina.Drain(400f);
-                        Go(Vector3.forward, lands == 0 ? 1f : 0f);
+                        if (rests == 0) _world.Player.Stamina.Drain(400f);
+                        Go(Vector3.forward, 1f);
                         yield return null;
-                        if (_motor.Locomotion != Locomotion.Swimming) lands++;
+                        if (_motor.Spent) rests++;
                     }
 
-                    if (lands == 0) Errors.Add("nadar: o herói cansado não voltou à margem");
+                    if (rests < 90) Errors.Add("nadar: o herói cansado não ficou boiando");
                     if (_meter.Body < deepest) continue;
                     deepest = _meter.Body;
-                    Report("socorro", 0f);
+                    Report("cansado", 0f);
                 }
             }
 
@@ -495,11 +671,16 @@ namespace Zeldexile.Gameplay
                 for (var i = 0; i < wait; i++) yield return null;
             }
 
-            /// <summary>Plays a situation and photographs it eight times, from his left side and from behind; with "-zxperto" also the chest, from three sides.</summary>
+            /// <summary>
+            /// Plays a situation and photographs it eight times, from his left side and from behind; with "-zxperto" also the chest, from
+            /// three sides, and with "-zxcostas" the back from the shoulder blades to the hips, from behind and from both back quarters:
+            /// where the ends of long hair meet the hem, which the whole body in a cell is too small to show.
+            /// </summary>
             private IEnumerator Act(string name, int frames, float least, Action<int> drive, int skip = 0)
             {
                 var sheet = new Texture2D(Columns * Wide, 2 * High, TextureFormat.RGB24, false);
                 var near = Array.IndexOf(_args, "-zxperto") >= 0 ? new Texture2D(Columns * Wide, 3 * High, TextureFormat.RGB24, false) : null;
+                var back = Array.IndexOf(_args, "-zxcostas") >= 0 ? new Texture2D(Columns * Wide, 3 * High, TextureFormat.RGB24, false) : null;
                 _meter.Clear();
                 var shot = 0;
                 for (var i = 0; i < frames; i++)
@@ -509,12 +690,15 @@ namespace Zeldexile.Gameplay
                     if (shot >= Columns || i < skip + (frames - skip - 1) * shot / (Columns - 1)) continue;
                     if (near != null)
                         for (var side = 0; side < 3; side++) Shot(near, shot, side, 3, side * 55f - 55f, 0.95f);
+                    if (back != null)
+                        for (var side = 0; side < 3; side++) Shot(back, shot, side, 3, 140f + side * 40f, 0.8f, true);
                     Shot(sheet, shot, 0, 2, -90f);
                     Shot(sheet, shot++, 1, 2, 180f);
                 }
 
                 Save(sheet, name);
                 if (near != null) Save(near, name + "-perto");
+                if (back != null) Save(back, name + "-costas");
                 Report(name, least);
             }
 
@@ -525,19 +709,29 @@ namespace Zeldexile.Gameplay
                     $"e {m.Arms * 1000f:F1} mm nos braços ({m.Caught} quadros seguidos), custo {m.Cost / Mathf.Max(1, m.Frames):F3} ms.");
                 Debug.Log($"Cabelo {name}: sob a roupa, {m.FrontCloth * 1000f:F1} mm na frente ({m.FrontUnder}) e {m.Cloth * 1000f:F1} mm no resto ({m.Under}).");
                 if (m.Frames == 0) Errors.Add(name + ": nada foi medido");
+                if (m.Face != null)
+                {
+                    var f = m.Face;
+                    Debug.Log($"Cabelo {name}: folga no rosto {f.Gap * 1000:F2} mm em {f.At:F4}, quadro {f.Frame}, {f.Hits} amostras.");
+                    if (f.Hits == 0) Errors.Add(name + ": faltou medir a franja e as laterais");
+                    else if (f.Gap < -0.0001f) Errors.Add($"{name}: cabelo entra {-f.Gap * 1000:F2} mm no rosto");
+                }
                 if (m.Swing < least) Errors.Add($"{name}: o cabelo só balança {m.Swing:F1} graus (mínimo {least:F0})");
                 if (m.Body > 0.015f) Errors.Add($"{name}: o cabelo entra {m.Body * 1000f:F1} mm no corpo, em {m.Where} (limite 15)");
+                // Near the limit or past it: where the part of the body and the whole chain stood, to see what held the lock in.
+                if (m.Detail.Length > 0) Debug.Log($"Cabelo {name}: no quadro em que mais entrou, {m.Detail}.");
+                if (m.ArmDetail.Length > 0) Debug.Log($"Cabelo {name}: no quadro em que mais entrou num braço, {m.ArmDetail}.");
                 // An arm swung through the hair is let through for an instant; a lock may not stay inside it.
                 if (m.Caught > Rate / 4) Errors.Add($"{name}: uma mecha fica {m.Caught} quadros dentro de um braço");
                 if (float.IsNaN(m.Swing) || float.IsNaN(m.Stray)) Errors.Add(name + ": número perdido");
             }
 
-            /// <summary>One cell: the whole body, or only the chest and the head, from a bearing around the hero (0 in front, 90 on his right).</summary>
-            private void Shot(Texture2D sheet, int column, int row, int rows, float bearing, float size = 2.5f)
+            /// <summary>One cell: the whole body, only the chest and the head, or only the back, from a bearing around the hero (0 in front, 90 on his right).</summary>
+            private void Shot(Texture2D sheet, int column, int row, int rows, float bearing, float size = 2.5f, bool waist = false)
             {
                 const float distance = 5f;
                 var focus = _motor.transform.position + Vector3.up * 0.95f;
-                if (size < 1f) focus = _rig.Head.position + Vector3.down * 0.18f;
+                if (size < 1f) focus = waist ? _rig.Hips.position + Vector3.up * 0.12f : _rig.Head.position + Vector3.down * 0.18f;
                 if (_motor.Locomotion == Locomotion.Swimming) focus = _rig.Head.position;
                 var ahead = Vector3.ProjectOnPlane(_rig.transform.forward, Vector3.up).normalized;
                 var toward = Quaternion.Euler(0f, bearing, 0f) * ahead + Vector3.up * 0.08f;
@@ -578,6 +772,7 @@ namespace Zeldexile.Gameplay
                 Time.captureFramerate = 0;
                 if (_keys != null) InputSystem.RemoveDevice(_keys);
                 if (_target != null) _target.Release();
+                if (_meter != null) _meter.Face?.Release();
                 foreach (var error in Errors) Debug.LogError("Cabelo: " + error);
                 Debug.Log("Cabelo: captura com " + Images + " imagens e " + Errors.Count + " erros.");
                 Application.Quit(Errors.Count == 0 && Images > 0 ? 0 : 1);

@@ -10,6 +10,8 @@ namespace Zeldexile.Domain
         public float U, V;
         public int Count;
         public EnemyTier Tier;
+        /// <summary>Only the banks of a stream will do: near a river mouth the nearest water may be the sea, and it is a creature of fresh water.</summary>
+        public bool Bank;
     }
 
     /// <summary>
@@ -42,9 +44,18 @@ namespace Zeldexile.Domain
             new GelecaPool { Id = "gelecas_da_foz", U = 900f, V = 290f, Count = 2 }
         };
 
+        // Mata da Juçara: only along the river and the brooks, never by the sea.
+        private static readonly GelecaPool[] South =
+        {
+            new GelecaPool { Id = "gelecas_do_alto_rio", U = 683f, V = 1250f, Count = 3, Bank = true },
+            new GelecaPool { Id = "gelecas_do_poente", U = 182f, V = 1031f, Count = 2, Bank = true },
+            new GelecaPool { Id = "gelecas_da_mata", U = 452f, V = 792f, Count = 3, Tier = EnemyTier.Blue, Bank = true },
+            new GelecaPool { Id = "gelecas_do_corrego", U = 259f, V = 437f, Count = 3, Tier = EnemyTier.Blue, Bank = true }
+        };
+
         private static readonly GelecaPool[] None = new GelecaPool[0];
 
-        public static System.Collections.Generic.IReadOnlyList<GelecaPool> Of(string region) => region == "vale_inicial" ? Valley : None;
+        public static System.Collections.Generic.IReadOnlyList<GelecaPool> Of(string region) => region == "vale_inicial" ? Valley : region == RegionIds.South ? South : None;
 
         /// <summary>The Geleca shows itself only while the sun is up.</summary>
         public static bool IsOut(GameClock clock) => clock.IsDay;
@@ -56,6 +67,13 @@ namespace Zeldexile.Domain
             var d = System.Math.Min(s.LakeDistance, s.StreamDistance);
             return d >= ShoreNear && d <= ShoreFar;
         }
+
+        /// <summary>The same strip, but of a stream, and out of reach of the waves.</summary>
+        public static bool IsBank(TerrainSample s) => IsShore(s) && s.LakeDistance > 14f && s.StreamDistance <= ShoreFar;
+
+        /// <summary>A bank a geleca can sit on: less than half a metre up or down in a metre and a half (rivers of the south run in deep beds).</summary>
+        private static bool IsGentle(RegionTerrain terrain, float u, float v) =>
+            System.Math.Abs(terrain.Sample(u + 0.75f, v).H - terrain.Sample(u - 0.75f, v).H) < 0.5f && System.Math.Abs(terrain.Sample(u, v + 0.75f).H - terrain.Sample(u, v - 0.75f).H) < 0.5f;
 
         /// <summary>
         /// The <paramref name="index"/>-th free piece of shore around a pool's spot, at least <paramref name="apart"/>
@@ -71,7 +89,8 @@ namespace Zeldexile.Domain
                 var u = pool.U + (float)System.Math.Sin(a) * r;
                 var v = pool.V + (float)System.Math.Cos(a) * r;
                 if (u < 8f || v < 8f || u > terrain.Data.sizeU - 8f || v > terrain.Data.sizeV - 8f) continue;
-                if (!IsShore(terrain.Sample(u, v))) continue;
+                var here = terrain.Sample(u, v);
+                if (!(pool.Bank ? IsBank(here) && IsGentle(terrain, u, v) : IsShore(here))) continue;
                 var free = true;
                 for (var i = 0; i < taken.Count && free; i++)
                 {

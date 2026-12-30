@@ -7,7 +7,7 @@ namespace Zeldexile.Player
 {
     /// <summary>
     /// Polls keyboard/mouse and gamepad. Kept in one place so the rest of the code never touches devices.
-    /// Six skill keys (mouse buttons and 1-4 at first) and two flask keys (Q and E) can be rebound; the rest is fixed.
+    /// The keys of the two blows (mouse buttons at first) and of the two flasks (Q and E) can be rebound; the rest is fixed.
     /// </summary>
     public sealed class PlayerInputReader : MonoBehaviour
     {
@@ -16,46 +16,36 @@ namespace Zeldexile.Player
         internal static float PresentationDelta =>
             Time.captureFramerate > 0 ? Time.captureDeltaTime : Time.unscaledDeltaTime;
 
-        /// <summary>Fixed keys. The six skill keys and the two flask keys are the ones the player may change.</summary>
-        public const Key GuardKey = Key.R, InteractKey = Key.F, ThrowKey = Key.G, SkillsKey = Key.K, GearKey = Key.I, JournalKey = Key.J;
+        /// <summary>Fixed keys. The two blows and the two flasks are the ones the player may change (KeyLayout).</summary>
+        public const Key GuardKey = Key.R, InteractKey = Key.F, ThrowKey = Key.G, KeysKey = Key.K, GearKey = Key.I, JournalKey = Key.J;
 
-        private static readonly int[] DefaultKeys =
-        {
-            KeyBind.MouseLeft, KeyBind.MouseRight, (int)Key.Digit1, (int)Key.Digit2, (int)Key.Digit3, (int)Key.Digit4,
-            (int)Key.Q, (int)Key.E
-        };
-        private const string KeysPref = "zx.teclas", SkillsPref = "zx.habilidades";
+        private static readonly int[] DefaultKeys = { KeyBind.MouseLeft, KeyBind.MouseRight, (int)Key.Q, (int)Key.E };
+        private const string KeysPref = "zx.teclas", OldSkillsPref = "zx.habilidades";
 
-        /// <summary>What each of the six skill keys does.</summary>
-        public SkillBar Bar { get; } = new SkillBar();
-        /// <summary>The six skill keys, then the life flask and the mana flask.</summary>
-        private readonly KeyBind[] _keys = new KeyBind[SkillBar.Slots + 2];
-        private readonly bool[] _slotHeld = new bool[SkillBar.Slots];
-        public const int LifeFlaskSlot = SkillBar.Slots, ManaFlaskSlot = SkillBar.Slots + 1, KeyCount = SkillBar.Slots + 2;
+        private readonly KeyBind[] _keys = new KeyBind[KeyLayout.Count];
 
+        /// <summary>The key of a place of <see cref="KeyLayout"/>.</summary>
         public KeyBind KeyOf(int slot) => _keys[slot];
-        /// <summary>A skill key is down right now (lights its place on the HUD).</summary>
-        public bool SlotHeld(int slot) => !GameplayBlocked && _slotHeld[slot];
 
-        /// <summary>Gives a key to a skill or flask. A key already in use changes places with the old one.</summary>
+        /// <summary>Gives a key to a blow or a flask. A key already in use changes places with the old one.</summary>
         public void Rebind(int slot, KeyBind key)
         {
-            for (var i = 0; i < KeyCount; i++)
+            for (var i = 0; i < KeyLayout.Count; i++)
                 if (i != slot && _keys[i].Equals(key)) _keys[i] = _keys[slot];
             _keys[slot] = key;
             SaveLayout();
         }
 
-        /// <summary>Keys that already mean something else and cannot be given to a skill.</summary>
+        /// <summary>Keys that already mean something else and cannot be given to a blow or a flask.</summary>
         public static bool Reserved(KeyBind key)
         {
             if (key.IsMouse) return false;
             switch ((Key)key.Code)
             {
-                case Key.W: case Key.A: case Key.S: case Key.D: case Key.V: case Key.C: case Key.X: case Key.H:
+                case Key.W: case Key.A: case Key.S: case Key.D: case Key.C: case Key.X: case Key.H:
                 case Key.M: case Key.Space: case Key.LeftShift: case Key.LeftCtrl: case Key.LeftAlt: case Key.Tab:
                 case Key.Escape: case Key.F3: case Key.F8: case Key.F10: case Key.Backquote: case Key.Quote:
-                case GuardKey: case InteractKey: case ThrowKey: case SkillsKey: case GearKey: case JournalKey:
+                case GuardKey: case InteractKey: case ThrowKey: case KeysKey: case GearKey: case JournalKey:
                     return true;
                 default: return false;
             }
@@ -63,18 +53,17 @@ namespace Zeldexile.Player
 
         public void ResetLayout()
         {
-            for (var i = 0; i < KeyCount; i++) _keys[i] = new KeyBind(DefaultKeys[i]);
-            Bar.Reset();
+            for (var i = 0; i < KeyLayout.Count; i++) _keys[i] = new KeyBind(DefaultKeys[i]);
             SaveLayout();
         }
 
         public void SaveLayout()
         {
             if (!_persist) return;
-            var codes = new string[KeyCount];
-            for (var i = 0; i < KeyCount; i++) codes[i] = _keys[i].Code.ToString();
+            var codes = new string[KeyLayout.Count];
+            for (var i = 0; i < KeyLayout.Count; i++) codes[i] = _keys[i].Code.ToString();
             PlayerPrefs.SetString(KeysPref, string.Join(",", codes));
-            PlayerPrefs.SetString(SkillsPref, Bar.Save());
+            PlayerPrefs.DeleteKey(OldSkillsPref);
             PlayerPrefs.Save();
         }
 
@@ -82,41 +71,35 @@ namespace Zeldexile.Player
 
         private void Awake()
         {
-            for (var i = 0; i < KeyCount; i++) _keys[i] = new KeyBind(DefaultKeys[i]);
+            for (var i = 0; i < KeyLayout.Count; i++) _keys[i] = new KeyBind(DefaultKeys[i]);
             // Captures and tests always run on the default layout.
             _persist = !Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), "-zxshot") < 0;
             if (!_persist) return;
-            Bar.Load(PlayerPrefs.GetString(SkillsPref, ""));
-            var saved = PlayerPrefs.GetString(KeysPref, "").Split(',');
-            if (saved.Length != KeyCount) return;
-            var loaded = new KeyBind[KeyCount];
-            for (var i = 0; i < KeyCount; i++)
+            var saved = KeyLayout.Read(PlayerPrefs.GetString(KeysPref, ""), PlayerPrefs.GetString(OldSkillsPref, ""));
+            if (saved == null) return;
+            var loaded = new KeyBind[KeyLayout.Count];
+            for (var i = 0; i < loaded.Length; i++)
             {
-                if (!int.TryParse(saved[i], out var code) || !KeyBind.Valid(code) || Reserved(new KeyBind(code))) return;
-                loaded[i] = new KeyBind(code);
+                loaded[i] = new KeyBind(saved[i]);
+                if (!KeyBind.Valid(saved[i]) || Reserved(loaded[i])) return;
                 for (var j = 0; j < i; j++) if (loaded[j].Equals(loaded[i])) return;
             }
-            Array.Copy(loaded, _keys, KeyCount);
+            Array.Copy(loaded, _keys, KeyLayout.Count);
         }
 
         public Vector2 Move { get; private set; }
         public Vector2 Look { get; private set; }
+        /// <summary>The run button is down: a tap or a hold, as <see cref="PaceModel"/> tells on the ground.</summary>
         public bool Sprint { get; private set; }
         public bool JumpPressed { get; private set; }
         /// <summary>Basic swing at once (West on a controller). With the mouse it is a tap of the aim button.</summary>
         public bool AttackPressed { get; private set; }
         public bool ThrowPressed { get; private set; }
         public bool InteractPressed { get; private set; }
-        /// <summary>Cast the selected rune (controller only: the keyboard casts each rune from its own skill key).</summary>
-        public bool RunePressed { get; private set; }
-        /// <summary>Rune a skill key asked for this frame, or -1.</summary>
-        public int RuneCastPressed { get; private set; } = -1;
-        /// <summary>Controller: next (+1) or previous (-1) rune.</summary>
-        public int RuneCycle { get; private set; }
-        public bool LifeFlaskPressed { get; private set; }
-        public bool ManaFlaskPressed { get; private set; }
-        /// <summary>Opens or closes the skill screen; read even while a menu blocks the game.</summary>
-        public bool SkillsPressed { get; private set; }
+        public bool LeftFlaskPressed { get; private set; }
+        public bool RightFlaskPressed { get; private set; }
+        /// <summary>Opens or closes the screen of keys; read even while a menu blocks the game.</summary>
+        public bool KeysPressed { get; private set; }
         /// <summary>Opens and closes the equipment screen, also while it is open.</summary>
         public bool GearPressed { get; private set; }
         /// <summary>J: what the villagers asked.</summary>
@@ -128,7 +111,7 @@ namespace Zeldexile.Player
         public bool AimReleased { get; private set; }
         /// <summary>What a tap of the aim button does: the heavy attack on a controller, the basic swing on the mouse.</summary>
         public bool AimTapIsHeavy { get; private set; }
-        /// <summary>The heavy attack's skill key: the heavy attack at once.</summary>
+        /// <summary>The heavy attack's own key: the heavy attack at once.</summary>
         public bool HeavyPressed { get; private set; }
         /// <summary>Looses the arrow while aiming: the heavy attack's key or the left mouse button, or West on a controller.</summary>
         public bool ShootPressed => AttackPressed || HeavyPressed || _loose;
@@ -157,6 +140,11 @@ namespace Zeldexile.Player
         /// <summary>While a menu is open, gameplay input is suppressed.</summary>
         public bool GameplayBlocked { get; set; }
 
+        /// <summary>Something has him by the hands (StoneSword): he goes where this says, looks around and can do nothing else.</summary>
+        internal Vector2? Led;
+        /// <summary>And puts away what he holds.</summary>
+        internal bool LedSheathe;
+
         /// <summary>The player is writing in the developer console: letters open no menu.</summary>
         internal bool Typing { get; set; }
 
@@ -173,14 +161,18 @@ namespace Zeldexile.Player
         /// <summary>Build checks (BuildCapture "-zxwalk"): a stick held by script instead of the devices.</summary>
         public static Vector2? ScriptedMove;
         public static bool ScriptedSprint, ScriptedJump;
+        /// <summary>
+        /// A stick held by script asks for its pace by itself, without taps: up to half tilt walks, farther trots, and
+        /// <see cref="ScriptedSprint"/> runs at once. Null when real devices move the hero.
+        /// </summary>
+        internal Pace? ScriptedPace => !ScriptedMove.HasValue ? null
+            : Sprint ? Pace.Run : ScriptedMove.Value.magnitude > 0.505f ? Pace.Trot : Pace.Walk;
         /// <summary>One-frame scripted heavy attack (consumed when read).</summary>
         public static bool ScriptedHeavyPress;
         /// <summary>One-frame scripted basic swing and sheathe press (consumed when read).</summary>
         public static bool ScriptedAttackPress, ScriptedSheathePress;
         /// <summary>One-frame scripted press of the use key (consumed when read).</summary>
         public static bool ScriptedInteractPress;
-        /// <summary>One-frame scripted rune cast (consumed when read), or -1.</summary>
-        public static int ScriptedRune = -1;
         /// <summary>Scripted camera look, added every frame while set.</summary>
         public static Vector2 ScriptedLook;
 
@@ -200,44 +192,26 @@ namespace Zeldexile.Player
             var move = Vector2.zero;
             var look = Vector2.zero;
             var zoom = 0f;
-            bool sprint = false, jump = false, attack = false, throwIt = false, interact = false, rune = false;
+            bool sprint = false, jump = false, attack = false, throwIt = false, interact = false;
             bool bowAim = false, guardDown = false, dodge = false, menu = false, crouch = false;
             bool heavy = false, aimDown = false, aimUp = false, sheathe = false, loose = false;
-            bool lifeFlask = false, manaFlask = false, middleTaken = false;
-            int runeCast = -1, cycle = 0, shift = 0;
+            bool leftFlask = false, rightFlask = false, middleTaken = false;
+            int shift = 0;
 
-            for (var i = 0; i < SkillBar.Slots; i++)
+            foreach (var key in _keys) middleTaken |= key.Code == KeyBind.MouseMiddle;
+            heavy |= _keys[KeyLayout.Heavy].Pressed(kb, mouse);
+            var strike = _keys[KeyLayout.Strike];
+            bowAim |= strike.Held(kb, mouse);
+            if (strike.Pressed(kb, mouse))
             {
-                var key = _keys[i];
-                middleTaken |= key.Code == KeyBind.MouseMiddle;
-                _slotHeld[i] = key.Held(kb, mouse);
-                var skill = Bar[i];
-                if (skill == null) continue;
-                bool down = key.Pressed(kb, mouse);
-                switch (skill.Kind)
-                {
-                    case SkillKind.Heavy:
-                        heavy |= down;
-                        break;
-                    case SkillKind.Strike:
-                        bowAim |= _slotHeld[i];
-                        if (down)
-                        {
-                            aimDown = true;
-                            AimTapIsHeavy = false;
-                        }
-                        aimUp |= key.Released(kb, mouse);
-                        // While the bow is drawn with another key, the left button looses the arrow.
-                        loose |= key.Code != KeyBind.MouseLeft && mouse != null && mouse.leftButton.wasPressedThisFrame;
-                        break;
-                    default:
-                        if (down) runeCast = skill.Rune;
-                        break;
-                }
+                aimDown = true;
+                AimTapIsHeavy = false;
             }
-            for (var i = SkillBar.Slots; i < KeyCount; i++) middleTaken |= _keys[i].Code == KeyBind.MouseMiddle;
-            lifeFlask |= _keys[LifeFlaskSlot].Pressed(kb, mouse);
-            manaFlask |= _keys[ManaFlaskSlot].Pressed(kb, mouse);
+            aimUp |= strike.Released(kb, mouse);
+            // While the bow is drawn with another key, the left button looses the arrow.
+            loose |= strike.Code != KeyBind.MouseLeft && mouse != null && mouse.leftButton.wasPressedThisFrame;
+            leftFlask |= _keys[KeyLayout.LeftFlask].Pressed(kb, mouse);
+            rightFlask |= _keys[KeyLayout.RightFlask].Pressed(kb, mouse);
 
             if (kb != null)
             {
@@ -245,9 +219,7 @@ namespace Zeldexile.Player
                 if (kb.sKey.isPressed) move.y -= 1f;
                 if (kb.dKey.isPressed) move.x += 1f;
                 if (kb.aKey.isPressed) move.x -= 1f;
-                sprint |= kb.leftShiftKey.isPressed;
-                // Match a half-deflected stick even on diagonals.
-                if (kb.vKey.isPressed && !sprint) move = move.normalized * 0.5f;
+                sprint |= kb.leftShiftKey.isPressed || kb.leftShiftKey.wasPressedThisFrame;
                 jump |= kb.spaceKey.wasPressedThisFrame;
                 throwIt |= kb[ThrowKey].wasPressedThisFrame;
                 interact |= kb[InteractKey].wasPressedThisFrame;
@@ -280,7 +252,7 @@ namespace Zeldexile.Player
                 // "Uniform Across All Platforms"); with the platform range instead, Windows reports 120 per notch.
                 var wheel = mouse.scroll.ReadValue().y;
                 zoom += Mathf.Abs(wheel) > 10f ? wheel / 120f : wheel;
-                // The wheel button is a second guard, unless a skill or a flask took it.
+                // The wheel button is a second guard, unless a blow or a flask took it.
                 if (!middleTaken)
                 {
                     guardDown |= mouse.middleButton.isPressed || mouse.middleButton.wasPressedThisFrame;
@@ -308,7 +280,7 @@ namespace Zeldexile.Player
                 // A stick gives a rate, unlike the mouse which gives a delta.
                 // Keep the original 60 Hz sensitivity at any render rate.
                 look += stick * (180f * Mathf.Min(dt, 0.1f));
-                sprint |= pad.buttonEast.isPressed;
+                sprint |= pad.buttonEast.isPressed || pad.buttonEast.wasPressedThisFrame;
                 jump |= pad.buttonNorth.wasPressedThisFrame;
                 interact |= pad.buttonSouth.wasPressedThisFrame;
                 attack |= pad.buttonWest.wasPressedThisFrame;
@@ -320,15 +292,12 @@ namespace Zeldexile.Player
                     AimTapIsHeavy = true;
                 }
                 aimUp |= pad.rightTrigger.wasReleasedThisFrame;
-                rune |= pad.leftTrigger.wasPressedThisFrame;
                 guardDown |= pad.leftShoulder.isPressed || pad.leftShoulder.wasPressedThisFrame;
                 menu |= pad.startButton.wasPressedThisFrame;
                 crouch |= pad.leftStickButton.wasPressedThisFrame;
                 sheathe |= pad.selectButton.wasPressedThisFrame;
-                if (pad.dpad.right.wasPressedThisFrame) cycle = 1;
-                if (pad.dpad.left.wasPressedThisFrame) cycle = -1;
-                lifeFlask |= pad.dpad.up.wasPressedThisFrame;
-                manaFlask |= pad.dpad.down.wasPressedThisFrame;
+                leftFlask |= pad.dpad.up.wasPressedThisFrame;
+                rightFlask |= pad.dpad.down.wasPressedThisFrame;
             }
 
             // Guard button: the press locks on at once, a tap keeps it or lets go of it, holding it raises the shield.
@@ -342,27 +311,32 @@ namespace Zeldexile.Player
 
             MenuPressed = menu;
             MapPressed = kb != null && kb.mKey.wasPressedThisFrame;
-            SkillsPressed = kb != null && kb[SkillsKey].wasPressedThisFrame;
+            KeysPressed = kb != null && kb[KeysKey].wasPressedThisFrame;
             GearPressed = kb != null && kb[GearKey].wasPressedThisFrame;
             JournalPressed = kb != null && kb[JournalKey].wasPressedThisFrame;
-            if (Typing) MenuPressed = MapPressed = SkillsPressed = GearPressed = JournalPressed = false;
+            if (Typing) MenuPressed = MapPressed = KeysPressed = GearPressed = JournalPressed = false;
             Lift = Rise = 0f;
-            if (GameplayBlocked || Flying)
+            if (GameplayBlocked || Flying || Led.HasValue)
             {
                 Move = Vector2.zero;
                 Look = Vector2.zero;
                 Zoom = 0f;
-                Sprint = JumpPressed = AttackPressed = ThrowPressed = InteractPressed = RunePressed = false;
+                Sprint = JumpPressed = AttackPressed = ThrowPressed = InteractPressed = false;
                 // With a screen open the button is as good as let go of; still down when it closes, it counts as pressed again.
                 LockReleased = letGo || _guardHeld >= 0f;
                 LockTapped = false;
                 _guardHeld = -1f;
                 LockShift = 0;
                 BowAimHeld = GuardHeld = LockPressed = DodgePressed = CrouchPressed = HeavyPressed = AimPressed = AimReleased = SheathePressed = false;
-                LifeFlaskPressed = ManaFlaskPressed = _loose = false;
-                RuneCastPressed = -1;
-                RuneCycle = 0;
+                LeftFlaskPressed = RightFlaskPressed = _loose = false;
                 if (GameplayBlocked) return;
+                if (!Flying)
+                {
+                    Move = Vector2.ClampMagnitude(Led.Value, 0.5f);
+                    Look = look + ScriptedLook;
+                    SheathePressed = LedSheathe;
+                    return;
+                }
                 Move = Vector2.ClampMagnitude(ScriptedMove ?? move, 1f);
                 Look = look + ScriptedLook;
                 Sprint = sprint || ScriptedSprint;
@@ -397,12 +371,8 @@ namespace Zeldexile.Player
             ThrowPressed = throwIt;
             InteractPressed = interact || ScriptedInteractPress;
             ScriptedInteractPress = false;
-            RunePressed = rune;
-            RuneCastPressed = ScriptedRune >= 0 ? ScriptedRune : runeCast;
-            ScriptedRune = -1;
-            RuneCycle = cycle;
-            LifeFlaskPressed = lifeFlask;
-            ManaFlaskPressed = manaFlask;
+            LeftFlaskPressed = leftFlask;
+            RightFlaskPressed = rightFlask;
             _loose = loose;
             BowAimHeld = bowAim;
             HeavyPressed = heavy;

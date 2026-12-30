@@ -207,11 +207,35 @@ namespace Zeldexile.Characters
             direct.Body = rig;
             rig.Direct = direct;
             rig.Sprint = direct.Load(style.SprintClip);
-            rig.BasicAttack1 = direct.Load(style.BasicAttack1Clip);
-            rig.BasicAttack2 = direct.Load(style.BasicAttack2Clip);
+            if (rig.Sprint != null) direct.Run = new Gait(rig.Sprint, true, 0.35f);
+            var jog = direct.Load(style.JogClip);
+            if (jog != null)
+            {
+                // Where the capture closes its loop the left foot stops in mid air for a frame.
+                jog.Mend(1f / 30f, 4f / 30f, "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToe");
+                direct.Jog = new Gait(jog, true, 0.62f);
+            }
+
+            var walk = rig.Bearing.WalkClip != null ? direct.Load(rig.Bearing.WalkClip) : null;
+            // Her catwalk was recorded in high heels: in flat shoes she walked on her toes.
+            walk?.FlatSoles();
+            if (walk != null) direct.Walk = new Gait(walk, false, 0.62f);
+            var stand = rig.Bearing.StandClip != null ? direct.Load(rig.Bearing.StandClip) : null;
+            stand?.FlatSoles();
+            if (stand != null) direct.Stand = new Gait(stand, false, 0f);
+            if (direct.Walk != null && direct.Stand != null) direct.Steps = StepSet.Load(direct, rig.Bearing.Steps);
+            direct.HangArms();
+            rig.BasicAttack1 = direct.Load(style.BasicAttack1Clip, ClipCut.HighCut);
+            rig.BasicAttack2 = direct.Load(style.BasicAttack2Clip, ClipCut.Spin);
+            rig.BasicAttack3 = direct.Load(style.BasicAttack3Clip, ClipCut.LowSpin);
+            rig.LeapAttack = direct.Load(style.LeapAttackClip, ClipCut.Leap);
             rig.HeavyAttack = direct.Load(style.SlashClip, ClipCut.Heavy);
             rig.DrawSword = direct.Load(style.DrawSwordClip);
             rig.SheatheSword = direct.Load(style.SheatheSwordClip);
+            rig.StaffCast = direct.Load(style.StaffCastClip);
+            if (rig.StaffCast == null) return;
+            rig.StaffWay = StaffLine.Load(style.StaffCastClip);
+            rig.StaffCast.PlacesFeet = true;
         }
 
         /// <summary>The bone names the rest of this class uses (Mixamo's), each with the spellings other exports use.</summary>
@@ -760,6 +784,18 @@ namespace Zeldexile.Characters
             _followed = true;
         }
 
+        /// <summary>
+        /// The chest and what hangs from it take the turns of their bones, and nothing below them moves: the feet have already
+        /// found the ground.
+        /// </summary>
+        internal void FollowChest(Transform chest)
+        {
+            if (chest == null) return;
+            // Parents come first in the list.
+            foreach (var (joint, bone, offset) in _pairs)
+                if (joint.IsChildOf(chest)) joint.rotation = bone.rotation * Quaternion.Inverse(offset);
+        }
+
         /// <summary>Turns one leg's bones to its joints after a late correction on the joints.</summary>
         public void ApplyLeg(Transform thigh, Transform knee, Transform ankle)
         {
@@ -776,13 +812,32 @@ namespace Zeldexile.Characters
                     bone.rotation = joint.rotation * offset;
         }
 
+        private readonly List<Quaternion> _kept = new List<Quaternion>();
+        private bool _keeps;
+
+        /// <summary>
+        /// The turns the joints have now come back before the next frame's procedural pose: that pose starts from the last one,
+        /// and whatever is laid on top of it from here on would add up frame by frame.
+        /// </summary>
+        internal void KeepJoints()
+        {
+            // The first to ask has the pose nothing was laid on yet.
+            if (_keeps) return;
+            _kept.Clear();
+            foreach (var (joint, _, _) in _pairs) _kept.Add(joint.localRotation);
+            _keeps = true;
+        }
+
         // Restore immediately before the next animation pass, not in Update. Gameplay
         // and contact measurements must see the actual last rendered pose, including hips.
         public void RestoreJointOffsets()
         {
-            if (!_followed) return;
+            if (_followed)
+                for (var i = 0; i < _pairs.Count && i < _jointRest.Count; i++) _pairs[i].joint.localPosition = _jointRest[i];
             _followed = false;
-            for (var i = 0; i < _pairs.Count && i < _jointRest.Count; i++) _pairs[i].joint.localPosition = _jointRest[i];
+            if (!_keeps) return;
+            _keeps = false;
+            for (var i = 0; i < _pairs.Count && i < _kept.Count; i++) _pairs[i].joint.localRotation = _kept[i];
         }
 
         private void LateUpdate()

@@ -19,6 +19,17 @@ namespace Zeldexile.Characters
         cheekPuff, cheekSquintLeft, cheekSquintRight, noseSneerLeft, noseSneerRight, tongueOut
     }
 
+    /// <summary>One shape of the face as its bones do it (Tools/Anahi/a58_ossos.py). What the bones cannot do stayed in the shape of the mesh.</summary>
+    [Serializable]
+    internal sealed class FaceMove
+    {
+        public string forma;
+        /// <summary>Which of the bones of the face, by their order in the file.</summary>
+        public int[] osso;
+        /// <summary>Metres at the full shape, in the axes of the file (x to her right, y up, z ahead).</summary>
+        public Vector3[] v;
+    }
+
     /// <summary>What the body tells the face in one frame (HeroExpression).</summary>
     internal struct FaceCue
     {
@@ -118,13 +129,15 @@ namespace Zeldexile.Characters
         /// <summary>
         /// Reads the face at the bind pose of the head, wherever the visual stands. Returns null without a bone to hang the eyes on.
         /// </summary>
-        internal static ModelledFace Fit(Transform root, SkinnedMeshRenderer skin, SkinnedMeshRenderer balls, IReadOnlyDictionary<string, Transform> bones, EyeData[] eyes)
+        internal static ModelledFace Fit(Transform root, SkinnedMeshRenderer skin, SkinnedMeshRenderer balls, IReadOnlyDictionary<string, Transform> bones, EyeData[] eyes,
+            string[] faceBones = null, FaceMove[] faceMoves = null)
         {
             if (skin == null || skin.sharedMesh == null || !bones.TryGetValue("Head", out var head)) return null;
-            return new ModelledFace(root, skin, balls, head, bones, eyes);
+            return new ModelledFace(root, skin, balls, head, bones, eyes, faceBones, faceMoves);
         }
 
-        private ModelledFace(Transform root, SkinnedMeshRenderer skin, SkinnedMeshRenderer balls, Transform head, IReadOnlyDictionary<string, Transform> bones, EyeData[] eyes)
+        private ModelledFace(Transform root, SkinnedMeshRenderer skin, SkinnedMeshRenderer balls, Transform head, IReadOnlyDictionary<string, Transform> bones, EyeData[] eyes,
+            string[] faceBones, FaceMove[] faceMoves)
         {
             _root = root;
             _skin = skin;
@@ -138,6 +151,7 @@ namespace Zeldexile.Characters
             _arc[0] = skin.sharedMesh.GetBlendShapeIndex("eyeBlinkHalfLeft");
             _arc[1] = skin.sharedMesh.GetBlendShapeIndex("eyeBlinkHalfRight");
 
+            Hang(root, bones, faceBones, faceMoves);
             var turn = Quaternion.Inverse(root.rotation);
             foreach (var name in new[] { "LeftEye", "RightEye" })
             {
@@ -159,6 +173,79 @@ namespace Zeldexile.Characters
             if (HasEyes && skin.sharedMesh.isReadable) Survey(turn, between, head);
         }
 
+        // ------------------------------------------------------------------------------------------------ bones
+
+        /// <summary>
+        /// The bones of the face, each a point of the skin that only slides: lids, brows, cheeks, lips, jaw line, chin, throat, teeth and tongue. They do
+        /// most of every shape, and the mesh carries the rest, so a clip or a gesture may also move them on its own.
+        /// </summary>
+        private Transform[] _points = Array.Empty<Transform>();
+        private Vector3[] _pointRest, _pointNow;
+        /// <summary>For each shape, and the two of the half shut lids after them: the bones it moves, and how far in the space of the head.</summary>
+        private readonly int[][] _pulls = new int[Shapes + 2][];
+        private readonly Vector3[][] _pullBy = new Vector3[Shapes + 2][];
+        private readonly float[] _arcSent = new float[2];
+
+        internal int FaceBones => _points.Length;
+
+        private void Hang(Transform root, IReadOnlyDictionary<string, Transform> bones, string[] names, FaceMove[] moves)
+        {
+            if (names == null || names.Length == 0 || moves == null) return;
+            var points = new Transform[names.Length];
+            for (var i = 0; i < names.Length; i++)
+                if (!bones.TryGetValue(names[i], out points[i]))
+                {
+                    Debug.LogError("Rosto: o esqueleto veio sem o osso " + names[i] + "; as expressões saem pela metade.");
+                    return;
+                }
+
+            foreach (var move in moves)
+            {
+                var shape = Array.IndexOf(Names, move.forma);
+                if (shape < 0) shape = move.forma == "eyeBlinkHalfLeft" ? Shapes : move.forma == "eyeBlinkHalfRight" ? Shapes + 1 : -1;
+                if (shape < 0) continue;
+                _pulls[shape] = move.osso;
+                _pullBy[shape] = new Vector3[move.v.Length];
+                for (var k = 0; k < move.v.Length; k++) _pullBy[shape][k] = points[move.osso[k]].parent.InverseTransformVector(root.TransformVector(move.v[k]));
+            }
+
+            _points = points;
+            _pointRest = Array.ConvertAll(points, p => p.localPosition);
+            _pointNow = new Vector3[points.Length];
+        }
+
+        private void Pull()
+        {
+            Array.Copy(_pointRest, _pointNow, _pointNow.Length);
+            for (var s = 0; s < Shapes + 2; s++)
+            {
+                var w = s < Shapes ? _sent[s] : _arcSent[s - Shapes];
+                var on = _pulls[s];
+                if (w == 0f || on == null) continue;
+                var by = _pullBy[s];
+                for (var k = 0; k < on.Length; k++) _pointNow[on[k]] += by[k] * w;
+            }
+
+            for (var i = 0; i < _points.Length; i++) _points[i].localPosition = _pointNow[i];
+        }
+
+        /// <summary>How far a point of the skin goes with the bones when this shape is full, in the units and axes of the mesh.</summary>
+        private Vector3 Carried(int shape, int vertex, BoneWeight[] weights, Transform[] bones, Matrix4x4 fromHead)
+        {
+            if (_pulls[shape] == null || weights.Length <= vertex) return Vector3.zero;
+            var w = weights[vertex];
+            var sum = Vector3.zero;
+            for (var k = 0; k < _pulls[shape].Length; k++)
+            {
+                var point = _points[_pulls[shape][k]];
+                var share = (bones[w.boneIndex0] == point ? w.weight0 : 0f) + (bones[w.boneIndex1] == point ? w.weight1 : 0f) + (bones[w.boneIndex2] == point ? w.weight2 : 0f) +
+                    (bones[w.boneIndex3] == point ? w.weight3 : 0f);
+                if (share > 0f) sum += _pullBy[shape][k] * share;
+            }
+
+            return fromHead.MultiplyVector(sum);
+        }
+
         private static float Limit(float? degrees, float otherwise) => degrees > 0f ? degrees.Value : otherwise;
 
         // ------------------------------------------------------------------------------------------------ measures
@@ -175,6 +262,8 @@ namespace Zeldexile.Characters
             var at = Array.IndexOf(bones, head);
             var toWorld = at >= 0 && at < binds.Length ? head.localToWorldMatrix * binds[at] : _skin.transform.localToWorldMatrix;
             var points = mesh.vertices;
+            _weights = _points.Length > 0 ? mesh.boneWeights : Array.Empty<BoneWeight>();
+            _fromHead = toWorld.inverse * head.localToWorldMatrix;
             for (var i = 0; i < points.Length; i++) points[i] = turn * (toWorld.MultiplyPoint3x4(points[i]) - between);
 
             var materials = _skin.sharedMaterials;
@@ -214,7 +303,12 @@ namespace Zeldexile.Characters
             var moves = new Vector3[points.Length];
             var found = Lids(_left, left, upperL, lowerL, 0, mesh, points, moves, turn, toWorld);
             Measured = Lids(_right, right, upperR, lowerR, 1, mesh, points, moves, turn, toWorld) && found;
+            _weights = null;
         }
+
+        // Only while the face is measured.
+        private BoneWeight[] _weights;
+        private Matrix4x4 _fromHead;
 
         // The lowest point over the middle of the eye and the highest one under it, on the front of the ball.
         private static void Edge(Vector3 p, float radius, int i, Vector3[] points, ref int upper, ref int lower)
@@ -234,8 +328,9 @@ namespace Zeldexile.Characters
                 var shape = _index[(int)LidShapes[k] + side];
                 if (shape < 0) continue;
                 mesh.GetBlendShapeFrameVertices(shape, mesh.GetBlendShapeFrameCount(shape) - 1, moves, null, null);
-                eye.UpperBy[k] = (turn * toWorld.MultiplyVector(moves[upper])).y / eye.Radius;
-                eye.LowerBy[k] = (turn * toWorld.MultiplyVector(moves[lower])).y / eye.Radius;
+                var whole = (int)LidShapes[k] + side;
+                eye.UpperBy[k] = (turn * toWorld.MultiplyVector(moves[upper] + Carried(whole, upper, _weights, _skin.bones, _fromHead))).y / eye.Radius;
+                eye.LowerBy[k] = (turn * toWorld.MultiplyVector(moves[lower] + Carried(whole, lower, _weights, _skin.bones, _fromHead))).y / eye.Radius;
             }
 
             return true;
@@ -520,8 +615,6 @@ namespace Zeldexile.Characters
                     Lay(Blow, hold);
                     return 0.85f;
                 case ActionKind.Parry:
-                case ActionKind.SwimDash:
-                case ActionKind.Cast:
                     Lay(Blow, 0.8f * hold);
                     return 0.6f;
                 case ActionKind.Land:
@@ -785,6 +878,7 @@ namespace Zeldexile.Characters
 
         private void Send(float flush, bool exact = false)
         {
+            var changed = false;
             for (var i = 0; i < Shapes; i++)
             {
                 var w = exact ? _now[i] : Shown(i);
@@ -792,10 +886,15 @@ namespace Zeldexile.Characters
                 if (w < 0.004f) w = 0f;
                 if (w == _sent[i] || w > 0f && w < 1f && Mathf.Abs(w - _sent[i]) < 0.002f) continue;
                 _sent[i] = w;
+                changed = true;
                 if (_index[i] >= 0) _skin.SetBlendShapeWeight(_index[i], 100f * w);
                 var eye = i - (int)FaceShape.eyeBlinkLeft;
-                if (eye >= 0 && eye < 2 && _arc[eye] >= 0) _skin.SetBlendShapeWeight(_arc[eye], 400f * w * (1f - w));
+                if (eye < 0 || eye > 1) continue;
+                _arcSent[eye] = 4f * w * (1f - w);
+                if (_arc[eye] >= 0) _skin.SetBlendShapeWeight(_arc[eye], 100f * _arcSent[eye]);
             }
+
+            if (changed && _points.Length > 0) Pull();
 
             var turn = _frame.rotation * _upright;
             var at = _frame.TransformPoint(_middle);

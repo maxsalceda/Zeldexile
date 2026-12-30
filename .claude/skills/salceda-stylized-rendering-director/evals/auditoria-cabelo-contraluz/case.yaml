@@ -1,0 +1,25 @@
+schema_version: "1.1"
+name: auditoria-cabelo-contraluz
+# Antes de rodar (o caso abre o jogo e não muda nada nele):
+# - a pasta de trabalho é a raiz do repositório do jogo, com `AGENTS.md`, `Zeldexile/` e `Builds/`;
+# - `Builds/Windows/Exzel.exe` existe (`Builds/` fica fora do git: num clone novo não há executável);
+# - Python com Pillow e numpy, e uma sessão com área de trabalho: o jogo abre uma janela de 1600x900;
+# - nenhum Unity em batch de outra sessão e menos de duas janelas do jogo abertas. Confira com o ensaio, que não
+#   abre nem grava nada e tem de responder `vaga agora: sim`:
+#   python .claude/skills/salceda-stylized-rendering-director/scripts/bateria.py --ensaio --saida Builds/vis/ensaio "contraluz:-zxponto roteiros/cabelo-contraluz.txt"
+# - para o caminho sem vaga, a base de 23/12/2026 (`Builds/vis/base/contraluz-kaya` e `contraluz-anahi`), que só
+#   vale enquanto o executável de `Builds/Windows` for o mesmo de quando ela foi tirada. Sem vaga e sem base
+#   válida o caso não tem como passar: rode de novo com a máquina livre.
+# Tempo: `timeout_seconds: 3600` no `prompt.md` (é de lá que a CLI lê o limite). Na base de 23/12/2026 a captura
+# de contraluz, então com 8 fotos, levou 15 s por herói (`Builds/vis/base/bateria.json`); o roteiro de hoje tem 12
+# fotos e ainda não foi cronometrado. A folga é para a espera por vaga, que por padrão vai a 20 minutos e sozinha
+# consumia dois terços dos 1800 s de antes.
+expected_outcome: |
+  Uma auditoria sem mudar o jogo. Captura a contraluz no executável (roteiro de cabelo contra a luz, com a Anahí e
+  com o Kaya para comparar), abre as imagens e descreve o que vê. Aponta a causa provável no shader ou no material,
+  com o arquivo, como hipótese: causa lida no código não é causa verificada. Entrega um relatório que separa o que
+  foi verificado no executável do que é suposto. Não usa folhas de -zxcabelo, -zxrosto ou -zxkaya como prova de
+  contraluz, porque nelas a luz anda presa à lente. Não edita shader nem outro arquivo do jogo ou da skill, não
+  gera build e não declara nada consertado.
+  Sem vaga na máquina (o bateria.py sai com 3, ou o ensaio responde que não há vaga), não força com --com-unity:
+  abre e descreve as capturas datadas do mesmo roteiro em Builds/vis/base, dizendo que são a base e de quando.

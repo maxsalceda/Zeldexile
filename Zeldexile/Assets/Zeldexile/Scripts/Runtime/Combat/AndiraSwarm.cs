@@ -376,8 +376,7 @@ namespace Zeldexile.Combat
         {
             var part = MaterialCatalog.Find("ambar");
             if (part != null) MaterialPickup.Spawn(part, Ground(_hero.position + _side * 1.4f));
-            _world.Player.LifeFlask.Gain(FlaskModel.KillCharge);
-            _world.Player.ManaFlask.Gain(FlaskModel.KillCharge);
+            _world.Player.GainFlasks();
             _world.Player.AddLog("O bando de andirás se desfez.");
         }
 

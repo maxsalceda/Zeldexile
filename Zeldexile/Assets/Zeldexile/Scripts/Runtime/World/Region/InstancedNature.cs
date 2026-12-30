@@ -6,11 +6,11 @@ namespace Zeldexile.World.Region
 {
     /// <summary>
     /// Draws thousands of nature props with GPU instancing, grouped in square cells so whole cells are culled by
-    /// distance and frustum. Near props use the detailed mesh with a contour; far ones the low mesh, and one
-    /// version dissolves into the next over a stretch of distance, never in one frame.
+    /// distance and frustum. Near props use the detailed mesh with a contour; far ones the low mesh. Crossing
+    /// a limit starts a short dissolve that always finishes, so a still camera never sees a tree half changed.
     /// Small plants stop drawing beyond their own short distance. Nothing here is a GameObject per prop.
-    /// Visible cells past the reach of the shadows are joined by mesh, so a distant model costs one draw call
-    /// instead of one per cell.
+    /// Visible cells past the reach of the shadows, and at any distance those of plants that throw none, are joined by
+    /// mesh, so a model costs one draw call instead of one per cell.
     /// </summary>
     public sealed class InstancedNature : MonoBehaviour
     {
@@ -33,6 +33,8 @@ namespace Zeldexile.World.Region
             public bool Painted;
             /// <summary>Another painting for those meshes (see PaintedWith); null = the common leaves.</summary>
             public Material Paint;
+            /// <summary>A material of its own for every version of it (the ancient tree); null = one of the shared ones.</summary>
+            public Material Own;
             public bool Outline = true;
             public bool CastShadows = true;
             /// <summary>Beyond this, the far mesh (or nothing, without one).</summary>
@@ -43,6 +45,8 @@ namespace Zeldexile.World.Region
             public float WindStrength = 1f;
             /// <summary>Loose rock: near, it wears the matter of the cliffs.</summary>
             internal bool Stone;
+            /// <summary>A modelled stone, with a painting of its own (HewnStone).</summary>
+            internal bool Hewn;
         }
 
         private sealed class Batch
@@ -52,15 +56,55 @@ namespace Zeldexile.World.Region
             public readonly List<Matrix4x4> Matrices = new List<Matrix4x4>();
             /// <summary>A lamp reaches this cell, so it keeps the point light pass and is never joined.</summary>
             public bool Lit;
+
+            // The version each prop wears in the game's view. Settled: all of them wear this one; -1 = each its own.
+            public int Settled = -1;
+            public int LastFrame = -10;
+            public byte[] Version, Former;
+            /// <summary>Tick in which the prop began to change; 0 = it is not changing.</summary>
+            public int[] Since;
+
+            public void Remember()
+            {
+                if (Version == null || Version.Length != Matrices.Count)
+                {
+                    Version = new byte[Matrices.Count];
+                    Former = new byte[Matrices.Count];
+                    Since = new int[Matrices.Count];
+                }
+                if (Settled < 0) return;
+                for (var i = 0; i < Version.Length; i++)
+                {
+                    Version[i] = (byte)Settled;
+                    Since[i] = 0;
+                }
+                Settled = -1;
+            }
         }
 
-        /// <summary>Everything one mesh draws far away in a frame, gathered from the visible cells.</summary>
+        /// <summary>
+        /// Everything that grows in one square of land. Two regions hold tens of thousands of batches and most are far
+        /// away: asked together, a square out of reach costs one test instead of one per model.
+        /// </summary>
+        private sealed class Plot
+        {
+            /// <summary>The ones seen from furthest first.</summary>
+            public readonly List<Batch> Batches = new List<Batch>();
+            public Bounds Bounds;
+            public Vector3 Min, Max;
+        }
+
+        /// <summary>How the props of a cell reach the screen: on their own, or with the same mesh of other cells.</summary>
+        private enum Way { Alone, Far, Near, NearOutlined }
+
+        /// <summary>Everything one mesh draws in a frame, gathered from the visible cells.</summary>
         private sealed class Vista
         {
             public Kind Kind;
             public Mesh Mesh;
             public Step Step;
-            public bool Changing;
+            public Way Way;
+            public MaterialPropertyBlock Band;
             public Bounds Bounds;
             public readonly List<Matrix4x4> Matrices = new List<Matrix4x4>();
         }
@@ -71,7 +115,9 @@ namespace Zeldexile.World.Region
         private readonly List<Kind> _kinds = new List<Kind>();
         private readonly Dictionary<(Kind, int, int), Batch> _lookup = new Dictionary<(Kind, int, int), Batch>();
         private readonly List<Batch> _batches = new List<Batch>();
-        private readonly Dictionary<(Step, bool), Vista> _vistas = new Dictionary<(Step, bool), Vista>();
+        private readonly List<Plot> _plots = new List<Plot>();
+        private bool _replot;
+        private readonly Dictionary<(Group, Way), Vista> _vistas = new Dictionary<(Group, Way), Vista>();
         private readonly List<Vista> _vistaList = new List<Vista>();
         private readonly Plane[] _planes = new Plane[6];
         private Material _outlined;
@@ -79,6 +125,8 @@ namespace Zeldexile.World.Region
         private Material _outlinedStill;
         private Material _plainStill;
         private Material _stones;
+        private Material _hewn;
+        private Material _hewnVista;
         private Material _vista;
         private Material _vistaStill;
         private Material _painted;
@@ -171,6 +219,14 @@ namespace Zeldexile.World.Region
             _plainStill = Make("Materials/Folhagem", "Zeldexile/Foliage", 0f);
             _stones = Make("Materials/Folhagem", "Zeldexile/Foliage", 0f);
             if (_stones != null) _stones.EnableKeyword("ZX_STONES");
+            _hewn = Make("Materials/Folhagem", "Zeldexile/Foliage", 0f);
+            if (_hewn != null)
+            {
+                _hewn.EnableKeyword("ZX_HEWN");
+                _hewn.SetTexture("_HewnTone", Resources.Load<Texture2D>("Textures/pedras_tom"));
+                _hewn.SetTexture("_HewnRelief", Resources.Load<Texture2D>("Textures/pedras_relevo"));
+            }
+            _hewnVista = WithoutLamps(_hewn);
             _vista = WithoutLamps(_plain);
             _vistaStill = WithoutLamps(_plainStill);
             _painted = Painted(_plain);
@@ -191,22 +247,6 @@ namespace Zeldexile.World.Region
             return m;
         }
 
-        private static Material _fruit;
-
-        /// <summary>The skin of fruit that lies about: the one it has on the tree, without the wind.</summary>
-        internal static Material Fruit
-        {
-            get
-            {
-                if (_fruit != null) return _fruit;
-                var still = Make("Materials/Folhagem", "Zeldexile/Foliage", 0f);
-                _fruit = Painted(still);
-                if (_fruit != null) _fruit.name = "Frutos soltos";
-                if (still != null) DestroyImmediate(still);
-                return _fruit;
-            }
-        }
-
         private readonly List<Material> _paints = new List<Material>();
 
         /// <summary>The material of painted trees with leaves of its own.</summary>
@@ -215,6 +255,7 @@ namespace Zeldexile.World.Region
             var m = Painted(_plain);
             if (m == null) return null;
             m.SetTexture("_LeafTex", Resources.Load<Texture2D>(leaves));
+            if (leaves == ModelledTree.Leaves) ModelledTree.Dress(m);
             _paints.Add(m);
             return m;
         }
@@ -235,6 +276,8 @@ namespace Zeldexile.World.Region
             Release(_plain);
             Release(_plainStill);
             Release(_stones);
+            Release(_hewn);
+            Release(_hewnVista);
             Release(_outlined);
             Release(_outlinedStill);
         }
@@ -285,6 +328,41 @@ namespace Zeldexile.World.Region
             var extent = Vector3.one * radius;
             batch.Bounds.Encapsulate(new Bounds((Vector3)p + Vector3.up * radius, extent * 2f));
             InstanceCount++;
+            _replot = true;
+        }
+
+        private void Plots()
+        {
+            if (!_replot) return;
+            _replot = false;
+            _plots.Clear();
+            var found = new Dictionary<(int, int), Plot>();
+            foreach (var pair in _lookup)
+            {
+                var b = pair.Value;
+                var key = (pair.Key.Item2, pair.Key.Item3);
+                if (!found.TryGetValue(key, out var plot))
+                {
+                    found[key] = plot = new Plot { Bounds = b.Bounds };
+                    _plots.Add(plot);
+                }
+                plot.Bounds.Encapsulate(b.Bounds);
+                plot.Batches.Add(b);
+            }
+            foreach (var plot in _plots)
+            {
+                plot.Min = plot.Bounds.min;
+                plot.Max = plot.Bounds.max;
+                plot.Batches.Sort((a, b) => b.Kind.DrawDistance.CompareTo(a.Kind.DrawDistance));
+            }
+        }
+
+        private static float SqrDistance(Plot plot, Vector3 eye)
+        {
+            float x = eye.x < plot.Min.x ? plot.Min.x - eye.x : eye.x > plot.Max.x ? eye.x - plot.Max.x : 0f;
+            float y = eye.y < plot.Min.y ? plot.Min.y - eye.y : eye.y > plot.Max.y ? eye.y - plot.Max.y : 0f;
+            float z = eye.z < plot.Min.z ? plot.Min.z - eye.z : eye.z > plot.Max.z ? eye.z - plot.Max.z : 0f;
+            return x * x + y * y + z * z;
         }
 
         /// <summary>Cells within reach of a lamp keep its light at any distance. Call after the props are added.</summary>
@@ -302,19 +380,44 @@ namespace Zeldexile.World.Region
             Draw(cam, false);
         }
 
-        // One version of a model: the far end of its reach, and the properties that blend it with its neighbours.
+        /// <summary>Props of one version that share the same moment of a change, so one draw call holds them.</summary>
+        private sealed class Group
+        {
+            public readonly MaterialPropertyBlock Band = new MaterialPropertyBlock();
+            public readonly List<Matrix4x4> Matrices = new List<Matrix4x4>();
+        }
+
+        // One version of a model, the stretch it covers and the properties that blend it with its neighbours.
         private sealed class Step
         {
             public Mesh Mesh;
             public float From, To;
             public bool Painted, Near;
-            public readonly MaterialPropertyBlock Band = new MaterialPropertyBlock();
-            public readonly List<Matrix4x4> Whole = new List<Matrix4x4>(), Changing = new List<Matrix4x4>();
+            /// <summary>Nothing follows it and it ends in plain sight: small plants thin out towards their limit.</summary>
+            public bool Ends;
+            public readonly Group Whole = new Group(), Ending = new Group();
+            public readonly Group[] Arriving = Groups(), Leaving = Groups();
+
+            private static Group[] Groups()
+            {
+                var groups = new Group[Slots];
+                for (var i = 0; i < Slots; i++) groups[i] = new Group();
+                return groups;
+            }
         }
 
-        // A version starts to give way at this share of its reach, and the next one is complete at the end of it.
+        // The last version starts to give way at this share of its reach.
         private static readonly float Change = Abrupt ? 1f : 0.86f;
+        // Coming back, the fuller version returns a little later than it left: standing on the line changes nothing.
+        private const float Return = 0.95f;
+        // A change lasts this long (s), whatever the camera does. Props that start within one tick go together.
+        private const float ChangeTime = 0.6f, Tick = 0.1f;
+        private const int Slots = 8;
+        // A jump this long between frames (m) is a cut: everything is already in its place.
+        private const float Cut = 6f;
+        private Vector3 _lastEye;
         private static readonly int BandId = Shader.PropertyToID("_ZxLodBand");
+        private static readonly int NowId = Shader.PropertyToID("_ZxLodNow");
         private static readonly int EyeId = Shader.PropertyToID("_ZxLodEye");
         private static readonly int ReachId = Shader.PropertyToID("_OutlineReach");
         private static readonly int CoverageId = Shader.PropertyToID("_ZxCoverage");
@@ -328,11 +431,7 @@ namespace Zeldexile.World.Region
             void Reach(Mesh mesh, float to, bool near)
             {
                 if (mesh == null || to <= from) return;
-                // Nothing follows the last version: small plants dissolve at their limit, the rest is lost in the haze.
-                var step = new Step { Mesh = mesh, From = from, To = to, Near = near, Painted = near && k.Painted };
-                step.Band.SetVector(BandId, new Vector4(from * Change, from, to < 500f ? to * Change : 0f, to < 500f ? to : 0f));
-                step.Band.SetFloat(ReachId, near && k.Outline ? k.OutlineDistance : 0f);
-                list.Add(step);
+                list.Add(new Step { Mesh = mesh, From = from, To = to, Near = near, Painted = near && k.Painted });
                 from = to;
             }
             var detailed = k.Far == null ? k.DrawDistance : Mathf.Min(k.LodDistance, k.DrawDistance);
@@ -341,7 +440,84 @@ namespace Zeldexile.World.Region
             Reach(k.Mid, detailed, true);
             Reach(k.Far, k.Horizon != null ? Mathf.Min(k.HorizonDistance, k.DrawDistance) : k.DrawDistance, false);
             Reach(k.Horizon, k.DrawDistance, false);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var step = list[i];
+                // Small plants dissolve at their limit, the rest is lost in the haze.
+                step.Ends = i == list.Count - 1 && step.To < 500f;
+                var reach = step.Near && k.Outline ? k.OutlineDistance : 0f;
+                step.Ending.Band.SetFloat(ReachId, reach);
+                step.Ending.Band.SetVector(BandId, new Vector4(0f, 0f, step.To * Change, step.To));
+                for (var j = 0; j < Slots; j++)
+                    foreach (var group in new[] { step.Arriving[j], step.Leaving[j] })
+                    {
+                        group.Band.SetFloat(ReachId, reach);
+                        // What comes in near the limit is already as thin as the plants around it.
+                        if (step.Ends) group.Band.SetVector(BandId, new Vector4(0f, 0f, step.To * Change, step.To));
+                    }
+            }
             return _steps[k] = list.ToArray();
+        }
+
+        private static int VersionAt(Step[] steps, float away)
+        {
+            var i = 0;
+            while (i < steps.Length - 1 && away > steps[i].To) i++;
+            return i;
+        }
+
+        private static float ShareOf(int since, float now) => Mathf.Clamp01((now - since * Tick) / ChangeTime);
+
+        // Sorts the props of a cell by version. The game's view remembers them from frame to frame and changes them over
+        // time; any other camera (captures) sees each one whole, by its distance alone.
+        private static void Sort(Batch b, Step[] steps, Vector3 eye, bool remember, bool cut, float now)
+        {
+            foreach (var s in steps)
+            {
+                s.Whole.Matrices.Clear();
+                s.Ending.Matrices.Clear();
+                for (var i = 0; i < Slots; i++)
+                {
+                    s.Arriving[i].Matrices.Clear();
+                    s.Leaving[i].Matrices.Clear();
+                }
+            }
+
+            if (remember) b.Remember();
+            // Rounded up, so a change starts from nothing and not from a part of its first tick.
+            var next = Mathf.FloorToInt(now / Tick) + 1;
+            for (var i = 0; i < b.Matrices.Count; i++)
+            {
+                var m = b.Matrices[i];
+                var away = (new Vector3(m.m03, m.m13, m.m23) - eye).magnitude;
+                var version = VersionAt(steps, away);
+                if (remember)
+                {
+                    if (cut) b.Since[i] = 0;
+                    else
+                    {
+                        if (b.Since[i] != 0 && ShareOf(b.Since[i], now) >= 1f) b.Since[i] = 0;
+                        int worn = b.Version[i];
+                        if (b.Since[i] != 0 || version < worn && away > steps[worn].From * Return) version = worn;
+                        else if (version != worn)
+                        {
+                            b.Former[i] = (byte)worn;
+                            b.Since[i] = next;
+                        }
+                    }
+                    b.Version[i] = (byte)version;
+                    if (b.Since[i] != 0)
+                    {
+                        var slot = b.Since[i] % Slots;
+                        if (away <= steps[version].To || !steps[version].Ends) steps[version].Arriving[slot].Matrices.Add(m);
+                        steps[b.Former[i]].Leaving[slot].Matrices.Add(m);
+                        continue;
+                    }
+                }
+                var step = steps[version];
+                if (away > step.To) continue;
+                (step.Ends && away > step.To * Change ? step.Ending : step.Whole).Matrices.Add(m);
+            }
         }
 
         /// <summary>Submits every visible batch for a camera. exclusive: only that camera draws them (captures).</summary>
@@ -356,76 +532,119 @@ namespace Zeldexile.World.Region
             DrawnInstances = 0;
             DrawnBatches = 0;
             foreach (var v in _vistaList) v.Matrices.Clear();
-            foreach (var b in _batches)
+            // Only the game's own view moves the changes on.
+            var now = Time.time;
+            var remember = !exclusive && !Abrupt;
+            var jumped = (eye - _lastEye).sqrMagnitude > Cut * Cut;
+            if (remember) _lastEye = eye;
+            Plots();
+            foreach (var plot in _plots)
             {
-                var k = b.Kind;
-                var d2 = b.Bounds.SqrDistance(eye);
-                if (d2 > k.DrawDistance * k.DrawDistance) continue;
-                var castsShadow = k.CastShadows && d2 < shadowRange * shadowRange;
-                var seen = b.Bounds.min.y < ceiling && GeometryUtility.TestPlanesAABB(_planes, b.Bounds);
-                if (!castsShadow && !seen) continue;
-                var steps = StepsOf(k);
-                if (steps.Length == 0) continue;
-                float closest = Mathf.Sqrt(d2), furthest = closest + b.Bounds.size.magnitude;
-                var outline = k.Outline && !k.Painted && closest < k.OutlineDistance;
-                var join = JoinFar && !outline && !b.Lit && d2 >= shadowRange * shadowRange;
-                var shadow = ShadowCastingMode.Off;
-                if (castsShadow)
+                var nearest = SqrDistance(plot, eye);
+                if (nearest > plot.Batches[0].Kind.DrawDistance * plot.Batches[0].Kind.DrawDistance) continue;
+                // Too far to throw a shadow into view, and out of view itself.
+                if (nearest >= shadowRange * shadowRange && !GeometryUtility.TestPlanesAABB(_planes, plot.Bounds)) continue;
+                foreach (var b in plot.Batches)
                 {
-                    // Close trees borrow the shadow of their middle version, whole, whatever is seen of them.
-                    var caster = k.Mid != null && closest < k.LodDistance ? k.Mid : null;
-                    if (caster == null && !seen) foreach (var s in steps) { caster = s.Mesh; if (closest < s.To) break; }
-                    if (caster != null)
-                        Submit(cam, exclusive, k, caster, MaterialOf(k, k.Painted && (caster == k.Mid || caster == k.Near), false), b.Bounds, b.Matrices, ShadowCastingMode.ShadowsOnly, null);
-                    else shadow = ShadowCastingMode.On;
-                }
-                if (!seen) continue;
+                    var k = b.Kind;
+                    // From here on all the others end even closer.
+                    if (nearest > k.DrawDistance * k.DrawDistance) break;
+                    var d2 = b.Bounds.SqrDistance(eye);
+                    if (d2 > k.DrawDistance * k.DrawDistance) continue;
+                    var castsShadow = k.CastShadows && d2 < shadowRange * shadowRange;
+                    var seen = b.Bounds.min.y < ceiling && GeometryUtility.TestPlanesAABB(_planes, b.Bounds);
+                    if (!castsShadow && !seen) continue;
+                    var steps = StepsOf(k);
+                    if (steps.Length == 0) continue;
+                    float closest = Mathf.Sqrt(d2), furthest = closest + b.Bounds.size.magnitude;
+                    var outline = k.Outline && !k.Painted && closest < k.OutlineDistance;
+                    var way = !JoinFar || b.Lit ? Way.Alone
+                    : !outline && d2 >= shadowRange * shadowRange ? Way.Far
+                    : k.CastShadows ? Way.Alone
+                    : outline ? Way.NearOutlined : Way.Near;
+                    var shadow = ShadowCastingMode.Off;
+                    if (castsShadow)
+                    {
+                        // Close trees borrow the shadow of their middle version, whole, whatever is seen of them.
+                        var caster = k.Mid != null && closest < k.LodDistance ? k.Mid : null;
+                        if (caster == null && !seen) foreach (var s in steps) { caster = s.Mesh; if (closest < s.To) break; }
+                        if (caster != null)
+                            Submit(cam, exclusive, k, caster, MaterialOf(k, k.Painted && (caster == k.Mid || caster == k.Near), false), b.Bounds, b.Matrices, ShadowCastingMode.ShadowsOnly, null);
+                        else shadow = ShadowCastingMode.On;
+                    }
+                    if (!seen) continue;
 
-                Step only = null;
-                foreach (var s in steps)
-                    if (closest >= s.From && (furthest <= s.To * Change || s.To >= 500f && furthest <= s.To)) only = s;
-                if (only == null)
-                {
-                    // Cells are wide: pick the version tree by tree, so detail is paid only where it is seen.
-                    foreach (var s in steps)
+                    // A cell that was out of sight comes back already settled.
+                    var cut = jumped || b.LastFrame < Time.frameCount - 1;
+                    if (remember) b.LastFrame = Time.frameCount;
+                    var only = -1;
+                    for (var i = 0; i < steps.Length; i++)
                     {
-                        s.Whole.Clear();
-                        s.Changing.Clear();
+                        var s = steps[i];
+                        if (closest >= s.From && furthest <= (s.Ends ? s.To * Change : i < steps.Length - 1 && remember ? s.To * Return : s.To)) only = i;
                     }
-                    foreach (var m in b.Matrices)
+                    if (only >= 0 && remember && b.Settled != only)
                     {
-                        var away = (new Vector3(m.m03, m.m13, m.m23) - eye).magnitude;
-                        foreach (var s in steps)
-                        {
-                            if (away < s.From * Change || away > s.To) continue;
-                            (away < s.From || s.To < 500f && away > s.To * Change ? s.Changing : s.Whole).Add(m);
-                        }
+                        if (cut) b.Settled = only;
+                        else only = -1;
                     }
-                }
-                foreach (var s in steps)
-                {
-                    var whole = only == null ? s.Whole : s == only ? b.Matrices : null;
-                    if (whole == null) continue;
-                    if (join)
+                    if (only >= 0)
                     {
-                        if (whole.Count > 0) Join(b, s, whole, false);
-                        if (only == null && s.Changing.Count > 0) Join(b, s, s.Changing, true);
+                        Put(cam, exclusive, b, steps[only], null, b.Matrices, eye, shadow, outline, way);
                         continue;
                     }
-                    var material = MaterialOf(k, s.Painted, outline && s.Near);
-                    s.Band.SetVector(EyeId, eye);
-                    // A contour thins with the distance even where the model itself does not change.
-                    if (whole.Count > 0) Submit(cam, exclusive, k, s.Mesh, material, b.Bounds, whole, shadow, outline && s.Near ? Thinning(k, eye) : null);
-                    if (only == null && s.Changing.Count > 0) Submit(cam, exclusive, k, s.Mesh, material, b.Bounds, s.Changing, shadow, s.Band);
+
+                    // Cells are wide: pick the version tree by tree, so detail is paid only where it is seen.
+                    Sort(b, steps, eye, remember, cut, now);
+                    for (var i = 0; i < steps.Length; i++)
+                    {
+                        var s = steps[i];
+                        if (remember && s.Whole.Matrices.Count == b.Matrices.Count) b.Settled = i;
+                        Put(cam, exclusive, b, s, null, s.Whole.Matrices, eye, shadow, outline, way);
+                        Put(cam, exclusive, b, s, s.Ending, s.Ending.Matrices, eye, shadow, outline, way);
+                        if (!remember) continue;
+                        for (var slot = 0; slot < Slots; slot++)
+                        {
+                            // The latest tick that falls in this slot: none lives long enough to meet the next one.
+                            var tick = Mathf.FloorToInt(now / Tick) + 1;
+                            tick -= ((tick - slot) % Slots + Slots) % Slots;
+                            var share = ShareOf(tick, now);
+                            Group arriving = s.Arriving[slot], leaving = s.Leaving[slot];
+                            if (arriving.Matrices.Count > 0) arriving.Band.SetVector(NowId, new Vector4(share, 0f, 1f, 0f));
+                            if (leaving.Matrices.Count > 0) leaving.Band.SetVector(NowId, new Vector4(1f, share, 1f, 0f));
+                            Put(cam, exclusive, b, s, arriving, arriving.Matrices, eye, shadow, outline, way);
+                            Put(cam, exclusive, b, s, leaving, leaving.Matrices, eye, shadow, outline, way);
+                        }
+                    }
                 }
             }
 
             foreach (var v in _vistaList)
             {
                 if (v.Matrices.Count == 0) continue;
-                v.Step.Band.SetVector(EyeId, eye);
-                Submit(cam, exclusive, v.Kind, v.Mesh, Distant(v), v.Bounds, v.Matrices, ShadowCastingMode.Off, v.Changing ? v.Step.Band : null);
+                v.Band?.SetVector(EyeId, eye);
+                var outlined = v.Way == Way.NearOutlined;
+                Submit(cam, exclusive, v.Kind, v.Mesh, v.Way == Way.Far ? Distant(v) : MaterialOf(v.Kind, v.Step.Painted, outlined), v.Bounds,
+                    v.Matrices, ShadowCastingMode.Off, v.Band ?? (outlined ? Thinning(v.Kind, eye) : null));
             }
+        }
+
+        /// <summary>Draws these props of a cell now, or leaves them for the joined draw of the far view. group: null = whole.</summary>
+        private void Put(Camera cam, bool exclusive, Batch b, Step s, Group group, List<Matrix4x4> matrices, Vector3 eye,
+            ShadowCastingMode shadow, bool outline, Way way)
+        {
+            if (matrices.Count == 0) return;
+            if (way != Way.Alone)
+            {
+                Join(b, s, group, matrices, way == Way.NearOutlined && !s.Near ? Way.Near : way);
+                return;
+            }
+            var k = b.Kind;
+            var band = group?.Band;
+            if (band != null) band.SetVector(EyeId, eye);
+            // A contour thins with the distance even where the model itself does not change.
+            else if (outline && s.Near) band = Thinning(k, eye);
+            Submit(cam, exclusive, k, s.Mesh, MaterialOf(k, s.Painted, outline && s.Near), b.Bounds, matrices, shadow, band);
         }
 
         private readonly Dictionary<Kind, MaterialPropertyBlock> _contours = new Dictionary<Kind, MaterialPropertyBlock>();
@@ -443,8 +662,10 @@ namespace Zeldexile.World.Region
 
         private Material MaterialOf(Kind k, bool painted, bool outline)
         {
+            if (k.Own != null) return k.Own;
             if (painted) return k.Paint != null ? k.Paint : _painted;
             if (k.WindStrength < 0f) return _afloat;
+            if (k.Hewn) return _hewn;
             if (k.Stone && !outline) return _stones;
             var still = k.WindStrength <= 0f;
             return outline ? (still ? _outlinedStill : _outlined) : (still ? _plainStill : _plain);
@@ -452,14 +673,15 @@ namespace Zeldexile.World.Region
 
         // A large tree still wears its painted leaves out here: without their cutout they would be bare cards.
         private Material Distant(Vista v) =>
-            v.Step.Painted || v.Kind.WindStrength < 0f ? MaterialOf(v.Kind, v.Step.Painted, false) : v.Kind.WindStrength <= 0f ? _vistaStill : _vista;
+            v.Kind.Own != null ? v.Kind.Own : v.Kind.Hewn ? _hewnVista : v.Step.Painted || v.Kind.WindStrength < 0f ? MaterialOf(v.Kind, v.Step.Painted, false) : v.Kind.WindStrength <= 0f ? _vistaStill : _vista;
 
-        private void Join(Batch b, Step step, List<Matrix4x4> matrices, bool changing)
+        private void Join(Batch b, Step step, Group group, List<Matrix4x4> matrices, Way way)
         {
-            if (!_vistas.TryGetValue((step, changing), out var vista))
+            var key = (group ?? step.Whole, way);
+            if (!_vistas.TryGetValue(key, out var vista))
             {
-                vista = new Vista { Kind = b.Kind, Mesh = step.Mesh, Step = step, Changing = changing };
-                _vistas[(step, changing)] = vista;
+                vista = new Vista { Kind = b.Kind, Mesh = step.Mesh, Step = step, Way = way, Band = group?.Band };
+                _vistas[key] = vista;
                 _vistaList.Add(vista);
             }
 

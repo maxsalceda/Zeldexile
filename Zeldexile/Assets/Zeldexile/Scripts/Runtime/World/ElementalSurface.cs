@@ -42,7 +42,7 @@ namespace Zeldexile.World
             if (reaction.Ignites) Ignite();
             if (reaction.FansFlames) FanFlames(impact.Direction);
             if (reaction.CreatesIcePlatform) FreezeAt(point, impact.Radius);
-            if (reaction.Electrifies && TryGetComponent<WaterVolume>(out var water)) water.Electrify(impact.Damage);
+            if (reaction.Electrifies && TryGetComponent<WaterVolume>(out var water)) water.Electrify(impact.Damage, point);
             if (reaction.Conducts) Energized?.Invoke(this);
 
             if (Kind == SurfaceKind.BurningGrass && reaction.NewSurface == SurfaceKind.Grass) Extinguish();

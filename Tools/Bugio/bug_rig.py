@@ -1,6 +1,6 @@
 """Rig do Bugio Ruivo a partir do modelo do Meshy (Art/Meshy/bugio_fonte/bugio_rig.fbx).
 O rig do Meshy é de humano: aqui ele vira rig de macaco. Braços 30 % mais longos, cauda de seis ossos,
-dedos que fecham, mandíbula para o ronco, três ossos de capa e raiz no chão. A textura ganha a máscara
+dedos de duas juntas que fecham no bastão, o bastão (osso filho da mão direita), a pinha solta, mandíbula para o ronco, três ossos de capa e raiz no chão. A textura ganha a máscara
 do shader de criatura (alfa 0,5 = pelo, que recebe a cor do tier; 1 = brilho da ferrugem e dos olhos).
 Uso: blender -b --python bug_rig.py   -> Builds/bugio/bugio.blend e bugio_cor.png"""
 import heapq, math, os, sys
@@ -18,6 +18,7 @@ NOMES = dict(Hips='quadril', Spine02='coluna1', Spine01='coluna2', Spine='torax'
              RightUpLeg='coxa_D', RightLeg='canela_D', RightFoot='pe_D', RightToeBase='dedosp_D')
 X0, ESTICA = .32, 1.30          # braços: além de X0 tudo estica em x
 N_CAUDA = 6
+BASTAO = (-.6, -.5, .80)        # meio do bastão na pose de repouso (em pé, a ponta para cima)
 
 
 def estica(x): return math.copysign(X0 + (abs(x) - X0) * ESTICA, x) if abs(x) > X0 else x
@@ -102,7 +103,14 @@ for _ in range(2):
     for i in range(m):
         if viz[i]: novo[i] = .5 * voto[i] + .5 * np.mean([voto[j] for j in viz[i]])
     voto = novo
-capa = (voto[sold] > .5) & (P[:, 2] > .78) & (P[:, 2] < 1.36); print('[bug] capa', int(capa.sum()))
+capa = (voto[sold] > .5) & (P[:, 2] > .78) & (P[:, 2] < 1.36)
+# os farrapos da barra passam do corte de altura e a textura deles é escura: seguem o pano a que estão ligados (sem isto viram fios esticados)
+cs = np.zeros(m, bool); cs[sold[capa]] = True
+for _ in range(6):
+    novos = [i for i in range(m) if not cs[i] and viz[i] and any(cs[j] and Q[j][1] > .05 and abs(Q[i] - Q[j]).max() < .05 for j in viz[i]) and Q[i][1] > .05 and Q[i][2] < .80]
+    if not novos: break
+    cs[novos] = True
+capa = cs[sold]; print('[bug] capa', int(capa.sum()))
 
 # ------------------------------------------------------------------ malha: braços mais longos
 for v in me.vertices:
@@ -121,12 +129,16 @@ for bn in eb:
 for L, s in (('_E', 1), ('_D', -1)):
     mao = eb['mao' + L]; punho = mao.head.copy(); pontas = P[(P[:, 0] * s > abs(punho.x) + .02)]
     fim_mao = Vector((s * pontas[:, 0].__abs__().max(), punho.y, punho.z - .012)); meio = punho.lerp(fim_mao, .46)
-    mao.tail = meio; d = eb.new('dedos' + L); d.head = meio; d.tail = fim_mao; d.parent = mao; d.roll = mao.roll
+    mao.tail = meio; d = eb.new('dedos' + L); d.head = meio; junta = meio.lerp(fim_mao, .46); d.tail = junta; d.parent = mao; d.roll = mao.roll
+    q = eb.new('pontas' + L); q.head = junta; q.tail = fim_mao; q.parent = d; q.roll = mao.roll
     print('[bug] mao' + L, 'punho', tuple(round(x, 3) for x in punho), 'ponta', tuple(round(x, 3) for x in fim_mao))
 raiz = eb.new('raiz'); raiz.head = (0, 0, 0); raiz.tail = (0, 0, .2); eb['quadril'].parent = raiz
 pai = eb['quadril']
 for j in range(N_CAUDA):
     c = eb.new(f'cauda{j + 1}'); c.head = Vector(juntas[j]); c.tail = Vector(juntas[j + 1]); c.parent = pai; pai = c
+# o bastão anda com a mão direita (numa mistura de clipes ele nunca sai dela); a pinha voa solta
+b = eb.new('bastao'); b.head = BASTAO; b.tail = (BASTAO[0], BASTAO[1], BASTAO[2] + .2); b.parent = eb['mao_D']
+b = eb.new('pinha'); b.head = (0, -.5, 1.); b.tail = (0, -.5, 1.1); b.parent = raiz
 mand = eb.new('mandibula'); mand.head = (0, -.070, 1.372); mand.tail = (0, -.20, 1.30); mand.parent = eb['cabeca']
 # capa: uma aba nas costas e uma em cada ombro, todas penduradas no tórax
 for nome, h, t in (('capa_M', (0, .095, 1.17), (0, .125, .86)), ('capa_E', (.21, .0, 1.20), (.25, .0, .90)), ('capa_D', (-.21, .0, 1.20), (-.25, .0, .90))):
@@ -168,6 +180,7 @@ for i in range(n):
     for L, sg in (('_E', 1), ('_D', -1)):          # dedos
         h, t, _ = B['dedos' + L]; x = p[0] * sg
         if x > h[0] * sg - .03: move(w, 'mao' + L, 'dedos' + L, suave(h[0] * sg - .03, h[0] * sg + .03, x))
+        if x > t[0] * sg - .015: move(w, 'dedos' + L, 'pontas' + L, suave(t[0] * sg - .015, t[0] * sg + .015, x))
     if capa[i]:
         # a capa pousa nos ombros: não acompanha o braço que desce
         for L in ('_E', '_D'): move(w, 'braco' + L, 'ombro' + L, .55); move(w, 'antebraco' + L, 'ombro' + L, 1.)
@@ -236,7 +249,7 @@ mat.node_tree.links.new(t.outputs['Color'], mat.node_tree.nodes['Principled BSDF
 vc = me.vertex_colors.new(name='partes')
 for l in me.loops:
     i = l.vertex_index; w = Wt[i]
-    c = (.2, .4, 1, 1) if cauda_s[sold[i]] >= 0 else (.1, .8, .2, 1) if capa[i] and any(k.startswith('capa') for k in w) else (.5, .7, .4, 1) if capa[i] else (1, .9, .1, 1) if w.get('mandibula', 0) > .3 else (1, .2, .9, 1) if any(k.startswith('dedos_') and x > .5 for k, x in w.items()) else (.6, .6, .6, 1)
+    c = (.2, .4, 1, 1) if cauda_s[sold[i]] >= 0 else (.1, .8, .2, 1) if capa[i] and any(k.startswith('capa') for k in w) else (.5, .7, .4, 1) if capa[i] else (1, .9, .1, 1) if w.get('mandibula', 0) > .3 else (1, .2, .9, 1) if any(k.startswith(('dedos_', 'pontas_')) and x > .5 for k, x in w.items()) else (.6, .6, .6, 1)
     vc.data[l.index].color = c
 
 # ------------------------------------------------------------------ LOD
@@ -245,5 +258,6 @@ bpy.ops.object.duplicate(); lod = bpy.context.object; lod.name = 'bugio_lod'; lo
 dm = lod.modifiers.new('dec', 'DECIMATE'); dm.ratio = .22; bpy.ops.object.modifier_move_to_index(modifier='dec', index=0); bpy.ops.object.modifier_apply(modifier='dec')
 print('[bug] tris', sum(len(p.vertices) - 2 for p in me.polygons), 'lod', sum(len(p.vertices) - 2 for p in lod.data.polygons))
 lod.hide_set(True); lod.hide_render = True
+sys.path.insert(0, AQUI); import bug_bastao; bug_bastao.faz(ro, BASTAO, OUT)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'bugio.blend'))
 print('[bug] rig pronto')

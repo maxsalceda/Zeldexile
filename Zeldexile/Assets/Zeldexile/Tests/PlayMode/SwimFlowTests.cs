@@ -3,6 +3,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Zeldexile.Characters;
+using Zeldexile.Domain;
 using Zeldexile.Player;
 using Zeldexile.World;
 
@@ -15,8 +16,16 @@ namespace Zeldexile.Tests
             HeroRunway.Run(0f, false, Shore, maxFrames: 760);
 
         [UnityTest]
-        public IEnumerator CrawlRecoversBothHandsAndResumesAfterDash() =>
-            HeroRunway.Run(0f, false, Crawl, maxFrames: 420);
+        public IEnumerator CrawlRecoversBothHandsAndHoldingTheButtonIsFaster() =>
+            HeroRunway.Run(0f, false, Crawl, maxFrames: 520);
+
+        [UnityTest]
+        public IEnumerator WithoutStaminaHeFloatsUnharmedUntilTheBarIsFull() =>
+            HeroRunway.Run(0f, false, WornOut, maxFrames: 700);
+
+        [UnityTest]
+        public IEnumerator WithoutStaminaADiverComesUpUnharmed() =>
+            HeroRunway.Run(0f, false, WornOutBelow, maxFrames: 700);
 
         [UnityTest]
         public IEnumerator LookingUpWhileSwimmingKeepsTheCameraAboveWater() =>
@@ -172,14 +181,77 @@ namespace Zeldexile.Tests
             }
         }
 
+        // Empties the bar with the button held, keeps asking for more and comes back to swim when it is full.
+        private static IEnumerator WornOut(PlayerMotor motor, CharacterRig rig)
+        {
+            var water = Pool(motor, beach: false);
+            var stamina = motor.Character.Stamina;
+            var life = motor.Character.Health.Current;
+            for (var i = 0; i < 45; i++) yield return null;
+            PlayerInputReader.ScriptedMove = Vector2.up;
+            PlayerInputReader.ScriptedSprint = true;
+            stamina.Drain(stamina.Current - 12f);
+            for (var i = 0; i < 90; i++) yield return null;
+            Assert.That(motor.Spent, Is.True);
+            var rest = motor.transform.position;
+            // Diving is swimming too.
+            try
+            {
+                PlayerInputReader.ScriptedLift = -1f;
+                for (var i = 0; i < 60; i++) yield return null;
+            }
+            finally
+            {
+                PlayerInputReader.ScriptedLift = 0f;
+            }
+            stamina.Restore(stamina.Max * 0.95f - stamina.Current);
+            for (var i = 0; i < 30; i++) yield return null;
+            Assert.That(motor.Spent, Is.True, "Almost full is not full.");
+            Assert.That(motor.Diving, Is.False);
+            Assert.That(motor.Current, Is.EqualTo(PlayerMotor.State.Swimming));
+            Assert.That(Vector3.ProjectOnPlane(motor.transform.position - rest, Vector3.up).magnitude, Is.LessThan(0.1f), "He swims without stamina.");
+            Assert.That(rig.Head.position.y - water.SurfaceY, Is.GreaterThan(0f), "The chin of the resting hero goes under.");
+            for (var i = 0; motor.Spent && i < 120; i++) yield return null;
+            Assert.That(motor.Spent, Is.False);
+            for (var i = 0; i < 40; i++) yield return null;
+            Assert.That(motor.Velocity.z, Is.EqualTo(SwimRules.FastSpeed).Within(0.2f));
+            Assert.That(motor.Character.Health.Current, Is.EqualTo(life));
+        }
+
+        private static IEnumerator WornOutBelow(PlayerMotor motor, CharacterRig rig)
+        {
+            var water = Pool(motor, beach: false);
+            // The pool on the runway is shallow: a deeper one, and he starts at its bottom.
+            var volume = water.GetComponent<BoxCollider>();
+            volume.center = new Vector3(0f, 7.8f, 10f);
+            volume.size = new Vector3(8f, 17f, 30f);
+            Physics.SyncTransforms();
+            var stamina = motor.Character.Stamina;
+            var life = motor.Character.Health.Current;
+            PlayerInputReader.ScriptedMove = Vector2.zero;
+            try
+            {
+                PlayerInputReader.ScriptedLift = -1f;
+                for (var i = 0; i < 30; i++) yield return null;
+                Assert.That(motor.Diving, Is.True);
+                // Neither stamina nor air left, and he still holds the button that goes down.
+                stamina.Drain(5000f);
+                motor.Breath.Tick(BreathModel.Seconds - 1f, true);
+                for (var i = 0; motor.Diving && i < 600; i++) yield return null;
+                Assert.That(motor.Diving, Is.False, "He did not come up.");
+                Assert.That(motor.Spent, Is.True);
+                Assert.That(motor.Character.Health.Current, Is.EqualTo(life));
+            }
+            finally
+            {
+                PlayerInputReader.ScriptedLift = 0f;
+            }
+        }
+
         private static IEnumerator Crawl(PlayerMotor motor, CharacterRig rig)
         {
             var water = Pool(motor, beach: false);
             var body = motor.transform;
-            var animator = motor.GetComponent<CharacterAnimator>();
-            var bursts = 0;
-            // Match PrototypeWorld's event binding so the dash also drives its arm pose.
-            motor.SwimDashed += () => { bursts++; animator.Play(ActionKind.SwimDash); };
             for (var i = 0; i < 45; i++) yield return null;
             Assert.That(motor.Current, Is.EqualTo(PlayerMotor.State.Swimming));
             PlayerInputReader.ScriptedMove = Vector2.up;
@@ -204,28 +276,37 @@ namespace Zeldexile.Tests
                 if (levels.z > 0.04f && levels.y < -0.04f) recoverR++;
             }
             var speed = (body.position.z - start) / 2.5f;
-            var energy = motor.Character.Stamina.Current;
-            var launch = body.position.z;
+            var stamina = motor.Character.Stamina;
+            // The pool of the runway is short: turn back for the two other strokes.
+            PlayerInputReader.ScriptedMove = Vector2.down;
             PlayerInputReader.ScriptedSprint = true;
-            yield return null;
-            PlayerInputReader.ScriptedSprint = false;
-            var lowestDash = float.PositiveInfinity;
-            for (var i = 0; i < 35; i++)
+            for (var i = 0; i < 40; i++) yield return null;
+            var energy = stamina.Current;
+            var launch = body.position.z;
+            var lowestFast = float.PositiveInfinity;
+            for (var i = 0; i < 60; i++)
             {
                 yield return null;
                 Assert.That(motor.Current, Is.EqualTo(PlayerMotor.State.Swimming));
-                lowestDash = Mathf.Min(lowestDash, rig.Head.position.y - water.SurfaceY);
+                lowestFast = Mathf.Min(lowestFast, rig.Head.position.y - water.SurfaceY);
             }
-            var burstSpeed = (body.position.z - launch) / 0.6f;
-            var cost = energy - motor.Character.Stamina.Current;
-            for (var i = 0; i < 42; i++) yield return null;
-            Debug.Log($"Swim crawl head/L/R={low:F3}..{high:F3} m, ankle peaks={ankles:F3} m, recovery frames={recoverL}/{recoverR}, speed={speed:F2} m/s, dash={burstSpeed:F2} m/s, dash head min={lowestDash:F3} m, cost={cost:F1}");
-            Assert.That(speed, Is.InRange(2.1f, 2.7f));
-            Assert.That(bursts, Is.EqualTo(1));
-            Assert.That(burstSpeed, Is.GreaterThan(speed * 1.6f));
-            Assert.That(cost, Is.GreaterThan(180f));
-            Assert.That(motor.Velocity.z, Is.EqualTo(speed).Within(0.2f), "Dash did not return to crawl speed.");
-            Assert.That(rig.Head.position.y - water.SurfaceY, Is.GreaterThan(-0.02f), "Did not resurface after the dash.");
+            var fast = launch - body.position.z;
+            var fastCost = energy - stamina.Current;
+            PlayerInputReader.ScriptedSprint = false;
+            PlayerInputReader.ScriptedMove = Vector2.up * 0.5f;
+            for (var i = 0; i < 40; i++) yield return null;
+            energy = stamina.Current;
+            launch = body.position.z;
+            for (var i = 0; i < 60; i++) yield return null;
+            var slow = body.position.z - launch;
+            var slowCost = energy - stamina.Current;
+            Debug.Log($"Swim crawl head/L/R={low:F3}..{high:F3} m, ankle peaks={ankles:F3} m, recovery frames={recoverL}/{recoverR}, slow/brisk/fast={slow:F2}/{speed:F2}/{fast:F2} m/s, fast head min={lowestFast:F3} m, cost slow/fast={slowCost:F1}/{fastCost:F1}");
+            Assert.That(slow, Is.EqualTo(SwimRules.SlowSpeed).Within(0.15f));
+            Assert.That(speed, Is.EqualTo(SwimRules.BriskSpeed).Within(0.15f));
+            Assert.That(fast, Is.EqualTo(SwimRules.FastSpeed).Within(0.2f));
+            Assert.That(slowCost, Is.EqualTo(SwimRules.SlowCost).Within(1f));
+            Assert.That(fastCost, Is.EqualTo(SwimRules.SlowCost * 4f).Within(2f));
+            Assert.That(lowestFast, Is.GreaterThan(-0.03f), "The fast stroke drags the chin under.");
             Assert.That(low.x, Is.GreaterThan(-0.02f), "The swimmer's chin went under during the stroke.");
             Assert.That(high.x, Is.LessThan(0.20f));
             Assert.That(Mathf.Min(ankles.x, ankles.y), Is.GreaterThan(-0.65f), "Both legs must float up during the kick.");

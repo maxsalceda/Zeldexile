@@ -13,34 +13,6 @@ namespace Zeldexile.Characters
         internal static readonly Vector3 Hook = new(-0.012f, -0.106f, 0.016f);
         internal static readonly Vector3 Shelf = new(-0.021f, 0.046f, 0f);
 
-        // The centre of a stowed bow is behind the shield, out of reach.
-        // Take hold of the exposed lower limb, then slide to the handle.
-        internal static Vector3 CarryPoint(float reach)
-        {
-            float t = 1f - Mathf.SmoothStep(0f, 1f, (reach - 0.22f) / 0.44f);
-            return new Vector3(0f, -0.379f * t, -0.103f * t * t * t);
-        }
-
-        internal static float Transfer(float reach) => Mathf.SmoothStep(0f, 1f, (reach - 0.2f) / 0.8f);
-
-        internal static void Carry(CharacterRig rig, Transform socket, float reach)
-        {
-            if (rig.ArmL == null || rig.ElbowL == null || rig.WristL == null) return;
-            var root = rig.transform;
-            float t = Transfer(reach);
-            float grasp = Mathf.SmoothStep(0f, 1f, reach / 0.2f);
-            var pickup = socket.TransformPoint(CarryPoint(0f));
-            var grip = Vector3.Lerp(pickup, rig.WristL.TransformPoint(rig.BowGrip), t);
-            grip += root.TransformVector(new Vector3(-0.33f, 0.04f, 0f) * rig.Body.Arm) * (4f * t * (1f - t));
-            var hand = Quaternion.Slerp(root.rotation * Quaternion.Euler(30f, -15f, 0f), rig.WristL.rotation, t);
-            var target = grip - hand * rig.BowGrip;
-            var guide = -root.right - root.up * 0.68f - root.forward * 0.72f;
-            LimbReach.Solve(rig.ArmL, rig.ElbowL, rig.WristL, target, guide, grasp * (1f - t * t * t));
-            rig.WristL.rotation = Quaternion.Slerp(rig.WristL.rotation, hand, grasp);
-            if (rig.FingersL != null)
-                rig.FingersL.localRotation = Quaternion.Slerp(rig.FingersL.localRotation, Quaternion.Euler(-65f, 0f, 0f), grasp * (1f - t));
-        }
-
         /// <summary>How far up (negative) and down the arms can point the bow, in degrees. The view goes no further up than this while aiming.</summary>
         internal const float Highest = -60f, Lowest = 58f;
 

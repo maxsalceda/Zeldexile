@@ -17,7 +17,9 @@ namespace Zeldexile.EditorTools
             importer.alphaIsTransparency = true;
             importer.wrapMode = assetPath.EndsWith("papel.png") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             importer.filterMode = FilterMode.Trilinear;
-            importer.maxTextureSize = 4096;
+            // A long region (1000 x 1500 m) keeps the metre of the square ones: its sheet is taller than 4096 and is not squeezed.
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.maxTextureSize = 8192;
             importer.textureCompression = TextureImporterCompression.CompressedHQ;
         }
     }

@@ -150,7 +150,9 @@ namespace Zeldexile.Gameplay
                         if (m == null || m.mainTexture == null) _errors.Add("material sem textura em " + piece.id);
                     }
 
-                    if (names.Count != piece.materiais.Length) _errors.Add(piece.id + " tem " + names.Count + " partes e devia ter " + piece.materiais.Length);
+                    // A material past the parts of the mesh draws the last of them once more (her eyes under the fringe): it is no part.
+                    var parts = Mathf.Min(names.Count, skin.sharedMesh.subMeshCount);
+                    if (parts != piece.materiais.Length) _errors.Add(piece.id + " tem " + parts + " partes e devia ter " + piece.materiais.Length);
                     Debug.Log("Kaya peça " + piece.id + ": " + skin.sharedMesh.vertexCount + " vértices, " + string.Join(" ", names) + ", cobre " + (piece.cobre?.Length ?? 0) + " zonas");
                 }
 
@@ -211,7 +213,7 @@ namespace Zeldexile.Gameplay
                 var face = _rig.GetComponentInChildren<HeroExpression>();
                 var hair = _rig.GetComponentInChildren<KayaHair>();
                 // Long hair hangs in chains instead.
-                var chains = _rig.GetComponentInChildren<HairChains>();
+                var chains = _rig.GetComponentInChildren<KayaRig>()?.Hair;
                 var locks = hair != null ? hair.Count : chains != null ? chains.Count : 0;
                 if (face == null) _errors.Add("o rosto não tem expressão");
                 if (locks < 8) _errors.Add("faltam mechas com balanço");
@@ -414,7 +416,7 @@ namespace Zeldexile.Gameplay
                 var kept = new Quaternion[skeleton.Bones.Count];
                 var pose = new Quaternion[kept.Length];
                 for (var b = 0; b < kept.Length; b++) kept[b] = skeleton.Bones[b].localRotation;
-                var moments = new[] { (_rig.Sprint, 0.12f), (_rig.Sprint, 0.62f), (_rig.BasicAttack1, 0.03f), (_rig.BasicAttack1, 0.5f), (_rig.BasicAttack2, 0.42f), (_rig.HeavyAttack, 0.33f) };
+                var moments = new[] { (_rig.Sprint, 0.12f), (_rig.Sprint, 0.62f), (_rig.BasicAttack1, 0.5f), (_rig.BasicAttack2, 0.5f), (_rig.BasicAttack3, 0.5f), (_rig.LeapAttack, 0.42f), (_rig.LeapAttack, 0.7f), (_rig.HeavyAttack, 0.33f) };
                 using var sheet = new Sheet(this, moments.Length, 3, 430, 560);
                 // Several poses in one frame: Unity skins once a frame unless told otherwise.
                 foreach (var id in _kaya.Pieces) _kaya.Renderer(id).forceMatrixRecalculationPerRender = true;

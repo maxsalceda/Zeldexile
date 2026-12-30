@@ -96,7 +96,7 @@ Shader "Zeldexile/Waterfall"
                 float rim = i.shape.y + (mass - 0.5) * 0.46 + (fine - 0.5) * 0.16;
                 tear += 0.95 * (1.0 - smoothstep(-0.04, 0.42 + 0.30 * fall, rim));
                 // It closes again into one white skirt where it meets the pool.
-                tear -= 0.34 * smoothstep(0.74, 0.97, fall) * smoothstep(0.05, 0.5, i.shape.y);
+                tear -= 0.52 * smoothstep(0.62, 0.90, fall) * smoothstep(0.05, 0.5, i.shape.y);
                 float a = smoothstep(tear, tear + 0.20, strands);
                 a *= lerp(0.82, 0.96, smoothstep(0.05, 0.42, fall));
 
@@ -130,7 +130,7 @@ Shader "Zeldexile/Waterfall"
 
                 // Melts into the river above, the mist below and whatever it touches.
                 a *= smoothstep(-1.0, -0.15, i.shape.x * 4.5);
-                a *= 1.0 - smoothstep(0.95, 1.0, fall + (lace - 0.5) * 0.10);
+                a *= 1.0 - smoothstep(0.972, 1.0, fall + (lace - 0.5) * 0.04);
                 float scene = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_PROJ(_CameraDepthTexture, UNITY_PROJ_COORD(i.screen)));
                 a *= smoothstep(0.0, 0.16, scene - i.flow.z);
                 c = ZxApplyAtmosphere(c, i.world);

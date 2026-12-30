@@ -1,0 +1,108 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#222}svg{display:block}
+text{font-family:Constantia,Georgia,serif;font-feature-settings:"lnum" 1,"tnum" 1}.b{font-family:Candara;font-weight:700}</style><body><script>
+// HUD enxuta: saude, mana, vigor, nivel, bussola e ceu; o folego so existe em hud2.html?mergulho
+const DIVE=location.search.includes('mergulho');
+const INK='#24130d',CREAM='#f6e8c8',RED='#c9342c',OCRE='#e0a03c',BONE='#efe6d2',BRZ='#c59a5e',DARK='#120c0b';
+let o='';const A=(...s)=>o+=s.join('');let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647,R=(a,b)=>a+(b-a)*rnd();
+const f=n=>n.toFixed(2),pol=(x,y,r,d)=>[x+r*Math.cos(d*Math.PI/180),y+r*Math.sin(d*Math.PI/180)];
+const pts=p=>p.map(q=>f(q[0])+','+f(q[1])).join(' ');
+const poly=(p,c,ex='')=>`<polygon points="${pts(p)}" fill="${c}" ${ex}/>`;
+const line=(p,c,w,ex='')=>`<polyline points="${pts(p)}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${ex}/>`;
+const arc=(x,y,r,a,b)=>{const p=pol(x,y,r,a),q=pol(x,y,r,b);return `M${f(p[0])} ${f(p[1])}A${r} ${r} 0 ${b-a>180?1:0} 1 ${f(q[0])} ${f(q[1])}`};
+const T=(x,y,s,t,an='middle',c=BONE)=>`<text x="${x}" y="${y}" font-size="${s}" text-anchor="${an}" fill="${c}" filter="url(#ts)">${t}</text>`;
+A(`<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><defs>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#1a0c06" flood-opacity=".55"/></filter>
+<filter id="ts" x="-30%" y="-40%" width="160%" height="190%"><feDropShadow dx="0" dy="1" stdDeviation="1" flood-color="#0c0706" flood-opacity=".95"/><feDropShadow dx="0" dy="1" stdDeviation="4" flood-color="#0c0706" flood-opacity=".7"/></filter>
+<filter id="soft" x="-10%" y="-80%" width="120%" height="260%"><feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#0c0706" flood-opacity=".5"/></filter>
+<filter id="gl" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="7"/></filter>
+<radialGradient id="vL" cx="0" cy="1" r="1"><stop offset="0" stop-color="#0d0707" stop-opacity=".5"/><stop offset="1" stop-color="#0d0707" stop-opacity="0"/></radialGradient>
+<radialGradient id="vT" cx="1" cy="0" r="1"><stop offset="0" stop-color="#0d0a14" stop-opacity=".5"/><stop offset="1" stop-color="#0d0a14" stop-opacity="0"/></radialGradient>
+</defs><image href="${DIVE?'fundo-mergulho':'fundo'}.jpg" width="1920" height="1080"/>
+<rect x="0" y="800" width="820" height="280" fill="url(#vL)"/><rect x="1450" y="0" width="470" height="330" fill="url(#vT)"/>`);
+
+/* ---------- VITALS: forged bronze ---------- */
+const V='a';
+const HP=['#c22f30','#f08a72','#741417'],MP=['#2f6fc0','#93cdf5','#173a78'],VG=['#c98f2c','#f6dc90','#74480f'];
+const grad=(id,st,x2=0,y2=1)=>`<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${st.map(q=>`<stop offset="${q[0]}" stop-color="${q[1]}"/>`).join('')}</linearGradient>`;
+const cel=(c)=>[[0,c[1]],[.2,c[1]],[.2,c[0]],[.64,c[0]],[.64,c[2]],[1,c[2]]];
+A('<defs>',grad('bz',[[0,'#f6dfa6'],[.22,'#d9ac62'],[.5,'#a87438'],[.5,'#86572a'],[.82,'#5d391c'],[1,'#8a5c2e']]),grad('fe',[[0,'#a7a5a6'],[.2,'#6f6d73'],[.5,'#4b4a52'],[.5,'#3a3940'],[.85,'#26252b'],[1,'#47464d']]),
+ grad('h',cel(HP)),grad('m',cel(MP)),grad('v',cel(VG)),grad('well',[[0,'#080506'],[.45,'#1d1315'],[1,'#33231f']]),'</defs>');
+const OUT='#1b0f0a';
+const fillIn=(d,box,k,g,c,id)=>{const [x,y,w,h]=box,e=x+w*k;
+ A(`<path d="${d}" fill="url(#well)"/><clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})"><path d="M${x-30} ${y-1}H${e+h*.18}L${e-h*.18} ${y+h+1}H${x-30}Z" fill="url(#${g})"/>`);
+ // light caught inside the enamel, and the bright edge of what is left
+ for(let t=x+14;t<e-h;t+=R(38,64)){const q=R(5,13);A(`<path d="M${f(t)} ${y+h*.2}h${f(q)}l${f(-h*.4)} ${h*.8}h${f(-q)}Z" fill="${c[1]}" opacity=".2"/>`)}
+ A(`<path d="M${e+h*.18} ${y}L${e-h*.18} ${y+h}" stroke="#fff3d8" stroke-width="2.2" opacity=".9"/><path d="M${e+h*.18+3} ${y}L${e-h*.18+3} ${y+h}" stroke="${c[0]}" stroke-width="3" opacity=".45"/>`);
+ A(`<rect x="${x-30}" y="${y}" width="${w+60}" height="${h*.13}" fill="#000" opacity=".38"/></g>`)};
+const gem=(x,y,r,c,ry=r*1.25)=>{const p=[[x,y-ry],[x+r,y],[x,y+ry],[x-r,y]];return poly(p,c[0],`stroke="${OUT}" stroke-width="2" stroke-linejoin="round"`)+poly([[x,y-ry],[x,y],[x-r,y]],c[1])+poly([[x,y+ry],[x,y],[x+r,y]],c[2])+poly([[x,y-ry*.45],[x+r*.45,y],[x,y+ry*.45],[x-r*.45,y]],c[0])+`<path d="M${x-r*.5} ${y-ry*.18}L${x-r*.12} ${y-ry*.6}" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".85"/>`};
+// the eight-pointed star of the Order: on the hero's shield, on the camp's awning
+const star=(x,y,r)=>{let q='';for(const [n,o,l,w] of [[4,45,.66,.2],[4,0,1,.23]])for(let i=0;i<n;i++)q+=`<g transform="translate(${x} ${y}) rotate(${o+i*90})"><path d="M0 0L${-r*w} ${-r*w}L0 ${-r*l}Z" fill="#f6dfa6"/><path d="M0 0L${r*w} ${-r*w}L0 ${-r*l}Z" fill="#9a6a34"/><path d="M0 0L${-r*w} ${-r*w}L0 ${-r*l}L${r*w} ${-r*w}Z" fill="none" stroke="${OUT}" stroke-width="1.3" stroke-linejoin="round"/></g>`;return q};
+const plate=(x,y,t,met='bz')=>`<path d="M${x-19} ${y-9}H${x+19}L${x+25} ${y}L${x+19} ${y+9}H${x-19}L${x-25} ${y}Z" fill="url(#${met})" stroke="${OUT}" stroke-width="2.2" stroke-linejoin="round"/><path d="M${x-17} ${y-6.300}H${x+17}L${x+21} ${y}L${x+17} ${y+6.300}H${x-17}L${x-21} ${y}Z" fill="#21140f"/><text x="${x}" y="${y+4.800}" font-size="14" text-anchor="middle" fill="#e9d9b4">${t}</text>`;
+const xp=(x,y,L,k)=>A(`<path d="M${x} ${y}H${x+L}" stroke="${OUT}" stroke-width="6" stroke-linecap="round"/><path d="M${x} ${y}H${x+L}" stroke="#6f4a27" stroke-width="2.4" stroke-linecap="round"/><path d="M${x} ${y}H${x+L*k}" stroke="#f3e3b8" stroke-width="2.4" stroke-linecap="round"/>`);
+
+if(V=='a'){
+ // bronze: one forged piece, bars stepping down from the star of the Order
+ A('<g filter="url(#soft)">');
+ const X=112,cy=962;
+ xp(130,1008,300,.64);
+ const bar=(x,y,L,h,k,g,c,id)=>{const b=h>15?6:4.6,m=y+h/2,e=x+L,H=h/2+b;
+  const out=`M${x} ${m-H}H${e+3}V${m+H}H${x}Z`;
+  A(`<path d="${out}" fill="${OUT}" stroke="${OUT}" stroke-width="4.4" stroke-linejoin="round"/><path d="${out}" fill="url(#bz)"/>`);
+  const inn=`M${x} ${y}H${e-4}V${y+h}H${x}Z`;
+  fillIn(inn,[x,y,L,h],k,g,c,id);A(`<path d="${inn}" fill="none" stroke="${OUT}" stroke-width="2"/>`);
+  // engraving: a fine inlaid line, a lozenge at every quarter
+  const big=h>15,ty=m-H+b/2+.3,by=m+H-b/2-.3;
+  A(line([[x+30,ty],[e-12,ty]],OUT,big?1.3:1,'opacity=".6"'),line([[x+30,ty+1.1],[e-12,ty+1.1]],'#fff0c4',.7,'opacity=".7"'));
+  if(big)A(line([[x+30,by],[e-12,by]],OUT,1.2,'opacity=".65"'));
+  for(let i=1;i<4;i++){const t=x+26+(L-26)*i/4,r=big?4.4:3.2;A(`<path d="M${f(t-r*1.7)} ${ty}L${f(t)} ${ty-r*.8}L${f(t+r*1.7)} ${ty}L${f(t)} ${ty+r*.8}Z" fill="#f9e6b2" stroke="${OUT}" stroke-width="1.2"/>`);if(big)A(`<path d="M${f(t-r*1.5)} ${by}L${f(t)} ${by-r*.7}L${f(t+r*1.5)} ${by}L${f(t)} ${by+r*.7}Z" fill="#b98444" stroke="${OUT}" stroke-width="1.2"/>`)}
+  // a chased lily closes the bar, wider than the bar itself
+  const u=H/16.5,q=(sg)=>`Q${e-1*u} ${m-sg*(H+8*u)} ${e+9*u} ${m-sg*(H+5*u)}Q${e+19*u} ${m-sg*(H+1*u)} ${e+14*u} ${m-sg*(H-5*u)}Q${e+10*u} ${m-sg*(H-8*u)} ${e+7*u} ${m-sg*(H-5.5*u)}Q${e+12*u} ${m-sg*5*u} ${e+27*u} ${m}`;
+  const top=q(1),lo=`Q${e+12*u} ${m+5*u} ${e+7*u} ${m+H-5.5*u}Q${e+10*u} ${m+H-8*u} ${e+14*u} ${m+H-5*u}Q${e+19*u} ${m+H+1*u} ${e+9*u} ${m+H+5*u}Q${e-1*u} ${m+H+8*u} ${e-7*u} ${m+H}`;
+  A(`<path d="M${e-7*u} ${m-H}${top}${lo}Q${e-1*u} ${m} ${e-7*u} ${m-H}Z" fill="url(#bz)" stroke="${OUT}" stroke-width="2.200" stroke-linejoin="round"/>`,gem(e+7*u,m,5.6*u,c))};
+ A(`<path d="M104 906H536V938H444V965H366V984H104Z" fill="${OUT}"/>`);
+ bar(X,974,262,8,.9,'v',VG,'iv');bar(X,947,340,13,.78,'m',MP,'im');bar(X,911,430,21,.72,'h',HP,'ih');
+ // the star
+ A(`<circle cx="98" cy="948" r="48" fill="${OUT}"/><circle cx="98" cy="948" r="46" fill="url(#bz)"/><circle cx="98" cy="948" r="39.500" fill="none" stroke="${OUT}" stroke-width="1.400" opacity=".8"/><circle cx="98" cy="948" r="36" fill="${OUT}"/><circle cx="98" cy="948" r="34" fill="#1a4850"/><path d="${arc(98,948,34,15,165)}Z" fill="#103038"/><circle cx="98" cy="948" r="30.500" fill="none" stroke="${BRZ}" stroke-width=".9" opacity=".7"/><path d="${arc(98,948,44.4,195,300)}" fill="none" stroke="#fff3cc" stroke-width="1.500" stroke-linecap="round" opacity=".9"/>`);
+ for(let i=0;i<32;i++){const p=pol(98,948,40.5,i*11.25),q=pol(98,948,i%4?42.500:44,i*11.25);A(line([p,q],OUT,1.2,'opacity=".8"'))}
+ A(star(98,948,34),gem(98,948,5,HP,5),plate(98,1003,'12'),'</g>')}
+
+/* ---------- COMPASS: the one already in the game (GameHud.DrawCompass), same measures at 1080 lines ---------- */
+{const hw=346,mid=29,inv=(a,b,v)=>Math.min(1,Math.max(0,(v-a)/(b-a)));
+A(`<defs><linearGradient id="cb" x1="0" x2="1"><stop offset="0" stop-color="#0c1c22" stop-opacity="0"/><stop offset=".17" stop-color="#0f2831" stop-opacity=".56"/><stop offset=".83" stop-color="#0f2831" stop-opacity=".56"/><stop offset="1" stop-color="#0c1c22" stop-opacity="0"/></linearGradient><linearGradient id="cg" x1="0" x2="1"><stop offset=".08" stop-color="#c9b27c" stop-opacity="0"/><stop offset=".5" stop-color="#d9c48e" stop-opacity=".75"/><stop offset=".92" stop-color="#c9b27c" stop-opacity="0"/></linearGradient><linearGradient id="cd" x1="0" x2="1"><stop offset=".02" stop-color="#0c1c22" stop-opacity="0"/><stop offset=".2" stop-color="#0c1c22" stop-opacity=".8"/><stop offset=".8" stop-color="#0c1c22" stop-opacity=".8"/><stop offset=".98" stop-color="#0c1c22" stop-opacity="0"/></linearGradient></defs><g transform="translate(960 0) scale(1.2)"><rect x="${-hw}" y="17" width="${2*hw}" height="24" fill="url(#cb)"/><rect x="${-hw}" y="17" width="${2*hw}" height="1" fill="url(#cd)"/><rect x="${-hw}" y="40" width="${2*hw}" height="1" fill="url(#cd)"/><rect x="${-hw}" y="18" width="${2*hw}" height="1" fill="url(#cg)"/><rect x="${-hw}" y="39" width="${2*hw}" height="1" fill="url(#cg)"/>`);
+for(let i=-12;i<12;i++){const x=32+i*15*hw*.7/90,d=Math.abs(x)/hw;if(d>=.95)continue;const u=inv(.71,.95,d),op=1-u*u*(3-2*u);
+ if(i%6==0){const t='NLSO'[((i/6)%4+4)%4],st='font-family="Arial" font-weight="700" font-size="17" text-anchor="middle"';A(`<text style="font-family:Arial" x="${x}" y="${mid+7}" ${st} fill="#000" opacity="${f(.62*op)}">${t}</text><text style="font-family:Arial" x="${x}" y="${mid+6}" ${st} fill="${d<.12?'#ffe3ab':'#fff9e9'}" opacity="${f(op)}">${t}</text>`)}
+ else if(i%3==0)A(`<path d="M${x} ${mid-5}L${x+3.2} ${mid}L${x} ${mid+5}L${x-3.2} ${mid}Z" fill="none" stroke="#ffd689" stroke-width="1.2" opacity="${f(.91*op)}"/>`);
+ else{const h=i%2==0?6:3;A(`<rect x="${x-.6}" y="${mid-h/2}" width="1.2" height="${h}" fill="#c0d8da" opacity="${f(.8*op)}"/>`)}}
+A(`<path d="M-10 13H10L0 23.500Z" fill="#0c1c22"/><path d="M-7 15H0V21.500Z" fill="#ffe7b0"/><path d="M7 15H0V21.500Z" fill="#e0ad5c"/></g>`)}
+
+/* ---------- SKY: an engraved astrolabe ---------- */
+const sx=1772,sy=134,sr=88;
+A(`<defs><linearGradient id="ceu" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a5a3c"/><stop offset=".25" stop-color="#2d5570"/><stop offset=".7" stop-color="#243f63"/><stop offset="1" stop-color="#2a1c40"/></linearGradient></defs>
+<g filter="url(#soft)"><path d="M${sx-sr} ${sy}A${sr} ${sr} 0 0 1 ${sx+sr} ${sy}Z" fill="url(#ceu)" opacity=".82"/>
+<path d="${arc(sx,sy,sr,-180,0)}" stroke="${BRZ}" stroke-width="2.6" fill="none"/><path d="${arc(sx,sy,sr-10,-180,0)}" stroke="${BRZ}" stroke-width="1" fill="none" opacity=".8"/>`);
+for(let i=0;i<=24;i++){const a=-180+i*7.5;A(line([pol(sx,sy,sr,a),pol(sx,sy,i%6==0?sr-15:i%2?sr-5:sr-10,a)],i%6==0?BONE:BRZ,i%6==0?1.6:1))}
+A(`<path d="${arc(sx,sy,56,-180,0)}" stroke="${BONE}" stroke-width="1" fill="none" opacity=".4"/><path d="${arc(sx,sy,56,-180,-135)}" stroke="#f0cf86" stroke-width="1.8" fill="none"/>`);
+// inner circles of the instrument, and the pointer
+A(`<path d="${arc(sx,sy,24,-180,0)}" stroke="${BRZ}" stroke-width="1" fill="none" opacity=".7"/>`);
+{const p=pol(sx,sy,56,-135),q=pol(sx,sy,sr-1,-135);A(line([[sx,sy],q],BRZ,1.2,'opacity=".9"'),`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="15" fill="#ffcf6a" opacity=".55" filter="url(#gl)"/>`);
+ for(let i=0;i<24;i++)A(line([pol(p[0],p[1],10.5,i*15),pol(p[0],p[1],i%2?13.5:18,i*15)],'#f5dc9d',1.3));
+ A(`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="8.4" fill="#f3cf7d" stroke="${DARK}" stroke-width="1"/><path d="M${f(p[0]+3)} ${f(p[1]-7.6)}A8.2 8.2 0 0 1 ${f(p[0]-3)} ${f(p[1]+7.6)}A10 10 0 0 0 ${f(p[0]+3)} ${f(p[1]-7.6)}Z" fill="#c98f3d"/>`)}
+A(`<path d="M${sx-118} ${sy}L${sx-60} ${sy-1.4}H${sx+60}L${sx+118} ${sy}L${sx+60} ${sy+1.4}H${sx-60}Z" fill="${BONE}"/><circle cx="${sx}" cy="${sy}" r="3.4" fill="${BONE}"/>`);
+for(let i=0;i<5;i++){const x=sx-52+i*26,y=sy+17;
+ A(i==4?`<circle cx="${x}" cy="${y}" r="6.6" fill="#a3262a" stroke="${DARK}" stroke-width="1.2"/><circle cx="${x}" cy="${y}" r="9.4" fill="none" stroke="#c9584f" stroke-width="1"/>`:`<circle cx="${x}" cy="${y}" r="6" fill="${DARK}" fill-opacity=".6" stroke="${BONE}" stroke-width="1.2" stroke-opacity=".8"/>`,i==0?`<path d="M${x} ${y-6}A6 6 0 0 1 ${x} ${y+6}A8 8 0 0 0 ${x} ${y-6}Z" fill="${BONE}"/>`:'')}
+A('</g>',T(sx-8,sy+59,30,'09:00','end'),T(sx+14,sy+59,22,'19 °C','start','#ddcfb2'),`<path d="M${sx+3} ${sy+39}v21" stroke="${BRZ}" stroke-width="1.2" filter="url(#ts)"/>`);
+// forecast: three engravings
+const cl='M-11 6H10Q15 5 14 .5Q12.500 -3 8.500 -2.500Q7 -9 .5 -9Q-6 -8.500 -6.500 -2.500Q-13 -3 -13.500 2Q-13.500 5.500 -11 6Z';
+A(`<g filter="url(#ts)" fill="none" stroke="${BONE}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><g transform="translate(${sx-52} ${sy+83})"><circle r="5"/>${[...Array(8)].map((_,i)=>`<path transform="rotate(${i*45})" d="M0 -8.500V-11.500"/>`).join('')}</g><g opacity=".85" transform="translate(${sx} ${sy+82})"><path d="${cl}"/><path d="M2 8L-2 13H2L-1 18" stroke="#e6c57c"/></g><g opacity=".7" transform="translate(${sx+52} ${sy+83})"><path d="${cl}"/></g><g stroke="${BRZ}" stroke-width="1.2"><path d="M${sx-34} ${sy+83}h12m-3 -3l3 3l-3 3M${sx+21} ${sy+83}h12m-3 -3l3 3l-3 3"/></g></g>`);
+
+/* ---------- BREATH: only under water, in the same bronze, closing towards the middle ---------- */
+if(DIVE){const x=948,y=806,w=128,h=9,k=.62,b=4.4,H=h/2+b;
+ A('<g filter="url(#soft)">',`<rect x="${x-w-2}" y="${y-H}" width="${2*w+4}" height="${2*H}" fill="url(#bz)" stroke="${OUT}" stroke-width="2.400"/><rect x="${x-w}" y="${y-h/2}" width="${2*w}" height="${h}" fill="url(#well)"/>`);
+ A('<defs>',grad('br',[[0,'#d9fbf4'],[.24,'#d9fbf4'],[.24,'#58bfc6'],[.66,'#58bfc6'],[.66,'#22707e'],[1,'#22707e']]),'</defs>',`<path d="M${x-w*k+2} ${y-h/2}H${x+w*k-2}L${x+w*k+2} ${y}L${x+w*k-2} ${y+h/2}H${x-w*k+2}L${x-w*k-2} ${y}Z" fill="url(#br)"/>`);
+ for(const s of [-1,1])A(line([[x+s*(w*k-2),y-h/2],[x+s*(w*k+2),y],[x+s*(w*k-2),y+h/2]],'#fff',1.8));
+ A(`<rect x="${x-w}" y="${y-h/2}" width="${2*w}" height="${h}" fill="none" stroke="${OUT}" stroke-width="1.800"/>`,line([[x-w+10,y-H+b/2],[x+w-10,y-H+b/2]],OUT,1,'opacity=".6"'));
+ const u=.56,e=0,m=0,lily=`M-7 -16.500Q-1 -24.500 9 -21.500Q19 -17.500 14 -11.500Q10 -8.500 7 -11Q12 -5 27 0Q12 5 7 11Q10 8.500 14 11.500Q19 17.500 9 21.500Q-1 24.500 -7 16.500Q-1 0 -7 -16.500Z`;
+ for(const s of [-1,1])A(`<path transform="translate(${x+s*(w+2)} ${y}) scale(${s*u} ${u})" d="${lily}" fill="url(#bz)" stroke="${OUT}" stroke-width="3.600" stroke-linejoin="round"/>`,gem(x+s*(w+6),y,3.4,['#58bfc6','#d9fbf4','#22707e']));
+ A(`<path d="M${x-15} ${y-H}Q${x-7} ${y-H-3} ${x} ${y-H-13}Q${x+7} ${y-H-3} ${x+15} ${y-H}Z" fill="url(#bz)" stroke="${OUT}" stroke-width="2" stroke-linejoin="round"/><circle cx="${x}" cy="${y-H-4}" r="4" fill="#58bfc6" stroke="${OUT}" stroke-width="1.600"/><circle cx="${x-1.2}" cy="${y-H-5.2}" r="1.200" fill="#fff"/></g>`)}
+A('</svg>');document.body.innerHTML=o;
+</script></body>

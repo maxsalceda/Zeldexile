@@ -17,6 +17,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(RAIZ, 'Tools'))
+import umbigo  # noqa: E402
 SAI = os.path.join(RAIZ, 'Builds', 'kaya'); BORDAS = os.path.join(SAI, 'saida', 'bordas')
 TOM = np.array([0.885, 0.770, 0.725]); TRACO = np.array([0.700, 0.520, 0.470]); MAMILO = np.array([0.800, 0.640, 0.590])
 
@@ -84,14 +86,12 @@ def pinta(a):
     onde = (1 - 0.72 * sobe(1395, 1425, z)) * (1 - sobe(1425, 1448, z)) * (1 - sobe(540, 640, z) * (1 - sobe(1030, 1090, z)) * (1 - braco))
     vao = (0.55 * (1 - np.exp(-np.maximum(fina, 0) / 1.5)) + 0.45 * (1 - np.exp(-np.maximum(media, 0) / 5.0))) * onde
     cor = pele * (1 - (1 - TOM) * (0.66 * vao)[:, None])
-    # mamilos e umbigo: os da arte original eram manchas de tamanhos diferentes
+    # mamilos (o umbigo vem no fim, por cima dos traços): os da arte original eram manchas de tamanhos diferentes
     f = sobe(0.1, 0.3, -n[:, 1])
     m = np.hypot((x - 106) / 9.0, (z - 1279) / 7.2)
     cor = cor * (1 - (1 - MAMILO) * ((1 - sobe(0.86, 1.06, m)) * f)[:, None])
     bico = np.hypot((x - 106) / 2.9, (z - 1279) / 2.6)
     cor = cor * (1 - (1 - MAMILO) * (0.7 * (1 - sobe(0.8, 1.2, bico)) * f)[:, None])
-    u = np.hypot(p[:, 0] / 3.1, (z - 1073) / 6.6)
-    cor = cor * (1 - (1 - TRACO) * (0.95 * (1 - sobe(0.65, 1.15, u)) * f)[:, None])
     traco = np.zeros(len(p)); halo = np.zeros(len(p))
     for vista, pontos, meia, forca in LINHAS:
         c = curva(pontos); meio = pontos[0][0] == 0 and vista != 'L'
@@ -131,5 +131,6 @@ if __name__ == '__main__':
         corte = np.array_split(np.nonzero(pele)[0], 96)
         novo = np.concatenate(pool.map(pinta, [(base[c], pos[c], ex[c, :3], ex[c, 3], ex[c, 4]) for c in corte]))
     base[pele] = novo; plano[ids] = base
-    Image.fromarray(np.clip(np.rint(plano.reshape(T, T, 3)[::-1]), 0, 255).astype(np.uint8)).save(os.path.join(BORDAS, 'kaya_corpo_cor_traco.png'))
+    plano = umbigo.pinta(plano.reshape(T, T, 3)[::-1], umbigo.afim(p.reshape(-1, 3) / 1000, uv.reshape(-1, 2), 'kaya'), 'kaya')
+    Image.fromarray(np.clip(np.rint(plano), 0, 255).astype(np.uint8)).save(os.path.join(BORDAS, 'kaya_corpo_cor_traco.png'))
     print('[k51g] %d texels de pele, tom %s (%.0f s)' % (pele.sum(), np.round(geral), time.time() - t0))

@@ -17,6 +17,8 @@ namespace Zeldexile.World.Region
 
         [SerializeField] private float cellSize = 16f;
         [SerializeField] private float clumpsPerSquareMeter = 3.6f;
+        /// <summary>How many more clumps a tall-grass field may hold, as a share of the common turf.</summary>
+        [SerializeField] private float lushShare = 0.7f;
         /// <summary>Share of the candidates that open ground keeps; hillsides keep them all, because a slope
         /// faces the camera and shows its ground between the clumps far more than a flat meadow does.</summary>
         [SerializeField] private float flatShare = 0.72f;
@@ -31,6 +33,8 @@ namespace Zeldexile.World.Region
             public readonly List<Matrix4x4> Blooms = new List<Matrix4x4>();
             public readonly List<Matrix4x4> SeedHeads = new List<Matrix4x4>();
             public readonly List<Matrix4x4> Instances = new List<Matrix4x4>();
+            /// <summary>The clumps a tall-grass field has beyond the common turf: a list of its own, so neither grows too long for one draw.</summary>
+            public readonly List<Matrix4x4> Lush = new List<Matrix4x4>();
         }
 
         private HeightField _field;
@@ -305,7 +309,7 @@ namespace Zeldexile.World.Region
 
             foreach (var key in _drop)
             {
-                LiveInstances -= _cells[key].Instances.Count;
+                LiveInstances -= _cells[key].Instances.Count + _cells[key].Lush.Count;
                 _pool.Push(_cells[key]);
                 _cells.Remove(key);
             }
@@ -327,7 +331,7 @@ namespace Zeldexile.World.Region
                 var cell = _pool.Count > 0 ? _pool.Pop() : new Cell();
                 Grow(cell, x, z);
                 _cells[(x, z)] = cell;
-                LiveInstances += cell.Instances.Count;
+                LiveInstances += cell.Instances.Count + cell.Lush.Count;
             }
         }
 
@@ -337,6 +341,7 @@ namespace Zeldexile.World.Region
         private void Grow(Cell cell, int cx, int cz)
         {
             cell.Instances.Clear();
+            cell.Lush.Clear();
             cell.Blooms.Clear();
             cell.SeedHeads.Clear();
             var minY = float.MaxValue;
@@ -365,8 +370,18 @@ namespace Zeldexile.World.Region
             foreach (var pad in _pads ??= GroundPad.Of(_field.Data.id))
                 if (P2.Distance(center, new P2(pad.U, pad.V)) < cellSize * 0.71f + pad.HalfX + pad.HalfZ + pad.Blend) _yards.Add(pad);
             var candidates = Mathf.RoundToInt(cellSize * cellSize * clumpsPerSquareMeter);
+            // A tall-grass field (area "capinzal") grows more clumps than the turf around it; they only exist inside it.
+            var lush = 0f;
+            for (var k = 0; k < 5; k++)
+            {
+                var pu = (cx + (k == 4 ? 0.5f : k % 2)) * cellSize - _origin.x;
+                var pv = (cz + (k == 4 ? 0.5f : k / 2)) * cellSize - _origin.z;
+                if (_field.Contains(pu, pv)) lush = Mathf.Max(lush, _field.Nearest(pu, pv).TallGrass);
+            }
+
+            var all = candidates + (lush > 0.02f ? Mathf.RoundToInt(candidates * lushShare) : 0);
             var hasWear = _wear != null;
-            for (var i = 0; i < candidates; i++)
+            for (var i = 0; i < all; i++)
             {
                 var wx = (cx + RegionMath.Hash01(_seed, cx, cz, i * 4)) * cellSize;
                 var wz = (cz + RegionMath.Hash01(_seed, cx, cz, i * 4 + 1)) * cellSize;
@@ -376,6 +391,14 @@ namespace Zeldexile.World.Region
                 ref var s = ref _field.Nearest(u, v);
                 var wear = hasWear ? _wear.Coverage(_field, u, v) : s.Path;
                 var density = Density(s, wear);
+                if (i >= candidates) density *= s.TallGrass;
+                var dune = Mathf.Max(s.Sand, s.Restinga);
+                if (dune > 0f)
+                {
+                    // Turf gives way to sand in tongues and islands, and what holds the dune grows thin.
+                    var tongue = RegionMath.Noise(u * 0.42f, v * 0.42f, _seed + 861) * 0.34f + RegionMath.Noise(u * 1.3f, v * 1.3f, _seed + 863) * 0.16f;
+                    density *= (1f - RegionMath.SmoothStep(0.12f, 0.4f, s.Sand + tongue)) * (1f - 0.55f * s.Restinga);
+                }
                 if (density <= 0f) continue;
                 var contact = ContactAt(u, v);
                 for (int j = 0; j < _decks.Count; j++)
@@ -390,6 +413,7 @@ namespace Zeldexile.World.Region
                 }
                 if (density <= 0f) continue;
                 var stand = Stand(s, u, v, wear, out var growth);
+                growth *= 1f - 0.3f * s.Restinga;
                 var mown = 0f;
                 foreach (var pad in _yards) mown = Mathf.Max(mown, pad.Weight(u, v));
                 growth *= 1f - mown * 0.52f;
@@ -407,16 +431,18 @@ namespace Zeldexile.World.Region
                 var y = _origin.y + _field.Height(u, v) - 0.04f - Mathf.Min(rise * 0.24f, 0.3f);
                 var r = RegionMath.Hash01(_seed, cx, cz, i * 4 + 3);
                 // Taller in open meadows, shorter by paths and under trees.
-                var tall = Mathf.Lerp(0.85f, 1.5f, (1f - wear) * (1f - s.Forest * 0.5f) * Mathf.Clamp01(s.Variation * 1.3f));
+                var tall = Mathf.Lerp(0.85f, 1.5f, (1f - wear) * (1f - s.Forest * 0.5f) * Mathf.Max(Mathf.Clamp01(s.Variation * 1.3f), s.TallGrass));
                 var scale = tall * growth * (0.75f + r * 0.4f) * (1f - contact * 0.5f);
                 var rotation = Quaternion.Euler(0f, r * 360f * 7.3f, 0f);
-                cell.Instances.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(scale, scale * (0.85f + r * 0.45f), scale)));
+                // Waist high at most: taller than that a blade crosses the lens and hides whoever walks in it.
+                var girth = Mathf.Min(scale, 2.3f);
+                (i < candidates ? cell.Instances : cell.Lush).Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(girth, Mathf.Min(scale * (0.85f + r * 0.45f), 2.1f), girth)));
                 // Prefer sheltered banks and trail shoulders. Noise breaks the bands into colonies.
                 if (contact < 0.25f && wear < 0.22f && s.Rock < 0.45f)
                 {
                     var verge = 1f - Mathf.InverseLerp(2f, 7f, s.PathDistance);
                     var bank = 1f - Mathf.InverseLerp(2f, 8f, Mathf.Min(s.StreamDistance, s.LakeDistance));
-                    var habitat = Mathf.Max(Mathf.Max(verge, bank), s.Flowers);
+                    var habitat = Mathf.Max(Mathf.Max(verge, bank), Mathf.Max(s.Flowers, s.TallGrass * 0.45f));
                     var colony = RegionMath.Noise(u * 0.3f, v * 0.3f, _seed + 809);
                     var chance = Mathf.InverseLerp(0.58f - habitat * 0.6f, 0.94f, colony);
                     if (RegionMath.Hash01(_seed + 845, cx, cz, i) < chance * 0.62f)
@@ -426,10 +452,11 @@ namespace Zeldexile.World.Region
                         cell.Blooms.Add(Matrix4x4.TRS(new Vector3(wx, y, wz), rotation, new Vector3(spread, size, spread)));
                     }
                     // Low pockets of the same noise field leave space between flowers and ripe grass.
-                    else if (colony < -0.18f && mown < 0.3f && s.PathDistance > 2.5f && wear < 0.08f && bank < 0.8f)
+                    else if ((colony < -0.18f || s.TallGrass > 0.5f) && mown < 0.3f && s.PathDistance > 2.5f && wear < 0.08f && bank < 0.8f)
                     {
                         var sun = 1f - s.Forest * (1f - s.Clearing);
-                        var ripe = RegionMath.SmoothStep(0.18f, 0.69f, -colony) * sun * (1f - bank);
+                        // In a tall-grass field the ripe ears are everywhere, not only in the pockets between flowers.
+                        var ripe = Mathf.Max(RegionMath.SmoothStep(0.18f, 0.69f, -colony), s.TallGrass * 0.5f) * sun * (1f - bank);
                         if (RegionMath.Hash01(_seed + 847, cx, cz, i) < ripe * 0.55f)
                         {
                             var height = Mathf.Clamp(scale * 0.58f + 0.36f + ripe * 0.16f, 0.73f, 1.32f);
@@ -470,7 +497,7 @@ namespace Zeldexile.World.Region
         {
             var patches = RegionMath.Fbm(u / 38f, v / 38f, _seed + 700, 2) * 0.5f + 0.5f;
             var tufts = RegionMath.Noise(u / 7f, v / 7f, _seed + 711) * 0.5f + 0.5f;
-            var thick = RegionMath.SmoothStep(0.25f, 0.75f, patches);
+            var thick = Mathf.Max(RegionMath.SmoothStep(0.25f, 0.75f, patches), s.TallGrass);
             var density = Mathf.Lerp(0.4f, 1.3f, thick) * Mathf.Lerp(0.75f, 1.1f, tufts);
             growth = Mathf.Lerp(0.72f, 1.3f, thick) * Mathf.Lerp(0.9f, 1.1f, tufts);
             density *= Mathf.Lerp(1f, 1.2f, s.Moisture);
@@ -479,6 +506,7 @@ namespace Zeldexile.World.Region
             growth *= 1f - s.Flowers * 0.3f;
             var shade = Mathf.Max(s.Forest, s.SparseForest * 0.6f) * (1f - s.Clearing);
             growth *= 1f - shade * 0.3f;
+            growth *= 1f + s.TallGrass * 0.16f;
             var trail = RegionMath.SmoothStep(0f, 0.55f, wear);
             growth *= 1f - trail * 0.45f;
             return density;
@@ -491,10 +519,11 @@ namespace Zeldexile.World.Region
         {
             if (s.Water != WaterKind.None || s.Cliff > 0.3f) return 0f;
             if (s.LakeDistance < 1.5f || s.StreamDistance < 0.4f) return 0f;
-            if (s.Beach > 0.5f && s.LakeDistance < 14f) return 0f;
+            if (s.Beach > 0.5f && s.LakeDistance < 14f || s.Sand > 0.8f) return 0f;
             var d = 1f - RegionMath.SmoothStep(0.05f, 0.82f, wear);
             d *= 1f - s.Rock * 0.6f;
             d *= 1f - s.Forest * (1f - s.Clearing) * 0.55f;
+            d *= 1f - s.Litter * 0.86f;
             return d;
         }
 
@@ -536,6 +565,7 @@ namespace Zeldexile.World.Region
                 var near = distanceSq < detailDistance * detailDistance;
                 // The near clump has grown into the far one by the time its cell changes mesh.
                 Graphics.RenderMeshInstanced(near ? rp : Far(rp), near ? _clump : _farClump, 0, cell.Instances);
+                if (cell.Lush.Count > 0) Graphics.RenderMeshInstanced(near ? rp : Far(rp), near ? _clump : _farClump, 0, cell.Lush);
                 if (distanceSq < (detailDistance + 8f) * (detailDistance + 8f))
                 {
                     rp.material = _bloomMaterial;

@@ -1,0 +1,241 @@
+{
+ "n": 3,
+ "px": 800,
+ "amostras": 12,
+ "fotos": [
+  {
+   "leg": "frente",
+   "pose": "captura",
+   "dir": [
+    10,
+    5
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  },
+  {
+   "leg": "polegar",
+   "pose": "captura",
+   "dir": [
+    -60,
+    0
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  },
+  {
+   "leg": "de dentro",
+   "pose": "captura",
+   "dir": [
+    140,
+    -25
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  },
+  {
+   "leg": "dedos",
+   "pose": "captura",
+   "dir": [
+    70,
+    0
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  },
+  {
+   "leg": "de cima",
+   "pose": "captura",
+   "dir": [
+    10,
+    60
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  },
+  {
+   "leg": "costas",
+   "pose": "captura",
+   "dir": [
+    165,
+    0
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  },
+  {
+   "leg": "raio 16,5 mm frente",
+   "pose": {
+    "senta": true,
+    "dedos_E": "bengala",
+    "dedos_D": "joelho",
+    "raio": 0.0165,
+    "braco_E": {
+     "cima": [
+      0.62,
+      -0.12,
+      -0.55
+     ],
+     "ante": [
+      0.62,
+      -0.62,
+      -0.12
+     ],
+     "mao": [
+      0.55,
+      -0.55,
+      -0.62
+     ],
+     "palma": [
+      -0.3,
+      0.45,
+      -0.75
+     ]
+    },
+    "Head": [
+     [
+      "z",
+      -14
+     ]
+    ]
+   },
+   "dir": [
+    10,
+    5
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  },
+  {
+   "leg": "raio 16,5 mm polegar",
+   "pose": {
+    "senta": true,
+    "dedos_E": "bengala",
+    "dedos_D": "joelho",
+    "raio": 0.0165,
+    "braco_E": {
+     "cima": [
+      0.62,
+      -0.12,
+      -0.55
+     ],
+     "ante": [
+      0.62,
+      -0.62,
+      -0.12
+     ],
+     "mao": [
+      0.55,
+      -0.55,
+      -0.62
+     ],
+     "palma": [
+      -0.3,
+      0.45,
+      -0.75
+     ]
+    },
+    "Head": [
+     [
+      "z",
+      -14
+     ]
+    ]
+   },
+   "dir": [
+    -60,
+    0
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  },
+  {
+   "leg": "raio 16,5 mm costas",
+   "pose": {
+    "senta": true,
+    "dedos_E": "bengala",
+    "dedos_D": "joelho",
+    "raio": 0.0165,
+    "braco_E": {
+     "cima": [
+      0.62,
+      -0.12,
+      -0.55
+     ],
+     "ante": [
+      0.62,
+      -0.62,
+      -0.12
+     ],
+     "mao": [
+      0.55,
+      -0.55,
+      -0.62
+     ],
+     "palma": [
+      -0.3,
+      0.45,
+      -0.75
+     ]
+    },
+    "Head": [
+     [
+      "z",
+      -14
+     ]
+    ]
+   },
+   "dir": [
+    165,
+    0
+   ],
+   "alvo": "LeftHand",
+   "mais": [
+    0.02,
+    -0.02,
+    -0.04
+   ],
+   "larg": 0.26
+  }
+ ]
+}

@@ -1,0 +1,117 @@
+{
+"n": 4,
+"fotos": [
+{
+"leg": "corpo frente",
+"pose": "repouso",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+0.88
+],
+"larg": 1.9
+},
+{
+"leg": "corpo 3/4",
+"pose": "repouso",
+"dir": [
+-38,
+0
+],
+"alvo": [
+0,
+0,
+0.88
+],
+"larg": 1.9
+},
+{
+"leg": "corpo perfil",
+"pose": "repouso",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+0,
+0.88
+],
+"larg": 1.9
+},
+{
+"leg": "corpo costas",
+"pose": "repouso",
+"dir": [
+180,
+0
+],
+"alvo": [
+0,
+0,
+0.88
+],
+"larg": 1.9
+},
+{
+"leg": "busto frente",
+"pose": "repouso",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.42
+],
+"larg": 0.78
+},
+{
+"leg": "busto 3/4",
+"pose": "repouso",
+"dir": [
+-38,
+0
+],
+"alvo": [
+0,
+0,
+1.42
+],
+"larg": 0.78
+},
+{
+"leg": "busto perfil",
+"pose": "repouso",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+0,
+1.42
+],
+"larg": 0.78
+},
+{
+"leg": "busto costas",
+"pose": "repouso",
+"dir": [
+180,
+0
+],
+"alvo": [
+0,
+0,
+1.42
+],
+"larg": 0.78
+}
+]
+}

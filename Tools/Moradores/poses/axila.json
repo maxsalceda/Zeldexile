@@ -1,0 +1,125 @@
+{
+ "n": 4,
+ "px": 800,
+ "amostras": 12,
+ "fotos": [
+  {
+   "leg": "sob braco frente",
+   "pose": "captura",
+   "dir": [
+    8,
+    -10
+   ],
+   "alvo": "LeftArm",
+   "mais": [
+    0.06,
+    -0.02,
+    -0.1
+   ],
+   "larg": 0.22
+  },
+  {
+   "leg": "sob braco costas",
+   "pose": "captura",
+   "dir": [
+    165,
+    -5
+   ],
+   "alvo": "LeftArm",
+   "mais": [
+    0.06,
+    0,
+    -0.1
+   ],
+   "larg": 0.22
+  },
+  {
+   "leg": "sob braco barro",
+   "pose": "captura",
+   "dir": [
+    8,
+    -10
+   ],
+   "alvo": "LeftArm",
+   "mais": [
+    0.06,
+    -0.02,
+    -0.1
+   ],
+   "larg": 0.22,
+   "barro": 1
+  },
+  {
+   "leg": "flanco D",
+   "pose": "repouso",
+   "dir": [
+    -35,
+    10
+   ],
+   "alvo": [
+    -0.14,
+    -0.02,
+    1.24
+   ],
+   "larg": 0.22
+  },
+  {
+   "leg": "flanco D costas",
+   "pose": "repouso",
+   "dir": [
+    -150,
+    0
+   ],
+   "alvo": [
+    -0.14,
+    0,
+    1.24
+   ],
+   "larg": 0.25
+  },
+  {
+   "leg": "flanco D barro",
+   "pose": "repouso",
+   "dir": [
+    -35,
+    10
+   ],
+   "alvo": [
+    -0.14,
+    -0.02,
+    1.24
+   ],
+   "larg": 0.22,
+   "barro": 1
+  },
+  {
+   "leg": "cava E",
+   "pose": "repouso",
+   "dir": [
+    20,
+    0
+   ],
+   "alvo": [
+    0.2,
+    -0.05,
+    1.28
+   ],
+   "larg": 0.2
+  },
+  {
+   "leg": "boca manga",
+   "pose": "captura",
+   "dir": [
+    10,
+    5
+   ],
+   "alvo": "LeftForeArm",
+   "mais": [
+    0.06,
+    -0.04,
+    0
+   ],
+   "larg": 0.2
+  }
+ ]
+}

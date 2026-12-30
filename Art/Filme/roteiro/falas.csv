@@ -1,0 +1,65 @@
+id,cena,inicio,fim,pessoa,emocao,anahi,kaya
+1,1,8.00,10.75,Metuktire,"Cumplicidade. Falar rente ao lençol, com um sorriso que esconde a vigília.",Eu sabia que você tava acordada.,Eu sabia que você tava acordada.
+2,1,11.75,13.25,Lira,"Travessura cansada. Sussurrar num único sopro, fingindo dormir até a última sílaba.",Só a mão.,Só a mão.
+3,1,22.50,30.50,Lira,"Medo de ficar só. Inspirar depois de “Papai”, deixar o ar falhar um pouco em “aqui” e terminar olhando o pai.","Papai… quando eu fechar os olhos, você ainda vai estar aqui quando eu acordar?","Papai… quando eu fechar os olhos, você ainda vai estar aqui quando eu acordar?"
+4,1,31.50,32.50,Metuktire,"Certeza emprestada. Responder baixo, com todo o ar de uma vez.",Vou.,Vou.
+5,1,33.75,34.75,Lira,"Desconfiança de criança. Subir um tom no fim, sem esforço de choro.",Promete?,Promete?
+6,1,36.00,37.25,Metuktire,Compromisso. Firmar a primeira sílaba e soltar a última bem perto da filha.,Prometo.,Prometo.
+7,2,78.00,80.25,Metuktire,"Esperança súbita. A voz sai rouca de tanto silêncio, ganha alcance no nome.",Mande chamar Maren.,Mande chamar Maren.
+8,3,84.00,88.50,Maren,"Intimidade antiga. Entrar já no passo, segurar o riso até “doze anos”.",Mandei consertar essa tábua quando a gente tinha doze anos.,Mandei consertar essa tábua quando a gente tinha doze anos.
+9,3,89.00,93.75,Metuktire,Afeto tímido. Pausa curta no ponto. Baixar o volume para admitir a saudade.,Eu mandei soltar de novo. Assim eu sei quando você vem.,Eu mandei soltar de novo. Assim eu sei quando você vem.
+10,3,99.50,103.25,Maren,Surpresa terna. Prender o ar ao reconhecer a menina. Deixar “assobiar” sair com um sorriso curto.,Foi nesse dia que eu ensinei a Lira a assobiar.,Foi nesse dia que eu ensinei a Lira a assobiar.
+11,3,104.00,108.25,Metuktire,"Deslumbramento. Respirar entre as frases, com o cuidado de não espantar a imagem.",Achei a manhã inteira. Tava guardada no Astrolábio.,Achei a manhã inteira. Tava guardada no Astrolábio.
+12,3,110.00,117.25,Metuktire,"Convicção. Isolar o nome do rito, explicar num só fôlego e amaciar a voz em “A Lira”.","Rapyta. Hoje, à meia-noite, vou gravar na lua tudo o que vive no reino. A Lira vai junto.","Rapyta. Hoje, à meia-noite, vou gravar na lua tudo o que vive no reino. A Lira vai junto."
+13,3,120.50,129.75,Metuktire,"Persuasão. Contar as noites sem pressa. Olhar Maren ao dizer o nome dela e apelar à mãe, quase pedindo licença.","A cada cinco noites, a lua devolve quem morreu. Pensa, Maren. Nenhuma mãe vai precisar enterrar um filho outra vez.","A cada cinco noites, a lua devolve quem morreu. Pensa, Maren. Nenhuma mãe vai precisar enterrar um filho outra vez."
+14,3,130.25,132.50,Maren,Alerta. Inspirar pelo nariz e cortar a intimidade. A pergunta vem seca.,Pra que você me chamou aqui?,Pra que você me chamou aqui?
+15,3,133.00,140.50,Metuktire,Pedido arriscado. Segurar um tempo depois de “partem”. Descer a voz no pedido de silêncio.,"Se os sinos tocarem, os mortos partem. Preciso que a sua Ordem deixe passar uma aurora em silêncio.","Se os sinos tocarem, os mortos partem. Preciso que a sua Ordem deixe passar uma aurora em silêncio."
+16,3,142.25,146.00,Maren,Dúvida dolorosa. Segurar o fôlego na volta da menina e endurecer a pergunta no final.,E se ela voltar e não souber mais quem você é?,E se ela voltar e não souber mais quem você é?
+17,3,146.25,148.00,Metuktire,"Negação. Entrar depressa, como se já tivesse ensaiado a resposta a sós.",Então eu ensino de novo.,Então eu ensino de novo.
+18,3,148.75,151.00,Maren,Decisão triste. Um único arco até “sino”. Falar o nome dele com carinho.,"Eu vou tocar o sino, Metuktire.","Eu vou tocar o sino, Metuktire."
+19,4,158.00,161.50,Maren,Espanto. Soltar o nome antes de recuperar o fôlego. Ainda espera uma explicação.,Dalva. Você ouviu o que ele me pediu?,Dalva. Você ouviu o que ele me pediu?
+20,4,164.00,167.50,Dalva,"Saudade. Preparar a voz em silêncio. Dar peso a “voz”, encolher em “menino”.",Você lembra da voz do meu menino?,Você lembra da voz do meu menino?
+21,4,168.25,169.00,Maren,"Cuidado. Soltar a palavra devagar, sem desviar o olhar.",Lembro.,Lembro.
+22,4,170.75,173.00,Dalva,Vergonha. Deixar escapar um fio de ar antes de “já”. Guardar o choro para depois.,Eu já não lembro.,Eu já não lembro.
+23,5,185.25,188.50,Maren,Pressentimento. Começar prática. Perder o resto da frase ao olhar a manta.,Se um dia vier por essa estrada…,Se um dia vier por essa estrada…
+24,5,189.50,193.00,Justino,"Acolhimento. Dar licença para ela ir e, depois de uma inspiração calma, assumir o compromisso.","Pode ir, Maren. Eu guardo o lugar.","Pode ir, Maren. Eu guardo o lugar."
+25,6,204.00,205.75,Maren,Alívio. Uma pequena risada soprada acompanha a descoberta.,Você ainda lembra.,Você ainda lembra.
+26,6,206.25,212.00,Bastiao,Afeto de avô. Embalar as palavras no ritmo dos braços. Sorrir em “pingo de gente”.,Quantas noites eu passei andando com esse pingo de gente enquanto você tocava o sino?,Quantas noites eu passei andando com esse pingo de gente enquanto você tocava o sino?
+27,6,214.50,223.75,Maren,"Urgência em segredo. Separar destino, limite e prazo com duas respirações baixas. Marcar “antes”.",Leva pra Ilha da Aurora. O mapa do rei termina antes de chegar lá. Vocês precisam passar do horizonte antes da meia-noite.,Leva pra Ilha da Aurora. O mapa do rei termina antes de chegar lá. Vocês precisam passar do horizonte antes da meia-noite.
+28,6,224.00,226.00,Bastiao,"Segurança de marinheiro. Medir o vento na primeira frase, convidar na segunda.",O vento dá. Entra.,O vento dá. Entra.
+29,6,228.50,234.00,Bastiao,Preocupação. Usar o apelido de infância. Puxar ar em “rio” e baixar a voz para falar do medo.,"Menina, eu te ensinei a nadar nesse rio. Sei quando você tá com medo.","Menina, eu te ensinei a nadar nesse rio. Sei quando você tá com medo."
+30,6,234.50,237.50,Maren,"Coragem por um fio. Apoiar as palavras no esforço das mãos, soltar o ar só em “barco”.",Então me ajuda a soltar esse barco.,Então me ajuda a soltar esse barco.
+31,6,239.00,241.50,Bastiao,"Receio. Perguntar em voz baixa, tomando cuidado para não acordar a criança.",E quando perguntar por você?,E quando perguntar por você?
+32,6,242.00,248.50,Maren,"Despedida. Dar tempo ao nome, recuperar o ar em “estrelas” e terminar como quem põe a criança para dormir.",Diz pra Anahí que eu amo ela mais que todas as estrelas que a gente contou.,Diz pro Kaya que eu amo ele mais que todas as estrelas que a gente contou.
+33,6,249.00,251.00,Bastiao,Última tentativa. Inspirar curto. Oferecer o banco sem elevar o tom.,Ainda dá tempo de vir.,Ainda dá tempo de vir.
+34,6,251.50,253.50,Maren,Aceitação. Deixar o cansaço aparecer na primeira palavra. Terminar firme e soltar a amarra.,Ainda resta um sino.,Ainda resta um sino.
+35,7,278.00,281.75,Maren,Alívio ofegante. Puxar ar depois de “água” no último degrau. A criança já está a salvo.,Bastião já está na água. A menina vai com ele.,Bastião já está na água. O menino vai com ele.
+36,7,282.00,285.25,Guardia,"Pânico. Chamar para o alto da escada, recuperar um gole de ar e projetar a ordem.","Maren, desça! O rei mandou calar os sinos!","Maren, desça! O rei mandou calar os sinos!"
+37,7,286.50,289.00,Maren,"Determinação. Firmar os pés, encher o peito e sustentar “mais uma vez” sobre o esforço.",Então este toca mais uma vez.,Então este toca mais uma vez.
+38,8,316.00,317.50,Lira,Alegria sonolenta. Reconhecer o pai de pronto. O sorriso cabe num sopro.,Você ficou.,Você ficou.
+39,9,328.50,331.25,Crianca,"Insegurança. Tirar o rosto da manta na metade, deixar a pergunta subir.",Ela sabe onde a gente tá?,Ela sabe onde a gente tá?
+40,9,332.00,333.00,Bastiao,"Proteção. Responder macio, no balanço do passo.",Sabe.,Sabe.
+41,9,333.75,336.25,Crianca,Lógica de criança. Pedir com simplicidade. Alongar um pouco a luz acesa.,Então deixa a luz acesa.,Então deixa a luz acesa.
+42,9,338.00,340.00,Bastiao,"Ternura. Olhar a torre primeiro. Falar sorrindo, com o ar que sobrou.",Isso eu sei fazer.,Isso eu sei fazer.
+43,9,343.50,346.00,Bastiao,Espanto brincado. Encher o peito como se fosse anunciar uma grande proeza.,Cinco anos e já desse tamanho?,Cinco anos e já desse tamanho?
+44,9,347.50,349.25,Bastiao,Malícia afetuosa. Descobrir os calcanhares e reclamar segurando o riso.,"Ah, assim até eu.","Ah, assim até eu."
+45,9,371.00,373.50,Bastiao,"Provocação. Projetar a pergunta morro abaixo, com as mãos em concha.",Pra onde foi que você olhou?,Pra onde foi que você olhou?
+46,9,374.00,375.25,Jovem,Vergonha divertida. Responder de longe em uma expiração brusca depois do tombo.,Pro chão!,Pro chão!
+47,9,375.75,376.75,Bastiao,Vitória bem-humorada. Devolver o chamado curto e deixar a lição no ar.,Pois é!,Pois é!
+48,10,396.50,399.00,Lira,Curiosidade cortês. Falar com a confiança de quem pede ajuda a um desconhecido.,O senhor conhece o meu pai?,O senhor conhece o meu pai?
+49,10,400.75,404.00,Metuktire,"Dor disfarçada. Engolir em seco antes de responder, respirar depois de “Conheço” e oferecer uma brincadeira.","Conheço. Ele assobia assim, ó.","Conheço. Ele assobia assim, ó."
+50,11,410.00,414.00,Bastiao,"Humor cansado. Provocar pela última vez, deixando o riso escapar só depois de “calça”.","Se continuar, vai acabar costurando a asa na calça.","Se continuar, vai acabar costurando a asa na calça."
+51,11,420.00,427.00,Bastiao,Despedida prática. Respirar entre as três frases. Sustentar a última palavra para que se entenda o combinado.,Isso era da sua mãe. A carta é minha. Só abre do outro lado do mar.,Isso era da sua mãe. A carta é minha. Só abre do outro lado do mar.
+52,11,428.00,431.75,Jovem,Mágoa contida. Repetir as palavras antigas dele como quem ainda espera explicação.,O senhor dizia que o continente não tava pronto.,O senhor dizia que o continente não tava pronto.
+53,11,433.00,434.25,Bastiao,"Confissão. Soltar o ar preso, sem pedir desculpas em voz alta.",Era eu.,Era eu.
+54,11,436.75,439.75,Jovem,"Promessa. Inspirar pela boca, falar com firmeza até “mãe” e deixar o nome do velho tremer.","Eu vou buscar minha mãe, Bastião.","Eu vou buscar minha mãe, Bastião."
+55,11,440.50,447.50,Bastiao,"Amparo. Reservar ar para três frases curtas. Sublinhar “seus” de leve, já com um sorriso.",Eu sei. Sobe a estrada até o primeiro pouso. Tem uns amigos seus esperando lá.,Eu sei. Sobe a estrada até o primeiro pouso. Tem uns amigos seus esperando lá.
+56,11,448.00,450.25,Jovem,"Carinho incrédulo. Erguer a voz só no primeiro termo, depois poupar o doente.","Seus, o senhor quer dizer.","Seus, o senhor quer dizer."
+57,11,451.00,453.25,Bastiao,"Certeza serena. Sorrir de canto. Gastar o último fôlego devagar, sem apagar a dicção.",Eu sei o que eu disse.,Eu sei o que eu disse.
+58,14,524.00,525.25,Cosme,Expectativa. Anunciar a certeza do dia sem nem tirar o pirulito da boca.,É hoje.,É hoje.
+59,14,525.75,528.50,Carmem,Deboche carinhoso. Abrir o sorriso em “todo dia” e soprar o nome por cima do leque.,"Você fala isso todo dia, Cosme.","Você fala isso todo dia, Cosme."
+60,14,529.00,530.75,Cosme,Teimosia alegre. Responder na lata e respirar só depois de vencer a discussão.,Um dia eu acerto.,Um dia eu acerto.
+61,14,537.00,539.50,Carmem,Convite. Projetar a primeira metade até a bifurcação. Trazer a voz para perto em “meu bem”.,"É com você mesmo, meu bem.","É com você mesmo, meu bem."
+62,14,551.00,553.25,Jovem,Hesitação. Vencer o cansaço com um pequeno fôlego e pedir licença para sentar.,Esse lugar tá ocupado?,Esse lugar tá ocupado?
+63,14,554.00,555.50,Justino,Calma. Preservar a mesma cadência da primeira noite. Deixar a frase parecer completa.,Tá guardado.,Tá guardado.
+64,14,557.25,558.75,Justino,Reconhecimento. Sorrir ao empurrar a caneca. Entregar as duas palavras sem pressa.,Pra você.,Pra você.

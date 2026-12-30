@@ -132,7 +132,7 @@ namespace Zeldexile.Tests
                     yield return null;
                     var origin = motor.transform.position;
                     origin.y = motor.transform.parent.position.y;
-                    writer.Write(Mathf.Repeat(animator.SprintStart - 0.26f, 1f));
+                    writer.Write(animator.StrideClock);
                     Pose(writer, bones, origin);
                     for (int s = 0; s < skin.sharedMesh.blendShapeCount; ++s)
                         writer.Write(skin.GetBlendShapeWeight(s) / 100f);

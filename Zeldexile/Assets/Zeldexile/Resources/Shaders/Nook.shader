@@ -36,7 +36,7 @@ Shader "Zeldexile/Nook"
                 if (dot(n, p) > 0.0) n = -n;
                 float2 cell = floor(i.pos.xy) % 4.0;
                 float turn = (cell.x * 4.0 + cell.y + 0.5) / 16.0 * 6.2832 * 3.0 + cell.x;
-                float reach = _ZxNookLens.w, pixels = min(reach * _ZxNookLens.z / p.z, 170.0);
+                float reach = _ZxNookLens.w, pixels = min(reach * _ZxNookLens.z / p.z, 170.0 * max(1.0, _ZxNookLens.y * _ZxNookLens.z / 1080.0));
                 if (pixels < 3.0) return float2(1.0, p.z);
                 float sum = 0.0;
                 const int taps = 12;

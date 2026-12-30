@@ -256,8 +256,8 @@ namespace Zeldexile.World.Region
             // Little flags from the last June feast, never taken down.
             In(0f, 0f, 0f, () =>
             {
-                c.Flags(new Vector3(-half * 0.60f, beam - 0.10f - _level, -z + 0.1f), new Vector3(-half * 0.20f, beam - 0.10f - _level, z - 0.1f), 0.32f);
-                c.Flags(new Vector3(-half * 0.60f, beam - 0.10f - _level, z - 0.1f), new Vector3(-half * 0.20f, beam - 0.10f - _level, -z + 0.1f), 0.34f);
+                c.Flags(new Vector3(-half * 0.60f, beam - 0.10f - _level, -z + 0.1f), new Vector3(-half * 0.20f, beam - 0.10f - _level, z - 0.1f), 0.32f, false);
+                c.Flags(new Vector3(-half * 0.60f, beam - 0.10f - _level, z - 0.1f), new Vector3(-half * 0.20f, beam - 0.10f - _level, -z + 0.1f), 0.34f, false);
             }, 0f);
             // Beds for the road-weary upstairs.
             Upstairs(() =>

@@ -7,7 +7,7 @@ using Zeldexile.Domain.Regions;
 namespace Zeldexile.Gameplay
 {
     /// <summary>
-    /// The bands of Bugios Ruivos in the woods. They have no camp: they sit among the trees, and the first to see the
+    /// The bands of Bugios Ruivos in the woods. They have no camp: they train with the staff among the trees, and the first to see the
     /// hero stands up and howls, which every creature within <see cref="BugioSites.Howl"/> metres hears.
     /// </summary>
     public static class BugioTroop
@@ -23,10 +23,13 @@ namespace Zeldexile.Gameplay
                 for (var i = 0; i < site.Count; i++)
                 {
                     var a = (site.Yaw + 90f + i * 360f / site.Count) * Mathf.Deg2Rad;
-                    var at = Dry(world, site.U + Mathf.Sin(a) * 2.2f, site.V + Mathf.Cos(a) * 2.2f, site.U, site.V);
+                    var at = Dry(world, site.U + Mathf.Sin(a) * 3.2f, site.V + Mathf.Cos(a) * 3.2f, site.U, site.V);
                     // The last of a band of three is the old one, a tier above.
                     var tier = site.Count >= 3 && i == site.Count - 1 ? (EnemyTier)Mathf.Min((int)site.Tier + 1, (int)EnemyTier.Silver) : site.Tier;
-                    Spawn(band, world.WorldAt(at.x, at.y, 0.05f), site.Yaw + i * 35f - 20f, world.Player.transform, world.Player.World.Promote(tier));
+                    // They train apart, not on top of each other.
+                    var bugio = Spawn(band, world.WorldAt(at.x, at.y, 0.05f), site.Yaw + i * 35f - 20f, world.Player.transform, world.Player.World.Promote(tier));
+                    bugio.HowlReach = site.Howl;
+                    GoblinCamp.KeepAshore(world, bugio);
                 }
             }
         }
@@ -46,7 +49,7 @@ namespace Zeldexile.Gameplay
             return new Vector2(homeU, homeV);
         }
 
-        /// <summary>A Bugio Ruivo with its body and brain, sitting at <paramref name="position"/>. It carries no weapon.</summary>
+        /// <summary>A Bugio Ruivo with its body and brain, sitting at <paramref name="position"/>. Its staff is part of its body: it is never dropped.</summary>
         public static EnemyBrain Spawn(Transform parent, Vector3 position, float yaw, Transform target, EnemyTier tier)
         {
             var go = new GameObject(EnemyStats.DisplayName(EnemyFamily.Bugio, tier));

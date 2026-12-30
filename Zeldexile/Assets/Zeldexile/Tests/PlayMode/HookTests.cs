@@ -13,7 +13,7 @@ using Zeldexile.World.Terrain;
 
 namespace Zeldexile.Tests
 {
-    /// <summary>Boots the prototype island and checks the rules of the world: the same for runes, weapons and creatures.</summary>
+    /// <summary>Boots the prototype island and checks the rules of the world: the same for elements, weapons and creatures.</summary>
     public sealed class HookTests
     {
         private PrototypeWorld _island;
@@ -48,11 +48,10 @@ namespace Zeldexile.Tests
         }
 
         [Test]
-        public void WorldBootsWithHeartsRunesAndAStartingKit()
+        public void WorldBootsWithHeartsAndAStartingKit()
         {
             var player = _island.Player;
             Assert.That(player, Is.Not.Null);
-            Assert.That(player.Runes.Select(r => r.Id), Is.EquivalentTo(new[] { "brasa", "geada", "faisca", "lufada" }));
             Assert.That(player.Health.Max, Is.EqualTo(40f), "Forty points of life.");
             Assert.That(player.Health.Ward.Max, Is.Zero, "No energy shield without an item or passive that gives it.");
             Assert.That(player.Stamina.Max, Is.EqualTo(1000f), "One wheel.");
@@ -73,16 +72,14 @@ namespace Zeldexile.Tests
             var gate = Object.FindAnyObjectByType<PowerGate>();
             var first = gate.Conductors[0].transform.position + Vector3.up;
 
-            var single = SkillBuilder.Build(RuneCatalog.Faisca, null);
-            single.Chains = 0;
-            ImpactResolver.Resolve(Spark(first, single));
+            ImpactResolver.Resolve(Spark(first, 0));
             yield return null;
             Assert.That(gate.Conductors.Count(c => c.IsPowered), Is.EqualTo(1), "Without jumps only one post is hit.");
             Assert.That(gate.IsOpen, Is.False);
 
-            ImpactResolver.Resolve(Spark(first, SkillBuilder.Build(RuneCatalog.Faisca, null)));
+            ImpactResolver.Resolve(Spark(first, 3));
             yield return null;
-            Assert.That(gate.IsOpen, Is.True, "The rune jumps through all three posts on its own.");
+            Assert.That(gate.IsOpen, Is.True, "Lightning jumps through all three posts on its own.");
         }
 
         [UnityTest]
@@ -109,12 +106,11 @@ namespace Zeldexile.Tests
             var water = WaterVolume.At(new Vector3(24f, IslandShape.WaterSurface - 0.1f, 10f));
             Assert.That(water, Is.Not.Null);
             Assert.That(water.SurfaceY, Is.EqualTo(IslandShape.WaterSurface).Within(0.001f));
-            var stats = SkillBuilder.Build(RuneCatalog.Geada, null);
             for (var i = 0; i < 4; i++)
             {
                 var point = new Vector3(24f + i * 4f, water.SurfaceY, 10f);
                 ImpactResolver.Resolve(new ElementalImpact
-                    { Element = Element.Ice, Position = point, Radius = stats.Radius, Damage = stats.Damage });
+                    { Element = Element.Ice, Position = point, Radius = 1.5f, Damage = 6f });
                 yield return null;
             }
 
@@ -209,10 +205,10 @@ namespace Zeldexile.Tests
             Assert.That(player.Health.Current, Is.EqualTo(before));
         }
 
-        private static ElementalImpact Spark(Vector3 at, SkillStats s) => new ElementalImpact
+        private static ElementalImpact Spark(Vector3 at, int jumps) => new ElementalImpact
         {
-            Element = Element.Lightning, Position = at, Radius = s.Radius, Damage = s.Damage,
-            Chains = s.Chains, ChainRange = s.ChainRange
+            Element = Element.Lightning, Position = at, Radius = 1.5f, Damage = 6f,
+            Chains = jumps, ChainRange = 9f
         };
     }
 }

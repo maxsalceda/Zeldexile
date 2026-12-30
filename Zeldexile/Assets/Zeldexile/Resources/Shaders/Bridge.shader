@@ -30,7 +30,7 @@ Shader "Zeldexile/Bridge"
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float3 wind = mul((float3x3)unity_WorldToObject, float3(_ZxWind.x, 0, _ZxWind.y));
                 float phase = world.x * 0.71 + world.z * 0.28 + _Time.y * 3.8 - v.texcoord.y * 4.7;
-                float reach = v.texcoord.y * v.texcoord.y * (0.46 + 0.6 * saturate(_ZxWind.z));
+                float reach = v.texcoord.y * v.texcoord.y * (0.46 + 0.6 * saturate(ZxWindAt(world.xz)));
                 v.vertex.xyz += reach * (wind * 0.14 + float3(sin(phase) * 0.052, 0.046, cos(phase) * 0.027));
             }
         }

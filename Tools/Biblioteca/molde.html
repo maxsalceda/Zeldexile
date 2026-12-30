@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exzel: biblioteca visual</title>
+<style>
+:root { --fundo:#f4efe4; --papel:#fffdf7; --tinta:#1d2b2f; --fraca:#5d6a6b; --linha:#d9cfba; --quadro:#23424a; --ouro:#8a5a12; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--fundo); color:var(--tinta); font:16px/1.45 "Segoe UI", system-ui, sans-serif; }
+header, main { max-width:1240px; margin:0 auto; padding:0 20px; }
+header { padding-top:32px; }
+h1 { margin:0 0 8px; font-size:32px; line-height:1.15; }
+header p { margin:0 0 8px; max-width:76ch; }
+a { color:var(--ouro); }
+code { font:600 14px Consolas, monospace; overflow-wrap:anywhere; }
+header code { background:#e6dcc6; padding:2px 6px; border-radius:4px; }
+.barra { position:sticky; top:0; z-index:2; background:var(--fundo); border-bottom:1px solid var(--linha); }
+.barra > div { max-width:1240px; margin:0 auto; padding:12px 20px; display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+input { font:inherit; padding:8px 12px; border:1px solid #a89b80; border-radius:6px; background:var(--papel); color:inherit; flex:1 1 260px; min-width:0; }
+#conta { color:var(--fraca); }
+nav { display:flex; flex-wrap:wrap; gap:4px 16px; margin:12px 0 20px; }
+section { scroll-margin-top:72px; margin:32px 0; }
+h2 { font-size:22px; margin:0 0 6px; border-bottom:2px solid var(--linha); padding-bottom:4px; }
+h2 small, .sub small { color:var(--fraca); font-weight:400; font-size:15px; }
+.sobre { margin:0 0 12px; color:var(--fraca); max-width:90ch; }
+.grade { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; }
+article { background:var(--papel); border:1px solid var(--linha); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; gap:6px; padding-bottom:10px; }
+article > :not(.foto) { margin:0 12px; }
+.foto { position:relative; aspect-ratio:4 / 3; background:var(--quadro); display:flex; align-items:center; justify-content:center; }
+.foto img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+.foto.inteira img { object-fit:contain; }
+.larga { grid-column:span 2; }
+.larga .foto { position:relative; aspect-ratio:auto; flex:0 0 auto; height:184px; }
+@media (max-width:540px) { .larga { grid-column:auto; } }
+.vazia { aspect-ratio:auto; height:44px; color:#c9d6d2; font-size:14px; }
+h3 { font-size:17px; line-height:1.3; }
+article > h3 { margin-top:4px; }
+article p { font-size:15px; }
+.chama { display:flex; flex-wrap:wrap; gap:4px; align-items:baseline; margin-top:auto !important; }
+button { font:600 14px Consolas, monospace; color:var(--ouro); background:#f3e8cf; border:1px solid #dcc794; border-radius:4px; padding:3px 7px; cursor:pointer; text-align:left; overflow-wrap:anywhere; }
+button:hover, button:focus-visible { background:#ead7a8; }
+.par { font-weight:400; font-size:13px; color:var(--fraca); }
+article .onde { font-size:13px; color:var(--fraca); overflow-wrap:anywhere; }
+.sub { margin:20px 0 8px; }
+.cores { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:8px; }
+.cor { display:grid; grid-template-columns:36px 1fr; column-gap:10px; align-items:center; background:var(--papel); border-color:var(--linha); color:var(--tinta); }
+.cor i { width:36px; height:36px; border-radius:4px; grid-row:1 / 3; border:1px solid #0003; }
+.cor small { font-weight:400; font-size:12px; color:var(--fraca); }
+ul { margin:0; padding:0; list-style:none; columns:3 300px; column-gap:28px; }
+li { break-inside:avoid; padding:4px 0; }
+li b { font:600 14px Consolas, monospace; color:var(--ouro); margin-right:6px; }
+[hidden] { display:none !important; }
+@media print { .barra { display:none; } body { background:#fff; font-size:12px; print-color-adjust:exact; -webkit-print-color-adjust:exact; } .grade { grid-template-columns:repeat(4, minmax(0, 1fr)); } article { break-inside:avoid; } }
+</style>
+</head>
+<body>
+<header>
+<h1>Biblioteca visual</h1>
+<p>O que o Exzel já tem para montar cenário, bicho, gente, efeito e tela: @@TOTAL@@ peças. <b>Procure aqui antes de criar.</b> Se algo parecido existir, use com outra cor, medida ou semente.</p>
+<p>Roupas, armas, frascos e materiais ficam em <a href="Itens-do-jogo.html">Itens do jogo</a>.</p>
+<p>Clique em um nome para copiá-lo. Página refeita em @@DATA@@ com <code>bash Tools/Biblioteca/refaz.sh</code>.</p>
+</header>
+<div class="barra"><div>
+<input id="busca" type="search" placeholder="Procurar: cama, telhado, fumaça, pedra…" aria-label="Procurar na biblioteca">
+<span id="conta" role="status"></span>
+</div></div>
+<main>
+<nav aria-label="Seções">@@INDICE@@</nav>
+@@CORPO@@
+</main>
+<script>
+const limpa = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/_/g, ' ');
+const busca = document.getElementById('busca'), conta = document.getElementById('conta');
+const itens = [...document.querySelectorAll('[data-busca], .cor')].map(a => [a, limpa(a.dataset.busca || a.dataset.copia + ' cor ' + a.dataset.pt)]);
+function filtra() {
+  const palavras = limpa(busca.value).split(/\s+/).filter(Boolean);
+  let n = 0;
+  for (const [a, texto] of itens) {
+    a.hidden = !palavras.every(p => texto.includes(p));
+    if (!a.hidden) n++;
+  }
+  document.querySelectorAll('.tabela').forEach(t => t.hidden = !t.querySelector('li:not([hidden])'));
+  document.querySelectorAll('.cores').forEach(t => t.hidden = t.previousElementSibling.hidden = !t.querySelector('.cor:not([hidden])'));
+  document.querySelectorAll('section').forEach(s => s.hidden = !s.querySelector('[data-busca]:not([hidden]), .cor:not([hidden])'));
+  conta.textContent = !palavras.length ? '' : n === 0 ? 'Nada com esse nome. Tente outra palavra antes de criar.' : n === 1 ? '1 resultado' : n + ' resultados';
+}
+busca.addEventListener('input', filtra);
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-copia]');
+  if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copia); conta.textContent = 'Copiado: ' + b.dataset.copia; }
+  catch { conta.textContent = 'Não deu para copiar: ' + b.dataset.copia; }
+});
+filtra();
+</script>
+</body>
+</html>

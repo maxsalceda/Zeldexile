@@ -5,7 +5,7 @@ using UnityEngine.InputSystem.Controls;
 namespace Zeldexile.Player
 {
     /// <summary>
-    /// One keyboard key or mouse button a skill or a flask answers to. Stored as a number so it can be
+    /// One keyboard key or mouse button a blow or a flask answers to. Stored as a number so it can be
     /// saved: a positive code is a <see cref="Key"/>, a negative one a mouse button.
     /// </summary>
     public readonly struct KeyBind : IEquatable<KeyBind>

@@ -11,6 +11,7 @@ namespace Zeldexile.World.Region
     public static class RegionLibrary
     {
         public const string Folder = "World/Regions";
+        public const string First = "vale_inicial";
 
         public static RegionData Load(string id)
         {
@@ -32,6 +33,8 @@ namespace Zeldexile.World.Region
             data.landmarks ??= new PoiData[0];
             data.connections ??= new ConnectionData[0];
             data.shots ??= new ShotData[0];
+            data.ranges ??= new RangeData[0];
+            data.landforms ??= new LandformData[0];
             return data;
         }
 
@@ -46,8 +49,8 @@ namespace Zeldexile.World.Region
                 if (data != null) all.Add(data);
             }
 
-            // Stable order, whatever order the files load in.
-            all.Sort((a, b) => string.CompareOrdinal(a.id, b.id));
+            // Stable order, whatever order the files load in. The region where every journey begins comes first.
+            all.Sort((a, b) => a.id == First || b.id == First ? (b.id == First).CompareTo(a.id == First) : string.CompareOrdinal(a.id, b.id));
             foreach (var r in all) atlas.Add(r);
             return atlas;
         }

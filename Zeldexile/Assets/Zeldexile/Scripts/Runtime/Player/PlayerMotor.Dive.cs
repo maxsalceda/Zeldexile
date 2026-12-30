@@ -6,14 +6,11 @@ namespace Zeldexile.Player
 {
     /// <summary>
     /// Diving. Crouch held at the surface goes under; there the hero swims where the view points, crouch and jump add
-    /// straight down and up, and the run button hurries. It costs air instead of stamina: breathing means coming back up.
+    /// straight down and up, and the run button sets the pace as on the surface. It costs air besides stamina: breathing means
+    /// coming back up. Out of stamina he drifts up by himself, and the air that ends on the way does not hurt him.
     /// </summary>
     public sealed partial class PlayerMotor
     {
-        [Header("Dive")]
-        [SerializeField] private float diveSpeed = 3.3f;
-        [SerializeField] private float diveSprintSpeed = 5.8f;
-        [SerializeField] private float diveSprintCost = 60f;
         /// <summary>Orbit pitch that swims level: the view normally looks a little down on the hero.</summary>
         private const float LevelPitch = 9f, LevelSlack = 6f;
         /// <summary>Feet below the surface where a rising diver breaks it.</summary>
@@ -34,7 +31,7 @@ namespace Zeldexile.Player
 
         private void TickBreath(float dt)
         {
-            var hits = Breath.Tick(dt, Diving);
+            var hits = Breath.Tick(dt, Diving, Diving && WaveKit != null && WaveKit() ? WaveRun.BreathFactor : 1f);
             if (!Diving) _warnedAir = false;
             else if (Breath.Low && !_warnedAir)
             {
@@ -42,7 +39,8 @@ namespace Zeldexile.Player
                 Character.AddLog("O ar está acabando. Suba para respirar.");
             }
 
-            for (var i = 0; i < hits && Diving; i++)
+            // Running out of stamina never kills: he cannot swim, so he is not made to choke for it.
+            for (var i = 0; i < hits && Diving && !Spent; i++)
                 Character.Health.TakeDamage(BreathModel.ChokeDamage, Element.None, fixedDamage: true);
         }
 
@@ -76,25 +74,28 @@ namespace Zeldexile.Player
             var yaw = CameraRig != null ? CameraRig.Yaw : 0f;
             var stick = Input.Move;
             var wish = Quaternion.Euler(pitch, yaw, 0f) * new Vector3(stick.x, 0f, stick.y) + Vector3.up * Input.Rise;
-            wish = Vector3.ClampMagnitude(wish, 1f);
-            var moving = wish.sqrMagnitude > 0.01f;
-            DiveSprinting = moving && Input.Sprint && Stamina.Drain(diveSprintCost * Stats.CostFactor(StatId.SwimCostReduction) * dt);
-            var speed = (DiveSprinting ? diveSprintSpeed : diveSpeed) * Stats.Multiplier(StatId.SwimSpeedPercent);
-            _velocity = Vector3.MoveTowards(_velocity, wish * speed, (DiveSprinting ? 13f : moving ? 8.5f : 3.4f) * dt);
+            var tilt = Mathf.Min(1f, wish.magnitude);
+            var stroke = SwimRules.Stroke(Pace, tilt);
+            var moving = tilt > 0.1f && PayStroke(stroke, dt);
+            DiveSprinting = moving && stroke == Pace.Run;
+            wish = moving ? wish.normalized * (SwimRules.Speed(stroke, tilt, true) * Stats.Multiplier(StatId.SwimSpeedPercent))
+                : Spent ? Vector3.up * SwimRules.DriftUp : Vector3.zero;
+            _velocity = Vector3.MoveTowards(_velocity, wish, (DiveSprinting ? 13f : moving ? 8.5f : 3.4f) * dt);
 
             var travel = new Vector2(_velocity.x, _velocity.z).magnitude;
-            var slope = _velocity.magnitude > 0.35f ? Mathf.Atan2(-_velocity.y, Mathf.Max(travel, 0.12f)) * Mathf.Rad2Deg : 0f;
+            var slope = _velocity.magnitude > 0.35f && !Spent ? Mathf.Atan2(-_velocity.y, Mathf.Max(travel, 0.12f)) * Mathf.Rad2Deg : 0f;
             DivePitch = Mathf.Lerp(DivePitch, slope, 1f - Mathf.Exp(-5f * dt));
             Face(wish, dt, 300f);
 
             var before = transform.position;
             _controller.Move((_velocity + _external) * dt);
-            // Rock stops the swimmer instead of letting the wish build up speed against it.
+            // Rock stops the swimmer instead of letting the wish build up speed against it. The controller ignores the tiny first
+            // moves of someone starting from rest: they are no rock, or he would never leave the bottom.
             var actual = (transform.position - before) / dt - _external;
-            if (actual.sqrMagnitude < _velocity.sqrMagnitude * 0.8f) _velocity = Vector3.ClampMagnitude(actual, _velocity.magnitude);
+            if (_velocity.magnitude * dt > _controller.minMoveDistance * 1.5f && actual.sqrMagnitude < _velocity.sqrMagnitude * 0.8f) _velocity = Vector3.ClampMagnitude(actual, _velocity.magnitude);
 
             var top = water.SurfaceY - BreakDepth;
-            if (_diveTime < 0.45f || transform.position.y < top || Input.Rise < -0.5f && _velocity.y < -0.05f) return;
+            if (_diveTime < 0.45f || transform.position.y < top || Input.Rise < -0.5f && _velocity.y < -0.05f && !Spent) return;
             _velocity.y = 0f;
             EndDive();
         }

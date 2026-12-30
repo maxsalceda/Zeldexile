@@ -47,9 +47,18 @@ namespace Zeldexile.Domain
             new AndiraHaunt { Id = "andiras_do_pomar", U = 545f, V = 150f, Count = 10 }
         };
 
+        // Mata da Juçara, at night, under the closed canopy: in the jungle cleft and in the three deepest stretches.
+        private static readonly AndiraHaunt[] South =
+        {
+            new AndiraHaunt { Id = "andiras_da_fenda", U = 194f, V = 1366f, Count = 14 },
+            new AndiraHaunt { Id = "andiras_do_morro", U = 600f, V = 1064f, Count = 12 },
+            new AndiraHaunt { Id = "andiras_da_mata_funda", U = 398f, V = 648f, Count = 14 },
+            new AndiraHaunt { Id = "andiras_da_varzea", U = 690f, V = 640f, Count = 12 }
+        };
+
         private static readonly AndiraHaunt[] None = new AndiraHaunt[0];
 
-        public static IReadOnlyList<AndiraHaunt> Of(string region) => region == "vale_inicial" ? Valley : None;
+        public static IReadOnlyList<AndiraHaunt> Of(string region) => region == "vale_inicial" ? Valley : region == Regions.RegionIds.South ? South : None;
 
         /// <summary>In the cave it is always night; in the valley they come at sunset and leave at sunrise.</summary>
         public static bool IsOut(AndiraHaunt haunt, GameClock clock) => haunt.Cave || !clock.IsDay;

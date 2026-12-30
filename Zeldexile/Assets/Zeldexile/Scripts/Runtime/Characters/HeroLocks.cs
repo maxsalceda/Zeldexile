@@ -8,7 +8,6 @@ namespace Zeldexile.Characters
     public sealed class HeroLocks : MonoBehaviour
     {
         private static readonly int Wet = Shader.PropertyToID("_ZxWetness");
-        private static readonly int Wind = Shader.PropertyToID("_ZxWind");
 
         // Each patch has its own lever arm at the exposed tips. In particular, the
         // fringe and nape move in opposite directions when the hero turns his head.
@@ -255,7 +254,7 @@ namespace Zeldexile.Characters
                 return;
             }
 
-            var wind = Shader.GetGlobalVector(Wind);
+            var wind = World.Atmosphere.WindField.At(transform.position);
             var air = new Vector3(wind.x, 0f, wind.y) * (wind.z * (2.1f + wind.w));
             // Swimming saturates the locks quickly. Water still weighs them
             // down on the bank, even on a dry day.

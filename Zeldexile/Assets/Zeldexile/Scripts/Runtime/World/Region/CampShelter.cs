@@ -40,6 +40,7 @@ namespace Zeldexile.World.Region
             Transform Place(string name, Vector3 center, Quaternion rotation)
             {
                 var t = new GameObject(name).transform;
+                t.gameObject.AddComponent<NoHolds>();
                 t.SetParent(parent, false);
                 t.localPosition = center;
                 t.localRotation = rotation;

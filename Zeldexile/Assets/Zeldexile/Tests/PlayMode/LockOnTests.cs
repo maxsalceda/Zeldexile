@@ -280,7 +280,7 @@ namespace Zeldexile.Tests
             {
                 if (locked) yield return Hold(2, Guard);
                 yield return Hold(5, default);
-                for (var i = 0; i < 100; i++)
+                for (var i = 0; i < 240; i++)
                 {
                     yield return Hold(1, new GamepadState { leftStick = Vector2.up });
                     Assert.That(s.Hero.Current, Is.EqualTo(PlayerMotor.State.Grounded));

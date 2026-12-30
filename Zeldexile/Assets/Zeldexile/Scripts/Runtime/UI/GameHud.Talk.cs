@@ -67,9 +67,12 @@ namespace Zeldexile.UI
             if (Talking)
             {
                 if (_talk == null || _talk.Over) { Open(Screen.None); return true; }
+                // Before the mirror the hero looks ahead, and not at who talks.
+                if (Motor != null) Motor.RestAt = _talk.Place;
                 if (Input.MenuPressed)
                 {
                     if (_talk.Trading) _talk.CloseShop();
+                    else if (_talk.Styling) _talk.Rise(false);
                     else _village.Leave();
                     return true;
                 }
@@ -106,6 +109,8 @@ namespace Zeldexile.UI
             // The press that started the conversation does not answer it.
             if (keys == null || Time.unscaledTime < _talkSince + 0.2f) return;
             if (_talk.Trading) return;
+            if (_talk.Styling)
+                HairShot.Circle((keys.dKey.isPressed || keys.rightArrowKey.isPressed ? 1f : 0f) - (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1f : 0f), PlayerInputReader.PresentationDelta);
             var next = keys[PlayerInputReader.InteractKey].wasPressedThisFrame || keys.enterKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame;
             if (!_talk.Complete || _talk.Choices.Count == 0)
             {
@@ -123,8 +128,9 @@ namespace Zeldexile.UI
 
         private void Answer(int i)
         {
-            _talkPick = 0;
             _talk.Choose(i);
+            // Among hairstyles the mark stays on the one that was picked.
+            _talkPick = _talk.Styling ? i : 0;
         }
 
         private void EnsureTalkStyles()
@@ -157,7 +163,7 @@ namespace Zeldexile.UI
             _content.text = _talk.Line;
             var tall = trading ? 0f : Mathf.Ceil(_talkLine.CalcHeight(_content, w - 48f));
             var rows = _talk.Choices.Count;
-            var h = trading ? Mathf.Min(_height - 60f, 430f) : 92f + Mathf.Max(64f, tall) + (rows > 0 ? 18f + rows * 34f : 26f) + 10f;
+            var h = trading ? Mathf.Min(_height - 60f, 430f) : 92f + Mathf.Max(64f, tall) + (rows > 0 ? 18f + rows * 34f : 26f) + (_talk.Styling ? 34f : 10f);
             // Stays where it is while the answers change: grows from its middle only when it must.
             var box = new Rect(_width - w - Margin, Mathf.Round(Mathf.Max(10f, (_height - h) * 0.5f)), w, h);
             GUI.BeginGroup(box);
@@ -173,9 +179,10 @@ namespace Zeldexile.UI
                     Rule(74f, w);
                 }
 
-                if (RestButton(new Rect(w - 112f, 20f, 92f, 27f), (trading ? "Voltar   " : "Sair   ") + Key + "Tab" + End, true, style: _key))
+                if (RestButton(new Rect(w - 112f, 20f, 92f, 27f), (trading || _talk.Styling ? "Voltar   " : "Sair   ") + Key + "Tab" + End, true, style: _key))
                 {
                     if (trading) _talk.CloseShop();
+                    else if (_talk.Styling) _talk.Rise(false);
                     else _village.Leave();
                     return;
                 }
@@ -185,6 +192,7 @@ namespace Zeldexile.UI
                 {
                     if (paint) Text(new Rect(24f, 90f, w - 48f, tall + 4f), _talkText, _talkLine, Paper);
                     DrawAnswers(w, 92f + Mathf.Max(64f, tall) + 12f, paint);
+                    if (paint && _talk.Styling) Text(new Rect(24f, h - 32f, w - 48f, 20f), Key + "A" + End + "  " + Key + "D" + End + "   ver de outro lado", _body, Muted);
                 }
             }
             finally { GUI.EndGroup(); }
@@ -279,7 +287,7 @@ namespace Zeldexile.UI
             if (paint)
             {
                 Text(new Rect(row.x + 10f, row.y + 3f, row.width - 190f, 20f), material.Name, _name, Paper);
-                Text(new Rect(row.x + 10f, row.y + 21f, row.width - 190f, 17f), $"{count} na bolsa  ·  {material.SellPrice} cada", _body, Muted);
+                Text(new Rect(row.x + 10f, row.y + 21f, row.width - 190f, 17f), $"{count} na bolsa  ·  {_talk.Shop.PriceOf(material)} cada", _body, Muted);
             }
             if (RestButton(new Rect(row.xMax - 172f, row.y + 7f, 78f, 28f), "Vender 1", count > 0, style: _key)) _talk.Sell(material, 1);
             else if (RestButton(new Rect(row.xMax - 88f, row.y + 7f, 80f, 28f), "Todos", count > 1, style: _key)) _talk.Sell(material, count);

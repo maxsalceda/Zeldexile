@@ -13,6 +13,8 @@ namespace Zeldexile.Combat
         public const float Speed = 21f;
         private const float Range = 30f, StuckSeconds = 6f;
         private static readonly RaycastHit[] Hits = new RaycastHit[16];
+        // The hero stands on the Ignore Raycast layer (the camera and the ground probes skip it): the arrow must not.
+        private const int Everything = ~0;
 
         private EnemyBrain _owner;
         private Vector3 _direction, _origin;
@@ -43,7 +45,7 @@ namespace Zeldexile.Combat
         private void Update()
         {
             var step = Speed * Time.deltaTime;
-            var count = Physics.SphereCastNonAlloc(transform.position, 0.09f, _direction, Hits, step, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var count = Physics.SphereCastNonAlloc(transform.position, 0.09f, _direction, Hits, step, Everything, QueryTriggerInteraction.Ignore);
             var best = -1;
             for (var i = 0; i < count; i++)
             {
@@ -52,6 +54,8 @@ namespace Zeldexile.Combat
                 if (brain != null && !_returned) continue;
                 var life = other.GetComponentInParent<Health>();
                 if (life != null && (life.IsInvulnerable || life.IsDead)) continue;
+                // On its way back it is the hero's: he may walk into it.
+                if (_returned && life != null && brain == null) continue;
                 if (best < 0 || Hits[i].distance < Hits[best].distance) best = i;
             }
 

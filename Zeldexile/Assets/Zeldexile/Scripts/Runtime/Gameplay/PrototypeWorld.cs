@@ -185,6 +185,7 @@ namespace Zeldexile.Gameplay
             // The water shader reads scene depth for its shore foam and depth color.
             cam.depthTextureMode |= DepthTextureMode.Depth;
             if (!cam.TryGetComponent<SunShafts>(out _)) cam.gameObject.AddComponent<SunShafts>();
+            if (!cam.TryGetComponent<FarBlur>(out _)) cam.gameObject.AddComponent<FarBlur>();
             if (!cam.TryGetComponent<NookShade>(out _)) cam.gameObject.AddComponent<NookShade>();
             if (!cam.TryGetComponent<World.Underwater.UnderwaterView>(out _)) cam.gameObject.AddComponent<World.Underwater.UnderwaterView>();
             if (cam.TryGetComponent<AudioListener>(out _) && !cam.TryGetComponent<World.Underwater.UnderwaterSound>(out _))
@@ -209,37 +210,33 @@ namespace Zeldexile.Gameplay
             motor.Targeting = targeting;
             motor.SetSpawn(position);
 
-            var caster = go.AddComponent<PlayerCaster>();
-            caster.Input = input;
-            caster.Character = _player;
-            caster.Motor = motor;
-            caster.ViewCamera = cam;
-            caster.Targeting = targeting;
-
             var combat = go.AddComponent<PlayerCombat>();
             combat.Input = input;
             combat.Character = _player;
             combat.Motor = motor;
-            combat.Caster = caster;
+            combat.ViewCamera = cam;
             combat.Targeting = targeting;
             combat.Rig = visual;
-            motor.Rooted = () => combat.ClipRunning || combat.Kicking;
+            motor.Rooted = () => combat.ClipRunning && !combat.ArmsOnly || combat.Kicking;
+            motor.Aloft = () => combat.Aloft;
             motor.RootStep = combat.RootStep;
+            WaveRunner.Attach(motor, _player, visual);
 
             var interactor = go.AddComponent<PlayerInteractor>();
             interactor.Input = input;
             interactor.Character = _player;
+            interactor.ViewCamera = cam;
 
             var animator = go.AddComponent<CharacterAnimator>();
             animator.Rig = visual;
             animator.Source = motor;
             animator.AdaptFeet = true;
-            caster.Casted += animator.TriggerCast;
-            caster.Casted += combat.DropKick;
+            if (visual.Bearing.WalkSpeed > 0f)
+                motor.OwnWalkSpeed = () => animator.Armed || animator.ShieldInHand || animator.Tracking || animator.Aiming || animator.Guarding ? 0f : visual.Bearing.WalkSpeed;
             combat.Acted += kind => animator.Play(kind);
             interactor.Interacted += () =>
             {
-                if (interactor.Current is not (WeaponPickup or CookingPot or GoddessStatue or TrialChest))
+                if (interactor.Current is not (WeaponPickup or FlaskPickup or CookingPot or GoddessStatue or TrialChest or World.Region.StoneSword or CampDog or DogStick))
                     animator.Play(ActionKind.Pickup);
             };
             motor.Landed += meters => { if (meters > 3f) animator.Play(ActionKind.Land); };
@@ -249,14 +246,13 @@ namespace Zeldexile.Gameplay
             combat.HeavyDuration = () => animator.HeavyDuration();
             combat.ActionSeconds = () => animator.ActionSeconds;
             combat.KickHitTime = animator.KickStrikeTime;
-            motor.SwimDashed += () => animator.Play(ActionKind.SwimDash);
 
             health.Damaged += (_, amount, _) => GameFeel.AddTrauma(Mathf.Clamp(amount / 12f, 0.15f, 0.6f));
             if (GameFeel.Current != null) GameFeel.Current.Player = go;
 
             health.Died += _ =>
             {
-                _player.AddLog("Você caiu. Voltando ao início.");
+                _player.AddLog(RegionWorld.At(motor.transform.position) is { IsGuest: true } ? "Você caiu. Voltando à entrada da mata." : "Você caiu. Voltando ao início.");
                 combat.DropKick();
                 health.Revive();
                 _player.Mana.Refill();
@@ -277,11 +273,12 @@ namespace Zeldexile.Gameplay
             presenter.Praying = () => hud.Praying;
             presenter.Crouching = () => motor.Crouching;
             presenter.Sprinting = () => motor.Sprinting;
+            OwnSteps.Attach(motor, presenter);
             combat.DrawGrabTime = () => presenter.DrawGrab;
             combat.SheatheReleaseTime = () => presenter.SheatheRelease;
+            combat.StaffInHand = () => presenter.StaffReach >= 1f;
             hud.Character = _player;
             hud.Motor = motor;
-            hud.Caster = caster;
             hud.Combat = combat;
             hud.Interactor = interactor;
             hud.Input = input;

@@ -9,7 +9,9 @@ namespace Zeldexile.Domain
         TwoHanded,
         Spear,
         Bow,
-        Shield
+        Shield,
+        /// <summary>A weapon of magic: it strikes no blow and is never thrown. Its powers are still to come.</summary>
+        Staff
     }
 
     public enum WeaponMaterial
@@ -34,7 +36,7 @@ namespace Zeldexile.Domain
         ShieldGuardUp
     }
 
-    /// <summary>A weapon type: attack, durability and material. Tier 0 is junk, tier 5 ancestral.</summary>
+    /// <summary>A weapon type: attack, durability and material. The tier is its strength, from 0 (junk) to 4.</summary>
     public sealed class WeaponDefinition
     {
         public readonly string Id;
@@ -44,11 +46,13 @@ namespace Zeldexile.Domain
         public readonly int Attack;
         public readonly int Durability;
         public readonly WeaponMaterial Material;
-        /// <summary>Never breaks: loses energy and recharges instead (the legendary sword and shield).</summary>
+        /// <summary>Never breaks: loses energy and recharges instead. None is in the game yet.</summary>
         public readonly bool Anchor;
+        /// <summary>Its shape comes from a file of its own (Resources/Models/Props), not from the code.</summary>
+        public readonly bool Modelled;
 
         public WeaponDefinition(string id, string name, WeaponClass cls, int tier, int attack, int durability,
-            WeaponMaterial material, bool anchor = false)
+            WeaponMaterial material, bool anchor = false, bool modelled = false)
         {
             Id = id;
             Name = name;
@@ -58,16 +62,25 @@ namespace Zeldexile.Domain
             Durability = durability;
             Material = material;
             Anchor = anchor;
+            Modelled = modelled;
         }
 
         public bool IsMetal => Material == WeaponMaterial.Metal || Material == WeaponMaterial.Ancient;
         public bool IsWood => Material == WeaponMaterial.Wood;
+        /// <summary>It has an edge: every sword, axe and lance. Sticks and logs only knock.</summary>
+        public bool Cuts => Class == WeaponClass.Spear || Tier > 0 && (Class == WeaponClass.OneHanded || Class == WeaponClass.TwoHanded);
 
         /// <summary>
         /// Hands it takes to wield: one for a one-handed weapon or a shield, two for the rest. The bow is drawn from the
         /// back for each shot and put back, so it takes none of the two places.
         /// </summary>
         public int Hands => Class == WeaponClass.OneHanded || Class == WeaponClass.Shield ? 1 : Class == WeaponClass.Bow ? 0 : 2;
+
+        /// <summary>What takes both hands is carried on the back; the rest hangs from the hips.</summary>
+        public bool OnBack => Class is WeaponClass.TwoHanded or WeaponClass.Spear or WeaponClass.Staff;
+
+        /// <summary>It only channels magic: the attack buttons land no blow with it.</summary>
+        public bool Channels => Class == WeaponClass.Staff;
 
         public GearKind Kind => Class == WeaponClass.Bow ? GearKind.Bow : Class == WeaponClass.Shield ? GearKind.Shield : GearKind.Weapon;
 
@@ -155,6 +168,13 @@ namespace Zeldexile.Domain
             }
         }
 
+        /// <summary>A smith gives it back what use took away.</summary>
+        public void Mend()
+        {
+            Durability = MaxDurability;
+            RechargeRemaining = 0f;
+        }
+
         /// <summary>
         /// One hit that connected. Consumes 1 durability; the hit that breaks the weapon deals double damage.
         /// Anchor weapons rest for 8 minutes instead of breaking.
@@ -162,7 +182,7 @@ namespace Zeldexile.Domain
         public HitResult Strike(float multiplier = 1f, float attackPercent = 0f, bool lastOfCombo = false)
         {
             var result = new HitResult();
-            if (!IsUsable) return result;
+            if (!IsUsable || Definition.Channels) return result;
             var m = multiplier;
             if (lastOfCombo && Modifier == WeaponModifier.CriticalHit)
             {
@@ -188,7 +208,7 @@ namespace Zeldexile.Domain
         public HitResult Throw(float attackPercent = 0f)
         {
             var result = new HitResult();
-            if (Unbreakable || IsBroken) return result;
+            if (Definition.Channels || Unbreakable || IsBroken) return result;
             var m = BadlyDamaged ? DamageRules.ThrowDamagedMultiplier : 1f;
             result.Critical = BadlyDamaged;
             result.Damage = DamageRules.Dealt(Attack, m, attackPercent);
@@ -241,81 +261,67 @@ namespace Zeldexile.Domain
     }
 
     /// <summary>
-    /// The weapon curve: attack ≈ ×1.4 and durability ≈ ×1.25 per tier, with class multipliers,
-    /// one glass weapon (huge attack, breaks fast) and one anchor per class.
+    /// One weapon for each model there is: two with the same model would be the same thing under two names. What tells one sword
+    /// from another is its strength, attack ≈ ×1.4 and durability ≈ ×1.25 per tier, with class multipliers; and its attributes.
     /// </summary>
     public static class WeaponCatalog
     {
-        private static readonly int[] OneHandedAttack = { 4, 10, 18, 26, 36, 45 };
-        private static readonly int[] OneHandedDurability = { 8, 20, 26, 32, 40, 50 };
-        private static readonly int[] BowAttack = { 4, 8, 14, 22, 30, 40 };
-        private static readonly int[] BowDurability = { 20, 30, 40, 55, 70, 90 };
-        private static readonly int[] ShieldGuard = { 10, 20, 35, 50, 65, 80 };
-        private static readonly int[] ShieldDurability = { 10, 20, 35, 50, 70, 90 };
+        private static readonly int[] OneHandedAttack = { 4, 10, 18, 26, 36 };
+        private static readonly int[] OneHandedDurability = { 8, 20, 26, 32, 40 };
+        private static readonly int[] BowAttack = { 4, 8, 14, 22, 30 };
+        private static readonly int[] BowDurability = { 20, 30, 40, 55, 70 };
+        private static readonly int[] ShieldGuard = { 10, 20, 35, 50, 65 };
+        private static readonly int[] ShieldDurability = { 10, 20, 35, 50, 70 };
 
-        private static readonly string[] OneHandedNames =
-            { "Galho seco", "Espada de viajante", "Espada de soldado", "Espada de cavaleiro", "Espada real", "Lâmina ancestral" };
+        private const int Strongest = 4;
 
-        private static readonly string[] TwoHandedNames =
-            { "Tronco pesado", "Machado de lenhador", "Montante de soldado", "Montante de cavaleiro", "Montante real", "Serra ancestral" };
+        /// <summary>The first magic weapon. No shop has it and no creature drops it.</summary>
+        public static readonly WeaponDefinition MacawStaff =
+            new WeaponDefinition("cajado_arara", "Cajado da Arara-azul", WeaponClass.Staff, 3, 0, 100, WeaponMaterial.Stone, modelled: true);
 
-        private static readonly string[] SpearNames =
-            { "Estaca de madeira", "Lança de viajante", "Lança de soldado", "Lança de cavaleiro", "Lança real", "Lança ancestral" };
+        /// <summary>The sword of the stone the Mapinguari guards. Only the unique item is made of it, so it is in no list of common
+        /// weapons. Its numbers are those of any two-handed blade of its strength until the owner of the game chooses them.</summary>
+        public static readonly WeaponDefinition SunOath =
+            new WeaponDefinition("jura_de_guaraci", "Jura de Guaraci", WeaponClass.TwoHanded, 3, 39, 35, WeaponMaterial.Metal, modelled: true);
 
-        private static readonly string[] BowNames =
-            { "Arco de galho", "Arco de viajante", "Arco de soldado", "Arco de cavaleiro", "Arco real", "Arco ancestral" };
-
-        private static readonly string[] ShieldNames =
-            { "Tampa de panela", "Escudo de madeira", "Escudo de soldado", "Escudo de cavaleiro", "Escudo real", "Escudo ancestral" };
-
-        public static readonly WeaponDefinition GlassSword =
-            new WeaponDefinition("guarda_real", "Espada da guarda real", WeaponClass.OneHanded, 5, 48, 12, WeaponMaterial.Metal);
-
-        public static readonly WeaponDefinition LegendarySword =
-            new WeaponDefinition("espada_lendaria", "Espada lendária", WeaponClass.OneHanded, 4, 28, 40, WeaponMaterial.Metal, anchor: true);
-
-        public static readonly WeaponDefinition LegendaryShield =
-            new WeaponDefinition("escudo_lendario", "Escudo lendário", WeaponClass.Shield, 5, 80, 600, WeaponMaterial.Metal, anchor: true);
-
+        /// <summary>Every weapon, once, at the strength the console gives it with.</summary>
         public static readonly IReadOnlyList<WeaponDefinition> All;
+        /// <summary>At every strength: the ids of the saved journeys.</summary>
         private static readonly Dictionary<string, WeaponDefinition> ById = new Dictionary<string, WeaponDefinition>();
 
         static WeaponCatalog()
         {
-            var list = new List<WeaponDefinition>();
-            for (var tier = 0; tier <= 5; tier++)
+            for (var tier = 0; tier <= Strongest; tier++)
             {
                 var metal = tier >= 1 ? WeaponMaterial.Metal : WeaponMaterial.Wood;
-                if (tier == 5) metal = WeaponMaterial.Ancient;
-                list.Add(new WeaponDefinition("espada_" + tier, OneHandedNames[tier], WeaponClass.OneHanded, tier,
+                Add(new WeaponDefinition("espada_" + tier, tier == 0 ? "Galho seco" : "Espada", WeaponClass.OneHanded, tier,
                     OneHandedAttack[tier], OneHandedDurability[tier], metal));
-                list.Add(new WeaponDefinition("montante_" + tier, TwoHandedNames[tier], WeaponClass.TwoHanded, tier,
+                Add(new WeaponDefinition("montante_" + tier, tier == 0 ? "Tronco pesado" : tier == 1 ? "Machado de lenhador" : "Montante", WeaponClass.TwoHanded, tier,
                     Round(OneHandedAttack[tier] * 1.5f), Round(OneHandedDurability[tier] * 1.1f), metal));
-                list.Add(new WeaponDefinition("lanca_" + tier, SpearNames[tier], WeaponClass.Spear, tier,
-                    Round(OneHandedAttack[tier] * 0.7f), Round(OneHandedDurability[tier] * 1.3f),
-                    tier <= 1 ? WeaponMaterial.Wood : metal));
-                list.Add(new WeaponDefinition("arco_" + tier, BowNames[tier], WeaponClass.Bow, tier,
-                    BowAttack[tier], BowDurability[tier], tier == 5 ? WeaponMaterial.Ancient : WeaponMaterial.Wood));
-                list.Add(new WeaponDefinition("escudo_" + tier, ShieldNames[tier], WeaponClass.Shield, tier,
-                    ShieldGuard[tier], ShieldDurability[tier],
-                    tier <= 1 ? WeaponMaterial.Wood : tier == 5 ? WeaponMaterial.Ancient : WeaponMaterial.Metal));
+                Add(new WeaponDefinition("lanca_" + tier, "Lança", WeaponClass.Spear, tier,
+                    Round(OneHandedAttack[tier] * 0.7f), Round(OneHandedDurability[tier] * 1.3f), WeaponMaterial.Metal));
+                Add(new WeaponDefinition("arco_" + tier, "Arco", WeaponClass.Bow, tier,
+                    BowAttack[tier], BowDurability[tier], WeaponMaterial.Wood));
+                Add(new WeaponDefinition("escudo_" + tier, "Escudo", WeaponClass.Shield, tier,
+                    ShieldGuard[tier], ShieldDurability[tier], tier <= 1 ? WeaponMaterial.Wood : WeaponMaterial.Metal));
             }
 
-            list.Add(GlassSword);
-            list.Add(LegendarySword);
-            list.Add(LegendaryShield);
-            All = list;
-            foreach (var w in list) ById[w.Id] = w;
+            Add(MacawStaff);
+            Add(SunOath);
+            All = new[] { Find("espada_0"), Find("espada_1"), Find("montante_0"), Find("montante_1"), Find("montante_2"), Find("lanca_1"), Find("arco_1"), Find("escudo_1"), MacawStaff };
         }
+
+        private static void Add(WeaponDefinition weapon) => ById[weapon.Id] = weapon;
 
         private static int Round(float v) => (int)Math.Round(v);
 
         public static WeaponDefinition Find(string id) => ById.TryGetValue(id, out var w) ? w : null;
 
-        /// <summary>The regular weapon of a class at a tier (0 to 5).</summary>
+        /// <summary>The weapon of a class at a strength (0 to 4).</summary>
         public static WeaponDefinition ForTier(WeaponClass cls, int tier)
         {
-            tier = Math.Max(0, Math.Min(5, tier));
+            if (cls == WeaponClass.Staff) return MacawStaff;
+            tier = Math.Max(0, Math.Min(Strongest, tier));
             string prefix;
             switch (cls)
             {
@@ -337,6 +343,7 @@ namespace Zeldexile.Domain
                 case WeaponClass.Spear: return "Lança";
                 case WeaponClass.Bow: return "Arco";
                 case WeaponClass.Shield: return "Escudo";
+                case WeaponClass.Staff: return "Cajado";
                 default: return "Uma mão";
             }
         }

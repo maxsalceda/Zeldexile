@@ -15,10 +15,9 @@ namespace Zeldexile.World.Atmosphere
     {
         internal Transform Target;
 
-        private static readonly int Wind = Shader.PropertyToID("_ZxWind");
         private const int Rate = 22050;
         private const int Chunk = 8192;
-        private enum Kind { Air, Leaves, Fire, Water }
+        private enum Kind { Air, Leaves, Fire, Water, Surf, Insects }
 
         private sealed class Layer
         {
@@ -67,12 +66,15 @@ namespace Zeldexile.World.Atmosphere
         private readonly Layer _leaves = new(Kind.Leaves, "Folhas ao vento", 23, 2);
         private readonly Layer _fire = new(Kind.Fire, "Lenha em brasa", 19, 1);
         private readonly Layer _water = new(Kind.Water, "Água nas pedras", 17, 1);
+        // Only a region with a sea, and its woods, ever bake these two.
+        private readonly Layer _surf = new(Kind.Surf, "Arrebentação", 37, 2);
+        private readonly Layer _insects = new(Kind.Insects, "Grilos da mata", 21, 2);
         private readonly AudioClip[] _songs = new AudioClip[4];
         private AudioSource _bird;
         private PlayerClimate _climate;
         private PlayerMotor _motor;
         private Transform _bound, _ear;
-        private float _trees, _green, _shore, _brook, _falls, _shelter;
+        private float _trees, _green, _shore, _brook, _falls, _shelter, _sea, _seaSide, _jungle;
         private float _probe, _nextCall = 4.7f, _songLevel, _motion;
         private int _lastSong = -1;
         private uint _seed = 874913u;
@@ -94,8 +96,10 @@ namespace Zeldexile.World.Atmosphere
             var sky = AtmosphereController.Current;
             if (sky == null) return;
             var dt = Time.deltaTime;
+            // The sea is heard through the rain, only less.
+            float storm = Mathf.Clamp01(sky.RainIntensity);
             float dry = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.015f, 0.64f, sky.RainIntensity));
-            if (dry == 0f && _air.Gain + _leaves.Gain + _fire.Gain + _water.Gain == 0f &&
+            if (dry == 0f && _sea == 0f && _air.Gain + _leaves.Gain + _fire.Gain + _water.Gain + _surf.Gain + _insects.Gain == 0f &&
                 (_bird == null || !_bird.isPlaying)) return;
 
             Vector3 p = Target.position;
@@ -113,9 +117,9 @@ namespace Zeldexile.World.Atmosphere
             float distance = hearth.HasValue ? Vector3.Distance(p, hearth.Value) : 5f;
             float heat = 0.45f * Near(distance, 1.3f, 5f) + 0.55f * Near(distance, 3.5f, 5f);
             float bank = Mathf.Max(_shore, _brook);
-            if (dry > 0.01f) Prepare(heat, bank);
+            if (dry > 0.01f || _sea > 0f) Prepare(heat, bank);
 
-            var breeze = Shader.GetGlobalVector(Wind);
+            var breeze = WindField.At(p);
             float gust = Mathf.Clamp01(breeze.z * (0.62f + 0.70f * breeze.w));
             float speed = _motor != null && _motor.IsGrounded ? _motor.Velocity.magnitude : 0f;
             _motion = Mathf.Lerp(_motion, Mathf.Clamp01(speed / 4.8f), 1f - Mathf.Exp(-6f * dt));
@@ -145,6 +149,22 @@ namespace Zeldexile.World.Atmosphere
             float flow = Mathf.Max(_shore * lap * 0.032f, _brook * (0.056f + 0.023f * _falls));
             if (_motor != null && _motor.Current == PlayerMotor.State.Swimming) flow *= 0.66f;
             _water.Mix(dry * flow * (1f - 0.18f * _motion), 0.71f + 0.35f * _brook + 0.07f * gust, ease);
+
+            // The breakers come in one after another, never two alike: a rush that gathers, falls and draws back over the sand.
+            float set = 2f * Mathf.PI * Time.time / SeaWaves.Period + 0.6f * Mathf.Sin(Time.time * 0.071f);
+            float rush = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(set + 0.55f * Mathf.Sin(set)), 1.7f);
+            float second = Mathf.Pow(0.5f + 0.5f * Mathf.Sin(set * 0.613f + 2.1f), 2f);
+            // Close by each wave is heard; from the woods only the breath of all of them together.
+            float swell = Mathf.Lerp(0.62f, 0.30f + 0.62f * rush + 0.22f * second, _sea);
+            float muffled = _motor != null && _motor.Diving ? 0.18f : 1f;
+            _surf.Mix(_sea * swell * 0.098f * (1f + 0.45f * storm) * (1f - 0.55f * _shelter) * (1f - 0.14f * _motion) * muffled,
+                0.86f + 0.10f * rush * _sea, ease);
+            if (_ear != null && _surf.Source != null)
+                _surf.Source.panStereo = 0.38f * Mathf.Clamp(_seaSide, -1f, 1f) * (1f - 0.6f * _sea);
+
+            // Crickets under the trees, a thread by day and a little more at nightfall.
+            float late = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.10f, 0.22f, sky.SunHeight));
+            _insects.Mix(outside * _jungle * (0.0055f + 0.0105f * late) * (0.8f + 0.2f * Mathf.Sin(Time.time * 0.23f)) * (1f - 0.35f * _motion), 0.98f, ease * 0.4f);
             Sing(p, sky.SunHeight, outside, dt);
         }
 
@@ -153,8 +173,8 @@ namespace Zeldexile.World.Atmosphere
 
         private void ReadGround(Vector3 p)
         {
-            var region = RegionWorld.Current;
-            _trees = _green = _shore = _brook = _falls = 0f;
+            var region = RegionWorld.At(p);
+            _trees = _green = _shore = _brook = _falls = _sea = _jungle = 0f;
             if (region == null)
             {
                 // The trial island has a basin and a small island in its middle.
@@ -184,6 +204,23 @@ namespace Zeldexile.World.Atmosphere
                 _green = (1f - Mathf.Max(ground.Path, Mathf.Max(ground.Rock, ground.Beach))) * Near(altitude, 0.4f, 3f);
             _shore = Near(ground.LakeDistance, 0f, 12f) * Near(Mathf.Abs(q.y), 1.5f, 9f)
                 * Mathf.Lerp(0.48f, 1f, Near(Mathf.Abs(ground.LakeDistance), 1f, 13f));
+            var basin = region.Data.lake;
+            if (basin != null && basin.sea)
+            {
+                // Breakers, not ripples on pebbles. They sound where they break, a few metres out.
+                _shore = 0f;
+                float away = Mathf.Abs(ground.LakeDistance + 8f);
+                float near = Near(away, 0f, 125f);
+                _sea = near * near * Near(altitude, 25f, 110f) * Mathf.Lerp(1f, 0.72f, woods);
+                if (_sea > 0f && _ear != null)
+                {
+                    const float span = 20f;
+                    float Offing(float u, float v) => field.Nearest(Mathf.Clamp(u, 0f, region.Data.sizeU), Mathf.Clamp(v, 0f, region.Data.sizeV)).LakeDistance;
+                    var outward = new Vector3(Offing(q.x - span, q.z) - Offing(q.x + span, q.z), 0f, Offing(q.x, q.z - span) - Offing(q.x, q.z + span)).normalized;
+                    _seaSide = Mathf.Lerp(_seaSide, Vector3.Dot(outward, _ear.right), 0.25f);
+                }
+                _jungle = Mathf.Max(ground.Jungle, ground.Forest * 0.8f) * Near(altitude, 6f, 18f);
+            }
             float height = ground.Water == WaterKind.Stream ? q.y - ground.WaterSurface : altitude;
             _brook = Near(ground.StreamDistance, 0f, 9f) * Near(height, 2.5f, 11f);
             _falls = ground.Falls;
@@ -220,7 +257,9 @@ namespace Zeldexile.World.Atmosphere
                 _baking = _air.Clip == null ? _air
                     : heat > 0f && _fire.Clip == null ? _fire
                     : bank > 0f && _water.Clip == null ? _water
-                    : _leaves.Clip == null ? _leaves : null;
+                    : _sea > 0f && _surf.Clip == null ? _surf
+                    : _leaves.Clip == null ? _leaves
+                    : _jungle > 0f && _insects.Clip == null ? _insects : null;
                 if (_baking == null) return;
                 int parts = _baking.Parts;
                 _baking.Clip = AudioClip.Create(_baking.Name, Chunk * parts / _baking.Channels,
@@ -337,6 +376,40 @@ namespace Zeldexile.World.Atmosphere
                         + (n - _high) * _hit;
                 }
 
+                if (kind == Kind.Surf)
+                {
+                    // Broad low rumble of water falling, with a hiss of foam that comes and goes over it.
+                    _high += (n - _high) * 0.34f;
+                    _mid += (_high - _mid) * 0.115f;
+                    _low += (_mid - _low) * 0.024f;
+                    _base += (_low - _base) * 0.013f;
+                    if (_rest-- <= 0)
+                    {
+                        _rest = 5200 + (int)(3900f * Noise(ref Seed));
+                        _hit = 0.35f + 0.6f * Mathf.Abs(Noise(ref Seed));
+                    }
+                    _pulse += (_hit - _pulse) * 0.00042f;
+                    return (_low - _base) * 2.6f + (_mid - _low) * (0.62f + 0.5f * _pulse) + (_high - _mid) * (0.10f + 0.34f * _pulse);
+                }
+                if (kind == Kind.Insects)
+                {
+                    // Trills of two or three voices: a thin tone that opens and closes quickly, with rests of its own.
+                    if (_rest-- <= 0)
+                    {
+                        _hit = _hit > 0.5f ? 0f : 1f;
+                        _rest = _hit > 0.5f ? 9000 + (int)(6000f * Noise(ref Seed)) : 7000 + (int)(5200f * Noise(ref Seed));
+                        if (_hit > 0.5f) _decay = 4150f + 420f * Noise(ref Seed);
+                    }
+                    _pulse += (_hit - _pulse) * 0.0011f;
+                    _velocity += _decay * (2f * Mathf.PI / Rate);
+                    if (_velocity > 2f * Mathf.PI) _velocity -= 2f * Mathf.PI;
+                    _resonance += 31f * (2f * Mathf.PI / Rate);
+                    if (_resonance > 2f * Mathf.PI) _resonance -= 2f * Mathf.PI;
+                    float wing = Mathf.Max(0f, Mathf.Sin(_resonance));
+                    _high += (n - _high) * 0.30f;
+                    return Mathf.Sin(_velocity) * wing * wing * _pulse * 0.42f + (n - _high) * 0.05f;
+                }
+
                 // Air bubbles ringing at a rising pitch over filtered turbulence.
                 _high += (n - _high) * 0.42f;
                 _mid += (_high - _mid) * 0.164f;
@@ -445,6 +518,8 @@ namespace Zeldexile.World.Atmosphere
             _leaves.Release();
             _fire.Release();
             _water.Release();
+            _surf.Release();
+            _insects.Release();
             _baking = null;
             if (_bird != null) Destroy(_bird.gameObject);
             _bird = null;

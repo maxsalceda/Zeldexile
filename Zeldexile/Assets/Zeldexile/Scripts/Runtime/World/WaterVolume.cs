@@ -25,6 +25,11 @@ namespace Zeldexile.World
 
         public float SurfaceY => _box.bounds.max.y;
 
+        /// <summary>Set when this is the sea: it has waves of its own and an outline, not just a box.</summary>
+        internal Region.SeaSurface Sea;
+        /// <summary>Reach of lightning in the sea, in metres: it is too large to carry it whole.</summary>
+        private const float SeaCharge = 18f;
+
         private Vector3 _grid;
         private float _waveHeight, _waveScale, _waveSpeed, _cell;
 
@@ -32,7 +37,7 @@ namespace Zeldexile.World
         // splashes follow the two triangles actually drawn by Water.shader.
         public void FollowWaves(GameObject surface, float cell)
         {
-            if (surface == null || cell <= 0f) return;
+            if (surface == null || cell <= 0f || Sea != null) return;
             var material = surface.GetComponent<MeshRenderer>().sharedMaterial;
             _waveHeight = material.GetFloat("_WaveHeight");
             _waveScale = material.GetFloat("_WaveScale");
@@ -44,6 +49,7 @@ namespace Zeldexile.World
         public float HeightAt(Vector3 point)
         {
             var plane = SurfaceY;
+            if (Sea != null) return plane + Sea.WaveAt(point.x, point.z);
             if (_cell <= 0f) return plane;
             var dx = (point.x - _grid.x) / _cell;
             var dz = (point.z - _grid.z) / _cell;
@@ -65,7 +71,7 @@ namespace Zeldexile.World
         {
             var b = _box.bounds;
             return point.x >= b.min.x && point.x <= b.max.x && point.z >= b.min.z && point.z <= b.max.z &&
-                   point.y >= b.min.y && point.y <= b.max.y;
+                   point.y >= b.min.y && point.y <= b.max.y && (Sea == null || Sea.Holds(point.x, point.z));
         }
 
         /// <summary>Returns the water containing the point, if any.</summary>
@@ -78,9 +84,10 @@ namespace Zeldexile.World
         }
 
         /// <summary>Lightning in water hurts every creature in it.</summary>
-        public void Electrify(float damage)
+        public void Electrify(float damage, Vector3 point)
         {
             var b = _box.bounds;
+            if (Sea != null) b = new Bounds(new Vector3(point.x, SurfaceY - 3f, point.z), new Vector3(SeaCharge * 2f, 7f, SeaCharge * 2f));
             var count = Physics.OverlapBoxNonAlloc(b.center, b.extents, Buffer, Quaternion.identity, Physics.AllLayers,
                 QueryTriggerInteraction.Ignore);
             var hit = new HashSet<Health>();

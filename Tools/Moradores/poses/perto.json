@@ -1,0 +1,118 @@
+{
+"n": 4,
+"fotos": [
+{
+"leg": "pescoço frente",
+"pose": "repouso",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.44
+],
+"larg": 0.42
+},
+{
+"leg": "pescoço 3/4",
+"pose": "repouso",
+"dir": [
+-40,
+0
+],
+"alvo": [
+0,
+0,
+1.44
+],
+"larg": 0.42
+},
+{
+"leg": "pescoço perfil",
+"pose": "repouso",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+0,
+1.44
+],
+"larg": 0.42
+},
+{
+"leg": "pescoço costas",
+"pose": "repouso",
+"dir": [
+180,
+0
+],
+"alvo": [
+0,
+0,
+1.44
+],
+"larg": 0.42
+},
+{
+"leg": "pano frente",
+"pose": "frente",
+"dir": [
+0,
+0
+],
+"alvo": [
+0.13,
+0,
+1.38
+],
+"larg": 0.36
+},
+{
+"leg": "pano alto",
+"pose": "ergue60",
+"dir": [
+40,
+25
+],
+"alvo": [
+0.13,
+0,
+1.38
+],
+"larg": 0.36
+},
+{
+"leg": "pano 3/4",
+"pose": "repouso",
+"dir": [
+40,
+25
+],
+"alvo": [
+0.13,
+0,
+1.38
+],
+"larg": 0.36
+},
+{
+"leg": "ombro barro",
+"pose": "repouso",
+"dir": [
+-35,
+10
+],
+"alvo": [
+-0.12,
+0,
+1.33
+],
+"larg": 0.42,
+"barro": true
+}
+]
+}

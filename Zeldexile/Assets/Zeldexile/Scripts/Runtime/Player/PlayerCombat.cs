@@ -17,7 +17,7 @@ namespace Zeldexile.Player
         public PlayerInputReader Input;
         public PlayerCharacter Character;
         public PlayerMotor Motor;
-        public PlayerCaster Caster;
+        public Camera ViewCamera;
         public PlayerTargeting Targeting;
 
         [SerializeField] private float swingDelay = 0.12f;
@@ -34,11 +34,11 @@ namespace Zeldexile.Player
 
         /// <summary>Holding the guard button does raise something: with both hands on a weapon, or none, there is no shield.</summary>
         public bool CanGuard => Character.Shield != null && Character.Shield.IsUsable;
-        public bool Guarding => Input.GuardHeld && CanGuard && Motor.IsGrounded;
+        public bool Guarding => Motor != null && Input.GuardHeld && CanGuard && Motor.IsGrounded;
         /// <summary>A tap of the aim button is a sword attack; held this long with a bow, it draws the bow instead.</summary>
         private const float AimHoldSeconds = 0.22f;
 
-        public bool Aiming => BowUsable && Input.BowAimHeld && _aimHeldSince >= 0f && Time.time - _aimHeldSince >= AimHoldSeconds;
+        public bool Aiming => Motor != null && BowUsable && Input.BowAimHeld && _aimHeldSince >= 0f && Time.time - _aimHeldSince >= AimHoldSeconds;
         /// <summary>The blow button is down with a bow at hand: held a little longer, it draws the bow.</summary>
         internal bool DrawingBow => BowUsable && Input.BowAimHeld;
         private bool BowUsable => Character.Bow != null && Character.Bow.IsUsable;
@@ -61,18 +61,26 @@ namespace Zeldexile.Player
         public CharacterRig Rig;
         /// <summary>Seconds into the draw clip when the hand pulls the hilt out of the sheath, and into the sheathe clip when it lets go.</summary>
         public System.Func<float> DrawGrabTime, SheatheReleaseTime;
+        /// <summary>Seconds the other hand needs to put its own blade away before the sheathe clip starts; zero while it holds none.</summary>
+        public System.Func<float> SheatheLead;
+        /// <summary>The second weapon is in his hand; without anyone to tell, it is.</summary>
+        public System.Func<bool> SecondInHand;
         /// <summary>Seconds with the sword out and nothing happening before it goes back in the sheath by itself.</summary>
         [SerializeField] private float sheatheAfterSeconds = 6f;
 
         public enum SwordState { Sheathed, Drawing, Drawn, Sheathing }
-        public enum ClipAction { None, Draw, Sheathe, Attack1, Attack2, Heavy }
+        public enum ClipAction { None, Draw, Sheathe, Attack1, Attack2, Attack3, Heavy, Cast }
 
         public SwordState Sword { get; private set; } = SwordState.Sheathed;
         /// <summary>The full-body clip combat is playing (the presenter shows it), when it started, and a count that changes with each start.</summary>
         public ClipAction CurrentClip { get; private set; }
         public float ClipStart { get; private set; }
+        /// <summary>The clip of the blow being struck; null while none is.</summary>
+        public DirectClip Blow { get; private set; }
         public int ClipSerial { get; private set; }
         public bool ClipRunning => CurrentClip != ClipAction.None && Time.time - ClipStart < _clipLength;
+        /// <summary>The leap of a sword clip has him off the ground, though the motor stands on it.</summary>
+        public bool Aloft => ClipRunning && Blow != null && Blow.Aloft(Time.time - ClipStart);
         /// <summary>True while the sword is visibly in the hand (from the grab of a draw to the release of a sheathe).</summary>
         public bool SwordInHand
         {
@@ -89,9 +97,81 @@ namespace Zeldexile.Player
         }
 
         /// <summary>The sword really goes in and out of the sheath (the rig has the draw and sheathe clips).</summary>
-        public bool UsesSheath => Rig != null && Rig.DrawSword != null && Rig.SheatheSword != null;
+        public bool UsesSheath => !Channels && Rig != null && Rig.DrawSword != null && Rig.SheatheSword != null;
+
+        /// <summary>Seconds from the back to the hand and home, and the one at which the hand has it. Nothing was recorded for them: the arm alone moves.</summary>
+        public const float BackDraw = 0.95f, BackGrab = 0.36f, BackSheathe = 1.15f, BackRelease = BackSheathe * (1f - BackGrab / BackDraw);
+
+        /// <summary>What he wields goes in and out of a sheath on the back.</summary>
+        public bool Slung => UsesSheath && Usable(Character != null ? Character.Weapon : null) is WeaponInstance weapon && weapon.Definition.OnBack;
+
+        /// <summary>The weapon is on its way from the back or to it, and his legs are his own.</summary>
+        public bool ArmsOnly => CurrentClip is ClipAction.Draw or ClipAction.Sheathe && Slung;
+
+        /// <summary>A magic staff is what he wields: no button strikes a blow with it.</summary>
+        public bool Channels => Character != null && Usable(Character.Weapon) is WeaponInstance weapon && weapon.Definition.Channels;
+
+        /// <summary>For the captures: the weapon stays out.</summary>
+        internal void KeepStance() => Brandish();
+
+        /// <summary>The staff has come from the back to the hand; without anyone to tell, it has.</summary>
+        public System.Func<bool> StaffInHand;
+        /// <summary>Share of the thrust after which the stick walks the hero out of it.</summary>
+        private const float CastRecovery = 0.66f;
+
+        private void Brandish() => _stanceUntil = Time.time + sheatheAfterSeconds;
+
+        /// <summary>
+        /// The attack buttons with a staff: it comes to the hand and is thrust at what is ahead. The gesture alone, with no
+        /// harm, no mana and no spell: its powers will be let go where <see cref="CharacterRig.StaffWay"/> says it strikes.
+        /// </summary>
+        private void Cast()
+        {
+            Brandish();
+            if (Motor.Dodging || !Motor.IsGrounded || Rig == null || Rig.StaffCast == null) return;
+            if (CurrentClip == ClipAction.Cast) _comboQueued = Time.time - ClipStart > _clipLength * 0.4f;
+            else if (StaffInHand != null && !StaffInHand()) _attackQueued = true;
+            else
+            {
+                _attackQueued = _comboQueued = false;
+                StartClip(ClipAction.Cast, Rig.StaffCast.Duration, Rig.StaffCast);
+                FaceTarget();
+            }
+        }
+
+        private void UpdateStaff()
+        {
+            // Taken up in the middle of a sword's clip, it ends that clip.
+            if (CurrentClip != ClipAction.None && CurrentClip != ClipAction.Cast)
+            {
+                CurrentClip = ClipAction.None;
+                Blow = null;
+            }
+
+            _heavyQueued = false;
+            if (!Motor.IsGrounded || Motor.Dodging)
+            {
+                _attackQueued = false;
+                if (CurrentClip == ClipAction.Cast) EndClip(true);
+            }
+            else if (CurrentClip == ClipAction.Cast)
+            {
+                var walks = !_comboQueued && Input.Move.sqrMagnitude > 0.1f && Time.time - ClipStart > _clipLength * CastRecovery;
+                if (walks || !ClipRunning) EndClip(false);
+            }
+            else if (_attackQueued) Cast();
+
+            if (Input.SheathePressed && CurrentClip != ClipAction.Cast)
+            {
+                _stanceUntil = Time.time;
+                _attackQueued = false;
+            }
+        }
 
         private float _clipLength;
+        /// <summary>The other hand is still at its own blade, and this one has not begun: he can yet change his mind.</summary>
+        private bool AboutToSheathe => CurrentClip == ClipAction.Sheathe && Time.time < ClipStart;
+        private bool _sheatheAsked;
         private bool _attackQueued, _heavyQueued, _comboQueued;
         private bool _evading, _strikeOnLanding, _heavyOnLanding;
         private float _lastCombat = -100f;
@@ -110,7 +190,7 @@ namespace Zeldexile.Player
         /// <summary>On one foot: the hero stays where he is while a kick goes out and comes back.</summary>
         public bool Kicking => Time.time < _kickUntil && Motor.IsGrounded && !Motor.Dodging;
 
-        /// <summary>A kick that something else took over (a rune, a fall in battle) no longer lands.</summary>
+        /// <summary>A kick that something else took over (a fall in battle) no longer lands.</summary>
         public void DropKick()
         {
             if (Time.time >= _kickUntil) return;
@@ -143,6 +223,8 @@ namespace Zeldexile.Player
         private void Update()
         {
             if (Character == null || Character.Health.IsDead) return;
+            if (Input.LeftFlaskPressed) Character.Drink(0);
+            if (Input.RightFlaskPressed) Character.Drink(1);
             if (Time.time - _lastSwing > comboResetSeconds) Combo = 0;
 
             if (Guarding && Input.JumpPressed) _parryUntil = Time.time + parryWindow;
@@ -158,7 +240,7 @@ namespace Zeldexile.Player
                 Combo = 0;
             }
             // A cancelled clip must not deliver its next strike from the new position.
-            if (!Motor.IsGrounded && CurrentClip is ClipAction.Attack1 or ClipAction.Attack2 or ClipAction.Heavy)
+            if (!Motor.IsGrounded && Blow != null)
                 _pendingHits.Clear();
             for (var i = _pendingHits.Count - 1; i >= 0; i--)
             {
@@ -166,7 +248,7 @@ namespace Zeldexile.Player
                 var (_, power, last, with) = _pendingHits[i];
                 _pendingHits.RemoveAt(i);
                 // A blow belongs to what threw it: a sword picked up in the middle of a kick does not land it.
-                if (with == Usable(Character.Weapon) || with != null && with == Usable(Character.SecondWeapon)) ResolveSwing(with, power, last);
+                if (with == Usable(Character.Weapon) || with != null && with == Usable(Character.SecondWeapon) && (SecondInHand == null || SecondInHand())) ResolveSwing(with, power, last);
             }
 
             UpdateSword();
@@ -223,6 +305,12 @@ namespace Zeldexile.Player
 
         private void Swing()
         {
+            if (Channels)
+            {
+                Cast();
+                return;
+            }
+
             if (Motor.Dodging)
             {
                 // One intent, expiring on touchdown or when the hop becomes a fall.
@@ -234,6 +322,7 @@ namespace Zeldexile.Player
             if (weapon != null && UsesSheath)
             {
                 _lastCombat = Time.time;
+                if (AboutToSheathe) EndClip(true);
                 // Sword in the sheath: draw it first; the swing follows the draw.
                 if (Sword != SwordState.Drawn)
                 {
@@ -242,7 +331,7 @@ namespace Zeldexile.Player
                     return;
                 }
 
-                if (weapon.Class == WeaponClass.OneHanded && Rig.BasicAttack1 != null && Rig.BasicAttack2 != null)
+                if (weapon.Class == WeaponClass.OneHanded && Rig.BasicAttack1 != null && Rig.BasicAttack2 != null && Rig.BasicAttack3 != null)
                 {
                     BasicSwing();
                     return;
@@ -276,11 +365,18 @@ namespace Zeldexile.Player
         }
 
         /// <summary>
-        /// Heavy attack: two stepping cuts with the whole body behind them (<see cref="CharacterRig.HeavyAttack"/>).
+        /// Heavy attack: a leap and a falling cut with one hand (<see cref="CharacterRig.LeapAttack"/>), two stepping cuts with
+        /// both (<see cref="CharacterRig.HeavyAttack"/>).
         /// Pressed during a basic swing it follows that swing. A body without the clip keeps the captured combo.
         /// </summary>
         private void HeavySwing()
         {
+            if (Channels)
+            {
+                Cast();
+                return;
+            }
+
             if (Motor.Dodging)
             {
                 if (Motor.Velocity.y < 0f) { _heavyOnLanding = true; _strikeOnLanding = false; }
@@ -291,6 +387,7 @@ namespace Zeldexile.Player
             if (weapon != null && UsesSheath)
             {
                 _lastCombat = Time.time;
+                if (AboutToSheathe) EndClip(true);
                 if (Sword != SwordState.Drawn)
                 {
                     _heavyQueued = true;
@@ -300,7 +397,7 @@ namespace Zeldexile.Player
 
                 if (ClipRunning)
                 {
-                    _heavyQueued = CurrentClip is ClipAction.Attack1 or ClipAction.Attack2
+                    _heavyQueued = CurrentClip is ClipAction.Attack1 or ClipAction.Attack2 or ClipAction.Attack3
                         || CurrentClip == ClipAction.Heavy && _pendingHits.Count == 0;
                     if (_heavyQueued) _comboQueued = false;
                     return;
@@ -313,9 +410,10 @@ namespace Zeldexile.Player
                 return;
             }
 
-            if (Rig != null && Rig.HeavyAttack != null && weapon.Class != WeaponClass.Spear)
+            var blow = Rig == null || weapon.Class == WeaponClass.Spear ? null : weapon.Class == WeaponClass.OneHanded ? Rig.LeapAttack ?? Rig.HeavyAttack : Rig.HeavyAttack;
+            if (blow != null)
             {
-                if (Motor.IsGrounded && !ClipRunning && Time.time >= _nextAttack) StartHeavy();
+                if (Motor.IsGrounded && !ClipRunning && Time.time >= _nextAttack) StartHeavy(blow);
                 return;
             }
 
@@ -365,13 +463,13 @@ namespace Zeldexile.Player
 
         /// <summary>
         /// Right mouse button (tap) with a one-handed sword: the first swing of the basic combo; pressing again while a swing plays
-        /// chains the next one when it ends (first, second, first...). Each strike of a clip lands at the moment its
-        /// right hand moves fastest; the last strike of the second swing is the combo's finisher.
+        /// chains the next one when it ends (first, second, third, first...). Each strike of a clip lands when its blade comes
+        /// round to the front; the third swing is the combo's finisher.
         /// </summary>
         private void BasicSwing()
         {
             if (!Motor.IsGrounded) return;
-            if (CurrentClip is ClipAction.Attack1 or ClipAction.Attack2 or ClipAction.Heavy && ClipRunning)
+            if (Blow != null && ClipRunning)
             {
                 _comboQueued = true;
                 _heavyQueued = false;
@@ -384,54 +482,58 @@ namespace Zeldexile.Player
 
         private void StartBasic(ClipAction step)
         {
-            var clip = step == ClipAction.Attack1 ? Rig.BasicAttack1 : Rig.BasicAttack2;
-            StartClip(step, clip.Duration);
+            var (clip, power) = step == ClipAction.Attack1 ? (Rig.BasicAttack1, 1f) : step == ClipAction.Attack2 ? (Rig.BasicAttack2, SpinPower) : (Rig.BasicAttack3, LowSpinPower);
+            StartClip(step, clip.Duration, clip);
             _comboQueued = false;
             _lastSwing = Time.time;
             _lastCombat = Time.time;
             _stanceUntil = Time.time + 4f;
-            Combo = step == ClipAction.Attack1 ? 1 : 2;
+            Combo = step == ClipAction.Attack1 ? 1 : step == ClipAction.Attack2 ? 2 : 3;
             var strikes = clip.Strikes.Count > 0 ? clip.Strikes : new List<float> { clip.Duration * 0.4f };
             for (var i = 0; i < strikes.Count; i++)
-                Cut(strikes[i], 1f, step == ClipAction.Attack2 && i == strikes.Count - 1);
+                Cut(strikes[i], power, step == ClipAction.Attack3 && i == strikes.Count - 1);
             _nextAttack = Time.time + clip.Duration;
             FaceTarget();
         }
 
+        /// <summary>The two turns take longer than the first cut and carry more: the combo's damage a second stays what it was.</summary>
+        private const float SpinPower = 1.1f, LowSpinPower = 1.5f;
         /// <summary>Two full cuts in place of four quick ones: each carries the damage of nearly two.</summary>
         private const float HeavyPower = 2.1f;
+        /// <summary>The leap has a single cut, with the damage of those two.</summary>
+        private const float LeapPower = 2f * HeavyPower;
         /// <summary>Share of the heavy attack after which the stick walks the hero out of its recovery.</summary>
         private const float HeavyRecovery = 0.92f;
         private float _walked;
 
-        private void StartHeavy()
+        private void StartHeavy(DirectClip clip)
         {
-            var clip = Rig.HeavyAttack;
-            StartClip(ClipAction.Heavy, clip.Duration);
-            _walked = 0f;
+            StartClip(ClipAction.Heavy, clip.Duration, clip);
             _comboQueued = _heavyQueued = false;
             _lastSwing = _lastCombat = Time.time;
             _stanceUntil = Time.time + 4f;
             Combo = 0;
             for (var i = 0; i < clip.Strikes.Count; i++)
-                Cut(clip.Strikes[i], HeavyPower, i == clip.Strikes.Count - 1);
+                Cut(clip.Strikes[i], clip == Rig.LeapAttack ? LeapPower : HeavyPower, i == clip.Strikes.Count - 1);
             _nextAttack = Time.time + clip.Duration;
             FaceTarget();
         }
 
-        /// <summary>What the heavy attack's steps covered since the last call; the motor walks it.</summary>
+        /// <summary>What the blow's steps covered since the last call; the motor walks it. Crouched, his legs stay where they are.</summary>
         public Vector3 RootStep()
         {
-            if (CurrentClip != ClipAction.Heavy || Rig == null || Rig.HeavyAttack == null) return Vector3.zero;
+            if (Blow == null) return Vector3.zero;
             var now = Time.time - ClipStart;
-            var step = Rig.HeavyAttack.Travel(now) - Rig.HeavyAttack.Travel(_walked);
+            var step = Blow.Travel(now) - Blow.Travel(_walked);
             _walked = now;
-            return step;
+            return step * (1f - Motor.CrouchWeight);
         }
 
-        private void StartClip(ClipAction action, float length)
+        private void StartClip(ClipAction action, float length, DirectClip blow = null)
         {
             CurrentClip = action;
+            Blow = blow;
+            _walked = 0f;
             ClipStart = Time.time;
             _clipLength = length;
             ClipSerial++;
@@ -440,14 +542,15 @@ namespace Zeldexile.Player
         private void StartDraw()
         {
             Sword = SwordState.Drawing;
-            StartClip(ClipAction.Draw, Rig.DrawSword.Duration);
+            StartClip(ClipAction.Draw, Slung ? BackDraw : Rig.DrawSword.Duration);
         }
 
         private void StartSheathe()
         {
             Sword = SwordState.Sheathing;
             _attackQueued = _heavyQueued = false;
-            StartClip(ClipAction.Sheathe, Rig.SheatheSword.Duration);
+            StartClip(ClipAction.Sheathe, Slung ? BackSheathe : Rig.SheatheSword.Duration);
+            ClipStart += SheatheLead?.Invoke() ?? 0f;
         }
 
         /// <summary>
@@ -457,8 +560,10 @@ namespace Zeldexile.Player
         /// </summary>
         private void UpdateSword()
         {
+            if (CurrentClip == ClipAction.Cast && !Channels) EndClip(true);
             if (!UsesSheath)
             {
+                if (Channels) UpdateStaff();
                 Sword = InCombatStance ? SwordState.Drawn : SwordState.Sheathed;
                 return;
             }
@@ -469,11 +574,27 @@ namespace Zeldexile.Player
             {
                 Sword = SwordState.Sheathed;
                 CurrentClip = ClipAction.None;
+                Blow = null;
                 _attackQueued = _heavyQueued = _comboQueued = false;
             }
 
             var locked = Targeting != null && Targeting.Target != null;
             if (locked || Guarding) _lastCombat = Time.time;
+
+            // Nor does he put them away with a foe in sight, the bow up, or a step to take that nobody asked him to wait for.
+            if (AboutToSheathe && (locked || Guarding || DrawingBow || !_sheatheAsked && Input.Move.sqrMagnitude > 0.1f))
+            {
+                _lastCombat = Time.time;
+                EndClip(true);
+            }
+
+            // The bow takes both arms: what he was doing with the sheath ends there.
+            if (Aiming && CurrentClip is ClipAction.Draw or ClipAction.Sheathe)
+            {
+                _attackQueued = _heavyQueued = false;
+                _lastCombat = Time.time;
+                EndClip(true);
+            }
 
             // Leaving the ground (a jump, a fall) cuts a clip short.
             if (CurrentClip != ClipAction.None && !Motor.IsGrounded) EndClip(true);
@@ -487,14 +608,15 @@ namespace Zeldexile.Player
             if (CurrentClip != ClipAction.None && !ClipRunning) EndClip(false);
 
             if (CurrentClip != ClipAction.None || !hasSword || !Motor.IsGrounded) return;
-            if (Sword == SwordState.Sheathed && (locked && !Input.Sprint && !DrawingBow || _attackQueued || _heavyQueued))
+            if (Sword == SwordState.Sheathed && (locked && Motor.Pace != Pace.Run && !DrawingBow || _attackQueued || _heavyQueued))
             {
                 StartDraw();
                 return;
             }
 
-            if (Sword != SwordState.Drawn) return;
+            if (Sword != SwordState.Drawn || DrawingBow) return;
             var still = new Vector3(Motor.Velocity.x, 0f, Motor.Velocity.z).sqrMagnitude < 0.04f;
+            _sheatheAsked = Input.SheathePressed;
             if ((Input.SheathePressed && !locked && !Guarding)
                 || (still && !locked && !Guarding && Time.time - _lastCombat > sheatheAfterSeconds))
                 StartSheathe();
@@ -505,6 +627,7 @@ namespace Zeldexile.Player
             var action = CurrentClip;
             var inHand = SwordInHand;
             CurrentClip = ClipAction.None;
+            Blow = null;
             switch (action)
             {
                 case ClipAction.Draw:
@@ -522,14 +645,20 @@ namespace Zeldexile.Player
                 case ClipAction.Sheathe:
                     Sword = !cut || !inHand ? SwordState.Sheathed : SwordState.Drawn;
                     break;
+                case ClipAction.Cast:
+                    var again = !cut && _comboQueued;
+                    _attackQueued = _comboQueued = false;
+                    if (again) Cast();
+                    break;
                 case ClipAction.Attack1:
                 case ClipAction.Attack2:
+                case ClipAction.Attack3:
                 case ClipAction.Heavy:
                     var next = !cut && _comboQueued;
                     var blow = !cut && _heavyQueued;
                     _comboQueued = _heavyQueued = false;
                     if (blow) HeavySwing();
-                    else if (next) StartBasic(action == ClipAction.Attack1 ? ClipAction.Attack2 : ClipAction.Attack1);
+                    else if (next) StartBasic(action == ClipAction.Attack1 ? ClipAction.Attack2 : action == ClipAction.Attack2 ? ClipAction.Attack3 : ClipAction.Attack1);
                     break;
             }
         }
@@ -556,7 +685,7 @@ namespace Zeldexile.Player
 
             var center = transform.position + Vector3.up * 1f + transform.forward * reach * 0.55f;
             var count = Physics.OverlapSphereNonAlloc(center, reach * 0.7f, Buffer, Physics.AllLayers, QueryTriggerInteraction.Collide);
-            World.Region.LooseProp.Swing(transform.position + Vector3.up * 1.05f, transform.forward, center, reach * 0.7f, weapon != null, power);
+            World.Region.LooseProp.Swing(transform.position + Vector3.up * 1.05f, transform.forward, center, reach * 0.7f, weapon != null, power, weapon != null && weapon.Definition.Cuts);
             var targets = new List<Health>();
             for (var i = 0; i < count; i++)
             {
@@ -624,23 +753,24 @@ namespace Zeldexile.Player
         private void Throw()
         {
             var weapon = Character.Weapon;
-            if (weapon == null || weapon.Unbreakable || !weapon.IsUsable) return;
+            if (weapon == null || weapon.Unbreakable || !weapon.IsUsable || weapon.Definition.Channels) return;
             var hit = weapon.Throw(Character.AttackPercent(true));
             Character.RemoveWeapon(weapon);
             Act(ActionKind.Throw);
 
             var origin = transform.position + Vector3.up * 1.3f;
-            var aim = Caster != null ? Caster.AimPoint(18f * weapon.ThrowRangeMultiplier) : origin + transform.forward * 18f;
+            var aim = ViewCamera != null ? AimPoint(18f * weapon.ThrowRangeMultiplier) : origin + transform.forward * 18f;
             var direction = (aim - origin).normalized;
             var flat = new Vector3(direction.x, 0f, direction.z);
             if (flat.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(flat, Vector3.up);
 
-            var stats = new SkillStats
+            var stats = new ShotStats
             {
-                Element = Element.None, Shape = SkillShape.Projectile, Damage = hit.Damage, Radius = 0.7f,
+                Damage = hit.Damage, Radius = 0.7f,
                 Speed = throwSpeed, Range = 18f * weapon.ThrowRangeMultiplier, Force = 4f, SneakMultiplier = DamageRules.SneakMultiplier
             };
             var projectile = Projectile.Launch(stats, origin + flat.normalized * 0.6f, direction, gameObject);
+            projectile.Weapon = weapon.Definition;
             projectile.Visual(Palette.WeaponColor(weapon.Class), new Vector3(0.15f, 0.15f, 0.9f));
             // A thrown weapon that hits nothing alive lands on the ground, slightly worn.
             projectile.Ended += (point, hitCreature) =>
@@ -667,16 +797,16 @@ namespace Zeldexile.Player
             _nextShot = Time.time + (bow.Modifier == WeaponModifier.QuickShot ? 0.25f : 0.5f);
             Act(ActionKind.Shoot);
             var origin = transform.position + Vector3.up * 1.4f;
-            var aim = Caster != null ? Caster.AimPoint(60f, sighted: Motor.BowAiming && (Motor.CameraRig == null || Motor.CameraRig.OnTarget)) : origin + transform.forward * 60f;
+            var aim = ViewCamera != null ? AimPoint(60f, sighted: Motor.BowAiming && (Motor.CameraRig == null || Motor.CameraRig.OnTarget)) : origin + transform.forward * 60f;
             var direction = (aim - origin).normalized;
             var flat = new Vector3(direction.x, 0f, direction.z);
             if (flat.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(flat, Vector3.up);
 
             var damage = DamageRules.Dealt(bow.Attack, RollCritical() ? DamageRules.CriticalMultiplier : 1f,
                 Character.AttackPercent(true) + Character.Stats.Get(StatId.ArrowDamagePercent));
-            var stats = new SkillStats
+            var stats = new ShotStats
             {
-                Element = Element.None, Shape = SkillShape.Projectile, Damage = damage, Radius = 0.5f,
+                Damage = damage, Radius = 0.5f,
                 Speed = arrowSpeed, Range = 60f, Force = 1f, SneakMultiplier = DamageRules.SneakMultiplier
             };
             var arrows = bow.Projectiles + (int)Character.Stats.Get(StatId.ExtraArrows);
@@ -691,6 +821,23 @@ namespace Zeldexile.Player
             // Bows wear one point per shot and break like any weapon.
             bow.Wear(1f);
             if (bow.IsBroken) Character.OnWeaponBroke(bow);
+        }
+
+        // ---------- Aim ----------
+
+        /// <summary>The locked creature, or what the middle of the view touches. A bow already on the target goes by the view (<paramref name="sighted"/>).</summary>
+        public Vector3 AimPoint(float range, bool sighted = false)
+        {
+            if (!sighted && Targeting != null && Targeting.Faced)
+                return PlayerTargeting.Chest(Targeting.Target);
+
+            var ray = ViewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            // What stands between the lens and the hero (a trunk the view looks past) is not in front of him.
+            ray.origin += ray.direction * Mathf.Max(0f, Vector3.Dot(transform.position + Vector3.up * 1.4f - ray.origin, ray.direction));
+            // The player is on the Ignore Raycast layer, so the aim ray never stops on the character.
+            if (Physics.Raycast(ray, out var hit, range + 10f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+                return hit.point;
+            return ray.origin + ray.direction * range;
         }
 
         // ---------- Shield ----------

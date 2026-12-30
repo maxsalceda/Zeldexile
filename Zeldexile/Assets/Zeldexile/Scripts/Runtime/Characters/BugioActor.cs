@@ -8,40 +8,50 @@ using Zeldexile.Domain;
 namespace Zeldexile.Characters
 {
     /// <summary>
-    /// The body of the Bugio Ruivo: the model and monkey rig of Tools/Bugio (tail, fingers, jaw, cape), its twelve
-    /// hand-keyed clips mixed in one Playables graph, the pine cone in its hand, the head that follows its target, the
-    /// voice and the material states (hurt, frozen, burning, dust). It only reads <see cref="EnemyBrain"/>.
+    /// The body of the Bugio Ruivo: the model and monkey rig of Tools/Bugio (tail, fingers, jaw, cape), the
+    /// staff on its own bone, its hand-keyed clips mixed in one Playables graph, the pine cone it bats, the head that
+    /// follows its target, the voice, the dust its staff raises and the material states (hurt, frozen, burning, dust).
+    /// A form of the staff plays on the clock of the brain, so what is seen to strike is what strikes. It only reads <see cref="EnemyBrain"/>.
     /// </summary>
     [DefaultExecutionOrder(40)]
     public sealed class BugioActor : MonoBehaviour
     {
-        public enum Motion { Idle, Fidget, Walk, Run, Howl, Throw, Slam, Swipe, Hurt, Stun, Sleep, Death }
+        public enum Motion { Idle, Fidget, Walk, Run, Howl, Throw, Slam, Swipe, Hurt, Stun, Sleep, Death,
+            Guard, StepLeft, StepRight, StepForward, StepBack, Thrust, Combo, Vault, Flip, Taunt, Train }
 
         private static readonly string[] Files =
-            { "parado", "cocar", "andar", "correr", "notar", "arremesso", "ataque_1", "ataque_2", "ferido", "atordoado", "dormir", "morrer" };
+            { "parado", "cocar", "andar", "correr", "notar", "arremesso", "ataque_1", "ataque_2", "ferido", "atordoado", "dormir", "morrer",
+              "guarda", "passo_esq", "passo_dir", "passo_frente", "passo_tras", "estocada", "combo", "salto", "recuo", "provocar", "treino" };
 
         /// <summary>Speed and ground covered by one cycle of the gaits, before the model's scale; see bug_anima.py.</summary>
-        private const float WalkSpeed = 1.25f, RunSpeed = 4.2f, WalkCycle = 1.25f * 0.64f, RunCycle = 4.2f * 0.44f;
+        private const float WalkSpeed = 1.25f, RunSpeed = 3.6f, StepSpeed = 1.5f, WalkCycle = 1.25f * 0.86f, RunCycle = 3.6f * 0.50f, StepCycle = 1.5f * 0.62f;
         /// <summary>How long the body lies on the ground, and how long it takes to become dust.</summary>
         public const float RestSeconds = 2.6f, DustSeconds = 1.1f;
-        /// <summary>The pine cone is in the hand from the pull off the vine until the release (seconds of the throw clip).</summary>
+        /// <summary>The pine cone leaves the vine, hangs in the air and is batted at the end of the wind-up (seconds of the throw clip).</summary>
         private const float Pulled = 0.22f;
+        /// <summary>Half the staff (m of the model).</summary>
+        private const float HalfPole = 0.775f;
 
         private static readonly int Hurt = Shader.PropertyToID("_Hurt"), Frost = Shader.PropertyToID("_Frost"),
             Burn = Shader.PropertyToID("_Burn"), Dissolve = Shader.PropertyToID("_Dissolve"), SkinTint = Shader.PropertyToID("_SkinTint");
         private static readonly AnimationClip[] Clips = new AnimationClip[Files.Length];
 
         private EnemyBrain _brain;
-        private Transform _model, _visual, _head, _hand;
+        private Transform _model, _visual, _head, _pine, _pole;
+        private readonly TrailRenderer[] _streaks = new TrailRenderer[2];
         private GameObject _cone;
-        private Material _skin;
+        private Material _skin, _wood;
         private PlayableGraph _graph;
         private AnimationMixerPlayable _mixer;
         private readonly AnimationClipPlayable[] _inputs = new AnimationClipPlayable[Files.Length];
         private readonly float[] _weights = new float[Files.Length], _times = new float[Files.Length];
         private Motion? _shot;
         private float _fade = 0.14f, _speed, _phase, _flash, _frost, _burn, _look, _tilt, _nextFidget, _deadFor = -1f;
-        private bool _swing;
+        private Vector2 _stride;
+        private float _ready, _stepPhase;
+        private Motion? _calm;
+        private StaffForm _playing;
+        private int _swished;
         private BugioVoice _voice;
 
         /// <summary>The motion that currently carries the most weight.</summary>
@@ -80,39 +90,44 @@ namespace Zeldexile.Characters
             _model = model;
             // The creature shader of the goblin: the fur is the "skin" of the mask and takes the tier color.
             _skin = new Material(Shader.Find("Zeldexile/Goblin")) { name = "Bugio", mainTexture = Resources.Load<Texture2D>("Models/Skinned/bugio_cor") };
-            Renderer near = null, far = null;
+            _wood = new Material(Shader.Find("Zeldexile/Goblin")) { name = "Bastão do bugio", mainTexture = Resources.Load<Texture2D>("Models/Skinned/bugio_bastao") };
+            Renderer near = null, far = null, staff = null;
             foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                r.sharedMaterial = _skin;
+                var wood = r.name == "bastao";
+                r.sharedMaterial = wood ? _wood : _skin;
                 // The bind pose is a T: on all fours, howling upright or lying dead the body leaves that box.
                 var box = r.localBounds;
-                box.Expand(box.size.magnitude * 0.9f);
+                box.Expand(wood ? 5f : box.size.magnitude * 0.9f);
                 r.localBounds = box;
-                if (r.name.EndsWith("_lod")) far = r; else near = r;
+                if (wood) staff = r; else if (r.name.EndsWith("_lod")) far = r; else near = r;
             }
 
             if (near != null && far != null)
             {
                 var lod = model.gameObject.AddComponent<LODGroup>();
-                lod.SetLODs(new[] { new LOD(0.11f, new[] { near }), new LOD(0.006f, new[] { far }) });
+                lod.SetLODs(new[] { new LOD(0.11f, staff == null ? new[] { near } : new[] { near, staff }), new LOD(0.006f, staff == null ? new[] { far } : new[] { far, staff }) });
                 lod.RecalculateBounds();
             }
 
             foreach (var t in model.GetComponentsInChildren<Transform>(true))
             {
                 if (t.name == "cabeca") _head = t;
-                else if (t.name == "dedos_D") _hand = t;
+                else if (t.name == "pinha") _pine = t;
+                else if (t.name == "bastao" && t.GetComponent<Renderer>() == null) _pole = t;
             }
 
-            if (_hand != null)
+            if (_pine != null)
             {
-                brain.ThrowingHand = _hand;
-                _cone = EnemyPinecone.Shape(_hand, 1f);
-                // In the palm, under the fingers that close on it.
-                _cone.transform.localPosition = new Vector3(0f, 0.05f, -0.04f);
-                _cone.transform.localScale = Vector3.one * (1.25f * 1.2f / Mathf.Max(0.0001f, _hand.lossyScale.y));
+                brain.ThrowingHand = _pine;
+                _cone = EnemyPinecone.Shape(_pine, 1f);
+                _cone.transform.localPosition = Vector3.zero;
+                _cone.transform.localScale = Vector3.one * (1.25f * 1.2f / Mathf.Max(0.0001f, _pine.lossyScale.y));
                 _cone.SetActive(false);
             }
+
+            if (_pole != null && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                for (var i = 0; i < 2; i++) _streaks[i] = Streak(i == 0 ? 1f : -1f);
 
             // In the clip files the armature is the root, so their paths start at "raiz": the animator sits on it.
             var rig = model.Find("bugio_rig");
@@ -141,10 +156,14 @@ namespace Zeldexile.Characters
             var seed = Mathf.Abs(brain.transform.position.x * 1.7f + brain.transform.position.z * 0.9f);
             _times[0] = seed % Clips[0].length;
             _nextFidget = 3f + seed % 5f;
+            // A band never sets off all on the same foot.
+            _phase = seed * 0.61f % 1f;
             _voice = new BugioVoice(gameObject, 0.92f + seed % 1f * 0.16f);
 
             brain.CorpseSeconds = RestSeconds + DustSeconds;
             brain.Attacked += OnAttack;
+            brain.FormBegan += OnForm;
+            brain.Landed += OnLanded;
             brain.Noticed += OnNotice;
             brain.Health.Damaged += OnHurt;
             brain.Health.Died += OnDied;
@@ -163,6 +182,7 @@ namespace Zeldexile.Characters
         {
             if (_graph.IsValid()) _graph.Destroy();
             if (_skin != null) Destroy(_skin);
+            if (_wood != null) Destroy(_wood);
             _voice?.Dispose();
         }
 
@@ -187,16 +207,74 @@ namespace Zeldexile.Characters
 
         private void OnAttack()
         {
-            if (_brain.IsThrowing)
-            {
-                Shoot(Motion.Throw, 0.10f);
-                _voice.Say(BugioVoice.Line.Attack, 0.5f);
-                return;
-            }
+            // Its only blow outside a form: a pine cone tossed up and batted.
+            Shoot(Motion.Throw, 0.10f);
+            _voice.Say(BugioVoice.Line.Attack, 0.5f);
+            _swished = 0;
+        }
 
-            Shoot(_swing ? Motion.Swipe : Motion.Slam, 0.09f);
-            _swing = !_swing;
-            _voice.Say(BugioVoice.Line.Attack, 0.30f);
+        private static Motion Clip(StaffForm form) => form switch
+        {
+            StaffForm.Slam => Motion.Slam, StaffForm.Swipe => Motion.Swipe, StaffForm.Thrust => Motion.Thrust, StaffForm.Combo => Motion.Combo,
+            StaffForm.Vault => Motion.Vault, StaffForm.Flip => Motion.Flip, StaffForm.Taunt => Motion.Taunt, _ => Motion.Guard
+        };
+
+        private void OnForm(StaffForm form)
+        {
+            _shot = null;
+            _calm = null;
+            _swished = 0;
+            _fade = form == StaffForm.Flip ? 0.07f : 0.10f;
+            _times[(int)Clip(form)] = 0f;
+            var contacts = BugioStaff.Of(form).Contacts;
+            if (contacts.Count > 0) _voice.Say(BugioVoice.Line.Attack, Mathf.Max(0f, contacts[contacts.Count - 1].At - 0.34f));
+        }
+
+        /// <summary>The staff on the ground raises dust where its end is, in the light of the place.</summary>
+        private void OnLanded(StaffContact contact, bool hit)
+        {
+            if (!contact.Grounded || _pole == null) return;
+            var at = End(1f);
+            var other = End(-1f);
+            if (Vector3.Dot(other - at, transform.forward) > 0f) at = other;
+            if (Physics.Raycast(at + Vector3.up * 0.9f, Vector3.down, out var ground, 2.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) at = ground.point;
+            var sun = RenderSettings.sun;
+            var light = RenderSettings.ambientLight + (sun != null && sun.enabled ? sun.color * (sun.intensity * 0.6f) : Color.black);
+            GroundBlow.Strike(at, transform.forward * 0.25f, light, contact.Force > 1f ? 0.62f : 0.46f, contact.Force > 1f ? 8 : 5);
+            _voice.Noise(BugioVoice.Line.Knock, 0.9f);
+        }
+
+        /// <summary>How far above the ground beneath it the lowest end of the staff is (m): for the captures.</summary>
+        internal float StaffHeight()
+        {
+            var a = End(1f);
+            var b = End(-1f);
+            var low = a.y < b.y ? a : b;
+            return Physics.Raycast(low + Vector3.up * 1.2f, Vector3.down, out var ground, 6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? low.y - ground.point.y : 99f;
+        }
+
+        /// <summary>One end of the staff (world).</summary>
+        private Vector3 End(float side) => _pole.TransformPoint(Vector3.up * (side * HalfPole / Mathf.Max(0.0001f, _pole.lossyScale.y) * _visual.lossyScale.y));
+
+        /// <summary>A breath of air behind each end of the staff, only while it swings.</summary>
+        private TrailRenderer Streak(float side)
+        {
+            var go = new GameObject("Rastro da vara");
+            go.transform.SetParent(_pole, false);
+            go.transform.localPosition = Vector3.up * (side * HalfPole * 0.94f / Mathf.Max(0.0001f, _pole.lossyScale.y));
+            var t = go.AddComponent<TrailRenderer>();
+            t.emitting = false;
+            t.sharedMaterial = Zeldexile.World.Region.WaterSpray.SoftMaterial(Color.white);
+            t.textureMode = LineTextureMode.Stretch;
+            t.time = 0.13f;
+            t.minVertexDistance = 0.04f;
+            t.startWidth = 0.10f;
+            t.endWidth = 0.01f;
+            t.startColor = new Color(1f, 0.90f, 0.78f, 0.26f);
+            t.endColor = new Color(1f, 0.86f, 0.70f, 0f);
+            t.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            t.receiveShadows = false;
+            return t;
         }
 
         private void OnNotice()
@@ -231,6 +309,7 @@ namespace Zeldexile.Characters
         {
             _deadFor = -1f;
             _shot = null;
+            _calm = null;
             Array.Clear(_weights, 0, _weights.Length);
             _weights[0] = 1f;
             _visual.localRotation = Quaternion.identity;
@@ -266,9 +345,15 @@ namespace Zeldexile.Characters
             _frost = Mathf.MoveTowards(_frost, health.IsFrozen && !health.IsDead ? 1f : 0f, Time.deltaTime / 0.15f);
             _burn = Mathf.MoveTowards(_burn, health.IsBurning ? 1f : 0f, Time.deltaTime / 0.25f);
             _skin.SetFloat(Hurt, _flash * _flash);
+            _wood.SetFloat(Hurt, _flash * _flash);
             _skin.SetFloat(Frost, _frost);
+            _wood.SetFloat(Frost, _frost);
             _skin.SetFloat(Burn, _burn);
-            _skin.SetFloat(Dissolve, _deadFor < 0f ? 0f : Mathf.Clamp01((_deadFor - RestSeconds) / DustSeconds));
+            _wood.SetFloat(Burn, _burn);
+            var gone = _deadFor < 0f ? 0f : Mathf.Clamp01((_deadFor - RestSeconds) / DustSeconds);
+            _skin.SetFloat(Dissolve, gone);
+            _wood.SetFloat(Dissolve, gone);
+            Swish();
             _voice.Tick();
         }
 
@@ -276,7 +361,19 @@ namespace Zeldexile.Characters
         {
             Span<float> goal = stackalloc float[Files.Length];
             var scale = Mathf.Max(0.1f, _visual.localScale.y);
-            _speed = Mathf.Lerp(_speed, _brain.Stride.magnitude / scale, 1f - Mathf.Exp(-12f * dt));
+            // In a form the feet belong to the clip.
+            var stride = _brain.InForm ? Vector3.zero : _brain.Stride / scale;
+            var settle = 1f - Mathf.Exp(-12f * dt);
+            _speed = Mathf.Lerp(_speed, stride.magnitude, settle);
+            var along = transform.InverseTransformDirection(stride);
+            _stride = Vector2.Lerp(_stride, new Vector2(along.x, along.z), settle);
+            _ready = Mathf.MoveTowards(_ready, _brain.IsAware ? 1f : 0f, dt / 0.35f);
+            var form = _brain.Form;
+            if (form == StaffForm.None && _playing != StaffForm.None) _fade = 0.16f;
+            // What is left of a form that ended or was broken goes on while it fades.
+            if (_playing != StaffForm.None && _playing != form && !Held.HasValue) _times[(int)Clip(_playing)] += dt;
+            if (form != StaffForm.None) _playing = form;
+            else if (_weights[(int)Clip(_playing)] <= 0.001f) _playing = StaffForm.None;
 
             if (_brain.IsStunned && _shot.HasValue && _shot != Motion.Death && _shot != Motion.Hurt) _shot = null;
             if (_shot.HasValue)
@@ -299,6 +396,11 @@ namespace Zeldexile.Characters
                 _times[i] = Held.Value.at * Clips[i].length;
                 _fade = 0.0001f;
             }
+            else if (form != StaffForm.None && _shot != Motion.Death)
+            {
+                goal[(int)Clip(form)] = 1f;
+                _times[(int)Clip(form)] = _brain.FormClock;
+            }
             else if (_shot.HasValue) goal[(int)_shot.Value] = 1f;
             else if (_brain.IsStunned) goal[(int)Motion.Stun] = 1f;
             else if (_brain.IsSleeping && _speed < 0.2f)
@@ -309,35 +411,35 @@ namespace Zeldexile.Characters
             else
             {
                 var move = Mathf.Clamp01(_speed / (WalkSpeed * 0.6f));
-                var run = Mathf.InverseLerp(WalkSpeed * 1.3f, RunSpeed * 0.8f, _speed);
-                var fidget = Motion.Idle;
-                if (_brain.IsAware || _speed > 0.1f) _nextFidget = Time.time + 3f;
-                else if (Time.time > _nextFidget)
-                {
-                    if (_times[(int)Motion.Fidget] == 0f || Time.time < _nextFidget + Clips[(int)Motion.Fidget].length - 0.2f) fidget = Motion.Fidget;
-                    else _nextFidget = Time.time + UnityEngine.Random.Range(4f, 9f);
-                }
-
-                goal[(int)fidget] = 1f - move;
-                goal[(int)Motion.Walk] = move * (1f - run);
+                var run = Mathf.InverseLerp(StepSpeed * 1.15f, RunSpeed * 0.8f, _speed);
+                Rest(dt);
+                // On guard it stands and steps with the staff between it and its target; calm, it leans on it.
+                var easy = 1f - _ready;
+                goal[(int)(_calm ?? Motion.Idle)] = (1f - move) * easy;
+                goal[(int)Motion.Walk] = move * (1f - run) * easy;
                 goal[(int)Motion.Run] = move * run;
+                goal[(int)Motion.Guard] = (1f - move) * _ready;
+                var steps = move * (1f - run) * _ready;
+                var share = Mathf.Max(0.001f, Mathf.Abs(_stride.x) + Mathf.Abs(_stride.y));
+                goal[(int)(_stride.x < 0f ? Motion.StepLeft : Motion.StepRight)] = steps * Mathf.Abs(_stride.x) / share;
+                goal[(int)(_stride.y < 0f ? Motion.StepBack : Motion.StepForward)] = steps * Mathf.Abs(_stride.y) / share;
                 _fade = Mathf.MoveTowards(_fade, 0.16f, dt);
-                // Walk and gallop share one phase, so the hands and feet never cross while the speed changes.
+                // Walk and run share one phase, so the feet never cross while the speed changes; so do the four steps.
                 _phase = Mathf.Repeat(_phase + _speed * dt / Mathf.Lerp(WalkCycle, RunCycle, run), 1f);
+                _stepPhase = Mathf.Repeat(_stepPhase + _speed * dt / StepCycle, 1f);
             }
 
             if (!Held.HasValue)
             {
                 _times[(int)Motion.Walk] = _phase * Clips[(int)Motion.Walk].length;
                 _times[(int)Motion.Run] = _phase * Clips[(int)Motion.Run].length;
+                for (var i = (int)Motion.StepLeft; i <= (int)Motion.StepBack; i++) _times[i] = _stepPhase * Clips[i].length;
             }
 
             Loop(Motion.Idle, dt);
+            Loop(Motion.Guard, dt);
             Loop(Motion.Stun, dt);
             Loop(Motion.Sleep, dt);
-            if (goal[(int)Motion.Fidget] > 0f) _times[(int)Motion.Fidget] += Held.HasValue ? 0f : dt;
-            else if (_weights[(int)Motion.Fidget] <= 0.001f) _times[(int)Motion.Fidget] = 0f;
-
             var total = 0f;
             var step = 1f - Mathf.Exp(-dt * 3.2f / Mathf.Max(0.0001f, _fade));
             if (Held.HasValue) step = 1f;
@@ -361,6 +463,63 @@ namespace Zeldexile.Characters
                 var held = _weights[(int)Motion.Throw] > 0.5f && at > Pulled && (Held.HasValue ? at < EnemyBrain.ThrowWindup : _brain.IsThrowing);
                 if (_cone.activeSelf != held) _cone.SetActive(held);
             }
+        }
+
+        /// <summary>Calm and standing: now and then it scratches, or goes through its forms alone, as whoever trains every day.</summary>
+        private void Rest(float dt)
+        {
+            if (!_brain.AtEase || _speed > 0.1f)
+            {
+                _calm = null;
+                _nextFidget = Mathf.Max(_nextFidget, Time.time + 2.5f);
+                return;
+            }
+
+            if (_calm.HasValue)
+            {
+                var i = (int)_calm.Value;
+                _times[i] += dt;
+                if (_times[i] < Clips[i].length - 0.12f) return;
+                _calm = null;
+                _nextFidget = Time.time + UnityEngine.Random.Range(3f, 8f);
+            }
+            else if (Time.time > _nextFidget)
+            {
+                _calm = UnityEngine.Random.value < 0.6f ? Motion.Train : Motion.Fidget;
+                _times[(int)_calm.Value] = 0f;
+                _brain.StayPut(Clips[(int)_calm.Value].length);
+            }
+        }
+
+        /// <summary>The air the staff cuts: seen and heard around each contact, and nowhere else.</summary>
+        private void Swish()
+        {
+            var swinging = false;
+            if (_brain.InForm)
+            {
+                var contacts = BugioStaff.Of(_brain.Form).Contacts;
+                for (var i = 0; i < contacts.Count; i++)
+                {
+                    var left = contacts[i].At - _brain.FormClock;
+                    swinging |= left < 0.17f && left > -0.07f;
+                    if (left >= 0.17f || i < _swished) continue;
+                    _swished = i + 1;
+                    _voice.Noise(BugioVoice.Line.Swing, 0.55f);
+                }
+            }
+            else if (_brain.IsThrowing)
+            {
+                var left = _brain.WindupRemaining;
+                swinging = left < 0.14f;
+                if (left < 0.05f && _swished == 0)
+                {
+                    _swished = 1;
+                    _voice.Noise(BugioVoice.Line.Clack, 0.8f);
+                }
+            }
+
+            foreach (var streak in _streaks)
+                if (streak != null && streak.emitting != swinging) streak.emitting = swinging;
         }
 
         private void Loop(Motion motion, float dt)
@@ -388,7 +547,7 @@ namespace Zeldexile.Characters
             if (_head == null || _brain == null || !_model.gameObject.activeSelf || !_brain.Beat(out var beat)) return;
             // The eyes lead: the head turns to the target while it walks or waits, and lets go during a blow or the howl.
             float yaw = 0f, pitch = 0f;
-            var free = _brain.IsAware && !_brain.Health.IsDead && !_brain.IsStunned && !_brain.IsWindingUp && !Held.HasValue && _shot != Motion.Howl;
+            var free = _brain.IsAware && !_brain.Health.IsDead && !_brain.IsStunned && !_brain.IsWindingUp && !_brain.InForm && !Held.HasValue && _shot != Motion.Howl;
             if (free && _brain.Target != null)
             {
                 var local = transform.InverseTransformPoint(_brain.Target.position + Vector3.up * 1.35f) - transform.InverseTransformPoint(_head.position);

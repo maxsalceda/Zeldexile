@@ -2,7 +2,7 @@
 
 Usage: python Tools/Mapa/pintar_mapa.py [region id] [--rapido]
 Samples the region with the game's own terrain code (Mapa.csproj), then paints relief, water, paths, woods and
-landmarks as an illustrated map seen from above. Writes Resources/World/Maps/<id>.png: the region plus a margin
+landmarks as an illustrated map seen from above; a sea gets its beaches and depths, a closed range its mountains. Writes Resources/World/Maps/<id>.png: the region plus a margin
 of MARGIN meters that dissolves into the paper of the map screen (a neighbor region simply covers it).
 """
 import csv
@@ -17,7 +17,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-ROOT = Path(__file__).resolve().parents[2]
+# MAPA_RAIZ and MAPA_PROJETO point the painter at another checkout and sampler (a working copy under test).
+ROOT = Path(os.environ.get('MAPA_RAIZ') or Path(__file__).resolve().parents[2])
 RES = ROOT / 'Zeldexile/Assets/Zeldexile/Resources/World'
 MARGIN = 48.0
 STEP = 0.5
@@ -57,8 +58,9 @@ def over(base, colour, alpha):
     base += (np.asarray(colour, 'f') - base) * alpha[..., None]
 
 
-def noise(n, cells, seed, octaves=4):
-    """Soft fractal noise, 0..1, n x n."""
+def noise(g, cells, seed, octaves=4):
+    """Soft fractal noise, 0..1, the size of the picture. A square is made and cut, so a long region keeps the grain round."""
+    n = max(g.w, g.h)
     rng = np.random.default_rng(seed)
     total, weight = np.zeros((n, n), 'f'), 0
     for o in range(octaves):
@@ -68,7 +70,16 @@ def noise(n, cells, seed, octaves=4):
         weight += 0.5 ** o
     total /= weight
     lo, hi = np.percentile(total, (1, 99))
-    return np.clip((total - lo) / (hi - lo), 0, 1)
+    return np.clip((total - lo) / (hi - lo), 0, 1)[:g.h, :g.w]
+
+
+def neighbour(data):
+    """The region this one is joined to by its north side: the land by the shared line depends on it."""
+    for file in sorted((RES / 'Regions').glob('*.json')):
+        other = json.loads(file.read_text(encoding='utf-8'))
+        if other['id'] != data['id'] and other['originX'] == data['originX'] and other['originZ'] == data['originZ'] + data['sizeV']:
+            return [str(file)]
+    return []
 
 
 class Ground:
@@ -77,13 +88,16 @@ class Ground:
     def __init__(self, data):
         self.data = data
         folder = Path(tempfile.gettempdir()) / 'exzel-mapa' / REGION
-        subprocess.run(['dotnet', 'run', '--project', str(ROOT / 'Tools/Mapa'), '-c', 'Release', '--',
-                        str(RES / f'Regions/{REGION}.json'), str(folder), str(MARGIN), str(STEP)], check=True)
+        subprocess.run(['dotnet', 'run', '--project', os.environ.get('MAPA_PROJETO') or str(ROOT / 'Tools/Mapa'), '-c', 'Release', '--',
+                        str(RES / f'Regions/{REGION}.json'), str(folder), str(MARGIN), str(STEP)] + neighbour(data), check=True)
         across, down = (int(v) for v in (folder / 'grade.csv').read_text().split(',')[:2])
         self.folder, self.shape = folder, (down, across)
         self.w = SIZE
         self.px = SIZE / (data['sizeU'] + 2 * MARGIN)      # pixels per meter
-        self.h = round((data['sizeV'] + 2 * MARGIN) * self.px)
+        # Both sides in whole blocks of 4 pixels, which the compression of the game asks for.
+        self.h = 4 * round((data['sizeV'] + 2 * MARGIN) * self.px / 4)
+        self.area = data['sizeU'] * data['sizeV'] / 1e6    # km2
+        self.sea = bool((data.get('lake') or {}).get('sea'))
         self.plants = list(csv.DictReader(open(folder / 'plantas.csv')))
 
     def __getattr__(self, name):
@@ -94,9 +108,13 @@ class Ground:
         value = np.asarray(Image.fromarray(raw, 'F').resize((self.w, self.h), Image.Resampling.BICUBIC), 'f')
         if name == 'lago':
             # The game's shore has straight stretches; a pen rounds them and trembles a little.
-            value = blur(value, 4.5 * self.px) + (noise(SIZE, 60, 51, 3)[:self.h, :self.w] - 0.5) * 2.4
+            value = blur(value, 4.5 * self.px) + (noise(self, 60, 51, 3) - 0.5) * 2.4
         elif name == 'riacho':
             value = blur(self.leaving(value), 1.6 * self.px)
+        elif name in ('mata', 'bosque') and neighbour(self.data):
+            # Beyond the shared line the woods of this side are only a guess: they thin out instead of ending in a ruled edge.
+            beyond = (MARGIN - np.arange(self.h, dtype='f') / self.px)[:, None]
+            value = value * smooth(36, 10, beyond + (noise(self, 40, 61, 3) - 0.5) * 16)
         setattr(self, name, value)
         return value
 
@@ -127,7 +145,7 @@ class Ground:
 
 def paint_ground(g):
     px = g.px
-    wash, stain, grain = noise(SIZE, 5, 3), noise(SIZE, 16, 5), noise(SIZE, 420, 7, 2)
+    wash, stain, grain = noise(g, 5, 3), noise(g, 16, 5), noise(g, 420, 7, 2)
     h = g.altura
     art = np.empty((g.h, g.w, 3), 'f')
     art[:] = rgb('b3c877')
@@ -139,8 +157,18 @@ def paint_ground(g):
     over(art, rgb('c2cd78'), smooth(0.3, 0.8, g.pomar) * 0.65)
     edge = (stain - 0.5) * 0.35
     over(art, rgb('7fa75c'), smooth(0.2, 0.75, g.bosque + edge) * 0.85)
+    # The old forest is a deeper green than the woods; tall grass ripens to straw; a blush under the flowering groves.
+    over(art, rgb('5d9159'), smooth(0.25, 0.8, g.mata + edge) * 0.8)
+    over(art, rgb('d9d98c'), smooth(0.3, 0.85, g.capinzal + edge) * 0.6)
+    over(art, rgb('e9cfc0'), smooth(0.3, 0.9, g.florada + edge) * 0.32)
     over(art, rgb('d3d58b'), smooth(0.35, 0.9, g.flores + edge) * 0.35)
-    over(art, rgb('efdba6'), smooth(0.25, 0.7, g.praia) * smooth(17, 5, g.lago))
+    if g.sea:
+        # Dry sand up to the dune, pale straw where the restinga holds it.
+        over(art, rgb('d5d69c'), smooth(0.25, 0.8, g.restinga + edge) * 0.7)
+        over(art, rgb('f3e2b3'), smooth(0.2, 0.62, g.areia + edge * 0.6))
+        over(art, rgb('dcc48c'), smooth(0.3, 0.7, g.areia) * smooth(6, 0.5, g.lago) * 0.55)
+    else:
+        over(art, rgb('efdba6'), smooth(0.25, 0.7, g.praia) * smooth(17, 5, g.lago))
 
     # Relief: light from the north-west over a softened height, a broad wash and a finer one.
     def shade(radius, gain):
@@ -199,13 +227,22 @@ def paint_water(g, art, wash):
     px = g.px
     lake = -g.lago
     wet = smooth(-0.35, 0.35, lake)
-    deep = smooth(2, 62, lake + (wash - 0.5) * 12)
-    water = rgb('a8dcd2') + (rgb('3f97ad') - rgb('a8dcd2')) * deep[..., None]
-    water += (rgb('2c7896') - water) * (smooth(48, 92, lake) * 0.7)[..., None]
+    if g.sea:
+        # Tints follow the real depth: the wading sand, the bar, the slope and the open sea.
+        # A brush does not stop at the edge of a hole under a cliff, so the depth is softened.
+        down = 0.3 * blur(-g.altura, 3 * px) + 0.7 * blur(np.maximum(-g.altura, -2), 15 * px) + (wash - 0.5) * 1.6
+        water = rgb('c3ebdc') + (rgb('7ccfcb') - rgb('c3ebdc')) * smooth(0.3, 2.4, down)[..., None]
+        water += (rgb('3f9db3') - water) * smooth(2.2, 7, down)[..., None]
+        water += (rgb('2a7698') - water) * smooth(7, 14, down)[..., None]
+        water += (rgb('235f86') - water) * (smooth(13, 21, down) * 0.8)[..., None]
+    else:
+        deep = smooth(2, 62, lake + (wash - 0.5) * 12)
+        water = rgb('a8dcd2') + (rgb('3f97ad') - rgb('a8dcd2')) * deep[..., None]
+        water += (rgb('2c7896') - water) * (smooth(48, 92, lake) * 0.7)[..., None]
     water *= 0.965 + 0.07 * wash[..., None]
     art += (water - art) * wet[..., None]
     # Coast lines that fade toward the middle, broken where a brush would lift.
-    lift = noise(SIZE, 26, 21, 2)[:g.h, :g.w]
+    lift = noise(g, 26, 21, 2)
     for k, (at, strength) in enumerate([(3.2, 0.75), (7.4, 0.55), (13, 0.4), (20.5, 0.26), (30, 0.15)]):
         wave = at + (lift - 0.5) * 2.6
         over(art, rgb('eefaf3'), np.exp(-((lake - wave) / (0.5 + k * 0.05)) ** 2) * strength * smooth(0.22, 0.45, lift) * wet)
@@ -293,13 +330,18 @@ def tufts(g, art_img, cliff):
     im = Image.new('L', (g.w * k, g.h * k))
     d = ImageDraw.Draw(im)
     rng = np.random.default_rng(23)
-    for _ in range(2600):
+    half = round(2600 * g.area)
+    for i in range(half + half):
         u, v = rng.uniform(-30, g.data['sizeU'] + 30), rng.uniform(-30, g.data['sizeV'] + 30)
+        lush = g.read(g.capinzal, u, v)
+        # The second half of the strokes only falls on the tall-grass fields, which so read thicker.
+        if i >= half and rng.random() > lush * 0.5:
+            continue
         if (g.read(g.bosque, u, v) > 0.35 or g.read(g.trilha, u, v) < 7 or g.read(g.riacho, u, v) < 5 or g.read(g.lago, u, v) < 14
                 or g.read(cliff, u, v) > 0.05 or rng.random() < 0.45 * g.read(g.pomar, u, v)):
             continue
         x, y = (c * k for c in g.at(u, v))
-        s = rng.uniform(0.8, 1.25) * px * k
+        s = rng.uniform(0.8, 1.25) * px * k * (1 + 0.35 * lush)
         for lean, tall in ((-1.15, 1.7), (-0.35, 2.7), (0.45, 2.4), (1.2, 1.5)):
             d.line([(x + lean * s * 0.45, y), (x + lean * s * 0.7, y - tall * s * 0.55), (x + lean * s * 1.25, y - tall * s)],
                    fill=215, width=max(1, round(0.36 * px * k)), joint='curve')
@@ -308,6 +350,20 @@ def tufts(g, art_img, cliff):
 
 
 # ------------------------------------------------------------------ stamps
+
+# Round crowns: the colour of the trunk and the tones (shade, body, light) a tree of the kind may take.
+CROWNS = {
+    'copa': ('8a6240', [('4f7d43', '6f9f4e', '96bd5f'), ('466f45', '62924d', '8ab05c'), ('5d8541', '83a94c', 'abc765')]),
+    'copa_escura': ('6b4a32', [('3c6a3f', '55874a', '7aa657'), ('40703f', '5b8d48', '82ab55')]),
+    'copa_clara': ('a39a84', [('6a9448', '96bb55', 'c4d977'), ('739a4c', '9dbf5a', 'c9db80')]),
+    'flor_rosa': ('4a3630', [('b0537c', 'e98fb2', 'fcd0de'), ('a94a78', 'e283ac', 'f9c6d8')]),
+    'flor_amarela': ('7a6a55', [('b98a1e', 'f0c63c', 'fbe793'), ('b4841c', 'ecc034', 'f9e38a')]),
+    'flor_lilas': ('5a463c', [('6a5aa8', '9a8ad8', 'cdc3f2')]),
+    'flor_palida': ('5a4a42', [('c07a98', 'f0b4c8', 'fde2ea')]),
+    'cobre': ('6b4a32', [('8a4a34', 'c47a54', 'e8ab80')]),
+    'flor_roxa': ('5a463c', [('7a3a94', 'ab66c8', 'dcaaea')]),
+    'flor_vermelha': ('8b7e6c', [('a8321c', 'e2592c', 'f7a05a')]),
+}
 
 def blob(d, x, y, r, fill, rng, bumps=9, rough=0.12):
     pts = []
@@ -348,18 +404,15 @@ def stamp(kind, size, seed):
                     pts = [(mid + s * reach * t, y0 - (y0 - y1) * t ** 2.6) for t in np.linspace(0, 1, 14)]
                     d.line(pts, fill=fill, width=9 + grow * 2, joint='curve')
         d.polygon([(mid - 14, 262), (mid - 8, 130), (mid - 1, 130), (mid - 3, 268)], fill=lit)
-        for s in (-1, 1):
-            d.line([(mid + s * 3, 226), (mid + s * 13, 222)], fill=ink, width=5)
-        d.line([(mid, 226), (mid + 2, 240)], fill=ink, width=4)
-        d.line([(mid - 8, 249), (mid, 245), (mid + 8, 249)], fill=ink, width=4)
         j = lambda a: rng.uniform(-a, a)
         crown([(mid + x + j(4), y + j(4), r) for x, y, r in ((-118, 104, 27), (118, 102, 27), (-76, 108, 28), (78, 108, 28), (-34, 110, 27), (36, 110, 27),
                (-92, 78, 28), (92, 76, 28), (-50, 76, 30), (50, 74, 30), (0, 82, 30), (-58, 52, 26), (58, 50, 26), (-20, 46, 28), (22, 46, 28))],
               '3f6e3c', '5f9445', '9abd5c', 7)
-    elif kind == 'copa':
+    elif kind in CROWNS:
+        wood, tones = CROWNS[kind]
         d.polygon([(mid - 15, 300), (mid - 10, 190), (mid + 10, 190), (mid + 15, 300)], fill=ink)
-        d.polygon([(mid - 8, 295), (mid - 5, 190), (mid + 4, 190), (mid + 7, 295)], fill=c('8a6240'))
-        tones = [('4f7d43', '6f9f4e', '96bd5f'), ('466f45', '62924d', '8ab05c'), ('5d8541', '83a94c', 'abc765')][seed % 3]
+        d.polygon([(mid - 8, 295), (mid - 5, 190), (mid + 4, 190), (mid + 7, 295)], fill=c(wood))
+        tones = tones[seed % len(tones)]
         j = lambda a: rng.uniform(-a, a)
         crown([(mid - 52 + j(8), 168 + j(8), 52), (mid + 54 + j(8), 172 + j(8), 50), (mid + j(10), 190, 54), (mid - 30 + j(8), 108 + j(8), 54),
                (mid + 32 + j(8), 112 + j(8), 52), (mid + j(8), 72 + j(6), 46)], *tones, 8)
@@ -372,6 +425,42 @@ def stamp(kind, size, seed):
             x, y = mid + x + rng.uniform(-9, 9), y + rng.uniform(-9, 9)
             d.ellipse((x - 14, y - 14, x + 14, y + 14), fill=c('9c4a1c' if kind == 'laranja' else '93762a'))
             d.ellipse((x - 11, y - 12, x + 9, y + 8), fill=c('f8962f' if kind == 'laranja' else 'f4da62'))
+    elif kind == 'palmeira':
+        # A slim bowed trunk and a star of arching fronds.
+        lean = (seed % 3 - 1) * 26
+        trunk = [(mid - lean * 0.9 * (1 - t) ** 2 + lean * 0.25, 302 - 190 * t) for t in np.linspace(0, 1, 12)]
+        top = trunk[-1]
+        d.line(trunk, fill=ink, width=26, joint='curve')
+        d.line(trunk, fill=c('a3875c'), width=13, joint='curve')
+        fronds = []
+        for a in (-168, -138, -108, -74, -44, -12, 22, 200):
+            a = math.radians(a + rng.uniform(-7, 7))
+            reach = rng.uniform(104, 126)
+            pts = []
+            for t in np.linspace(0, 1, 9):
+                x = top[0] + math.cos(a) * reach * t
+                y = top[1] + math.sin(a) * reach * t + 78 * t * t
+                pts.append((x, y))
+            fronds.append(pts)
+        for grow, colour, wide in ((0, ink, 40), (0, c('3f7d43'), 25), (0, c('79b04c'), 11)):
+            for pts in fronds:
+                d.line(pts, fill=colour, width=wide, joint='curve')
+                d.ellipse((pts[-1][0] - wide / 2, pts[-1][1] - wide / 2, pts[-1][0] + wide / 2, pts[-1][1] + wide / 2), fill=colour)
+        for x, y in ((-12, 16), (10, 20), (0, 6)):
+            d.ellipse((top[0] + x - 15, top[1] + y - 15, top[0] + x + 15, top[1] + y + 15), fill=ink)
+            d.ellipse((top[0] + x - 9, top[1] + y - 10, top[0] + x + 8, top[1] + y + 7), fill=c('8a6a3a'))
+    elif kind == 'araucaria':
+        # A straight dark trunk and whorls of level limbs, each ending in a round tuft: the young araucaria.
+        d.polygon([(mid - 13, 302), (mid - 7, 70), (mid + 7, 70), (mid + 13, 302)], fill=ink)
+        d.polygon([(mid - 6, 297), (mid - 3, 76), (mid + 2, 76), (mid + 5, 297)], fill=c('6f4b31'))
+        lobes = []
+        for y, reach in ((170, 112), (122, 92), (78, 64)):
+            for s in (-1, 1):
+                for grow, fill in ((8, ink), (0, c('6f4b31'))):
+                    d.line([(mid, y + 20), (mid + s * reach * 0.6, y + 14), (mid + s * reach, y - 6)], fill=fill, width=7 + grow, joint='curve')
+                lobes += [(mid + s * reach, y - 12, 30), (mid + s * reach * 0.5, y - 2, 27)]
+        lobes.append((mid, 48, 34))
+        crown(lobes, '3f6e3c', '5f9445', '9abd5c', 7)
     elif kind == 'pinheiro':
         d.rectangle((mid - 11, 250, mid + 11, 302), fill=ink)
         d.rectangle((mid - 5, 250, mid + 5, 297), fill=c('7a5636'))
@@ -388,6 +477,42 @@ def stamp(kind, size, seed):
         d.polygon(body, fill=c('b9ad93'))
         d.polygon([(70, 272), (92, 178), (142, 138), (204, 152), (168, 206), (150, 290)], fill=c('ece0c4'))
         d.polygon([(142, 138), (204, 152), (168, 206)], fill=c('fbf3dd'))
+    elif kind == 'montanha':
+        # A massif of a closed range: broken shoulders, lit to the north-west and hatched in the shade, moss at the foot.
+        shift = rng.uniform(-34, 34)
+        def flank(x1, y0):
+            pts, y = [], y0
+            for t in (0.16, 0.34, 0.40, 0.62, 0.70, 0.88):
+                pts.append((mid + shift * (1 - t) + (x1 - mid) * (t ** 0.74) * rng.uniform(0.86, 1.08), y0 + (300 - y0) * (t ** 1.12) * rng.uniform(0.94, 1.05)))
+            return pts
+        crown = rng.uniform(58, 84)
+        saw = [(mid + shift - 30, crown + rng.uniform(10, 26)), (mid + shift - 14, crown), (mid + shift + 2, crown + rng.uniform(12, 22)), (mid + shift + 15, crown + rng.uniform(2, 12)), (mid + shift + 32, crown + rng.uniform(20, 34))]
+        west, east = flank(10, crown + 18), flank(310, crown + 26)
+        body = [(6, 300)] + west[::-1] + saw + east + [(314, 300)]
+        d.line(body, fill=ink, width=13, joint='curve')
+        d.polygon(body, fill=c('d3cfc2'))
+        ridge = [saw[3]]
+        for y in (118, 158, 206, 250, 300):
+            ridge.append((ridge[-1][0] + rng.uniform(-18, 30), y))
+        d.polygon(ridge + [(314, 300)] + east[::-1] + [saw[4]], fill=c('91919f'))
+        d.polygon([saw[1], saw[2], ridge[1], ridge[2], (ridge[2][0] - 40, 190), (ridge[1][0] - 34, 132)], fill=c('ece8db'))
+        gully = [(mid + shift - 26, crown + 34)]
+        for y in (140, 184, 236):
+            gully.append((gully[-1][0] - rng.uniform(8, 30), y))
+        d.polygon(gully + [(gully[-1][0] + 20, 232), (gully[-2][0] + 13, 186), (gully[-3][0] + 9, 140)], fill=c('aaa7a4'))
+        for k in range(12):
+            t = 0.14 + k * 0.07
+            x0 = ridge[0][0] + 6 + (300 - ridge[0][0]) * t ** 0.85 * rng.uniform(0.35, 0.86)
+            y0 = crown + 34 + (262 - crown) * t * rng.uniform(0.78, 0.98)
+            d.line([(x0, y0), (x0 + 8 + 9 * t, y0 + 16 + 14 * t)], fill=ink[:3] + (120,), width=4)
+        for k in range(7):
+            t = 0.2 + k * 0.11
+            x0, y0 = mid + shift - 20 - 100 * t * rng.uniform(0.5, 1.1), crown + 40 + 190 * t * rng.uniform(0.85, 1)
+            d.line([(x0, y0), (x0 - 7, y0 + 15)], fill=ink[:3] + (85,), width=4)
+        d.line(ridge[:4], fill=ink[:3] + (150,), width=4, joint='curve')
+        for x in range(10, 312, 26):
+            r = rng.uniform(10, 17)
+            blob(d, x + rng.uniform(-6, 6), 299 - rng.uniform(0, 5), r, c('6f9560' if x < mid else '587a58'), rng, 6)
     elif kind == 'ruinas':
         for x, y, w in ((66, 250, 30), (254, 250, 30), (112, 286, 24), (206, 286, 24)):
             d.rounded_rectangle((x - w - 7, y - 22, x + w + 7, y + 16), 8, fill=ink)
@@ -457,13 +582,55 @@ def stamp(kind, size, seed):
     return im.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def peaks(g, rng):
+    """Three uneven rows of mountains along every closed range, open where a cleft goes through."""
+    out = []
+    for r in g.data.get('ranges', []):
+        gaps = [((a['u'], a['v']), (b['u'], b['v']), c.get('floor', 7) + 11) for c in r['clefts'] for a, b in zip(c['points'], c['points'][1:])]
+        def clear(u, v, wide):
+            for (au, av), (bu, bv), room in gaps:
+                du, dv = bu - au, bv - av
+                t = min(1, max(0, ((u - au) * du + (v - av) * dv) / (du * du + dv * dv)))
+                if math.hypot(u - au - t * du, v - av - t * dv) < wide * 0.44 + room:
+                    return False
+            # Nor over the falls: the foot of the drawing keeps off the water.
+            return all(g.read(g.riacho, u + x * wide, v - y * wide) > 5 for x in (-0.45, -0.22, 0, 0.22, 0.45) for y in (0, 0.42))
+        spine = [(p['u'], p['v']) for p in r['points']]
+        for row, (aside, big, gap) in enumerate(((32, 62, 50), (0, 88, 58), (-37, 66, 52))):
+            for (au, av), (bu, bv) in zip(spine, spine[1:]):
+                run = math.hypot(bu - au, bv - av)
+                n = max(1, round(run / gap))
+                for k in range(n):
+                    t = (k + 0.5 + rng.uniform(-0.28, 0.28)) / n
+                    u, v = au + (bu - au) * t, av + (bv - av) * t + aside + rng.uniform(-9, 9)
+                    size = big * rng.uniform(0.76, 1.26)
+                    if not clear(u, v, size):
+                        size *= 0.55
+                        if not clear(u, v, size):
+                            continue
+                    # Anchored at its foot: the middle of the drawing stands on the line of the peaks.
+                    out.append((v - size * 0.42, u, 'montanha', size))
+    return out
+
+
 def plant(g, art_img, light):
     """The real woods, thinned to a readable rhythm and drawn larger than life, back to front."""
     px = g.px
     rng = np.random.default_rng(5)
-    rule = {'arvore_copa': (8.6, 15.5), 'cipreste': (8.2, 15.5), 'laranjeira': (9.4, 12.2), 'pereira': (9.4, 12.2), 'rocha_grande': (10.5, 8.2)}
-    kind_of = {'arvore_copa': 'copa', 'cipreste': 'pinheiro', 'laranjeira': 'laranja', 'pereira': 'pera', 'rocha_grande': 'pedra'}
+    # Layer -> (room it takes on the map in metres, drawn size, stamp). The smallest plants are left to the ground colour.
+    drawn = {
+        'arvore_copa': (8.6, 15.5, 'copa'), 'cipreste': (8.2, 15.5, 'pinheiro'), 'laranjeira': (9.4, 12.2, 'laranja'), 'pereira': (9.4, 12.2, 'pera'),
+        'rocha_grande': (10.5, 8.2, 'pedra'), 'penedo': (10.5, 9.4, 'pedra'), 'pedra': (10.5, 9.8, 'pedra'), 'figueira': (15, 23, 'copa_escura'), 'jequitiba': (11, 20, 'copa'), 'mangueira': (10.5, 17, 'copa_escura'),
+        'araucaria': (9, 18, 'araucaria'), 'ipe_rosa': (8.6, 14.5, 'flor_rosa'), 'ipe_amarelo': (8.6, 13.5, 'flor_amarela'),
+        'jacaranda': (9, 14.5, 'flor_lilas'), 'flamboyant': (10, 15, 'flor_vermelha'), 'quaresmeira': (8, 11, 'flor_roxa'),
+        'paineira': (11, 18.5, 'flor_palida'), 'sapucaia': (9.5, 15.5, 'cobre'), 'manaca': (7.5, 9.5, 'flor_lilas'),
+        'chorao': (9, 14, 'copa_clara'), 'cajueiro': (9, 12, 'copa'), 'jabuticabeira': (8, 10.5, 'copa_escura'), 'embauba': (8, 12.5, 'copa_clara'),
+        'coqueiro': (7.5, 15.5, 'palmeira'), 'buriti': (7.5, 14.5, 'palmeira'), 'jucara': (8, 13, 'palmeira'),
+    }
+    rule = {layer: (gap, size) for layer, (gap, size, _) in drawn.items()}
+    kind_of = {layer: kind for layer, (_, _, kind) in drawn.items()}
     taken, chosen = {}, []
+    joined = bool(neighbour(g.data))
     ancient = [(p['u'], p['v']) for p in g.data['pois'] if p['kind'] == 'arvore_ancia']
     places = g.data.get('landmarks', [])
     keep = [(u, v, 28) for u, v in ancient] + [(p['u'], p['v'] + 3, 24 if p['kind'] == 'sete_sinos' else 14) for p in places]
@@ -472,7 +639,13 @@ def plant(g, art_img, light):
             continue
         gap, size = rule[p['camada']]
         u, v = float(p['u']), float(p['v'])
+        # A crown over the shared line would be cut by the sheet of the neighbour.
+        if joined and v > g.data['sizeV'] - size * 0.9:
+            continue
         way = g.read(g.trilha, u, v)
+        # The peaks of a range are drawn over its boulders.
+        if kind_of[p['camada']] == 'pedra' and g.read(g.serra, u, v) > 0.4:
+            continue
         if way < 5.2 or g.read(g.riacho, u, v) < 5 or g.read(g.lago, u, v) < 3 or any(math.hypot(u - a, v - b) < away for a, b, away in keep):
             continue
         cell = (int(u // 12), int(v // 12))
@@ -482,13 +655,14 @@ def plant(g, art_img, light):
         taken.setdefault(cell, []).append((u, v, gap))
         chosen.append((v, u, kind_of[p['camada']], size * rng.uniform(0.88, 1.14)))
     chosen += [(v - 4, u, 'ancia', 66) for u, v in ancient] + [(p['v'] - 3, p['u'], p['kind'], {'taberna': 25, 'casarao': 25, 'paiol': 24, 'gruta': 27, 'sete_sinos': 44}.get(p['kind'], 24)) for p in places]
+    chosen += peaks(g, rng)
     chosen.sort(reverse=True)
 
     shadows = Image.new('L', art_img.size)
     d = ImageDraw.Draw(shadows)
     for v, u, kind, size in chosen:
         x, y = g.at(u, v)
-        r = size * px * (0.2 if kind == 'pinheiro' else 0.3)
+        r = size * px * (0.2 if kind in ('pinheiro', 'palmeira', 'araucaria') else 0.3)
         d.ellipse((x - r * 0.55, y - r * 0.42, x + r * 1.65, y + r * 0.5), fill=150)
     shadows = shadows.filter(ImageFilter.GaussianBlur(0.8 * px))
     art_img.paste((58, 74, 70), mask=shadows.point(lambda a: int(a * 0.72)))
@@ -536,7 +710,7 @@ def flowers(g, art_img):
     d = ImageDraw.Draw(art_img)
     px = g.px
     tones = [(255, 252, 240), (252, 222, 98), (255, 252, 240), (244, 170, 150)]
-    for _ in range(9000):
+    for _ in range(round(9000 * g.area)):
         u, v = rng.random() * g.data['sizeU'], rng.random() * g.data['sizeV']
         if g.read(g.flores, u, v) < 0.25 + rng.random() * 0.6 or g.read(g.trilha, u, v) < 4.5:
             continue
@@ -549,7 +723,7 @@ def flowers(g, art_img):
 def main():
     data = json.loads((RES / f'Regions/{REGION}.json').read_text(encoding='utf-8'))
     g = Ground(data)
-    wash = noise(SIZE, 9, 31)[:g.h, :g.w]
+    wash = noise(g, 9, 31)
     art, light, cliff, gx, gy, soft, grain = paint_ground(g)
     hatch(g, art, cliff, gx, gy)
     paint_water(g, art, wash)
@@ -568,7 +742,7 @@ def main():
     qx = np.maximum(np.maximum(MARGIN - x / g.px, x / g.px - (MARGIN + data['sizeU'])), 0)
     qy = np.maximum(np.maximum(MARGIN - y / g.px, y / g.px - (MARGIN + data['sizeV'])), 0)
     out = np.hypot(qx, qy)
-    tear = 23 + (noise(SIZE, 14, 41, 5)[:g.h, :g.w] - 0.5) * 34
+    tear = 23 + (noise(g, 14, 41, 5) - 0.5) * 34
     alpha = smooth(1.5, -1.5, out - np.clip(tear, 4, 42))
     rim = np.exp(-((out - np.clip(tear, 4, 42) + 1.5) / 2.6) ** 2)
     art *= 1 - (1 - rgb('a98f62')) * (rim * 0.55)[..., None]

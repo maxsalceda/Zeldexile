@@ -136,7 +136,7 @@ namespace Zeldexile.World.Region
                 {
                     // The engine forgets this whenever the hero is moved by hand, so it is said again.
                     var above = foot.y > prop.Solid.bounds.max.y - 0.22f;
-                    var pass = prop.Thing.Low || prop.Toppled && !above;
+                    var pass = prop.Thing.Yields || prop.Toppled && !above;
                     if (!pass && !above && (near - axis).sqrMagnitude < radius * radius) pass = Physics.GetIgnoreCollision(who, prop.Solid);
                     if (Physics.GetIgnoreCollision(who, prop.Solid) != pass) Physics.IgnoreCollision(who, prop.Solid, pass);
                 }
@@ -150,7 +150,7 @@ namespace Zeldexile.World.Region
                 var into = gap > 0.02f ? to / gap : Vector3.ProjectOnPlane(prop.Body.worldCenterOfMass - axis, Vector3.up).normalized;
                 var along = Vector3.Dot(speed, into);
                 if (along <= 0.3f) continue;
-                prop.Shove(near, into, along, Mathf.Max(0f, radius - gap));
+                prop.Shove(near, into, speed, along, Mathf.Max(0f, radius - gap));
                 if (hero) Yield = Mathf.Min(Yield, 1f - 0.6f * prop.Body.mass / (prop.Body.mass + 45f));
             }
         }
@@ -164,7 +164,7 @@ namespace Zeldexile.World.Region
 
         // ---------------------------------------------------------------- pieces
 
-        internal static void Scatter(Mesh mesh, Transform from, Vector3 middle, Vector3 speed, float mass)
+        internal static void Scatter(Mesh mesh, Transform from, Vector3 middle, Vector3 speed, float mass, float burst = 1f)
         {
             var all = Current;
             if (all == null) return;
@@ -187,10 +187,10 @@ namespace Zeldexile.World.Region
             var body = go.AddComponent<Rigidbody>();
             body.mass = mass;
             body.angularDamping = 0.4f;
-            body.maxDepenetrationVelocity = 1.5f;
+            body.maxDepenetrationVelocity = 1.5f * burst;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             var outward = from.TransformDirection(new Vector3(middle.x, 0f, middle.z)).normalized;
-            body.linearVelocity = speed + outward * Random.Range(0.7f, 1.9f) + Vector3.up * Random.Range(0.4f, 1.7f);
+            body.linearVelocity = speed + (outward * Random.Range(0.7f, 1.9f) + Vector3.up * Random.Range(0.4f, 1.7f)) * burst;
             body.angularVelocity = Random.insideUnitSphere * 7f;
             all._pieces.Add(new Piece { Body = go.transform, Size = go.transform.localScale, Born = Time.time });
         }
@@ -218,12 +218,17 @@ namespace Zeldexile.World.Region
         internal static void Dust(Vector3 at, Color tint, float size)
         {
             Note();
+            Puff(at, tint, size);
+        }
+
+        internal static void Puff(Vector3 at, Color tint, float size, int count = 14)
+        {
             var all = Current;
             if (all == null) return;
             // Particles are unlit: follow the sun so they do not glow at night.
             var day = Mathf.Lerp(0.18f, 1f, Mathf.Clamp01(Shader.GetGlobalVector("_ZxSunDir").y * 4f));
             tint = new Color(tint.r * day, tint.g * day, tint.b * day, tint.a);
-            for (var i = 0; i < 14; i++)
+            for (var i = 0; i < count; i++)
             {
                 var way = Random.onUnitSphere;
                 way.y = Mathf.Abs(way.y) * 0.6f;

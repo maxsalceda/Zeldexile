@@ -409,9 +409,13 @@ def vetor_com_normal(elem, nome_e, valores):
 
 
 EX.fbx_data_mesh_shapes_elements, EX.elem_data_single_float64_array = formas_com_nome, vetor_com_normal
+# o umbigo só existe no que vai para o jogo: o k53.blend guarda a malha de sempre, base das armaduras e da Anahí
+sys.path.insert(0, os.path.join(RAIZ, 'Tools')); import umbigo  # noqa: E402
+sem_umbigo = O['Kaya_Corpo'].data; sem_umbigo.name = 'sem_umbigo'; O['Kaya_Corpo'].data = sem_umbigo.copy(); O['Kaya_Corpo'].data.name = 'Kaya_Corpo'; umbigo.esculpe(O['Kaya_Corpo'], 'kaya', kaya_cabelo.COR)
 bpy.ops.export_scene.fbx(filepath=os.path.join(JOGO, 'kaya.fbx'), use_selection=True, apply_scale_options='FBX_SCALE_ALL', add_leaf_bones=False,
                          primary_bone_axis='Y', secondary_bone_axis='X', mesh_smooth_type='OFF', use_mesh_modifiers=False, bake_anim=False,
                          object_types={'ARMATURE', 'MESH'}, path_mode='STRIP', use_armature_deform_only=False, colors_type='LINEAR')
+com_umbigo = O['Kaya_Corpo'].data; O['Kaya_Corpo'].data = sem_umbigo; bpy.data.meshes.remove(com_umbigo); sem_umbigo.name = 'Kaya_Corpo'
 # as texturas vão para o jogo pelo k54_texturas.py, que preenche o que fica fora das ilhas de UV de cada uma
 usos = {}
 for p in PECAS:

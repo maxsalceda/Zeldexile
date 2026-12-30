@@ -26,6 +26,7 @@ namespace Zeldexile.Characters
             rest._fromLow = rig.Chest.localPosition + rest._fromHigh;
             rest._turn = Quaternion.Inverse(rig.Chest.rotation) * seat.rotation;
             rest.Settle();
+            if (rig.TryGetComponent<HeelLift>(out var lift)) lift.Back = rest.transform;
             return rest;
         }
 

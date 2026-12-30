@@ -46,7 +46,7 @@ Shader "Zeldexile/Stream"
             struct appdata
             {
                 float4 vertex : POSITION;
-                float2 uv : TEXCOORD0;
+                float3 uv : TEXCOORD0; // across, metres downstream, given way to other water (0..1)
                 float4 flow : TEXCOORD1;
                 float4 color : COLOR;
             };
@@ -57,7 +57,7 @@ Shader "Zeldexile/Stream"
                 float3 world : TEXCOORD0;
                 float4 screen : TEXCOORD1;
                 float eyeDepth : TEXCOORD2;
-                float2 uv : TEXCOORD3;
+                float3 uv : TEXCOORD3;
                 float4 flow : TEXCOORD4;
                 float4 features : TEXCOORD5;
             };
@@ -172,6 +172,7 @@ Shader "Zeldexile/Stream"
                 foam = max(foam, rings * 0.91);
                 c = lerp(c, float4(_Foam.rgb * foamLight, _Foam.a), saturate(foam));
                 c.rgb = ZxApplyAtmosphere(c.rgb, i.world);
+                c.a *= 1.0 - saturate(i.uv.z);
                 return c;
             }
             ENDCG

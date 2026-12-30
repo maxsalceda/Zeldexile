@@ -1,0 +1,67 @@
+# Cenas do teaser filmadas com a Anahí.
+cena mirante 4
+hora 6.5
+heroi 540 ~0 768 190
+cam heroi 0 190
+k 0 1.5 1.5 -3.6 -0.3 1.3 4 40
+k 4 0.7 1.65 -2.5 -0.3 1.4 4 36
+
+cena rostoanahi 2.6
+hora 6.6
+heroi 372 ~0 425 120
+arma espada_2 escudo_2
+cam heroi 0 120
+k 0 -0.5 1.31 1.45 0 1.38 0 25
+k 2.6 -0.28 1.34 1.12 0 1.42 0 23
+
+cena pesado 3
+hora 17.4
+heroi 455 ~0 409 0
+goblin 455 412 180 1
+goblin 453.9 412.6 180 0
+arma montante_3
+cam heroi 0.15 0
+k 0 3.4 0.7 2.2 0 1.0 1.5 50
+k 3 3.7 0.8 1.4 0 1.0 1.6 48
+e -1.4 golpe
+e -0.3 acorda 30
+e 0.1 pesado
+
+cena arco 3
+hora 17.3
+heroi 575 40 700 200
+arma arco_2
+cam heroi 0.03 200
+k 0 2.4 0.4 3.6 0 1.0 0 48
+k 3 2.6 0.3 2.4 0 1.1 0 44
+e -1.2 corre 1
+e -1.2 anda 200
+e -0.4 pula
+e -0.1 mira 1
+e 0.7 solta
+
+cena andiras 5
+hora 21.5
+heroi 157 ~0 168 270
+arma espada_2 escudo_2
+cam heroi 0.1 270
+k 0 -1.3 1.3 -2.7 0 1.6 3 55
+k 5 -2.2 1.2 -1.5 0 1.5 2 55
+e -2 golpe
+e -1.2 bando 1
+e 0.2 guarda 1
+e 3 guarda 0
+e 3.1 golpes 0.5
+
+cena brasa 3
+hora 18.2
+heroi 461 ~0 404 0
+goblin 460.9 408 180 0
+goblin 459.6 408.7 180 0
+goblin 462.4 409 180 1
+cam heroi 0.1 0
+k 0 -0.9 1.5 -1.9 0.1 0.8 4 50
+k 3 -0.6 1.4 -1.6 0.1 0.8 4 46
+e -0.6 acorda 30
+e 0.75 runa 0
+e 2.1 runa 2

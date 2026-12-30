@@ -28,6 +28,10 @@ namespace Zeldexile.Domain.Regions
         public ReliefData relief = new ReliefData();
         public HillData[] hills = new HillData[0];
         public PlateauData[] plateaus = new PlateauData[0];
+        /// <summary>Ridges and gullies of the open country.</summary>
+        public LandformData[] landforms = new LandformData[0];
+        /// <summary>Mountain walls that close a border, open only at their clefts.</summary>
+        public RangeData[] ranges = new RangeData[0];
         public LakeData lake;
         public StreamData[] streams = new StreamData[0];
         public PathData[] paths = new PathData[0];
@@ -70,6 +74,12 @@ namespace Zeldexile.Domain.Regions
         public float terraceClearance = 26f;
         /// <summary>Width of the band along an edge that blends into a neighbor region's edge.</summary>
         public float edgeBand = 60f;
+        /// <summary>Knolls of rock strewn over the fields (metres, 0 = none), their spacing, how common they are
+        /// (lower = more) and the depth of the hollows between them.</summary>
+        public float knollHeight;
+        public float knollWavelength = 54f;
+        public float knollFrom = 0.2f;
+        public float hollowDepth;
     }
 
     /// <summary>A rounded hill. Overlapping hills add up; warp makes the outline irregular.</summary>
@@ -108,11 +118,63 @@ namespace Zeldexile.Domain.Regions
         public int ledges = 2;
     }
 
+    /// <summary>A line of rock across the open country, or a gully cut into it.</summary>
+    [Serializable]
+    public sealed class LandformData
+    {
+        public string id;
+        /// <summary>crista (raised) or grota (sunk).</summary>
+        public string kind = "crista";
+        public P2[] points = new P2[0];
+        /// <summary>Height of the crest over the land, or depth of the gully.</summary>
+        public float height = 8f;
+        /// <summary>Half the width of the crest, and half the width at the foot.</summary>
+        public float crest = 2f;
+        public float foot = 14f;
+        public int ledges = 2;
+    }
+
+    /// <summary>A mountain range nobody crosses except through its clefts (MountainRange).</summary>
+    [Serializable]
+    public sealed class RangeData
+    {
+        public string id;
+        public string name;
+        /// <summary>The line of the peaks, from west to east.</summary>
+        public P2[] points = new P2[0];
+        /// <summary>Height of the peaks over the land at their foot.</summary>
+        public float height = 80f;
+        /// <summary>How far the foot reaches to each side of the line of the peaks.</summary>
+        public float footNorth = 80f;
+        public float footSouth = 95f;
+        /// <summary>Height of the land behind it, used when the neighbour is not known.</summary>
+        public float levelNorth = 24f;
+        public CleftData[] clefts = new CleftData[0];
+    }
+
+    /// <summary>A gorge through a range, drawn from north to south.</summary>
+    [Serializable]
+    public sealed class CleftData
+    {
+        public string id;
+        public string name;
+        public P2[] points = new P2[0];
+        /// <summary>Half the width of the floor, how much wider it is at the mouths and how far the walls lean back.</summary>
+        public float floor = 7f;
+        public float flare = 8f;
+        public float wall = 17f;
+    }
+
     [Serializable]
     public sealed class LakeData
     {
         public string id = "lago";
         public string name = "Lago";
+        /// <summary>Open sea: the outline runs out past the borders, the shore is sand wherever no zone says rock, the bed
+        /// goes down in a long slope and the water continues to the horizon.</summary>
+        public bool sea;
+        /// <summary>Dry sand between the water and the first plants, in metres (sea only).</summary>
+        public float beachWidth = 30f;
         /// <summary>Shore outline, counterclockwise. The water surface is h = 0.</summary>
         public P2[] shore = new P2[0];
         public float maxDepth = 7f;
@@ -175,6 +237,11 @@ namespace Zeldexile.Domain.Regions
         public float incision = 1f;
         /// <summary>Height of the automatic cascade steps on steep reaches (0 = none).</summary>
         public float cascadeStep = 1.4f;
+        /// <summary>
+        /// On steep reaches, about how many metres of calm water lie between one fall and the next, instead of a cascade
+        /// every two metres (0 = cascadeStep alone). The steeper the ground, the higher each fall.
+        /// </summary>
+        public float poolLength;
         /// <summary>Starts in the lake: the water surface begins at lake level and only falls from there.</summary>
         public bool leavesLake;
         /// <summary>Ends in the lake: the water surface never drops below lake level.</summary>
@@ -207,6 +274,8 @@ namespace Zeldexile.Domain.Regions
         public bool loop;
         /// <summary>No cart passes: a trodden trough instead of wheel beds (RoadProfile).</summary>
         public bool footOnly;
+        /// <summary>Its end at the edge of the region is where a road of the region beside it begins: the two are drawn as one.</summary>
+        public bool meets;
         /// <summary>Steepest rise per meter the path is graded to (0.2 = 11 degrees).</summary>
         public float maxGrade = 0.2f;
     }
@@ -228,7 +297,8 @@ namespace Zeldexile.Domain.Regions
 
     /// <summary>
     /// Land cover painted over the relief: "bosque", "bosque_ralo", "pomar_laranja", "pomar_pera",
-    /// "prado_florido", "rochedo", "clareira". An ellipse with a soft, noisy edge.
+    /// "prado_florido", "rochedo", "clareira", "mata" (thick old forest), "florada" (stands of flowering trees),
+    /// "palmeiral" (palms) and "capinzal" (tall thick grass). An ellipse with a soft, noisy edge.
     /// </summary>
     [Serializable]
     public sealed class AreaData

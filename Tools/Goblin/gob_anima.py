@@ -9,7 +9,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI)
 import gob_sdf as G, gob_pesos as W
 from gob_sdf import V, unit
 B = W.BONES; FPS = 30
-OUT = os.path.abspath(os.path.join(AQUI, '..', '..', 'Builds', 'goblin'))
+OUT = os.environ.get('GOB_SAIDA') or os.path.abspath(os.path.join(AQUI, '..', '..', 'Builds', 'goblin'))
 JOGO = os.path.abspath(os.path.join(AQUI, '..', '..', 'Zeldexile', 'Assets', 'Zeldexile', 'Resources', 'Models', 'Skinned'))
 
 

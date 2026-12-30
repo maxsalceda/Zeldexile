@@ -1,6 +1,7 @@
 """O campo que leva qualquer coisa vestida no Kaya (na pose de costura) para o corpo da Anahí.
 
-p -> soma dos ossos (partes, com os pesos do próprio objeto) + o deslocamento que a pele em volta sofreu ao assentar no Meshy (a10).
+p -> soma dos ossos (partes, com os pesos do próprio objeto) + o deslocamento que a pele em volta sofreu ao assentar no Meshy (a10)
+e ao ganhar os traços femininos (a12, que é de onde o campo lê).
 """
 import json, os
 import numpy as np
@@ -76,7 +77,7 @@ class Campo:
     def __init__(self, pasta, kaya):
         from mathutils.kdtree import KDTree
         from mathutils import Vector
-        z = np.load(pasta + '/a10.npz'); self.XK, self.X = z['P_kaya'], z['X']; self.d = self.X - z['Y0b']; self.F = z['F']
+        z = np.load(pasta + '/a12.npz'); self.XK, self.X = z['P_kaya'], z['X']; self.d = self.X - z['Y0b']; self.F = z['F']
         rig = json.load(open(kaya + '/k52_rig.json')); self.JK = {a: np.array(b) for a, b in rig['juntas'].items()}; self.pais = rig['pais']; self.quadros = rig['quadros']
         self.JA = {a: np.array(b) for a, b in json.loads(str(z['JA'])).items()}
         self.V = Vector; self.kd = KDTree(len(self.XK)); [self.kd.insert(Vector(p), i) for i, p in enumerate(self.XK)]; self.kd.balance()

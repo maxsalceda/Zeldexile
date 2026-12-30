@@ -65,7 +65,7 @@ namespace Zeldexile.Domain.Regions
         private static float Ground(HeightField field, float u, float v)
         {
             ref var s = ref field.Nearest(u, v);
-            if (s.Water != WaterKind.None || field.NormalY(u, v) < 0.86f) return 0f;
+            if (s.Water != WaterKind.None || s.Sand > 0.1f || field.NormalY(u, v) < 0.86f) return 0f;
             var wood = Math.Max(s.Forest, s.SparseForest * 0.7f);
             var edge = 1f - Math.Abs(wood - 0.55f) * 1.4f;
             var bank = Math.Min(Math.Abs(s.LakeDistance), Math.Max(0f, s.StreamDistance)) < 10f ? 0.9f : 0f;

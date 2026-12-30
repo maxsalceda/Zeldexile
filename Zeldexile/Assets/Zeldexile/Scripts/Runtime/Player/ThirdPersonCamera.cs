@@ -39,8 +39,8 @@ namespace Zeldexile.Player
         private float _impact;
         private float _impactTime;
 
-        private float _aim, _swimZoom, _flying;
-        private float _waterOrbit;
+        private float _aim, _swimZoom, _flying, _drawn, _drawing;
+        private float _waterOrbit, _eaves;
         // Underwater: how far the view has followed the hero down, and the orbit that keeps the lens under the surface.
         private const float DivingMinPitch = -72f, AboveWater = 0.18f, UnderWater = 0.42f;
         private float _submerge, _diveOrbit = 90f;
@@ -48,6 +48,11 @@ namespace Zeldexile.Player
         public float Pitch => _pitch;
         public float Yaw => _yaw;
         public float Distance => distance;
+
+        /// <summary>Share of the screen, from its right edge, under a panel: the view steps aside until the hero stands in the
+        /// middle of what is left. The orbit and the distance the player chose stay.</summary>
+        internal float Covered;
+        private float _covered, _aside;
 
         /// <summary>Turns the orbit at once, for a hero that was placed somewhere else.</summary>
         public void Face(float yaw)
@@ -89,6 +94,14 @@ namespace Zeldexile.Player
         private float _visit, _visitYaw, _visitShift, _visitSide;
         private Transform _visitFor;
         private Vector3 _lastPivot, _lastBack, _detour;
+        // Nobody touches anything: after a while the view draws back, so slowly that it is felt and not seen.
+        private const float CalmAfter = 7f, CalmFor = 20f, CalmReach = 2.1f, CalmBack = 1.2f;
+        private float _calm, _away;
+        /// <summary>0 the usual view .. 1 as far as the calm takes it.</summary>
+        internal float Away => Mathf.SmoothStep(0f, 1f, _away);
+        /// <summary>Captures that stand still for long keep their framing; the one that shows the calm turns this on.</summary>
+        internal static bool CalmInCaptures;
+        private static readonly bool Capturing = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-zxshot") >= 0;
         private bool _tracking;
 
         /// <summary>Which side of the hero and of what they visit has room for the lens: the nearest one, unless a wall, a cart
@@ -112,6 +125,25 @@ namespace Zeldexile.Player
             }
             return Room(-nearest) > Room(nearest) + 0.8f ? -nearest : nearest;
         }
+
+        /// <summary>The hero stands at peace on open ground and the player is only looking.</summary>
+        private bool AtPeace(bool locked)
+        {
+            if (Capturing && !CalmInCaptures) return false;
+            if (_motor == null || Input == null || locked || Input.GameplayBlocked || _centring > 0f) return false;
+            if (_motor.Current != PlayerMotor.State.Grounded || !_motor.IsGrounded || _motor.RestAt != null) return false;
+            if (_motor.BowAiming || _motor.Dodging || _motor.SwimWater != null || _motor.CrouchWeight > 0.01f) return false;
+            if (_motor.RequestedGroundSpeed > 0.05f || Vector3.ProjectOnPlane(_motor.Velocity, Vector3.up).sqrMagnitude > 0.04f) return false;
+            if (Input.Move.sqrMagnitude > 0.01f || Input.Look.sqrMagnitude > 0.0004f || Mathf.Abs(Input.Zoom) > 0.001f) return false;
+            if (Input.GuardHeld || Input.AttackPressed || Input.HeavyPressed || Input.InteractPressed) return false;
+            // Under a roof there is nowhere to go, and a creature that has seen him is no time to look at the view.
+            if (_inside > 0.05f) return false;
+            foreach (var creature in EnemyBrain.Active)
+                if (creature != null && creature.IsAware && (creature.transform.position - Target.position).sqrMagnitude < 900f) return false;
+            return true;
+        }
+
+        private bool Climbing => _motor != null && _motor.Current == PlayerMotor.State.Climbing;
 
         private float Clearance(Vector3 from, Vector3 direction, float length, float radius)
         {
@@ -157,14 +189,83 @@ namespace Zeldexile.Player
             _detour = Vector3.ClampMagnitude(push, 1.15f);
             if (_detour.sqrMagnitude < 0.00001f) return eye;
             var path = eye + _detour - pivot;
-            return pivot + path.normalized * Clearance(pivot, path.normalized, path.magnitude, collisionRadius);
+            var free = Clearance(pivot, path.normalized, path.magnitude, collisionRadius);
+            // Beside the wall he climbs, stepping aside from a pole may run into the wall and drop the lens on the hero.
+            if (Climbing && free < path.magnitude - 0.3f) return eye;
+            return pivot + path.normalized * free;
+        }
+
+        /// <summary>How far from the hero's body the lens would rest with the orbit at this yaw.</summary>
+        private float LensGap(Vector3 center, float pitch, float yaw, float shoulder, float wanted)
+        {
+            var turn = Quaternion.Euler(pitch, yaw, 0f);
+            var side = turn * Vector3.right * Mathf.Sign(shoulder);
+            var pivot = center + side * Clearance(center, side, Mathf.Abs(shoulder), collisionRadius);
+            var back = turn * Vector3.back;
+            var lens = pivot + back * Clearance(pivot, back, wanted, collisionRadius) - Target.position;
+            lens.y -= Mathf.Clamp(lens.y, 0.3f, 1.5f);
+            return lens.magnitude;
+        }
+
+        /// <summary>On a climb the hero is pressed to the wall, and an orbit turned toward it would squeeze the lens into the
+        /// body. The view stops where the wall leaves room; around a pole or a low tent it still goes all the way.</summary>
+        private void KeepOffWall(Vector3 center, float pitch, float shoulder, float wanted, float before, float dt)
+        {
+            if (!Climbing) return;
+            var inward = -_motor.WallNormal;
+            inward.y = 0f;
+            if (inward.sqrMagnitude < 0.01f) return;
+            var behind = Mathf.Atan2(inward.x, inward.z) * Mathf.Rad2Deg;
+            float need = Mathf.Min(1.8f, distance * 0.8f);
+            // Behind his back a loose thing in the way only brings the lens closer: it must not stop the orbit.
+            bool Free(float yaw)
+            {
+                var off = Mathf.Abs(Mathf.DeltaAngle(behind, yaw));
+                return off < 20f || LensGap(center, pitch, yaw, shoulder, wanted) >= (off < 60f ? Mathf.Min(need, 0.9f) : need);
+            }
+            if (Free(_yaw)) return;
+
+            float best = 0f;
+            for (float reach = 8f; reach < 200f && best == 0f; reach += 8f)
+            {
+                // The way back first, then the other way round.
+                float back = Mathf.DeltaAngle(_yaw, before) < 0f ? -1f : 1f;
+                for (int k = 0; k < 2 && best == 0f; k++, back = -back)
+                {
+                    if (!Free(_yaw + back * reach)) continue;
+                    // Close in on the edge, so the stop is steady instead of jumping in steps.
+                    float open = reach, blocked = reach - 8f;
+                    for (int n = 0; n < 5; n++)
+                    {
+                        float middle = (open + blocked) * 0.5f;
+                        if (Free(_yaw + back * middle)) open = middle;
+                        else blocked = middle;
+                    }
+                    best = back * open;
+                }
+            }
+            // What this frame turned is undone at once; a view that was already in the wall swings out.
+            float step = Mathf.Abs(Mathf.DeltaAngle(before, _yaw)) + Mathf.Min(Mathf.Abs(best) * (1f - Mathf.Exp(-12f * dt)), 400f * dt);
+            _yaw += Mathf.Clamp(best, -step, step);
+        }
+
+        /// <summary>How much lower the view must look on a climb because a roof hangs over the lens (degrees).</summary>
+        private float EavesOver(Vector3 center, float pitch, float shoulder, float wanted)
+        {
+            if (!Climbing) return 0f;
+            float need = Mathf.Min(1.8f, distance * 0.8f);
+            if (LensGap(center, pitch, _yaw, shoulder, wanted) >= Mathf.Min(need, 0.9f)) return 0f;
+            for (float down = 8f; pitch - down > 0f; down += 8f)
+                if (LensGap(center, pitch - down, _yaw, shoulder, wanted) >= need) return down;
+            return 0f;
         }
 
         private float FollowDistance(Vector3 pivot, Vector3 back, float wanted, float dt)
         {
             var limit = Clearance(pivot, back, wanted, collisionRadius);
             var goal = limit;
-            if (_tracking && dt > 0f)
+            // On a climb the orbit already stops short of the wall: anticipating past that stop would pull the lens in.
+            if (_tracking && dt > 0f && !Climbing)
             {
                 // Anticipate corners with a short continuation of the orbit and
                 // the player's travel. The current ray remains the hard limit.
@@ -181,7 +282,7 @@ namespace Zeldexile.Player
                     }
                 }
             }
-            else _currentDistance = limit;
+            else if (!_tracking || dt <= 0f) _currentDistance = limit;
             _tracking = true;
             _lastPivot = pivot;
             _lastBack = back;
@@ -217,6 +318,7 @@ namespace Zeldexile.Player
             if (Target == null) return;
 
             var dt = PlayerInputReader.PresentationDelta;
+            var turnedFrom = _yaw;
             var locked = Targeting != null && Targeting.Faced ? Targeting.Target : null;
             // Drawing the bow brings the sight to the target; from there on the player aims.
             var sighting = locked != null && _motor != null && _motor.BowAiming;
@@ -277,6 +379,8 @@ namespace Zeldexile.Player
             }
 
             distance = Mathf.Lerp(distance, _targetDistance, 1f - Mathf.Exp(-zoomSmoothing * dt));
+            _calm = AtPeace(locked != null) ? _calm + dt : 0f;
+            _away = Mathf.MoveTowards(_away, _calm > CalmAfter ? 1f : 0f, dt / (_calm > CalmAfter ? CalmFor : CalmBack));
 
             // Compose the hero and the shrine / pot to the left of the open
             // panel. Keep the player's chosen orbit and wheel distance intact.
@@ -386,13 +490,22 @@ namespace Zeldexile.Player
             _diveOrbit = diving ? Mathf.Min(maxOrbit, Mathf.MoveTowards(Mathf.Min(_diveOrbit, maxPitch), maxOrbit, 120f * dt))
                 : Mathf.MoveTowards(_diveOrbit, 90f, 160f * dt);
             var tilt = _pitch - Mathf.Clamp(_pitch - 2.3f, 0f, 10f) * lowRoof;
-            var rotation = Quaternion.Euler(Mathf.Max(Mathf.Min(Mathf.Lerp(tilt, 5.8f, visit), _diveOrbit), _waterOrbit), _yaw + _visitYaw * visit, 0f);
             var shoulder = Mathf.Lerp(shoulderOffset * Mathf.Lerp(0.55f, 1f, wide), 0.76f, _aim);
             // Offset the two silhouettes while guarding. This also clears
             // the interaction prompt from the hero's boots at medium zoom.
             shoulder += 0.49f * _duel * (1f - _aim);
             float aspect = _view != null ? _view.aspect : 1.78f;
+            if (Covered > 0f) _covered = Covered;
+            _aside = Mathf.MoveTowards(_aside, Covered > 0f ? 1f : 0f, dt / 0.35f);
+            if (_aside > 0f && _view != null)
+                shoulder = Mathf.Lerp(shoulder, _covered * Mathf.Tan(_view.fieldOfView * 0.5f * Mathf.Deg2Rad) * aspect * distance, Mathf.SmoothStep(0f, 1f, _aside));
             shoulder = Mathf.Lerp(shoulder, _visitShift + 0.54f * Mathf.Clamp(aspect, 1.2f, 1.85f), visit);
+            var slope = Mathf.Max(Mathf.Min(Mathf.Lerp(tilt, 5.8f, visit), _diveOrbit), _waterOrbit);
+            float hung = shoulder * (1f - lowRoof * 0.34f), span = Mathf.Lerp(distance, Mathf.Min(distance, 3.47f), lowRoof);
+            KeepOffWall(center, slope - _eaves, hung, span, turnedFrom, dt);
+            _eaves = Mathf.Lerp(_eaves, EavesOver(center, slope, hung, span), 1f - Mathf.Exp(-10f * dt));
+            slope -= _eaves;
+            var rotation = Quaternion.Euler(slope, _yaw + _visitYaw * visit, 0f);
             var lateral = rotation * Vector3.right * (shoulder * (1f - _flying * 0.8f)) + _lead;
             // A shoulder or lead offset must never put the cast origin behind a wall.
             lateral *= 1f - lowRoof * 0.34f;
@@ -406,8 +519,12 @@ namespace Zeldexile.Player
             // Keep the user's wheel setting while moving closer to sight down the bow.
             var wanted = Mathf.Lerp(distance + 0.54f * _flying, Mathf.Min(2.85f, distance), _aim);
             wanted = Mathf.Lerp(wanted, Mathf.Max(3.60f, wanted), _duel * (1f - _aim));
+            wanted += Mathf.Min(CalmReach, Mathf.Max(0f, maxDistance + 1f - wanted)) * Away;
             wanted = Mathf.Lerp(wanted, Mathf.Min(wanted, Mathf.Lerp(4.7f, 5.4f, under)), _swimZoom);
             wanted = Mathf.Lerp(wanted, Mathf.Min(wanted, 3.47f), lowRoof);
+            // Through a curtain it follows him in without hurry.
+            _drawn = Mathf.SmoothDamp(_drawn, wanted - World.Region.DoorCurtain.Leash(pivot, back, wanted), ref _drawing, 0.22f, 9f, Mathf.Max(dt, 0.0001f));
+            wanted -= _drawn;
             wanted = Mathf.Lerp(wanted, 3.68f, visit);
             _currentDistance = FollowDistance(pivot, back, wanted, dt);
 

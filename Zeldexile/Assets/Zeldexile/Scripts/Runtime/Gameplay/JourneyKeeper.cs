@@ -8,6 +8,7 @@ using Zeldexile.Domain.Regions;
 using Zeldexile.Player;
 using Zeldexile.World;
 using Zeldexile.World.Atmosphere;
+using Zeldexile.World.Region;
 using Zeldexile.World.Village;
 
 namespace Zeldexile.Gameplay
@@ -36,6 +37,8 @@ namespace Zeldexile.Gameplay
         internal float SavedAt { get; private set; } = float.NegativeInfinity;
         /// <summary>Why the last save did not reach the disk, or null.</summary>
         internal string Trouble { get; private set; }
+        /// <summary>Seconds this journey has been played.</summary>
+        internal double Played => _played;
 
         private RegionWorld _world;
         private AtmosphereController _sky;
@@ -97,8 +100,8 @@ namespace Zeldexile.Gameplay
             keeper._world = world;
             keeper._sky = AtmosphereController.Current;
             // Dead gelecas leave the list of active creatures at night: this one never changes.
-            keeper._creatures = root.GetComponentsInChildren<EnemyBrain>(true);
-            keeper._chests = root.GetComponentsInChildren<TrialChest>(true);
+            keeper._creatures = Everywhere<EnemyBrain>();
+            keeper._chests = Everywhere<TrialChest>();
             keeper._spot = world.SpawnPoint;
             keeper._heading = world.Player.transform.eulerAngles.y;
             if (journey != null) keeper.Resume(journey);
@@ -108,6 +111,14 @@ namespace Zeldexile.Gameplay
             keeper._due = Time.unscaledTime + Every;
             keeper.Listen();
             return keeper;
+        }
+
+        /// <summary>The things of one kind in every region that stands now.</summary>
+        private static T[] Everywhere<T>() where T : Component
+        {
+            var all = new List<T>();
+            foreach (var region in RegionWorld.All) all.AddRange(region.Root.GetComponentsInChildren<T>(true));
+            return all.ToArray();
         }
 
         private void Awake() => Current = this;
@@ -122,6 +133,7 @@ namespace Zeldexile.Gameplay
             GoddessStatue.Opened += OnStatue;
             if (_world.Village == null) return;
             _world.Village.Rested += Ask;
+            _world.Village.Combed += Ask;
             _world.Village.Quests.Moved += OnQuest;
             _world.Village.Quests.Learned += OnLearned;
         }
@@ -287,14 +299,22 @@ namespace Zeldexile.Gameplay
                     if (person.Forgot) journey.forgot.Add(person.Definition.Id);
                 }
                 journey.bells.AddRange(village.Found);
+                journey.fruitDay = village.FruitDay + 1;
             }
 
-            journey.gathered.AddRange(_world.Gathered());
+            if (HiddenOutfit.Current != null) journey.hidden.AddRange(HiddenOutfit.Current.Found);
+            if (StoneSword.Current != null && StoneSword.Current.Drawn) journey.drawn.Add(SwordInStone.Id);
+            foreach (var region in RegionWorld.All) journey.gathered.AddRange(region.Gathered());
             foreach (var chest in _chests)
                 if (chest != null && chest.Opened) journey.chests.Add(Place(chest.TrialName, chest.transform.position));
             foreach (var creature in _creatures)
                 if (creature != null && creature.Health.IsDead) journey.fallen.Add(Place(creature.Family.ToString(), creature.Home));
             Drops(journey.drops);
+            foreach (var one in Scarecrow.All)
+            {
+                var stands = Place("", one.transform.position);
+                journey.scarecrows.Add(new SavedScarecrow { x = stands.x, y = stands.y, z = stands.z, seed = one.State.Seed, felledAt = one.State.FelledAt, rustAt = one.State.RustAt });
+            }
             return journey;
         }
 
@@ -330,19 +350,29 @@ namespace Zeldexile.Gameplay
                     case ArmorPickup cloth when cloth.Piece != null && !cloth.Taken:
                         Add(cloth.transform.position, d => d.armor = SavedArmor.Of(cloth.Piece));
                         break;
+                    case FlaskPickup bottle when bottle.Flask != null && !bottle.Taken:
+                        Add(bottle.transform.position, d => d.flask = SavedFlask.Of(bottle.Flask));
+                        break;
                 }
             foreach (var goods in MaterialPickup.Active)
-                if (goods != null && !goods.Taken && goods.Material != null && !_world.IsHarvest(goods))
+                if (goods != null && !goods.Taken && goods.Material != null && !IsHarvest(goods))
                     Add(goods.transform.position, d => d.material = new SavedCount(goods.Material.Id, goods.Amount));
             if (drops.Count > MostDrops) drops.RemoveRange(0, drops.Count - MostDrops);
         }
 
-        private string PlaceName(Vector3 at)
+        private static bool IsHarvest(MaterialPickup goods)
+        {
+            foreach (var region in RegionWorld.All) if (region.IsHarvest(goods)) return true;
+            return false;
+        }
+
+        private static string PlaceName(Vector3 at)
         {
             var best = 150f * 150f;
-            var name = _world.Data.name;
-            float u = at.x - _world.Origin.x, v = at.z - _world.Origin.z;
-            foreach (var list in new[] { _world.Data.landmarks, _world.Data.pois })
+            var region = RegionWorld.At(at);
+            var name = region.Data.name;
+            float u = at.x - region.Origin.x, v = at.z - region.Origin.z;
+            foreach (var list in new[] { region.Data.landmarks, region.Data.pois })
                 foreach (var poi in list)
                 {
                     var far = (poi.u - u) * (poi.u - u) + (poi.v - v) * (poi.v - v);
@@ -365,6 +395,7 @@ namespace Zeldexile.Gameplay
             if (village != null)
             {
                 village.Quests.Restore(journey.quests);
+                village.FruitDay = journey.fruitDay - 1;
                 foreach (var person in village.People)
                 {
                     person.Met = journey.met.Contains(person.Definition.Id);
@@ -378,6 +409,9 @@ namespace Zeldexile.Gameplay
                     }
             }
 
+            if (HiddenOutfit.Current != null) HiddenOutfit.Current.Restore(journey.hidden);
+            if (StoneSword.Current != null && journey.drawn != null && journey.drawn.Contains(SwordInStone.Id)) StoneSword.Current.StayEmpty();
+
             foreach (var place in journey.chests)
             {
                 var chest = Closest(_chests, place, c => c.transform.position, c => !c.Opened && c.TrialName == place.kind);
@@ -388,6 +422,13 @@ namespace Zeldexile.Gameplay
             {
                 var creature = Closest(_creatures, place, c => c.Home, c => !c.Health.IsDead && c.Family.ToString() == place.kind);
                 if (creature != null) creature.StayFallen();
+            }
+
+            var figures = Scarecrow.All.ToArray();
+            foreach (var saved in journey.scarecrows)
+            {
+                var one = Closest(figures, new SavedPlace { x = saved.x, y = saved.y, z = saved.z }, s => s.transform.position, _ => true);
+                if (one != null) one.Restore(saved);
             }
 
             Physics.SyncTransforms();
@@ -426,6 +467,13 @@ namespace Zeldexile.Gameplay
             if (piece != null)
             {
                 ArmorPickup.Spawn(piece, at);
+                return;
+            }
+
+            var flask = drop.flask?.Back();
+            if (flask != null)
+            {
+                FlaskPickup.Spawn(flask, at);
                 return;
             }
 

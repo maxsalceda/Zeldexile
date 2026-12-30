@@ -121,9 +121,9 @@ namespace Zeldexile.Tests
             var limit = Time.time + 2f;
             if (arrow)
             {
-                var stats = new SkillStats
+                var stats = new ShotStats
                 {
-                    Shape = SkillShape.Projectile, Element = Element.None, Damage = attack,
+                    Damage = attack,
                     Speed = 45f, Range = 10f, Radius = 0.5f, Force = 1f
                 };
                 var shot = Projectile.Launch(stats, origin + Vector3.up - axis * 2.5f, axis, null);
@@ -242,7 +242,7 @@ namespace Zeldexile.Tests
         private IEnumerator Walk(PlayerMotor motor, CharacterRig rig)
         {
             PlayerInputReader.ScriptedMove = null;
-            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W, Key.V));
+            InputSystem.QueueStateEvent(_keyboard, new KeyboardState(Key.W));
             for (int i = 0; i < 40; i++) yield return null;
             var body = motor.transform;
             var start = body.position;

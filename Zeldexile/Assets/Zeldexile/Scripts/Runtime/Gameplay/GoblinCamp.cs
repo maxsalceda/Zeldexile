@@ -16,7 +16,7 @@ namespace Zeldexile.Gameplay
         // Around the fire, from the camp's facing: degrees, metres.
         private static readonly (float angle, float radius)[] Shelters = { (150f, 6.6f), (-140f, 6.4f) };
         private static readonly (float angle, float radius)[] Seats = { (62f, 2.5f), (-70f, 2.6f), (178f, 2.7f) };
-        private static readonly (float angle, float radius)[] Stakes = { (105f, 9f), (-98f, 9f), (42f, 10f), (-42f, 10f) };
+        private static readonly (float angle, float radius)[] Stakes = { (105f, 10.5f), (-98f, 10.5f), (38f, 11.5f), (-38f, 11.5f) };
 
         private static Vector2 Around(CampSite site, float angle, float radius)
         {
@@ -47,7 +47,7 @@ namespace Zeldexile.Gameplay
         internal static void Build(RegionWorld world, Transform root)
         {
             if (world.Player == null) return;
-            var group = 0;
+            var group = GoblinCampSites.GroupsAfter(world.Data.id);
             foreach (var site in GoblinCampSites.Of(world.Data.id))
             {
                 group++;
@@ -63,8 +63,33 @@ namespace Zeldexile.Gameplay
                     var goblin = Spawn(camp, world.WorldAt(at.x, at.y, 0.05f), site.Yaw + member.Angle + (outward ? 0f : 180f), world.Player.transform,
                         world.Player.World.Promote(member.Tier), member.WeaponTier, member.Weapon);
                     goblin.Group = group;
+                    KeepAshore(world, goblin);
+                    var ground = site.Ground;
+                    goblin.Way = (from, to) =>
+                    {
+                        var origin = world.Origin;
+                        var next = ground.Next(new Zeldexile.Domain.Regions.P2(from.x - origin.x, from.z - origin.z), new Zeldexile.Domain.Regions.P2(to.x - origin.x, to.z - origin.z));
+                        return new Vector3(next.u + origin.x, from.y, next.v + origin.z);
+                    };
                 }
             }
+        }
+
+        /// <summary>
+        /// By the sea a creature that walks gives up where the water passes its belt, instead of following a swimmer along
+        /// the bed. One that was thrown in deeper may always walk out.
+        /// </summary>
+        internal static void KeepAshore(RegionWorld world, EnemyBrain brain)
+        {
+            if (world.Data.lake == null || !world.Data.lake.sea) return;
+            bool Stands(Vector3 p)
+            {
+                float u = p.x - world.Origin.x, v = p.z - world.Origin.z;
+                return !world.Field.Contains(u, v) || FlamirubuSites.CanStand(world.Field.Nearest(u, v));
+            }
+
+            var body = brain.transform;
+            brain.Footing = p => Stands(p) || !Stands(body.position);
         }
 
         private static void Furnish(RegionWorld world, CampSite site, Transform camp)

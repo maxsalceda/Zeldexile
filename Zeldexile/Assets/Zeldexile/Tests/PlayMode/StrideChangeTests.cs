@@ -223,12 +223,11 @@ namespace Zeldexile.Tests
             foreach (float tilt in new[] { 0.5f, 0.2f })
             {
                 var pace = tilt * 3.2f;
-                // SprintStart is the public gait clock plus the fixed sprint
-                // offset. Sample three release points a third of a cycle apart.
+                // Sample three release points a third of a cycle apart.
                 PlayerInputReader.ScriptedMove = go * tilt;
                 for (int i = 0; i < 54; i++) yield return null;
                 float target = 0.08f + phase / 3f;
-                float Phase() => Mathf.Repeat(animator.SprintStart - 0.26f, 1f);
+                float Phase() => animator.StrideClock;
                 for (int i = 0; i < 100 && Mathf.Abs(Phase() - target) > 0.012f; i++) yield return null;
                 Assert.That(Phase(), Is.EqualTo(target).Within(0.013f));
                 Assert.That(motor.Velocity.z, Is.EqualTo(pace).Within(0.05f));

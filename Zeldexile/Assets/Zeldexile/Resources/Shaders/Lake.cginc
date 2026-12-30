@@ -3,6 +3,7 @@
 
 // The body of the water around a submerged camera, shared by the full-screen pass, the bubbles and the drifting motes.
 float4 _ZxWater;        // x surface height, y depth of the camera (0 = dry), z sunlight that enters (0..1), w night glow
+float _ZxOpenSea;       // 1 in the sea, 0 in a lake: bluer, clearer, and no woods around the window of the surface
 
 // Toward the sun after it bends into the water: steep even at dusk.
 float3 ZxWaterSun()
@@ -17,6 +18,8 @@ float3 ZxWaterSun()
 float3 ZxWaterScatter(float deep, float3 v)
 {
     float3 near = float3(0.150, 0.520, 0.540), far = float3(0.016, 0.100, 0.235);
+    far = lerp(far, float3(0.010, 0.125, 0.330), _ZxOpenSea);
+    near = lerp(near, float3(0.095, 0.500, 0.640), _ZxOpenSea);
     float3 c = lerp(far, near, exp(-deep * 0.062));
     c *= 0.80 + 0.34 * saturate(v.y + 0.25);
     float toward = saturate(dot(v, ZxWaterSun()));
@@ -30,7 +33,7 @@ float3 ZxWaterScatter(float deep, float3 v)
 // How much of an object survives a stretch of water.
 float3 ZxWaterClear(float dist)
 {
-    return exp(-dist * float3(0.062, 0.025, 0.022));
+    return exp(-dist * lerp(float3(0.062, 0.025, 0.022), float3(0.056, 0.020, 0.015), _ZxOpenSea));
 }
 
 // Slope of the ripples over the camera.

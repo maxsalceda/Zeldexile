@@ -45,14 +45,20 @@ namespace Zeldexile.Characters
         /// <summary>Captured climb loop (one cycle up a wall).</summary>
         public string ClimbClip;
         /// <summary>
-        /// Clips played bone for bone, exactly as animated (<see cref="DirectClip"/>): the sprint (run button held),
-        /// the two swings of the basic sword combo, and drawing the sword from the waist sheath and putting it back.
+        /// Clips played bone for bone, exactly as animated (<see cref="DirectClip"/>): the jog and the sprint (run button held),
+        /// the three swings of the basic sword combo, and drawing the sword from the waist sheath and putting it back.
         /// </summary>
+        public string JogClip;
         public string SprintClip;
         public string BasicAttack1Clip;
         public string BasicAttack2Clip;
+        public string BasicAttack3Clip;
+        /// <summary>The heavy attack of a one-handed blade.</summary>
+        public string LeapAttackClip;
         public string DrawSwordClip;
         public string SheatheSwordClip;
+        /// <summary>The thrust of the magic staff (our own, posed by Tools/Cajado/caj_lanca.py).</summary>
+        public string StaffCastClip;
 
         public Color ColorFor(string slot)
         {
@@ -120,11 +126,15 @@ namespace Zeldexile.Characters
             VaultClip = "heroi_subir_beirada",
             KickClip = "heroi_chute",
             ClimbClip = "heroi_escalar",
-            SprintClip = "heroi_correr_rapido",
-            BasicAttack1Clip = "heroi_ataque_basico_1",
-            BasicAttack2Clip = "heroi_ataque_basico_2",
+            JogClip = "heroi_corrida_leve",
+            SprintClip = "heroi_corrida",
+            BasicAttack1Clip = "heroi_espada_corte",
+            BasicAttack2Clip = "heroi_espada_giro",
+            BasicAttack3Clip = "heroi_espada_giro_baixo",
+            LeapAttackClip = "heroi_espada_salto",
             DrawSwordClip = "heroi_sacar_espada",
-            SheatheSwordClip = "heroi_guardar_espada"
+            SheatheSwordClip = "heroi_guardar_espada",
+            StaffCastClip = "heroi_cajado_lanca"
         };
 
         /// <summary>A creature style tinted by its tier: red, blue, black or silver.</summary>
@@ -232,10 +242,16 @@ namespace Zeldexile.Characters
         public DirectClip Sprint;
         public DirectClip BasicAttack1;
         public DirectClip BasicAttack2;
-        /// <summary>The heavy attack: two stepping cuts edited out of the captured combo (<see cref="ClipCut.Heavy"/>).</summary>
+        public DirectClip BasicAttack3;
+        /// <summary>The heavy attack of a one-handed blade: a leap and a falling cut (<see cref="ClipCut.Leap"/>).</summary>
+        public DirectClip LeapAttack;
+        /// <summary>The heavy attack of a two-handed weapon: two stepping cuts edited out of the captured combo (<see cref="ClipCut.Heavy"/>).</summary>
         public DirectClip HeavyAttack;
         public DirectClip DrawSword;
         public DirectClip SheatheSword;
+        /// <summary>The staff wound up over the shoulder and thrust at what is ahead, and where the staff itself points meanwhile.</summary>
+        public DirectClip StaffCast;
+        internal StaffLine StaffWay;
 
         public float HipsHeight { get; internal set; }
         // Ratio of the fitted leg reach to the gait capture's leg reach.
@@ -243,6 +259,8 @@ namespace Zeldexile.Characters
 
         /// <summary>How the lengths of this body compare with Kaya's, on whom the poses were measured: 1 on him and on the older bodies.</summary>
         internal Proportions Body { get; set; } = Proportions.Same;
+        /// <summary>How this hero carries the shared poses.</summary>
+        internal HeroBearing Bearing { get; set; } = HeroBearing.Plain;
 
         /// <summary>Height of the soles at rest, in the rig's local space: where the ground is.</summary>
         public float GroundY { get; private set; }

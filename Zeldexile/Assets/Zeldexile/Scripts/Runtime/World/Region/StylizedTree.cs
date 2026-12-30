@@ -8,7 +8,7 @@ namespace Zeldexile.World.Region
     /// leave it at different heights and fork (StylizedTreeWood). Broadleaf and orchard crowns are masses of
     /// painted leaf sprays over a leafy dark core, lit by normals that bend toward the whole crown (StylizedTreeCrown);
     /// orchard trees carry their fruit among them (StylizedTreeFruit). Conifers are whorls of drooping boughs
-    /// (StylizedTreePine); the ancient araucaria has a file of its own (StylizedTreeElder).
+    /// (StylizedTreePine). The ancient araucaria is not one of them: it is a model (AncientTree).
     /// Each tree has five versions with the same layout: "_perto" (a second layer of small sprays), near, "_meio" (fewer, larger sprays), "_lod" (one closed
     /// hull, no textures) and "_longe" (a few dozen triangles). Same mesh conventions as <see cref="NatureMeshes"/>
     /// (vertex color = slot color, alpha = wind sway, TEXCOORD1 = part center); TEXCOORD2 places the textures.
@@ -25,6 +25,10 @@ namespace Zeldexile.World.Region
             public Vector3 Center;
             public Vector3 Radii;
             public Vector3[] Surface;
+            /// <summary>In flower: it wears the colours and the painting of the blossom, and keeps them in any grove.</summary>
+            public bool Bloom;
+            /// <summary>The fall of a weeping crown: only the far hull is drawn around it; near by, hanging strands stand there.</summary>
+            public bool Drape;
         }
 
         internal sealed class Builder
@@ -93,13 +97,38 @@ namespace Zeldexile.World.Region
             /// <summary>Size of one painting in its texture, how upright the sprays stand (0 = like shingles) and how
             /// large the leaves laid on the dark heart are.</summary>
             public Vector2 Cells = new Vector2(0.25f, 0.5f);
-            public float Stand, HeartScale = 1f;
+            public float HeartScale = 1f;
+            /// <summary>Paintings side by side for this kind of leaf: 2, or 1 when the species has a single one.</summary>
+            public int Paintings = 2;
+            /// <summary>Bark of its own (foot and top); none = the common brown.</summary>
+            public Color? BarkLow, BarkHigh;
+            /// <summary>Sideways kinks of the trunk, in metres, and the stretch of it the limbs leave from.</summary>
+            public float Crook, LimbFrom = 0.47f, LimbTo = 0.66f;
+            /// <summary>Buttresses at the foot; 0 = by the girth.</summary>
+            public int Toes;
+            /// <summary>Share of the masses in flower (the high ones first), their three tones and their painting.</summary>
+            public float BloomShare;
+            public Color BloomDark, BloomMid, BloomLight;
+            public Vector2 BloomTuft;
+            /// <summary>Blossoms ("petal" fruit) of this colour instead of white.</summary>
+            public Color? Petal;
+            /// <summary>An open crown: far away each mass stays on its own instead of one closed hull.</summary>
+            public bool Blobs;
+            /// <summary>Strands hanging from the rim, as a share of the crown radius, and their painting.</summary>
+            public float Weep;
+            public Vector2 WeepTuft;
+            /// <summary>No leaves at all: a dead tree.</summary>
+            public bool Bare;
+            /// <summary>Fruit that grows on the bark of the trunk.</summary>
+            public int Berries;
         }
 
         /// <summary>The mesh for a nature model name built in code, or null when the name is not one of them.</summary>
         public static Mesh ForModel(string name)
         {
             if (name == "raiz") return Root(name);
+            var modelled = ModelledTree.ForModel(name);
+            if (modelled != null) return modelled;
             var far = name.EndsWith("_perto") ? Level.Close : name.EndsWith("_meio") ? Level.Mid : name.EndsWith("_lod") ? Level.Far
                 : name.EndsWith("_longe") ? Level.Horizon : Level.Near;
             var bare = far == Level.Near ? name : name.Substring(0, name.LastIndexOf('_'));
@@ -111,9 +140,8 @@ namespace Zeldexile.World.Region
                 case "laranjeira_": return Crowned(Orchard(false, variant), far, name);
                 case "pereira_": return Crowned(Orchard(true, variant), far, name);
                 case "cipreste_": return Pine(variant, far, name);
-                case Head: return Crowned(HeadSpec(variant), far, name);
                 case "arbusto_": return Crowned(Bush(variant), far, name);
-                default: return null;
+                default: return Flora(bare.Substring(0, cut), variant, far, name) ?? Coastal(bare.Substring(0, cut), variant, far, name);
             }
         }
 
@@ -237,7 +265,7 @@ namespace Zeldexile.World.Region
         private static bool Buried(Vector3 p, Lobe self, List<Lobe> all)
         {
             foreach (var other in all)
-                if (other != self && RadiusSquared(p, other) < 0.88f) return true;
+                if (other != self && !other.Drape && RadiusSquared(p, other) < 0.88f) return true;
 
             return false;
         }

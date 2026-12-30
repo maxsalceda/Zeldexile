@@ -102,7 +102,7 @@ namespace Zeldexile.Gameplay
 
             // Birds. Each flock from below and behind, close enough to see the wings.
             sky.Set(9.5f, WeatherKind.Clear);
-            var birds = Object.FindAnyObjectByType<ValleyBirds>();
+            var birds = System.Array.Find(Object.FindObjectsByType<ValleyBirds>(), b => b.World == world);
             if (birds == null || birds.Flocks.Count == 0) { Debug.LogError("No birds."); failed = true; }
             else
             {
@@ -152,7 +152,7 @@ namespace Zeldexile.Gameplay
             }
 
             // Butterflies over the flowers, fireflies at the edge of the woods, by the lake and in the meadow.
-            var swarms = Object.FindAnyObjectByType<MeadowSwarms>();
+            var swarms = System.Array.Find(Object.FindObjectsByType<MeadowSwarms>(), s => s.World == world);
             void From(float u, float v, float toU, float toV, float up)
             {
                 var eye = world.WorldAt(u, v, up);

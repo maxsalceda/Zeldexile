@@ -27,9 +27,10 @@ namespace Zeldexile.Characters
         public System.Func<bool> Sprinting;
 
         /// <summary>Seconds into the draw clip when the hand takes the hilt out of the sheath (the sword moves to the hand).</summary>
-        public float DrawGrab { get; private set; }
+        public float DrawGrab => Slung ? PlayerCombat.BackGrab : _hipGrab;
         /// <summary>Seconds into the sheathe clip when the hand lets go of the hilt in the sheath.</summary>
-        public float SheatheRelease { get; private set; }
+        public float SheatheRelease => Slung ? PlayerCombat.BackRelease : _hipRelease;
+        private float _hipGrab, _hipRelease;
 
         private readonly Dictionary<GearPart, List<Renderer>> _parts = new Dictionary<GearPart, List<Renderer>>();
         private Transform _bladeRoot;
@@ -42,11 +43,16 @@ namespace Zeldexile.Characters
         /// <summary>How much further out than over the shirt the clothes on his back hold the strap and the shield now.</summary>
         private float _bulk;
         private float _slack;
-        private SheathSling _sling;
+        /// <summary>The straps, and those of the scabbard whose loops are further down.</summary>
+        private SheathSling _sling, _lowSling;
+        private GameObject _straps, _lowStraps;
         private MeshFilter _weaponMesh, _scabbard;
         internal MeshFilter EquippedMesh => _weaponMesh;
         internal MeshFilter Scabbard => _scabbard;
         internal Transform ShieldFace => _armSocket;
+        /// <summary>The left hand has the bow, or is wanted for it.</summary>
+        internal bool BowOut => _bow != null && (_bow.Called || _bow.Reach > 0f);
+        internal HeroBow Bow => _bow;
         private MeshRenderer _weaponRenderer;
         private WeaponDefinition _equipped, _fittedShield;
         private static readonly int ShieldTier = Shader.PropertyToID("_ShieldTier");
@@ -69,7 +75,7 @@ namespace Zeldexile.Characters
         internal float SwordRoll => _legs.Roll;
         private int _clipSerial = -1;
         private Vector3 _belt, _beltTip;
-        private float _clear, _spread, _spreadHold, _slungL, _slungR;
+        private float _clear, _spread, _spreadHold, _slungL, _slungR, _spreading;
 
         private void Start()
         {
@@ -129,21 +135,15 @@ namespace Zeldexile.Characters
 
             _parts.TryGetValue(GearPart.BowHand, out var bowHand);
             _parts.TryGetValue(GearPart.BowBack, out var bowBack);
-            _parts[GearPart.BowHand] = HeroBow.Fit(Rig, bowHand, true);
-            _parts[GearPart.BowBack] = HeroBow.Fit(Rig, bowBack, false);
-            if (_parts[GearPart.BowHand]?.Count > 0 && _parts[GearPart.BowBack]?.Count > 0)
+            _parts[GearPart.BowHand] = HeroBow.Fit(Rig, bowHand);
+            // Nothing hangs on his back for it: the bow comes to the hand out of light and goes the same way.
+            HeroBow.Discard(bowBack);
+            _parts.Remove(GearPart.BowBack);
+            if (_parts[GearPart.BowHand]?.Count > 0) _bow = _parts[GearPart.BowHand][0].GetComponent<HeroBow>();
+            if (_bow != null)
             {
-                _bow = _parts[GearPart.BowHand][0].GetComponent<HeroBow>();
-                if (_bow != null)
-                {
-                    _bow.BackSocket = _parts[GearPart.BowBack][0].transform;
-                    _bow.Reach = 0f;
-                    if (_rest != null)
-                    {
-                        HeroBow.Stow(_bow.BackSocket, _rest);
-                        _bow.GetComponent<BowTransfer>().Rest = _rest;
-                    }
-                }
+                _bow.Reach = 0f;
+                _bow.Called = false;
             }
 
             // The blade scales by weapon class around the fist, so every sword part shares one pivot.
@@ -161,7 +161,10 @@ namespace Zeldexile.Characters
                 _gripParent = _bladeRoot.parent;
                 _gripOffset = _bladeRoot.localPosition;
                 PlaceSheath();
+                PlaceBack();
             }
+
+            PlaceStaff();
         }
 
         /// <summary>
@@ -192,8 +195,8 @@ namespace Zeldexile.Characters
                 return clip.BoneInModel(skeleton.Hips, rotations, hips).inverse * clip.BoneInModel(hand, rotations, hips);
             }
 
-            DrawGrab = Slowest(draw, 0.25f, 0.6f);
-            var held = HandOnHips(draw, DrawGrab);
+            _hipGrab = Slowest(draw, 0.25f, 0.6f);
+            var held = HandOnHips(draw, _hipGrab);
             var place = held * grip;
             // In the sheath the hilt stays where the hand takes it and the blade hangs along the hip, back and down
             // (the hero still stands at rest here, facing his forward): the held sword turned about its hilt.
@@ -252,6 +255,10 @@ namespace Zeldexile.Characters
                 _scabbard = TravelGear.Piece("Bainha", _sheath, hilt, orientation, true);
                 var sling = TravelGear.Piece("Suspensão", _scabbard.transform, Vector3.zero, Quaternion.identity, true);
                 _sling = new SheathSling(sling, TravelGear.Sling(Rig.Hips, _scabbard.transform, Fuller), hipsBone, _scabbard.transform, Rig.LegL, Rig.KneeL, Aside, Fuller);
+                var low = TravelGear.Piece("Suspensão baixa", _scabbard.transform, Vector3.zero, Quaternion.identity, true);
+                _lowSling = new SheathSling(low, TravelGear.Sling(Rig.Hips, _scabbard.transform, Fuller, true), hipsBone, _scabbard.transform, Rig.LegL, Rig.KneeL, Aside, Fuller);
+                (_straps, _lowStraps) = (sling.gameObject, low.gameObject);
+                _lowStraps.SetActive(false);
                 _weaponMesh = TravelGear.Piece("Arma equipada", _bladeRoot, Vector3.zero,
                     flat != Vector3.zero ? Quaternion.LookRotation(axis, flat) : orientation, true);
                 _weaponRenderer = _weaponMesh.GetComponent<MeshRenderer>();
@@ -268,7 +275,7 @@ namespace Zeldexile.Characters
                 var d = (HandOnHips(sheathe, t).MultiplyPoint3x4(inHand) - target).sqrMagnitude;
                 if (d >= best) continue;
                 best = d;
-                SheatheRelease = t;
+                _hipRelease = t;
             }
         }
 
@@ -342,8 +349,12 @@ namespace Zeldexile.Characters
             var fighting = Combat != null && (Combat.ClipRunning || Animator != null && Animator.ActionPlaying);
             var drawn = (!sailing || fighting) && !freeHands && Combat != null && !aiming &&
                 (sheath ? Combat.SwordInHand : Combat.InCombatStance && !kneeling);
+            var slung = Slung;
 
             var hasWeapon = Character.Weapon != null && Character.Weapon.IsUsable;
+            var staff = ShowStaff(drawn);
+            if (slung) drawn = TakeFromBack((!sailing || fighting) && !freeHands && !aiming);
+            else _out = 0f;
             var hasShield = Character.Shield != null && Character.Shield.IsUsable;
             var hasBow = Character.Bow != null && Character.Bow.IsUsable;
 
@@ -355,6 +366,9 @@ namespace Zeldexile.Characters
                 {
                     _equipped = Character.Weapon.Definition;
                     (_weaponMesh.sharedMesh, _scabbard.sharedMesh) = TravelGear.For(_equipped);
+                    var low = TravelGear.WideGuard(_equipped);
+                    _straps.SetActive(!low && !slung);
+                    _lowStraps.SetActive(low && !slung);
                 }
                 if (_weaponMesh.gameObject.activeSelf != visible) _weaponMesh.gameObject.SetActive(visible);
                 if (_scabbard.gameObject.activeSelf != visible) _scabbard.gameObject.SetActive(visible);
@@ -368,8 +382,8 @@ namespace Zeldexile.Characters
             }
             else
             {
-                Show(GearPart.SwordHand, hasWeapon && drawn);
-                Show(GearPart.SwordBack, hasWeapon && !drawn);
+                Show(GearPart.SwordHand, hasWeapon && drawn && !staff);
+                Show(GearPart.SwordBack, hasWeapon && !drawn && !staff);
             }
 
             if (hasShield && Character.Shield.Definition != _fittedShield)
@@ -402,7 +416,8 @@ namespace Zeldexile.Characters
             if (_kaya != null)
             {
                 _kaya.Match(Character.Head, Character.Body, Character.Legs, Character.Hands, Character.Feet);
-                _kaya.Wear(KayaBody.Strap, hasShield || hasBow);
+                _kaya.WearHair(Character.Hair);
+                _kaya.Wear(KayaBody.Strap, hasShield || slung || staff);
                 // Over a leather coat the strap lies closer or further out than over the shirt; its catch and the shield go with it.
                 if (_harness != null && _bulk != _kaya.BackBulk && _backSocket != null)
                 {
@@ -418,11 +433,17 @@ namespace Zeldexile.Characters
             }
             Show(GearPart.ShieldHand, hasShield && _reach >= 1f);
             Show(GearPart.ShieldBack, hasShield && _reach < 1f);
+            // The bow takes shape in the left hand as it rises, once that hand has put its own blade away. It goes the same way,
+            // at once when the hand has something else to do.
             if (_bow != null)
-                _bow.Reach = hasBow ? Mathf.MoveTowards(_bow.Reach, aiming ? 1f : 0f, Time.deltaTime / 0.23f) : 0f;
-            var drawingBow = _bow != null ? _bow.Reach > 0f : aiming;
-            Show(GearPart.BowHand, hasBow && drawingBow);
-            Show(GearPart.BowBack, hasBow && !drawingBow);
+            {
+                _bow.Called = aiming && hasBow;
+                var busy = Rig.Direct != null && Rig.Direct.TwinArm > 0.1f;
+                var wanted = freeHands || sailing || drawn || guarding || !hasBow;
+                if (_bow.Called) _bow.Reach = busy ? _bow.Reach : Mathf.MoveTowards(_bow.Reach, 1f, Time.deltaTime / HeroBow.Comes);
+                else _bow.Reach = Mathf.MoveTowards(_bow.Reach, 0f, Time.deltaTime / (wanted ? HeroBow.Flees : HeroBow.Goes));
+            }
+            Show(GearPart.BowHand, _bow != null ? _bow.Reach > 0f : hasBow && aiming);
 
             if (custom) _bladeRoot.localScale = Vector3.one;
             else if (_bladeRoot != null && hasWeapon)
@@ -456,65 +477,130 @@ namespace Zeldexile.Characters
             PlayClips();
             // After it: a draw that begins now finds the arms already lent, with no step toward the standing pose first.
             LendArms();
+            LoosenArms(guarding || aiming || kneeling);
         }
 
         /// <summary>
         /// The bone-for-bone clips: combat's full-body clip (draw, sheathe, a basic combo swing) from the moment it
-        /// started, else the sprint loop while the run button sprints on the ground, else back to the procedural body.
+        /// started, else the gait of his pace on the ground, else back to the procedural body.
         /// </summary>
         private void PlayClips()
         {
             var direct = Rig != null ? Rig.Direct : null;
             if (direct == null || Combat == null) return;
             direct.Grounded = Combat.Motor == null || Combat.Motor.IsGrounded && !Combat.Motor.Dodging;
-            if (Combat.ClipRunning)
+            if (Combat.ClipRunning && !Combat.ArmsOnly)
             {
                 if (_clipSerial == Combat.ClipSerial) return;
+                // The other hand puts its blade away first: until then he stands in his guard.
+                if (Time.time < Combat.ClipStart)
+                {
+                    if (direct.Playing) direct.Stop(0.2f);
+                    return;
+                }
+
                 _clipSerial = Combat.ClipSerial;
                 DirectClip clip = null;
                 switch (Combat.CurrentClip)
                 {
                     case PlayerCombat.ClipAction.Draw: clip = Rig.DrawSword; break;
                     case PlayerCombat.ClipAction.Sheathe: clip = Rig.SheatheSword; break;
-                    case PlayerCombat.ClipAction.Attack1: clip = Rig.BasicAttack1; break;
-                    case PlayerCombat.ClipAction.Attack2: clip = Rig.BasicAttack2; break;
-                    case PlayerCombat.ClipAction.Heavy: clip = Rig.HeavyAttack; break;
+                    default: clip = Combat.Blow; break;
                 }
 
-                var striking = clip == Rig.BasicAttack1 || clip == Rig.BasicAttack2;
                 var elapsed = Time.time - Combat.ClipStart;
                 // The layer adds this frame's time before posing. The motor has walked the blow's travel up to now.
-                if (clip == Rig.HeavyAttack) direct.Play(clip, false, 0.2f, elapsed - Time.deltaTime);
+                if (clip != null && clip.Steps) direct.Play(clip, false, Combat.CurrentClip == PlayerCombat.ClipAction.Heavy ? 0.2f : 0.17f, elapsed - Time.deltaTime);
                 // Nobody asked for the sheathe that follows some quiet seconds: he turns into it instead of snapping.
-                else direct.Play(clip, false, striking ? 0.17f : clip == Rig.SheatheSword ? 0.34f : 0.12f, elapsed);
+                else direct.Play(clip, false, clip == Rig.SheatheSword ? 0.34f : 0.12f, elapsed);
                 return;
             }
 
             _clipSerial = -1;
+            if (Steps != null && Steps.Now != null)
+            {
+                if (_stepSerial != Steps.Serial) direct.PlayStep(Steps.Now, Steps.Fade);
+                _stepSerial = Steps.Serial;
+                direct.Sync(Steps.Time);
+                return;
+            }
+
             var source = Animator != null ? Animator.Source : null;
             var measured = source is Player.PlayerMotor motor ? motor.LocomotionVelocity : source?.Velocity ?? Vector3.zero;
             var speed = new Vector3(measured.x, 0f, measured.z).magnitude;
-            var pivoting = source is PlayerMotor mover && Mathf.Abs(mover.TurnRequest) > 38f;
+            var pivoting = source is PlayerMotor mover && Mathf.Abs(mover.TurnRequest) > 38f && !(Steps != null && Steps.Walking);
             // Without a clip of its own, a bare-handed blow would be drawn under the run.
             var bare = Animator != null && Animator.ActionPlaying && Animator.CurrentAction is ActionKind.Punch or ActionKind.Kick;
-            var sprint = !pivoting && !bare && Rig.Sprint != null && Sprinting != null && Sprinting() && source != null
-                         && source.Locomotion == Locomotion.Grounded && speed > 3f
-                         && !Animator.Guarding && !Animator.Aiming && (!Animator.Tracking ||
-                             Vector3.Dot(transform.forward, source.Velocity) > 0.9f * speed);
-            if (sprint)
+            var gait = pivoting || bare ? null : GaitFor(source, speed, direct);
+            if (gait != null)
             {
-                direct.GroundRig = Rig;
-                if (direct.Current != Rig.Sprint || !direct.Playing) direct.Play(Rig.Sprint, true, 0.2f, Animator.SprintStart * Rig.Sprint.Duration);
-                direct.SetLoopRate(Mathf.Clamp(speed / 4.90f, 0.86f, 1.49f) / Rig.StrideScale);
+                if (direct.Current != gait.Clip || !direct.Playing) direct.Go(gait, speed > 1f && gait != direct.Run ? 0.3f : 0.2f, direct.Moving != null ? direct.StepPhase : Animator.SinceLanding);
+                direct.SetPace(speed);
+            }
+            else if (Stands(source, speed, direct))
+            {
+                if (direct.OnStep && Steps != null && Steps.RestAt >= 0f) direct.Rest(Steps.RestAt, 0.2f);
+                else direct.Settle(0.62f);
             }
             else if (direct.Playing)
             {
-                bool takeoff = direct.Current == Rig.Sprint && source != null && source.Locomotion != Locomotion.Grounded;
+                direct.SetPace(speed);
+                bool takeoff = direct.Moving != null && source != null && source.Locomotion != Locomotion.Grounded;
                 var evade = Combat.Motor != null && Combat.Motor.Dodging;
-                var settling = direct.Current == Rig.HeavyAttack && speed < 0.3f && source.Locomotion == Locomotion.Grounded;
-                direct.Stop(takeoff ? 0.085f : pivoting ? 0.115f : evade ? 0.145f : settling ? 0.36f : 0.2f);
-                if (takeoff) direct.GroundRig = null;
+                var settling = direct.Current != null && direct.Current.Steps && speed < 0.3f && source.Locomotion == Locomotion.Grounded;
+                // A blow lands an eighth of a second after the button: the stance lets go before it, or the hit came ahead of the hand.
+                direct.Stop(takeoff ? 0.085f : bare ? 0.05f : pivoting ? 0.115f : evade ? 0.145f : settling ? 0.36f : 0.2f);
             }
+        }
+
+        /// <summary>
+        /// The hero's own stance, for one who has it: at rest, with free hands and nobody to face. Whoever talks, fights, aims,
+        /// crouches or holds something keeps the shared one, which looks where the hero looks.
+        /// </summary>
+        private bool Stands(IAnimationSource source, float speed, DirectLayer direct)
+        {
+            // The figure of the inventory does nothing else, and has every weapon put away.
+            if (Animator != null && Animator.Posed) return direct.Stand != null;
+            if (direct.Stand == null || Animator == null || source is not PlayerMotor motor || source.Locomotion != Locomotion.Grounded || !motor.IsGrounded || motor.Dodging) return false;
+            if (!HandsFree(motor)) return false;
+            if (speed > 0.12f || motor.RequestedGroundSpeed > 0.05f) return false;
+            // Once in it, only what is above takes the hero out of it. Until then the stop has to be over.
+            return direct.Playing && (direct.AtRest || direct.OnStep) || direct.Weight <= 0f && Animator.AtEase;
+        }
+
+        /// <summary>Nothing in the hands, nobody to face and nothing under way: the hero is free to move their own way.</summary>
+        private bool HandsFree(PlayerMotor motor) =>
+            !(Animator.Armed || Animator.ShieldInHand || Animator.Guarding || Animator.Aiming || Animator.Tracking || Animator.Kneeling || Animator.Crouching ||
+                Animator.Gathering.Active || Animator.ActionPlaying || Animator.PreviewClip != null || Animator.Impacts.Flinching || motor.RestAt != null || _reach > 0f || BowOut);
+
+        /// <summary>The hero's own steps (<see cref="HeroBearing.Steps"/>), or null.</summary>
+        internal OwnSteps Steps;
+        private int _stepSerial = -1;
+        internal bool FreeToStep => Animator != null && Combat != null && !Combat.ClipRunning && Animator.Source is PlayerMotor motor && motor.IsGrounded && !motor.Dodging &&
+            Rig.Direct.LowStance <= 0f && HandsFree(motor);
+
+        /// <summary>
+        /// The recorded gait for this pace: the run while the run button is held, the jog of the trot and, for a hero who has
+        /// one, a walk of their own with free hands. The speed crosses the lower bands on the way up and in a fast stop, so what
+        /// is asked for counts as much as what is measured.
+        /// </summary>
+        private Gait GaitFor(IAnimationSource source, float speed, DirectLayer direct)
+        {
+            if (Animator == null || source == null || source.Locomotion != Locomotion.Grounded || Animator.Guarding || Animator.Aiming) return null;
+            var on = direct.Playing ? direct.Moving : null;
+            if (direct.Run != null && Sprinting != null && Sprinting() && speed > 3f)
+                return !Animator.Tracking || Vector3.Dot(transform.forward, source.Velocity) > 0.9f * speed ? direct.Run : null;
+
+            if (Animator.Tracking || Animator.ActionPlaying || Animator.Kneeling || Animator.Crouching || Animator.PreviewClip != null ||
+                direct.LowStance > 0f || Animator.Gathering.Active || Animator.Impacts.Flinching ||
+                Combat.Motor != null && Combat.Motor.Dodging) return null;
+            var asked = source is PlayerMotor motor ? motor.RequestedGroundSpeed : speed;
+            if (direct.Jog != null && asked > (on == direct.Jog ? 1.8f : 2f) && speed > (on == direct.Jog ? 1.65f : 1.9f)) return direct.Jog;
+            // Slowing from the run or the trot to the walk, the legs jog until the body goes slowly enough to walk.
+            if (direct.Jog != null && (on == direct.Jog || on == direct.Run) && asked > 0.05f && speed > 1.95f) return direct.Jog;
+            if (direct.Walk == null || Animator.Armed || Animator.ShieldInHand) return null;
+            var top = on == direct.Walk ? 2.05f : 1.9f;
+            return asked > 0.05f && asked <= top && speed > (on == direct.Walk ? 0.12f : 0.2f) && speed < top ? direct.Walk : null;
         }
 
         // Each copy was baked in a different orientation. Construct matching frames
@@ -537,7 +623,11 @@ namespace Zeldexile.Characters
             return socket;
         }
 
-        private void OnDestroy() => _sling?.Drop();
+        private void OnDestroy()
+        {
+            _sling?.Drop();
+            _lowSling?.Drop();
+        }
 
         private void LateUpdate()
         {
@@ -551,24 +641,34 @@ namespace Zeldexile.Characters
                 if (_driver != null) _driver.Apply(wrist);
             }
 
-            FollowSheath();
-            HangSheath();
-            _sling?.Follow(Rig.LegL, Rig.KneeL, Aside, Fuller);
+            HangOnBack();
+            if (!_onBack)
+            {
+                FollowSheath();
+                HangSheath();
+                (TravelGear.WideGuard(_equipped) ? _lowSling : _sling)?.Follow(Rig.LegL, Rig.KneeL, Aside, Fuller + Skirted);
+            }
+
+            if (!_onBack && Pleats != null && _scabbard != null && Combat != null && Combat.UsesSheath && _scabbard.gameObject.activeInHierarchy) Pleats.Press(_scabbard.transform, Aside);
             HoldArms();
-            if (Rig.HoldR.HasValue && _sheath != null && Combat != null)
+            KeepArmsAhead();
+            if (Rig.HoldR.HasValue && _sheath != null && Combat != null && !_onBack)
             {
                 ReachHilt();
                 AimHand();
-                ClearHilt();
             }
+
+            if (Rig.HoldR.HasValue && _sheath != null && Combat != null) ClearHilt();
             if (_rest != null) ClearRim();
             ClearThighs();
+            ClearBody();
             CarryShield();
             ClearBoard();
 
-            // Flat on the back, or a finger further out over a slung bow.
-            var bowUnder = _bow != null && Character.Bow != null && Character.Bow.IsUsable;
-            _slack = Mathf.MoveTowards(_slack, _rest == null ? 0f : (bowUnder ? 0.004f : -0.005f) + _bulk, Time.deltaTime * 0.05f);
+            CarryStaff();
+
+            // Flat on the back.
+            _slack = Mathf.MoveTowards(_slack, _rest == null ? 0f : -0.005f + _bulk, Time.deltaTime * 0.05f);
             if (_shield != null && _reach < 1f)
             {
                 // Both attachment points follow the current frame. On interruption the
@@ -594,6 +694,12 @@ namespace Zeldexile.Characters
             // Keep the blade pivot at the grip through both parent changes. Its
             // direction eases out of the sheath, and into it before the hand releases.
             if (_sheath == null || Combat == null || !Combat.UsesSheath) return;
+            if (_onBack)
+            {
+                CarryFromBack();
+                return;
+            }
+
             var hand = _bladeRoot.parent == _gripParent;
             var time = Time.time - Combat.ClipStart;
             var amount = hand ? 1f : 0f;
@@ -610,7 +716,7 @@ namespace Zeldexile.Characters
             // the hand turns the blade.
             if (_weaponRenderer != null && _equipped != null)
             {
-                var length = !Closed ? 2f : line > 0f ? outside : amount < 1f ? Mathf.Lerp(Mouth, 1.03f, amount) : 2f;
+                var length = !Closed ? 2f : line > 0f ? outside : amount < 1f ? Mathf.Lerp(TravelGear.Mouth(_equipped), 1.03f, amount) : 2f;
                 if (!Mathf.Approximately(length, _visibleLength))
                 {
                     _drawMask.SetFloat(Revealed, length);
@@ -648,6 +754,41 @@ namespace Zeldexile.Characters
             direct.LowArmR = Mathf.MoveTowards(direct.LowArmR, right, step);
         }
 
+        private Vector3 _pass, _passing;
+        private SecondBlade _second;
+        private float _homeward;
+
+        /// <summary>Over fuller thighs the sheath hangs nearer the arm that swings in a run: the arm opens as it goes by the hilt.</summary>
+        private bool PassHilt(float low)
+        {
+            if (Rig.Body.Fleshed <= 0f) return false;
+            Transform arm = Rig.ArmL, elbow = Rig.ElbowL, wrist = Rig.WristL;
+            var wanted = Vector3.zero;
+            if (_scabbard != null && !_onBack && Combat != null && Combat.UsesSheath && _scabbard.gameObject.activeInHierarchy && Combat.CurrentClip == PlayerCombat.ClipAction.None &&
+                Rig.HoldL.HasValue && Rig.Direct.TwinArm <= 0f && _reach <= 0f && low <= 0f)
+            {
+                var hilt = _scabbard.transform;
+                Vector3 from = hilt.position - hilt.forward * 0.1f, run = hilt.forward * 0.22f;
+                var need = 0f;
+                void Off(Vector3 p, float round)
+                {
+                    var near = from + run * Mathf.Clamp01(Vector3.Dot(p - from, run) / run.sqrMagnitude);
+                    need = Mathf.Max(need, round - Vector3.Distance(p, near));
+                }
+
+                var palm = wrist.TransformPoint(Rig.HoldL.Value.position);
+                Off(palm, 0.075f);
+                Off(wrist.position, 0.07f);
+                Off((wrist.position + elbow.position) * 0.5f, 0.07f);
+                wanted = Rig.transform.InverseTransformDirection(Aside) * Mathf.Min(need * 1.3f, 0.05f);
+            }
+
+            _pass = Vector3.SmoothDamp(_pass, wanted, ref _passing, wanted.sqrMagnitude > _pass.sqrMagnitude ? 0.012f : 0.09f, float.PositiveInfinity, Time.deltaTime);
+            if (_pass.sqrMagnitude < 1e-7f) return false;
+            LimbReach.Solve(arm, elbow, wrist, wrist.position + Rig.transform.TransformVector(_pass), elbow.position - (arm.position + wrist.position) * 0.5f, 1f);
+            return true;
+        }
+
         /// <summary>Crouched, both hands go round the thighs in the blows that were recorded on his feet.</summary>
         private void ClearThighs()
         {
@@ -657,7 +798,16 @@ namespace Zeldexile.Characters
             // A hand that kneels, picks something or holds the bow is where it has to be.
             if (low > 0f && (Animator.KneeLoad > 0f || Animator.Gathering.Active || Animator.Aiming || _bow != null && _bow.Reach > 0f ||
                 Animator.ActionPlaying && Animator.CurrentAction == ActionKind.Pickup)) low = _thighs = 0f;
-            var moved = _handL.Apply(Rig, true, low, Time.deltaTime);
+            // On her feet too, the hand that has just put the second blade away comes back over a fuller thigh.
+            if (Rig.Body.Fleshed > 0f && Rig.Direct != null)
+            {
+                if (_second == null) TryGetComponent(out _second);
+                var away = _second != null && !_second.InFist && Rig.Direct.TwinArm > 0f;
+                _homeward = Mathf.MoveTowards(_homeward, away ? 1f : 0f, Time.deltaTime / (away ? 0.1f : 0.35f));
+            }
+
+            var moved = _handL.Apply(Rig, true, Mathf.Max(low, _homeward), Time.deltaTime);
+            moved |= PassHilt(low);
             if (!_handR.Apply(Rig, false, low, Time.deltaTime) && !moved) return;
             if (_driver == null) _driver = Rig.GetComponent<SkinnedRigDriver>();
             if (_driver == null) return;
@@ -674,7 +824,7 @@ namespace Zeldexile.Characters
         {
             // On its way out of the sheath and back into it the blade belongs beside the hip.
             held = held && _weaponMesh != null && _weaponMesh.gameObject.activeInHierarchy && _weaponMesh.sharedMesh != null
-                && Combat.CurrentClip != PlayerCombat.ClipAction.Draw && Combat.CurrentClip != PlayerCombat.ClipAction.Sheathe;
+                && Combat.CurrentClip != PlayerCombat.ClipAction.Draw && (Combat.CurrentClip != PlayerCombat.ClipAction.Sheathe || Time.time < Combat.ClipStart);
             Vector3 hilt = default, tip = default;
             if (held)
             {
@@ -710,6 +860,33 @@ namespace Zeldexile.Characters
         }
 
         /// <summary>
+        /// Walking her own way with a shield on the back, the hero swings the arms less far behind. Without this the elbows
+        /// would go round the rim, and the arms open like wings at every step.
+        /// </summary>
+        private void KeepArmsAhead()
+        {
+            var direct = Rig.Direct;
+            if (direct == null || direct.Walk == null || direct.Moving != direct.Walk) return;
+            if (_driver == null) _driver = Rig.GetComponent<SkinnedRigDriver>();
+            if (_driver == null) return;
+            Keep(Rig.ArmL, Rig.ElbowL, Rig.WristL, _slungL * direct.Weight);
+            Keep(Rig.ArmR, Rig.ElbowR, Rig.WristR, _slungR * direct.Weight);
+
+            void Keep(Transform arm, Transform elbow, Transform wrist, float weight)
+            {
+                const float least = 0.02f, soft = 0.05f;
+                if (weight <= 0f || arm == null || elbow == null || wrist == null) return;
+                var line = (elbow.position - arm.position).normalized;
+                var ahead = Vector3.Dot(line, Rig.transform.forward);
+                var kept = least + soft * Mathf.Log(1f + Mathf.Exp((ahead - least) / soft));
+                arm.rotation = Quaternion.AngleAxis((Mathf.Asin(Mathf.Clamp(ahead, -1f, 1f)) - Mathf.Asin(Mathf.Clamp(kept, -1f, 1f))) * Mathf.Rad2Deg * weight, Rig.transform.right) * arm.rotation;
+                _driver.Apply(arm);
+                _driver.Apply(elbow);
+                _driver.Apply(wrist);
+            }
+        }
+
+        /// <summary>
         /// A sword on the hip holds the left arm a little out, as it does on anyone who wears one. The angle is whatever
         /// the hand needs to pass the hilt and the scabbard; it opens at once and closes slowly, so a walk or a run keeps
         /// one steady opening instead of a flutter at each swing.
@@ -717,27 +894,40 @@ namespace Zeldexile.Characters
         private void ClearHilt()
         {
             var motor = Combat.Motor;
-            var worn = _scabbard != null && _scabbard.gameObject.activeSelf && (_bladeRoot.parent == _sheath || _line > 0f) && _reach <= 0f &&
+            var worn = _scabbard != null && _scabbard.gameObject.activeSelf && (_onBack ? _out <= 0f && _scabbard.sharedMesh != null : _bladeRoot.parent == _sheath || _line > 0f) && _reach <= 0f &&
                 (_bow == null || _bow.Reach <= 0f) && (motor == null || motor.Current == PlayerMotor.State.Grounded);
             _clear = Mathf.MoveTowards(_clear, worn ? 1f : 0f, Time.deltaTime * 5f);
             Transform arm = Rig.ArmL, elbow = Rig.ElbowL, wrist = Rig.WristL;
             if (_clear <= 0f || arm == null || elbow == null || wrist == null)
             {
-                _spread = _spreadHold = 0f;
+                _spread = _spreadHold = _spreading = 0f;
                 return;
             }
 
             var body = Rig.transform;
             Vector3 top = _sheath.TransformPoint(_belt), tip = _sheath.TransformPoint(_beltTip);
+            if (_onBack)
+            {
+                // The point of a long sword comes down behind the left hip, where that hand swings back.
+                var bounds = _scabbard.sharedMesh.bounds;
+                (top, tip) = (_scabbard.transform.TransformPoint(Vector3.forward * bounds.min.z), _scabbard.transform.TransformPoint(Vector3.forward * bounds.max.z));
+            }
+
             var hold = Rig.HoldL.HasValue ? wrist.TransformPoint(Rig.HoldL.Value.position) : wrist.position;
+            // As a gait takes the body the arm falls into its swing at once, a palm in a frame: there it has to begin sooner.
+            var taken = Rig.Direct != null && Rig.Direct.Moving != null && Rig.Direct.Weight < 1f;
             // The guard sticks out behind the hilt, and the hilt comes out to the hand that draws it.
             var guard = 0.03f * _swing;
             var need = Mathf.Max(Opening(hold, 0.088f * Rig.Body.Hand + guard), Opening(hold + (hold - wrist.position) * 0.75f, 0.080f * Rig.Body.Hand + guard));
             need = Mathf.Max(need, Mathf.Max(Opening(wrist.position, 0.072f * Rig.Body.Arm), Opening(Vector3.Lerp(wrist.position, elbow.position, 0.4f), 0.070f * Rig.Body.Arm)));
-            need = Mathf.Min(need, 17f + 9f * _swing);
+            // No two swings of a loose arm pass at the same place: a wide one may ask for more than the recorded one did.
+            var loose = Rig.Direct != null && Rig.Direct.Limbs != null ? Rig.Direct.Limbs.Loosened : 0f;
+            need = Mathf.Min(need, 17f + 9f * _swing + 6f * loose);
             var dt = Time.deltaTime;
-            _spreadHold = need >= _spreadHold ? need : Mathf.Lerp(_spreadHold, need, 1f - Mathf.Exp(-1.1f * dt));
-            _spread = Mathf.Lerp(_spread, _spreadHold, 1f - Mathf.Exp(-24f * dt));
+            // A swing keeps its opening; who poses has none to keep, and must not bring the last one into the next picture.
+            var closes = Animator != null && Animator.Posed ? 12f : 0.6f;
+            _spreadHold = need >= _spreadHold ? need : Mathf.Lerp(_spreadHold, need, 1f - Mathf.Exp(-closes * dt));
+            _spread = Mathf.SmoothDamp(_spread, _spreadHold, ref _spreading, 0.028f, float.PositiveInfinity, dt);
             if (_spread * _clear < 0.05f) return;
             arm.rotation = Quaternion.AngleAxis(-_spread * _clear, body.forward) * arm.rotation;
             if (_driver == null) _driver = Rig.GetComponent<SkinnedRigDriver>();
@@ -753,13 +943,23 @@ namespace Zeldexile.Characters
                 var near = top + run * Mathf.Clamp01(Vector3.Dot(point - top, run) / run.sqrMagnitude);
                 var off = point - near;
                 var side = Vector3.Dot(off, -body.right);
-                var rest = off.sqrMagnitude - side * side;
-                if (rest >= away * away) return 0f;
-                var missing = Mathf.Sqrt(away * away - rest) - side;
+                var rest = Mathf.Max(0f, off.sqrMagnitude - side * side);
+                // From inside the line of the sword the way out is long: it begins a little before the hand is level with it.
+                var early = taken ? 0.12f : 0.05f;
+                var level = Mathf.SmoothStep(0f, 1f, (away + early - Mathf.Sqrt(rest)) / early);
+                if (level <= 0f) return 0f;
+                var missing = (Mathf.Sqrt(Mathf.Max(0f, away * away - rest)) - side) * level;
                 var drop = Mathf.Max(0.2f, Vector3.Dot(arm.position - point, body.up));
                 return Mathf.Max(0f, Mathf.Atan2(missing, drop) * Mathf.Rad2Deg);
             }
         }
+
+        /// <summary>How long before the rim an arm begins to give way (m): the elbow of a run covers 3 cm a frame.</summary>
+        private const float Early = 0.1f;
+        /// <summary>Who poses for a picture swings nothing: any nearer and her hand goes into the skirt, any farther and the arms open.</summary>
+        private const float PosedEarly = 0.05f;
+        private Vector3 _pastL, _pastR;
+        private float _trails = 22f;
 
         /// <summary>The elbows swing past the outside of the slung shield, not through its rim.</summary>
         private void ClearRim()
@@ -767,7 +967,7 @@ namespace Zeldexile.Characters
             var motor = Combat != null ? Combat.Motor : null;
             var worn = Character.Shield != null && Character.Shield.IsUsable &&
                 (motor == null || motor.Current == PlayerMotor.State.Grounded || motor.Current == PlayerMotor.State.Airborne);
-            // The left hand carries the bow all the way to the back; the right one is free as soon as it leaves the string.
+            // The left hand keeps the bow until it is gone; the right one is free as soon as it leaves the string.
             var dt = Time.deltaTime;
             _slungL = Mathf.MoveTowards(_slungL, worn && (_bow == null || _bow.Reach <= 0f) ? 1f : 0f, dt * 5f);
             var pulling = _bow != null && Animator != null && Animator.Aiming;
@@ -777,24 +977,34 @@ namespace Zeldexile.Characters
             if (_driver == null) _driver = Rig.GetComponent<SkinnedRigDriver>();
             var centre = _backSocket.position + _backSocket.forward * _slack;
             var frame = Quaternion.Inverse(_backSocket.rotation);
-            Pass(Rig.ArmL, Rig.ElbowL, Rig.WristL, -Rig.transform.right, _slungL * stowed);
-            Pass(Rig.ArmR, Rig.ElbowR, Rig.WristR, Rig.transform.right, _slungR * stowed);
+            var direct = Rig.Direct;
+            _trails = Mathf.MoveTowards(_trails, direct != null && direct.Weight > 0f && direct.Moving == null ? 0f : 22f, dt * 260f);
+            var early = Animator != null && Animator.Posed ? PosedEarly : direct != null && direct.Walk != null && direct.Moving == direct.Walk ? Mathf.Lerp(Early, 0.02f, direct.Weight) : Early;
+            Pass(Rig.ArmL, Rig.ElbowL, Rig.WristL, -Rig.transform.right, _slungL * stowed, ref _pastL);
+            Pass(Rig.ArmR, Rig.ElbowR, Rig.WristR, Rig.transform.right, _slungR * stowed, ref _pastR);
 
-            void Pass(Transform arm, Transform elbow, Transform wrist, Vector3 side, float weight)
+            void Pass(Transform arm, Transform elbow, Transform wrist, Vector3 side, float weight, ref Vector3 past)
             {
-                if (weight <= 0f || arm == null || elbow == null || wrist == null) return;
+                if (weight <= 0f || arm == null || elbow == null || wrist == null) { past = Vector3.zero; return; }
                 var root = arm.position;
                 var turn = Mathf.Max(Turn(elbow.position, 0.056f * Rig.Body.Arm), Mathf.Max(Turn(Vector3.Lerp(root, elbow.position, 0.72f), 0.062f * Rig.Body.Arm),
                     Turn(Vector3.Lerp(elbow.position, wrist.position, 0.35f), 0.049f * Rig.Body.Arm)));
-                turn = Mathf.Min(turn, 22f) * weight;
-                if (turn < 0.05f) return;
+                turn = Mathf.Min(turn, 22f);
+                if (turn < 0.05f && past.sqrMagnitude < 0.0025f) { past = Vector3.zero; return; }
                 var line = (elbow.position - root).normalized;
                 var aside = Quaternion.AngleAxis(turn, Vector3.Cross(line, side)) * line;
                 // It gives way outward and a little up, not only forward: the swing of a run keeps most of its length on both sides.
                 float along = Vector3.Dot(line, Rig.transform.forward), beside = Vector3.Dot(aside, side), hangs = -Vector3.Dot(line, Rig.transform.up);
                 var kept = Rig.transform.forward * along + side * beside - Rig.transform.up * Mathf.Sqrt(Mathf.Max(0.01f, 1f - along * along - beside * beside));
                 aside = Vector3.Slerp(aside, kept.normalized, 0.4f * Mathf.SmoothStep(0f, 1f, (hangs - 0.1f) / 0.25f));
-                arm.rotation = Quaternion.FromToRotation(line, aside) * arm.rotation;
+                // The way round has a weight of its own, as a turn in the body's space: quick to give way and slow to come back, never
+                // from one frame to the next. It starts early enough (Early) not to be late at the rim.
+                Quaternion.FromToRotation(line, aside).ToAngleAxis(out var angle, out var axis);
+                var wanted = angle < 0.01f ? Vector3.zero : Rig.transform.InverseTransformDirection(axis) * angle;
+                past = Vector3.Lerp(past, wanted, 1f - Mathf.Exp(-(wanted.sqrMagnitude > past.sqrMagnitude ? 42f : 17f) * dt));
+                // A clip that takes the arms gets them where it needs them.
+                past = wanted + Vector3.ClampMagnitude(past - wanted, _trails);
+                arm.rotation = Quaternion.AngleAxis(past.magnitude * weight, Rig.transform.TransformDirection(past.normalized)) * arm.rotation;
                 if (_driver == null) return;
                 _driver.Apply(arm);
                 _driver.Apply(elbow);
@@ -805,17 +1015,19 @@ namespace Zeldexile.Characters
                 {
                     const float back = -0.0145f;
                     var at = frame * (point - centre);
-                    // It starts to give way a palm before it gets level with the shield, so the swing stays one curve.
-                    var near = Mathf.SmoothStep(0f, 1f, (at.z - back + radius + 0.05f) / 0.05f);
+                    // It starts to give way a palm before it gets level with the shield, so the swing stays one curve; two fingers
+                    // are enough for the short, slow swing of her own walk.
+                    var near = Mathf.SmoothStep(0f, 1f, (at.z - back + radius + early) / early);
                     if (near <= 0f) return 0f;
                     var gap = Mathf.Max(0f, back - at.z);
-                    var rim = HeroShield.Rim * 0.001f + Mathf.Sqrt(Mathf.Max(0f, radius * radius - gap * gap));
+                    var rim = HeroShield.Rim * 0.001f + radius * Mathf.SmoothStep(0f, 1f, 1f - gap / (1.6f * radius));
                     Vector2 off = at, way = frame * side;
                     way = way.normalized;
                     var along = Vector2.Dot(off, way);
                     var rest = rim * rim - off.sqrMagnitude + along * along;
-                    if (rest <= 0f) return 0f;
-                    var missing = (Mathf.Sqrt(rest) - along) * near;
+                    near *= Mathf.SmoothStep(0f, 1f, 1f + (rim - Mathf.Sqrt(Mathf.Max(0f, rim * rim - rest))) / 0.05f);
+                    if (near <= 0f) return 0f;
+                    var missing = (Mathf.Sqrt(Mathf.Max(0f, rest)) - along) * near;
                     return missing > 0f ? Mathf.Asin(Mathf.Min(0.5f, missing / Mathf.Max(0.12f, Vector3.Distance(point, root)))) * Mathf.Rad2Deg : 0f;
                 }
             }

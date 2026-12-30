@@ -97,10 +97,8 @@ def sair(f, o, d, r0=0., r1=.5, n=160):
     t = np.linspace(r1, r0, n); s = f(o + np.outer(t, d))
     if not (s < 0).any(): return 0.
     i = int(np.argmax(s < 0)); a, b = t[i], t[max(i - 1, 0)]
-    for _ in range(14):
-        m = (a + b) / 2
-        if f((o + d * m)[None])[0] < 0: a = m
-        else: b = m
+    for _ in range(3):  # três cortes em 24 partes: o mesmo ponto da bisseção, em três contas
+        t = np.linspace(a, b, 25); q = f(o + np.outer(t, d)) < 0; i = int(np.nonzero(q)[0][-1]) if q.any() else 0; a, b = t[i], t[min(i + 1, 24)]
     return (a + b) / 2
 
 
@@ -321,13 +319,13 @@ def cintura(P):
 
 
 def faixas(P):
-    def volta(a, b, t, f, tilt, w, half, seed):
+    def volta(a, b, t, f, tilt, w, half, seed, r1=.10):
         d = unit(b - a); c = a + (b - a) * t; x = perp(np.array([a, b])); y = np.cross(d, x); n = 18; rows = []
         for q, rr in ((-1, .0004), (-.8, .0042), (.8, .0046), (1, .0006)):
             ring = []
             for i in range(n):
                 an = i / n * 2 * np.pi; e = x * math.cos(an) + y * math.sin(an); o = c + d * (q * half + tilt * math.sin(an + seed))
-                ring.append(o + e * (sair(f, o, e, .0, .10) + rr))
+                ring.append(o + e * (sair(f, o, e, .0, r1) + rr))
             rows.append(ring)
         v, fc = loft(np.array(rows), False); fc = virar(v, fc, n + 2, v[fc[n + 2][0]] - c)
         P.append(Peca(v, fc, 'linho', w, np.repeat([0, .1, .9, 1.], n), np.tile(np.arange(n) / n * 2 - 1, 4), seed))
@@ -337,7 +335,7 @@ def faixas(P):
     P.append(lamina([q, q + V(.012, .014, -.018), q + V(.014, .020, -.046), q + V(.026, .022, -.072)], V(.6, -.3, .5),
                     [.009, .010, .010, .008], .0018, 'linho', {'antebraco_E': 1.}, 4.))
     base = len(P)
-    for i, t in enumerate(np.linspace(.34, .86, 6)): volta(G.KNEE, G.ANKLE, t, pr, .008 * (-1) ** i, {'canela_E': 1.}, .0125, i * 1.7)
+    for i, t in enumerate(np.linspace(.34, .86, 6)): volta(G.KNEE, G.ANKLE, t, pr, .008 * (-1) ** i, {'canela_E': 1.}, .0125, i * 1.7, .046 if t < .7 else .040)
     P.extend([p.espelho() for p in P[base:]])
 
 

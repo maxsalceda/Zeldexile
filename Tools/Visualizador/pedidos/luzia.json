@@ -1,0 +1,107 @@
+{
+ "pontos": [
+  {
+   "id": "l0",
+   "peca": "Brincos",
+   "p": [
+    0.082,
+    -0.004,
+    1.544
+   ],
+   "n": [
+    0.9,
+    -0.4,
+    0.0
+   ],
+   "versao": "30/12/2026, 12:32",
+   "t": "Deixar mais redondas as formas dor brincos",
+   "estado": "feito",
+   "quando": "30/12/2026, 12:58",
+   "resposta": "Argola, conta e semente refeitas lisas e cheias; o disco chato virou uma semente arredondada.",
+   "respondido": "30/12/2026, 12:58"
+  },
+  {
+   "id": "l1",
+   "peca": "Cabelo",
+   "p": [
+    0.062,
+    0.106,
+    1.687
+   ],
+   "n": [
+    0.4,
+    0.8,
+    0.3
+   ],
+   "versao": "30/12/2026, 12:32",
+   "t": "Cabelo poredrá ter um movimento leve com vento, apenas como se o amontoado de cachos se mechesse levemente ao bater vento",
+   "estado": "feito",
+   "quando": "30/12/2026, 12:58",
+   "resposta": "Os cachos balançam de leve, cada um no seu tempo, presos na raiz. Regule em Movimento, Vento.",
+   "respondido": "30/12/2026, 12:58"
+  },
+  {
+   "id": "l2",
+   "peca": "Blusa",
+   "p": [
+    0.007,
+    -0.097,
+    1.357
+   ],
+   "n": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "versao": "30/12/2026, 12:32",
+   "t": "Detalhes da gola da camisa com contorno mais bem desenhados",
+   "estado": "feito",
+   "quando": "30/12/2026, 12:58",
+   "resposta": "A gola e os punhos agora são uma fita bordada em leve relevo, com desenho próprio e contorno em cada losango.",
+   "respondido": "30/12/2026, 12:58"
+  },
+  {
+   "id": "l3",
+   "peca": "Colar",
+   "p": [
+    0.004,
+    -0.075,
+    1.384
+   ],
+   "n": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "versao": "30/12/2026, 12:32",
+   "t": "o coloar pode ser um prop solto, que tenha movimento",
+   "estado": "feito",
+   "quando": "30/12/2026, 12:58",
+   "resposta": "O colar é uma peça solta: tem peso, balança com o corpo e não entra na pele. Teste em Movimento.",
+   "respondido": "30/12/2026, 12:58"
+  },
+  {
+   "id": "l4",
+   "peca": "Calça",
+   "p": [
+    -0.188,
+    -0.032,
+    0.347
+   ],
+   "n": [
+    -0.8,
+    -0.6,
+    0.0
+   ],
+   "versao": "30/12/2026, 12:32",
+   "t": "Detalhes nas faixas desenhadas da calça sem borrões, com linhas bem desenhadas",
+   "estado": "feito",
+   "quando": "30/12/2026, 12:58",
+   "resposta": "As faixas da barra viraram fita própria, com linhas e contorno nítidos e o pesponto refeito.",
+   "respondido": "30/12/2026, 12:58"
+  }
+ ],
+ "geral": {
+  "t": ""
+ }
+}

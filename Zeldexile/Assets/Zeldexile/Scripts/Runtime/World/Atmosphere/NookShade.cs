@@ -14,6 +14,7 @@ namespace Zeldexile.World.Atmosphere
         private const float Reach = 0.62f;
         private static readonly int Nook = Shader.PropertyToID("_ZxNook"), Raw = Shader.PropertyToID("_ZxNookRaw"), Soft = Shader.PropertyToID("_ZxNookSoft");
         private static readonly int Lens = Shader.PropertyToID("_ZxNookLens"), Step = Shader.PropertyToID("_ZxNookStep"), Size = Shader.PropertyToID("_ZxNookSize");
+        private static readonly int[] Targets = { Raw, Soft, Nook };
         private Material _material;
         private Camera _camera;
         private CommandBuffer _measure, _rest;
@@ -73,7 +74,7 @@ namespace Zeldexile.World.Atmosphere
             int w = Mathf.Max(1, _camera.pixelWidth / 2), h = Mathf.Max(1, _camera.pixelHeight / 2);
             var tall = 2f * Mathf.Tan(_camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
             _measure.SetGlobalVector(Lens, new Vector4(tall * _camera.aspect, tall, _camera.pixelHeight / tall, Reach));
-            foreach (var target in new[] { Raw, Soft, Nook }) _measure.GetTemporaryRT(target, w, h, 0, FilterMode.Point, RenderTextureFormat.RGHalf);
+            foreach (var target in Targets) _measure.GetTemporaryRT(target, w, h, 0, FilterMode.Point, RenderTextureFormat.RGHalf);
             _measure.Blit(BuiltinRenderTextureType.None, Raw, _material, 0);
             _measure.SetGlobalVector(Step, new Vector4(1f / w, 0f, 0f, 0f));
             _measure.Blit(Raw, Soft, _material, 1);

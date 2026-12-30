@@ -31,7 +31,7 @@ namespace Zeldexile.World.Region
         private Mesh _mesh;
         private Vector3[] _vertices;
         private Color[] _colors;
-        private float[] _born;
+        private float[] _born, _earth;
         private int _next;
         private float _refresh;
 
@@ -43,6 +43,7 @@ namespace Zeldexile.World.Region
             _vertices = new Vector3[Capacity * 4];
             _colors = new Color[Capacity * 4];
             _born = new float[Capacity];
+            _earth = new float[Capacity];
             for (var i = 0; i < Capacity; i++) _born[i] = float.NegativeInfinity;
             var uvs = new Vector2[Capacity * 4];
             var triangles = new int[Capacity * 6];
@@ -102,6 +103,9 @@ namespace Zeldexile.World.Region
             _vertices[v + 2] = front + side * Width * 0.5f;
             _vertices[v + 3] = front - side * Width * 0.5f;
             _born[i] = Time.time;
+            // Red of the vertex: 1 earth, 0 sand of the sea, where the print is a pale hollow with a raised lip.
+            var ground = Zeldexile.Gameplay.RegionWorld.At(foot);
+            _earth[i] = ground != null && ground.OnSeaSand(foot) ? 0f : 1f;
             _mesh.vertices = _vertices;
             _refresh = 0f;
             return true;
@@ -119,7 +123,7 @@ namespace Zeldexile.World.Region
                 var age = now - _born[i];
                 var fresh = age < Lifetime ? Mathf.Clamp01((Lifetime - age) / FadeTime) : 0f;
                 if (fresh > 0f) count++;
-                var c = new Color(1f, 1f, 1f, fresh);
+                var c = new Color(_earth[i], 1f, 1f, fresh);
                 _colors[i * 4] = c;
                 _colors[i * 4 + 1] = c;
                 _colors[i * 4 + 2] = c;
@@ -306,7 +310,7 @@ namespace Zeldexile.World.Region
         // only at actual foot contacts, including the banks where soil is close below.
         private static bool OnDeck(Vector3 foot)
         {
-            var world = RegionWorld.Current;
+            var world = RegionWorld.At(foot);
             if (world == null || world.Bridges == null) return false;
             foreach (var bridge in world.Bridges)
             {
@@ -351,7 +355,7 @@ namespace Zeldexile.World.Region
 
         private void Step(Vector3 p, float strength, bool landing)
         {
-            var world = RegionWorld.Current;
+            var world = RegionWorld.At(p);
             if (world == null)
             {
                 var water = _motor.SwimWater ?? WaterVolume.At(p);

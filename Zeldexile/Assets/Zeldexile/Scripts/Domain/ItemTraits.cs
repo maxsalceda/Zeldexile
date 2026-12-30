@@ -64,7 +64,7 @@ namespace Zeldexile.Domain
             return sum;
         }
 
-        /// <summary>The item's name over the name of its type: "Espada de soldado feroz da Sucuri".</summary>
+        /// <summary>The item's name over the name of its type: "Espada feroz da Sucuri".</summary>
         public string Named(string type)
         {
             if (Unique != null) return Unique.Name;
@@ -106,6 +106,7 @@ namespace Zeldexile.Domain
                 case WeaponClass.Spear: return new StatModifier(StatId.MoveSpeedPercent, 2f + t);
                 case WeaponClass.Bow: return new StatModifier(StatId.ArrowDamagePercent, 4f + 2f * t);
                 case WeaponClass.Shield: return new StatModifier(StatId.LifeBonus, 2f * t);
+                case WeaponClass.Staff: return new StatModifier(StatId.ManaBonus, 5f + 5f * t);
                 default: return new StatModifier(StatId.CriticalChance, 3f + t);
             }
         }
@@ -137,14 +138,14 @@ namespace Zeldexile.Domain
         /// <summary>A rare item always shows more than a magic one.</summary>
         public const int FewestInRare = 4;
 
-        private const int W = 1, B = 2, S = 4, H = 8, C = 16, L = 32, G = 64, F = 128;
+        private const int W = 1, B = 2, S = 4, H = 8, C = 16, L = 32, G = 64, F = 128, V = 256;
 
         private readonly struct Line
         {
             public readonly StatId Stat;
             public readonly AffixSide Side;
             public readonly float Min, Max, Growth;
-            /// <summary>Item kinds that can roll it: weapon 1, bow 2, shield 4, head 8, body 16, legs 32, gloves 64, boots 128.</summary>
+            /// <summary>Item kinds that can roll it: weapon 1, bow 2, shield 4, head 8, body 16, legs 32, gloves 64, boots 128, flask 256.</summary>
             public readonly int Kinds;
             public readonly string Epithet;
             /// <summary>Prefixes only: the quality in the masculine, feminine and feminine plural.</summary>
@@ -161,11 +162,10 @@ namespace Zeldexile.Domain
         // Every kind of item needs at least three lines of each side.
         private static readonly Line[] Lines =
         {
-            new Line(StatId.AttackPercent, 4, 9, 4, W | B | H, "da Onça", "feroz", "feroz", "ferozes"),
-            new Line(StatId.LifeBonus, 3, 7, 4, S | H | C | L | F, "do Jatobá", "robusto", "robusta", "robustas"),
+            new Line(StatId.AttackPercent, 4, 9, 4, W | B | H | G, "da Onça", "feroz", "feroz", "ferozes"),
+            new Line(StatId.LifeBonus, 3, 7, 4, W | S | H | C | L | F, "do Jatobá", "robusto", "robusta", "robustas"),
             new Line(StatId.DefenseBonus, 1, 2, 1, S | C | L | F, "do Tatu", "reforçado", "reforçada", "reforçadas"),
             new Line(StatId.ManaBonus, 4, 9, 4, H | C | S | W | G | B | L | F, "do Vaga-lume", "enluarado", "enluarada", "enluaradas"),
-            new Line(StatId.RuneDamagePercent, 5, 10, 4, W | H | S | G, "do Boitatá", "ardente", "ardente", "ardentes"),
             new Line(StatId.ArrowDamagePercent, 5, 11, 4, B | H | C | G, "do Beija-flor", "certeiro", "certeira", "certeiras"),
             new Line(StatId.CriticalChance, 2, 5, 2, W | B | H | G, "do Gavião"),
             new Line(StatId.LifeOnKill, 1, 2, 1, W | B | S | C | G, "da Sucuri"),
@@ -173,7 +173,15 @@ namespace Zeldexile.Domain
             new Line(StatId.WearReduction, 8, 14, 5, W | B | S, "do Ipê"),
             new Line(StatId.MoveSpeedPercent, 2, 4, 1, L | B | F, "da Ema"),
             new Line(StatId.ClimbSpeedPercent, 4, 9, 3, L | H | G | F, "do Calango"),
-            new Line(StatId.SwimSpeedPercent, 4, 9, 3, L | C | F, "da Ariranha")
+            new Line(StatId.SwimSpeedPercent, 4, 9, 3, L | C | F, "da Ariranha"),
+            // Flasks have their own: each one is about the flask that carries it.
+            new Line(StatId.FlaskAmount, 10, 18, 6, V, "do Buriti", "farto", "farta", "fartas"),
+            new Line(StatId.FlaskSpeed, 15, 25, 8, V, "da Corredeira", "ligeiro", "ligeira", "ligeiras"),
+            new Line(StatId.FlaskSips, 1, 1, 0.34f, V, "do Açude", "bojudo", "bojuda", "bojudas"),
+            new Line(StatId.FlaskKillCharge, 20, 35, 10, V, "da Benzedeira"),
+            new Line(StatId.FlaskSpring, 30, 50, 15, V, "da Nascente"),
+            new Line(StatId.FlaskHaste, 6, 10, 3, V, "do Guará"),
+            new Line(StatId.FlaskGuard, 2, 4, 2, V, "do Jabuti")
         };
 
         private static Line? Find(StatId stat)
@@ -230,6 +238,16 @@ namespace Zeldexile.Domain
             return true;
         }
 
+        public static bool Raise(FlaskItem flask, ItemRarity to, Random random, int power)
+        {
+            if (!May(flask.Rarity, to)) return false;
+            var full = flask.Full;
+            flask.Traits = Roll(V, random, power, to, flask.Traits, 0);
+            // A full flask that grew stays full.
+            if (full) flask.Refill();
+            return true;
+        }
+
         private static bool May(ItemRarity from, ItemRarity to) => to > from && to < ItemRarity.Unique;
 
         private static ItemTraits Roll(int kind, Random random, int power, ItemRarity rarity, ItemTraits had, int taken)
@@ -276,6 +294,7 @@ namespace Zeldexile.Domain
         /// <summary>How strong its modifiers come: the same scale as the creatures that drop it.</summary>
         public static int PowerOf(WeaponInstance weapon) => ItemForge.Clamp(weapon.Definition.Tier - 1);
         public static int PowerOf(ArmorPiece piece) => ItemForge.Clamp(piece.Level);
+        public static int PowerOf(FlaskItem flask) => ItemForge.Clamp(flask.Level);
 
         /// <summary>Materials for a step: better items ask for more.</summary>
         public static IReadOnlyList<(string id, int count)> Cost(ItemRarity to, int power) => to == ItemRarity.Magic
@@ -283,15 +302,16 @@ namespace Zeldexile.Domain
             : new[] { (Rust, 4 + 2 * power), (Amber, 1 + power) };
     }
 
-    /// <summary>One item on the ground or on its way there: a weapon, bow or shield, or a piece of clothing.</summary>
+    /// <summary>One item on the ground or on its way there: a weapon, bow or shield, a piece of clothing or a flask.</summary>
     public sealed class DroppedItem
     {
         public WeaponInstance Weapon;
         public ArmorPiece Armor;
+        public FlaskItem Flask;
 
-        public string Name => Weapon != null ? Weapon.Name : Armor.Name;
-        public ItemTraits Traits => Weapon != null ? Weapon.Traits : Armor.Traits;
-        public ItemRarity Rarity => Weapon != null ? Weapon.Rarity : Armor.Rarity;
+        public string Name => Weapon != null ? Weapon.Name : Armor != null ? Armor.Name : Flask.Name;
+        public ItemTraits Traits => Weapon != null ? Weapon.Traits : Armor != null ? Armor.Traits : Flask.Traits;
+        public ItemRarity Rarity => Weapon != null ? Weapon.Rarity : Armor != null ? Armor.Rarity : Flask.Rarity;
     }
 
     /// <summary>
@@ -320,6 +340,7 @@ namespace Zeldexile.Domain
                 case EnemyFamily.Giant:
                 case EnemyFamily.Golem:
                 case EnemyFamily.Sentinel:
+                case EnemyFamily.Ipupiara:
                 case EnemyFamily.Mapinguari: return chance + 0.17;
                 default: return chance;
             }
@@ -340,10 +361,11 @@ namespace Zeldexile.Domain
             return Create((int)tier);
         }
 
-        /// <summary>Head, body, legs, blade, bow, shield, gloves and boots.</summary>
-        public const int Places = 8;
+        /// <summary>Head, body, legs, blade, bow, shield, gloves, boots and flask.</summary>
+        public const int Places = 9;
+        public const int FlaskPlace = 8;
 
-        /// <summary>An item for a power from 0 (red) to 3 (silver): each of the eight places is equally likely.</summary>
+        /// <summary>An item for a power from 0 (red) to 3 (silver): each of the nine places is equally likely.</summary>
         public DroppedItem Create(int power, int place = -1, ItemRarity? rarity = null)
         {
             var kind = rarity ?? ItemForge.RollRarity(_random, power);
@@ -356,10 +378,17 @@ namespace Zeldexile.Domain
             }
 
             if (place < 0) place = _random.Next(Places);
+            if (place == FlaskPlace)
+            {
+                var flask = new FlaskItem(FlaskCatalog.All[_random.Next(FlaskCatalog.All.Count)], ItemForge.Clamp(power));
+                ItemForge.Raise(flask, kind, _random, power);
+                return new DroppedItem { Flask = flask };
+            }
+
             if (place < 3 || place > 5)
             {
                 var slot = place == 6 ? ArmorSlot.Hands : place == 7 ? ArmorSlot.Feet : (ArmorSlot)place;
-                var set = power <= 0 ? ArmorCatalog.Cowhand : _random.Next(2) == 0 ? ArmorCatalog.Cowhand : ArmorCatalog.Basic;
+                var set = power <= 0 ? ArmorCatalog.Cowhand : _random.Next(2) == 0 || !ArmorCatalog.Basic.Has(slot) ? ArmorCatalog.Cowhand : ArmorCatalog.Basic;
                 var piece = new ArmorPiece(set, slot, ItemForge.Clamp(power));
                 ItemForge.Raise(piece, kind, _random, power);
                 return new DroppedItem { Armor = piece };
@@ -377,7 +406,7 @@ namespace Zeldexile.Domain
         {
             var left = new List<UniqueDefinition>();
             foreach (var one in Uniques.All)
-                if ((place < 0 || one.Place == place) && !Found.Contains(one.Id)) left.Add(one);
+                if (!one.Placed && (place < 0 || one.Place == place) && !Found.Contains(one.Id)) left.Add(one);
             if (left.Count == 0) return null;
             var pick = left[_random.Next(left.Count)];
             Found.Add(pick.Id);

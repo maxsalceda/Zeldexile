@@ -19,6 +19,20 @@ float4 _ZxCloudParams;  // x coverage, y scale, z speed, w shadow strength
 float4 _ZxWind;         // xy direction, z strength, w gust time
 float _ZxWetness;
 float4 _ZxAirTravel;    // integrated horizontal flow, independent of session age
+sampler2D _ZxGustMap;   // where the gusts are (WindField.cs): fronts that come in quickly, leave slowly and are followed by a calm
+float4 _ZxGust;         // xy how far the map has travelled, z 1 / its size in metres, w 1 while it blows
+
+// The gust at a place, 0 calm to 1; 0.4 on average.
+float ZxGust(float2 xz)
+{
+    float2 p = float2(dot(xz, float2(0.8, 0.6)), dot(xz, float2(-0.6, 0.8))) * _ZxGust.z - _ZxGust.xy;
+    return _ZxGust.w > 0.5 ? tex2Dlod(_ZxGustMap, float4(p, 0, 0)).r : 0.4;
+}
+// Strength of the wind at a place: _ZxWind.z where the gust is of the average.
+float ZxWindOf(float gust) { return _ZxWind.z * (0.5 + 1.25 * gust); }
+float ZxWindAt(float2 xz) { return ZxWindOf(ZxGust(xz)); }
+// Grass that a gust lays over shows its paler back: the wave one sees cross a meadow.
+float ZxGustSheen(float gust) { return 1.0 + (gust - 0.4) * 0.30 * saturate(_ZxWind.z * 2.0); }
 float4 _ZxCanopy;      // world ridge centre, roof pitch (zero when absent)
 float4 _ZxAwning;      // across axis xz, half width and half depth
 float4 _ZxRainSlant;   // horizontal displacement per metre of descent
@@ -209,6 +223,20 @@ float3 ZxApplyAtmosphere(float3 color, float3 worldPos)
     float3 viewDir = normalize(worldPos - _WorldSpaceCameraPos);
     return lerp(color, ZxFogColorFor(viewDir), ZxFogAmount(worldPos));
 }
+
+// The same thing as one multiplication and one sum (rgb what is added, a what is left of the colour), for blades and
+// leaves so small that their corners are enough.
+float4 ZxAtmosphereAt(float3 worldPos)
+{
+    if (_ZxFogParams.y <= _ZxFogParams.x) return float4(0, 0, 0, 1);
+    float d = distance(worldPos, _WorldSpaceCameraPos);
+    float aerial = saturate((d - _ZxFogParams.x * 0.4) / _ZxFogParams.y) * _ZxAerialTint.a, fog = ZxFogAmount(worldPos);
+    return float4(_ZxAerialTint.rgb * (0.45 * aerial * (1.0 - fog)) + ZxFogColorFor((worldPos - _WorldSpaceCameraPos) / max(d, 1e-4)) * fog,
+                  (1.0 - 0.45 * aerial) * (1.0 - fog));
+}
+
+// Lines drawn between two widths in pixels were tuned at 1080 lines: on a finer screen the same line takes more of them.
+float ZxFiner() { return max(1.0, _ScreenParams.y / 1080.0); }
 
 float3 ZxAmbient()
 {

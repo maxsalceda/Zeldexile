@@ -29,7 +29,7 @@ namespace Zeldexile.World.Region
             {
                 Vessel(p + Y * 0.009f, 12, (0f, 0.07f, Cheese), (0.045f, 0.07f, Cheese), (0.046f, 0.066f, Tint(Cheese, 1.1f)), (0.046f, 0f, Tint(Cheese, 1.1f)));
             }
-            else for (int i = 0; i < 4; i++) Fruit(p + Radial(i * 1.6f) * 0.038f + Y * 0.042f, 0.033f, meal == 2 ? Orange : Pear);
+            else Stack(p + Y * 0.009f, 0.046f, new[] { 3 }, at => Fruit(at, 0.046f, meal == 2 ? Orange : Pear, at - p, true), true);
         }
 
         private void Candle(Vector3 p, float tall = 0.10f, bool dish = true)
@@ -356,14 +356,14 @@ namespace Zeldexile.World.Region
             {
                 float z = Mathf.Lerp(-0.42f, l - 0.05f, v);
                 var p = Hung((u - 0.5f) * 2f * (w + 0.35f), w, 0f, z);
-                return V(p.x, 0.560f + 0.010f * Mathf.Sin(u * 17f + v * 9f) * Mathf.Clamp01(1f - p.y * 12f) - p.y, z);
+                return V(p.x, 0.560f + 0.010f * Mathf.Sin(p.x * 13f + z * 6f) * Mathf.Clamp01(1f - p.y * 12f) - p.y, z);
             }, new Color(quilt.r, quilt.g, quilt.b, 0.60f), null, true);
             // The sheet turned down over its edge falls with it.
             Fabric(32, 3, (u, v) =>
             {
                 float z = Mathf.Lerp(-0.52f, -0.34f, v);
                 var p = Hung((u - 0.5f) * 2f * (w + 0.29f), w, 0.011f, z);
-                return V(p.x, 0.578f - 0.006f * v - p.y, z);
+                return V(p.x, 0.577f + 0.010f * Mathf.Sin(p.x * 13f + z * 6f) * Mathf.Clamp01(1f - p.y * 12f) - 0.004f * v - p.y, z);
             }, Finish(Linen, 0.1f), null, true);
             for (int k = 0; k < (wide ? 2 : 1); k++) Cushion(V(wide ? (k - 0.5f) * 0.66f : 0f, 0.605f, -l + 0.27f), 0.29f, 0.175f, 0.082f, Finish(Cream, 0.1f), Finish(new Color(quilt.r, quilt.g, quilt.b), 0.1f), false, Quaternion.Euler(-4f, Roll(-6f, 6f), 0f));
             Hard(V(0f, 0.32f, 0f), V(w * 2f, 0.6f, l * 2f));

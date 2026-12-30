@@ -17,7 +17,6 @@ namespace Zeldexile.UI
     {
         public PlayerCharacter Character;
         public PlayerMotor Motor;
-        public PlayerCaster Caster;
         public PlayerCombat Combat;
         public PlayerInteractor Interactor;
         public PlayerInputReader Input;
@@ -32,7 +31,7 @@ namespace Zeldexile.UI
             Cooking,
             Statue,
             Map,
-            Skills,
+            Keys,
             Gear,
             Talk,
             Journal,
@@ -50,7 +49,7 @@ namespace Zeldexile.UI
         private float _bannerUntil;
         private string _banner;
 
-        private static readonly string[] Tabs = { "Armas", "Arcos", "Escudos", "Armaduras", "Materiais", "Comida", "Runas" };
+        private static readonly string[] Tabs = { "Armas", "Arcos", "Escudos", "Armaduras", "Materiais", "Comida", "Vídeo" };
 
         private Screen _screen;
         private int _tab;
@@ -85,10 +84,8 @@ namespace Zeldexile.UI
             if (_subscribed || Character == null) return;
             _subscribed = true;
             if (Motor != null) Motor.PerfectDodged += OnPerfectDodge;
-            if (Caster != null) Caster.LackedMana += OnLackedMana;
             Character.Announced += Announce;
             Character.Told += OnTold;
-            Character.Changed += OnGearChanged;
             CookingPot.Opened += OnPotOpened;
             GoddessStatue.Opened += OnStatueOpened;
         }
@@ -101,12 +98,10 @@ namespace Zeldexile.UI
             if (!_subscribed) return;
             _subscribed = false;
             if (Motor != null) Motor.PerfectDodged -= OnPerfectDodge;
-            if (Caster != null) Caster.LackedMana -= OnLackedMana;
             if (Character != null)
             {
                 Character.Announced -= Announce;
                 Character.Told -= OnTold;
-                Character.Changed -= OnGearChanged;
             }
             CookingPot.Opened -= OnPotOpened;
             GoddessStatue.Opened -= OnStatueOpened;
@@ -152,13 +147,13 @@ namespace Zeldexile.UI
             _recipe = _blessing = null;
             _listen = -1;
             _bindNote = null;
-            _skillLines = null;
-            _gearTotals = null;
+            if (screen != Screen.Gear) _bowTab = false;
             LetGo();
             _gearPointed = -1;
             // Kneeling at a statue or at a cooking fire fills the flasks.
             if (Kneeling) Character.RefillFlasks();
             Input.GameplayBlocked = screen != Screen.None;
+            if (_figure != null) _figure.Show(GearOpen);
         }
 
         /// <summary>The developer console takes the keyboard: whatever screen is open closes.</summary>
@@ -176,11 +171,11 @@ namespace Zeldexile.UI
         {
             if (Input == null) return;
             // Ask for the painted sheets as soon as the region stands, so the first opening is immediate.
-            if (SkillsOpen && TickBinding()) return;
+            if (KeysOpen && TickBinding()) return;
             if (TickTalk()) return;
-            if (Input.SkillsPressed && (SkillsOpen || _screen == Screen.None && !Input.GameplayBlocked))
+            if (Input.KeysPressed && (KeysOpen || _screen == Screen.None && !Input.GameplayBlocked))
             {
-                Open(SkillsOpen ? Screen.None : Screen.Skills);
+                Open(KeysOpen ? Screen.None : Screen.Keys);
                 return;
             }
             if (Input.GearPressed && (GearOpen || _screen == Screen.None && !Input.GameplayBlocked))
@@ -232,15 +227,40 @@ namespace Zeldexile.UI
             _label = new GUIStyle(GUI.skin.label) { fontSize = 15, richText = true };
             _small = new GUIStyle(GUI.skin.label) { fontSize = 13, richText = true, wordWrap = true };
             _title = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, richText = true };
-            _button = new GUIStyle(GUI.skin.button) { richText = true, alignment = TextAnchor.MiddleLeft, fontSize = 13 };
+            _button = Plated(new GUIStyle(GUI.skin.button) { richText = true, alignment = TextAnchor.MiddleLeft, fontSize = 13 });
+            _pouchButton = Plated(new GUIStyle(GUI.skin.button) { name = "exzel" });
+        }
+
+        private GUIStyle _pouchButton;
+
+        /// <summary>The pouch's buttons in the colours of the other screens: a thin gold line round a teal plate.</summary>
+        private static GUIStyle Plated(GUIStyle style)
+        {
+            var calm = Tile(new Color32(120, 108, 78, 255), new Color32(19, 52, 62, 255));
+            var hover = Tile(Paper, new Color32(31, 87, 89, 255));
+            var chosen = Tile(Gold, new Color32(42, 98, 96, 255));
+            style.border = new RectOffset(1, 1, 1, 1);
+            style.normal.background = style.focused.background = calm;
+            style.hover.background = style.active.background = style.onHover.background = style.onActive.background = hover;
+            style.onNormal.background = style.onFocused.background = chosen;
+            style.normal.textColor = style.focused.textColor = style.hover.textColor = style.active.textColor = Paper;
+            style.onHover.textColor = style.onActive.textColor = Paper;
+            style.onNormal.textColor = style.onFocused.textColor = Gold;
+            return style;
+        }
+
+        private static Texture2D Tile(Color line, Color face)
+        {
+            var tile = new Texture2D(3, 3, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
+            for (var i = 0; i < 9; i++) tile.SetPixel(i % 3, i / 3, i == 4 ? face : line);
+            tile.Apply();
+            return tile;
         }
 
         // The pouch keeps its own GUILayout styles.
         private HudInk _ink;
-        private GUIStyle _bearing;
-        private static readonly string[] Cardinals = { "N", "L", "S", "O" };
         private GUIStyle _body, _caption, _name, _clock, _prompt, _message, _key, _help, _wrap, _action;
-        private float _scale, _width, _height, _panelBottom;
+        private float _scale, _width, _height;
         private const float Margin = 18f;
         private static readonly Color Paper = new Color32(255, 249, 233, 255);
         private static readonly Color Gold = new Color32(255, 214, 137, 255);
@@ -250,10 +270,6 @@ namespace Zeldexile.UI
         private static readonly Color Blue = new Color32(148, 218, 255, 255);
         private static readonly Color Dark = new Color32(12, 28, 34, 235);
         private readonly GUIContent _content = new GUIContent();
-        private readonly string[] _gearStats = new string[4];
-        private readonly int[] _gearValues = { -1, -1, -1, -1 };
-        private int _minute = -1, _degrees = int.MinValue, _day = -1;
-        private string _time, _reading, _date;
         private int _effectSeconds = -1;
         private FoodEffect _effect;
         private int _effectLevel;
@@ -263,6 +279,7 @@ namespace Zeldexile.UI
         {
             _ink?.Dispose();
             _vitals?.Dispose();
+            if (_ground != null) _ground.Release();
             _studio?.Dispose();
         }
 
@@ -285,13 +302,17 @@ namespace Zeldexile.UI
             if (CaptureWithoutUI || Character == null || ((_hidden || Input != null && Input.Flying) && _screen == Screen.None && Veil <= 0f)) return;
             EnsureStyles();
             bool paint = Event.current.type == EventType.Repaint;
-            if (Kneeling || SkillsOpen || GearOpen || Talking || JournalOpen || ((!_hidden || MapOpen || Veil > 0f) && paint))
+            if (Kneeling || KeysOpen || GearOpen || Talking || JournalOpen || ((!_hidden || MapOpen || Veil > 0f) && paint))
             {
                 EnsureVitals();
+                if (_ink != null && _ink.Fine != HudInk.FineFor(UnityEngine.Screen.height))
+                {
+                    _ink.Dispose();
+                    _ink = null;
+                }
                 if (_ink == null)
                 {
-                    _ink = new HudInk();
-                    _bearing = Letter(16, true, TextAnchor.MiddleCenter);
+                    _ink = new HudInk(HudInk.FineFor(UnityEngine.Screen.height));
                     _body = Letter(13);
                     _caption = Letter(11, true);
                     _name = Letter(14, true);
@@ -324,19 +345,13 @@ namespace Zeldexile.UI
                 {
                     GUI.matrix = previous * Matrix4x4.Scale(new Vector3(_scale, _scale, 1f));
                     if (paint && GearOpen)
-                        Fill(new Rect(0f, 0f, _width, _height), new Color(0.02f, 0.05f, 0.07f, 0.72f));
-                    else if (paint && SkillsOpen)
-                    {
-                        // The world waits, dimmed, behind the skill screen; the bar stays to show the result.
-                        Fill(new Rect(0f, 0f, _width, _height), new Color(0.02f, 0.05f, 0.07f, 0.5f));
-                        DrawVitalsBar();
-                    }
-                    else if (paint && JournalOpen)
+                        // The game goes on in sight beside the plate, under one colour.
+                        Fill(new Rect(0f, 0f, _width, _height), new Color(0.02f, 0.13f, 0.16f, 0.42f * _gearIn));
+                    else if (paint && (KeysOpen || JournalOpen))
                         Fill(new Rect(0f, 0f, _width, _height), new Color(0.02f, 0.05f, 0.07f, 0.5f));
                     else if (paint && Talking)
                     {
                         DrawBanner();
-                        _panelBottom = 0f;
                         DrawLog();
                     }
                     else if (paint && !_hidden)
@@ -346,19 +361,17 @@ namespace Zeldexile.UI
                         DrawEnemies();
                         DrawBoss();
                         DrawPopups();
-                        DrawStaminaWheel();
                         DrawBreath();
-                        DrawEquipment(13f);
-                        DrawWorldPanel();
                         DrawSaved();
-                        if (_screen == Screen.None) DrawCompass();
                         DrawBanner();
                         DrawReading();
                         DrawLog();
-                        DrawVitalsBar();
+                        DrawGauge();
+                        DrawCircles();
+                        DrawStatus();
                         if (_screen == Screen.None) DrawPromptsAndCrosshair();
                     }
-                    if (SkillsOpen) DrawSkills();
+                    if (KeysOpen) DrawKeys();
                     if (GearOpen) DrawGear();
                     if (Talking) DrawTalk();
                     if (JournalOpen) DrawJournal();
@@ -366,7 +379,15 @@ namespace Zeldexile.UI
                 }
                 finally { GUI.matrix = previous; }
             }
-            if (_screen == Screen.Pouch) DrawPouch();
+            if (_screen == Screen.Pouch)
+            {
+                // Its letters grow with the screen like the rest of the HUD, or on a 4K monitor nobody could read them.
+                float w = UnityEngine.Screen.width, h = UnityEngine.Screen.height, scale = Mathf.Max(1f, Mathf.Min(w / 1580f, h / 910f));
+                var before = GUI.matrix;
+                GUI.matrix = before * Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+                try { DrawPouch(w / scale, h / scale); }
+                finally { GUI.matrix = before; }
+            }
         }
 
         private float Measure(string value, GUIStyle style)
@@ -390,258 +411,7 @@ namespace Zeldexile.UI
             Text(new Rect(right - w, y, w, h), value, style, color);
         }
 
-        private void DrawCompass()
-        {
-            if (ViewCamera == null) return;
-            // Read the final view after the camera orbit and framing adjustments.
-            // The horizontal projection ignores pitch and roll. If looking straight
-            // down, the right axis still gives us east relative to the view.
-            var view = ViewCamera.transform;
-            var forward = view.forward;
-            if (forward.x * forward.x + forward.z * forward.z < 1e-6f)
-                forward = Vector3.Cross(view.right, Vector3.up);
-            float heading = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
-            float center = _width * 0.5f;
-            const float top = 17f, middle = top + HudInk.CompassHeight * 0.5f;
-            // The equipment plate and the weather plate stand on either side on narrow screens.
-            float halfWidth = Mathf.Min(Mathf.Min(_width * 0.225f, 346f), center - Margin - Mathf.Max(RackWidth, WorldWidth) - 12f);
-            float pixelsPerDegree = halfWidth * 0.70f / 90f;
-            _ink.Compass(center, top, halfWidth);
-
-            // Six intervals per quadrant. Wrap each mark behind the camera,
-            // outside the visible strip, so north and south scroll seamlessly.
-            for (int i = 0; i < 24; ++i)
-            {
-                float offset = Mathf.DeltaAngle(heading, i * 15f) * pixelsPerDegree;
-                float distance = Mathf.Abs(offset) / halfWidth;
-                if (distance >= 0.95f) continue;
-                float opacity = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.71f, 0.95f, distance));
-                float x = center + offset;
-                if (i % 6 == 0)
-                {
-                    var color = Color.Lerp(Gold, Paper, Mathf.InverseLerp(0.03f, 0.18f, distance));
-                    color.a = opacity;
-                    var label = new Rect(x - 12f, middle - 11f, 24f, 22f);
-                    var letter = Cardinals[i / 6];
-                    Text(new Rect(label.x, label.y + 1f, label.width, label.height), letter, _bearing,
-                        new Color(0f, 0f, 0f, 0.62f * opacity));
-                    Text(label, letter, _bearing, color);
-                }
-                else if (i % 3 == 0)
-                {
-                    var color = Gold;
-                    color.a = 0.91f * opacity;
-                    _ink.Badge(Mark.Diamond, new Rect(x - 4f, middle - 6f, 8f, 12f), color);
-                }
-                else
-                {
-                    float height = i % 2 == 0 ? 6f : 3f;
-                    var color = Muted;
-                    color.a = 0.8f * opacity;
-                    Fill(new Rect(x - 0.75f, middle - height * 0.5f, 1.5f, height), color);
-                }
-            }
-        }
-
-        private const float RackWidth = 222f;
-        private const float Row = 38f;
-        private const float Inset = Margin + 48f;
-        private const float Edge = Margin + RackWidth - 14f;
-
-        private void Medallion(float y, Mark mark, Color color)
-        {
-            _ink.Badge(Mark.Seal, new Rect(Margin + 8f, y + 2f, 34f, 34f), Color.white);
-            _ink.Badge(mark, new Rect(Margin + 13f, y + 7f, 24f, 24f), color);
-        }
-
-        private void DrawEquipment(float top)
-        {
-            var height = 3f * Row + 12f;
-            _ink.Panel(new Rect(Margin, top, RackWidth, height), true);
-            _panelBottom = top + height;
-            float y = top + 5f;
-            Fill(new Rect(Margin + 24f, y + 20, 2f, height - 52f), new Color32(213, 186, 122, 168));
-            Gear(y, 0, Mark.Sword, "ARMA", Character.Weapon, Character.Weapon?.Attack ?? 0);
-            Gear(y + Row, 1, Mark.Bow, "ARCO", Character.Bow, Character.Arrows);
-            var second = Character.SecondWeapon;
-            if (second != null) Gear(y + 2f * Row, 3, Mark.Sword, "2ª ARMA", second, second.Attack);
-            else Gear(y + 2f * Row, 2, Mark.Shield, "ESCUDO", Character.Shield, Character.Shield?.Guard ?? 0);
-        }
-
-        private readonly int[] _seconds = new int[4];
-        private readonly string[] _recharge = new string[4];
-
-        private void Gear(float y, int slot, Mark mark, string category, WeaponInstance item, int amount)
-        {
-            var tint = item == null ? Muted : item.IsResting ? Blue : item.BadlyDamaged ? Hot : Gold;
-            Medallion(y, mark, tint);
-            Text(new Rect(Inset, y, 75f, 16f), category, _caption, tint);
-            if (_gearValues[slot] != amount)
-            {
-                _gearValues[slot] = amount;
-                _gearStats[slot] = slot == 0 || slot == 3 ? $"Ataque {amount}" : slot == 2 ? $"Guarda {amount}"
-                    : amount == 1 ? "1 flecha" : $"{amount} flechas";
-            }
-            if (item != null || slot == 1)
-                Right(Edge, y, _gearStats[slot], _body, slot == 1 && amount == 0 ? Hot : Muted, 16f);
-            if (item == null)
-            {
-                var empty = slot == 0 ? "Mãos vazias" : slot == 1 ? "Sem arco" : Character.BothHandsTaken ? "Duas mãos ocupadas" : "Sem escudo";
-                Text(new Rect(Inset, y + 13f, 158f, 20f), empty, _body, Muted);
-                return;
-            }
-
-            var name = new Rect(Inset, y + 13f, Edge - Inset, 20f);
-            if (item.IsResting)
-            {
-                int seconds = Mathf.CeilToInt(item.RechargeRemaining);
-                if (_seconds[slot] != seconds)
-                {
-                    _seconds[slot] = seconds;
-                    _recharge[slot] = $"{seconds / 60}:{seconds % 60:00}";
-                }
-                Right(Edge, name.y, _recharge[slot], _body, Blue, name.height);
-                name.width -= 40f;
-            }
-            var font = Measure(item.Name, _name) > name.width ? _body : _name;
-            Text(name, item.Name, font, tint == Gold ? Paper : tint);
-            Bar(new Rect(Inset, y + 33f, Edge - Inset, 4f), item.DurabilityNormalized,
-                item.BadlyDamaged ? Hot : item.IsResting ? Blue : Mint);
-        }
-
-        private float _breathShown;
-
-        /// <summary>The diver's air, on the other side of him from the stamina wheel: a ring that empties and turns red.</summary>
-        private void DrawBreath()
-        {
-            if (Motor == null || ViewCamera == null) return;
-            var air = Motor.Breath;
-            _breathShown = Mathf.MoveTowards(_breathShown, Motor.Diving || !air.IsFull ? 1f : 0f, Time.unscaledDeltaTime * 3f);
-            if (_breathShown <= 0f) return;
-            var p = ViewCamera.WorldToScreenPoint(Character.transform.position + Vector3.up * 1.4f);
-            if (p.z <= 0f) return;
-            const float r = 27f;
-            var center = new Vector2(p.x / _scale - r - 55f, _height - p.y / _scale - 10f);
-            var color = air.Low ? Color.Lerp(Hot, Paper, 0.35f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f)) : Blue;
-            var shade = Dark;
-            color.a *= _breathShown;
-            shade.a *= _breathShown;
-            var rect = new Rect(center.x - r, center.y - r, r * 2f, r * 2f);
-            _ink.Ring(rect, HudInk.Steps, shade);
-            _ink.Ring(rect, Mathf.CeilToInt(air.Air * HudInk.Steps), color);
-            // Three bubbles rising: they go out one by one with the air.
-            for (var i = 0; i < 3; i++)
-            {
-                var size = 13f - i * 2.5f;
-                var x = center.x + (i == 1 ? 4.5f : i == 2 ? -2f : -4.5f);
-                var y = center.y + 7f - i * 9.5f;
-                var tint = air.Air > (2 - i) / 3f * 0.9f ? color : shade;
-                _ink.Badge(Mark.Dot, new Rect(x - size * 0.5f, y - size * 0.5f, size, size), tint);
-            }
-        }
-
-        private void DrawStaminaWheel()
-        {
-            var s = Character.Stamina;
-            if ((s.IsFull && !s.Exhausted) || ViewCamera == null) return;
-            var p = ViewCamera.WorldToScreenPoint(Character.transform.position + Vector3.up * 1.4f);
-            if (p.z <= 0f) return;
-            int wheels = Mathf.Max(1, Mathf.CeilToInt(s.Wheels + s.Temporary / StaminaModel.WheelUnits - 0.001f));
-            float reach = 25f + (wheels - 1) * 10f;
-            var center = new Vector2(p.x / _scale + reach + 45f, _height - p.y / _scale - 10f);
-            var color = s.Exhausted ? Hot : Color.Lerp(Gold, Mint, s.Normalized);
-            _ink.Badge(Mark.Leaf, new Rect(center.x - 10f, center.y - 9f, 20f, 20f), Dark);
-            _ink.Badge(Mark.Leaf, new Rect(center.x - 10f, center.y - 10f, 20f, 20f), color);
-            for (int wheel = 0; wheel < wheels; wheel++)
-            {
-                float r = 25f + wheel * 10f;
-                var rect = new Rect(center.x - r, center.y - r, r * 2f, r * 2f);
-                int Count(float amount) => Mathf.CeilToInt(
-                    Mathf.Clamp01(amount / StaminaModel.WheelUnits - wheel) * HudInk.Steps);
-                if (s.Temporary > 0f) _ink.Ring(rect, Count(s.Max + s.Temporary), Gold);
-                _ink.Ring(rect, Count(s.Max), Dark);
-                _ink.Ring(rect, Count(s.Current), color);
-            }
-        }
-
-        // The forecast follows the weather table, even if a capture or debug
-        // command has changed the current slot without advancing the game clock.
-        private const float WorldWidth = 308f;
-        private const float Footer = 72f;
-        private void DrawWorldPanel()
-        {
-            var sky = AtmosphereController.Current;
-            if (sky == null) return;
-            var clock = sky.Clock;
-            int minute = (int)clock.Hour * 60 + (int)(clock.Hour % 1f * 60f);
-            if (_minute != minute)
-            {
-                _minute = minute;
-                _time = clock.Display;
-            }
-            if (_day != clock.Day)
-            {
-                _day = clock.Day;
-                _date = $"Dia {_day + 1}";
-            }
-
-            bool blood = sky.IsBloodMoonNight;
-            bool danger = Climate != null && Climate.InDanger;
-            bool fire = Climate != null && Climate.NearFire;
-            bool effect = Character.ActiveEffect != FoodEffect.None;
-            float x = _width - Margin - WorldWidth, y = 13f;
-            var tall = Footer + (blood || danger || fire ? 18f : 0f) + (effect ? 18f : 0f);
-            _ink.Panel(new Rect(x, y, WorldWidth, tall));
-            _skyBottom = y + tall;
-            var weather = sky.CurrentWeather;
-            Mark mark = weather == WeatherKind.Cloudy ? Mark.Cloud : weather == WeatherKind.Rain ? Mark.Rain
-                : weather == WeatherKind.Storm ? Mark.Storm : !clock.IsDay ? Mark.Moon : Mark.Sun;
-            var hue = blood ? Hot : mark == Mark.Moon || mark == Mark.Rain ? Blue : Gold;
-            _ink.Badge(mark, new Rect(x + 13f, y + 7f, 30f, 30f), hue);
-            Text(new Rect(x + 50f, y + 7f, 83f, 28f), _time, _clock, Paper);
-            Text(new Rect(x + 130f, y + 10f, 88f, 24f), _date, _name, Muted);
-            if (Climate != null)
-            {
-                float c = Climate.Celsius;
-                if (_degrees != Mathf.RoundToInt(c))
-                {
-                    _degrees = Mathf.RoundToInt(c);
-                    _reading = $"{_degrees} °C";
-                }
-                Right(x + WorldWidth - 17f, y + 7f, _reading, _clock,
-                    danger ? Climate.ColdLevel > 0 ? Blue : Hot : c > 30f ? Hot : Paper, 28f);
-            }
-
-            Fill(new Rect(x + 17f, y + 39f, WorldWidth - 34f, 1f), new Color32(220, 202, 162, 90));
-            Text(new Rect(x + 11f, y + 43f, 85f, 21f), WeatherTable.DisplayName(weather), _key, Gold);
-            Text(new Rect(x + 111f, y + 43f, 86f, 21f), WeatherTable.DisplayName(sky.Weather.Forecast(1)), _key, Paper);
-            Text(new Rect(x + 211f, y + 43f, 86f, 21f), WeatherTable.DisplayName(sky.Weather.Forecast(2)), _key, Muted);
-            Text(new Rect(x + 93f, y + 43f, 20f, 21f), "→", _key, Gold);
-            Text(new Rect(x + 194f, y + 43f, 20f, 21f), "→", _key, Gold);
-            y += 62f;
-            if (blood || danger || fire)
-            {
-                if (blood) Text(new Rect(x + 17, y, 135, 18), "Lua de Sangue", _name, Hot);
-                if (danger || fire)
-                    Right(x + WorldWidth - 17f, y, danger ? Climate.ColdLevel > 0 ? "Congelando!" : "Calor demais!"
-                        : "Perto do fogo", _name, danger ? Climate.ColdLevel > 0 ? Blue : Hot : Gold);
-                y += 18f;
-            }
-            if (!effect) return;
-            int seconds = Mathf.CeilToInt(Character.EffectRemaining);
-            if (seconds != _effectSeconds || _effect != Character.ActiveEffect || _effectLevel != Character.ActiveEffectLevel)
-            {
-                _effect = Character.ActiveEffect;
-                _effectLevel = Character.ActiveEffectLevel;
-                _effectSeconds = seconds;
-                _effectText = $"{Cooking.EffectName(_effect)} {_effectLevel}    {seconds / 60}:{seconds % 60:00}";
-            }
-            Text(new Rect(x + 12f, y, WorldWidth - 24f, 18f), _effectText, _key, Mint);
-        }
-
-        private float _skyBottom;
-
-        /// <summary>"Jogo salvo", quiet, under the clock. It comes and goes once, slowly.</summary>
+        /// <summary>"Jogo salvo", quiet, in the upper right corner. It comes and goes once, slowly.</summary>
         private void DrawSaved()
         {
             var keeper = JourneyKeeper.Current;
@@ -650,7 +420,7 @@ namespace Zeldexile.UI
             var age = Time.unscaledTime - keeper.SavedAt;
             if (age < 0f || age > come + stay + go) return;
             var alpha = Mathf.SmoothStep(0f, 1f, age / come) * Mathf.SmoothStep(1f, 0f, (age - come - stay) / go);
-            var box = new Rect(_width - Margin - width, _skyBottom + 7f, width, 24f);
+            var box = new Rect(_width - Margin - width, Margin, width, 24f);
             _ink.Card(box, 0.82f * alpha);
             _ink.Badge(Mark.Diamond, new Rect(box.x + 10f, box.y + 6f, 9f, 12f), new Color(Mint.r, Mint.g, Mint.b, alpha));
             Text(new Rect(box.x + 18f, box.y, width - 22f, box.height), "Jogo salvo", _key, new Color(Paper.r, Paper.g, Paper.b, alpha));
@@ -702,18 +472,14 @@ namespace Zeldexile.UI
             Fill(new Rect(_width - edge, 0, edge, _height), tint);
         }
 
-        private float _logRight;
         private void DrawLog()
         {
-            _logRight = Margin;
             if (Character.Log.Count == 0) return;
             const float lineHeight = 19f;
-            float y = Mathf.Max(_panelBottom + 10f,
-                Mathf.Min(HelpTop, _height - BarHeight) - 10f - Character.Log.Count * lineHeight);
+            float y = Mathf.Max(10f, _height - MapHeight - 8f - Character.Log.Count * lineHeight);
             foreach (var line in Character.Log)
             {
                 float width = Mathf.Min(430f, Measure(line, _body) + 5f);
-                _logRight = Mathf.Max(_logRight, Margin + 25f + width);
                 _ink.Badge(Mark.Diamond, new Rect(Margin + 3f, y + 6f, 8f, 8f), Gold);
                 StruckText(new Rect(Margin + 17f, y, width, lineHeight), line, _body, Paper);
                 y += lineHeight;
@@ -722,14 +488,15 @@ namespace Zeldexile.UI
 
         private const string Key = "<color=#ffdc96><b>";
         private const string End = "</b></color>";
-        private const string Movement = Key + "V + WASD" + End + " andar     " + Key + "Shift" + End + " correr     "
+        private const string Movement = Key + "WASD" + End + " caminhar     " + Key + "Shift" + End + " trotar / segure: correr     "
             + Key + "Ctrl" + End + " agachar     " + Key + "C" + End + " esquivar     " + Key + "Espaço" + End + " pular";
         private const string Fight = Key + "Esquerdo" + End + " golpe forte     " + Key + "Direito" + End
-            + " golpe / segure para mirar     " + Key + "1–4" + End + " runas     " + Key + "R" + End + " travar alvo / defender";
+            + " golpe / segure para mirar     " + Key + "R" + End + " travar alvo / defender";
         private const string Tools = Key + "F" + End
             + " pegar / usar     " + Key + "G" + End + " lançar     " + Key + "X" + End + " guardar     " + Key + "F10" + End + " ocultar";
-        private const string Screens = Key + "K" + End + " habilidades     " + Key + "I" + End + " inventário     " + Key + "J" + End
+        private const string Screens = Key + "K" + End + " teclas     " + Key + "I" + End + " inventário     " + Key + "J" + End
             + " diário     " + Key + "Tab" + End + " bolsa     " + Key + "M" + End + " mapa";
+        private const string SwimFaster = Key + "Shift" + End + " mais rápido / segure: ainda mais";
         private const string Fold = Key + "H" + End + " recolher";
         private const string Locked = Key + "Espaço" + End + " esquivar      " + Key + "Segure R" + End + " escudo      " + Key + "R" + End + " soltar";
         private const string OtherTarget = "      " + Key + "Mouse para o lado" + End + " trocar de alvo";
@@ -738,16 +505,24 @@ namespace Zeldexile.UI
         private const string LockedBare = Key + "Espaço" + End + " esquivar      " + LockedAiming, LockedBareAmongMany = LockedBare + OtherTarget;
         private const string Hint = Key + "H" + End + "   Controles";
         private float HelpProgress => Mathf.SmoothStep(0f, 1f, _unfold);
-        private float HelpHeight => Mathf.Lerp(34f, Footer + 20f, HelpProgress);
+        private float HelpHeight => Mathf.Lerp(34f, 92f, HelpProgress);
+        /// <summary>Captures: folds or opens the card of controls.</summary>
+        internal void ShowControls(bool open)
+        {
+            _showHelp = open;
+            _intro = 0f;
+        }
+
         private float _helpWidth;
-        // The folded hint fits beside the life orb; the open card rises above the bar when it would cover it.
-        private float HelpLift => Margin + _helpWidth + 8f > (_width - BarWidth) * 0.5f ? HelpProgress * (BarHeight - Margin + 6f) : 0f;
+        // The controls fold away in the lower right corner; on a small screen the open card rises above the bars.
+        private float HelpLift => _width - Margin - _helpWidth - 8f < GaugeRight ? HelpProgress * (BeltTop - Margin + 6f) : 0f;
         private float HelpTop => _height - Margin - HelpLift - HelpHeight;
+        private float PromptTop => _height - 180f;
         private string _interaction, _motion, _promptText;
         private float _promptWidth;
 
-        private float HelpTextWidth() => Mathf.Max(Measure(Movement + "     " + Fold, _help),
-            Mathf.Max(Measure(Fight, _help), Mathf.Max(Measure(Tools, _help), Measure(Screens, _help))));
+        private float HelpTextWidth() => Mathf.Max(Measure(Movement, _help),
+            Mathf.Max(Measure(Fight, _help), Mathf.Max(Measure(Tools, _help), Measure(Screens + "     " + Fold, _help))));
 
         private void DrawControls()
         {
@@ -763,7 +538,7 @@ namespace Zeldexile.UI
             }
             float t = HelpProgress;
             float w = Mathf.Lerp(122f, _helpWidth, t);
-            var card = new Rect(Margin, HelpTop, w, HelpHeight);
+            var card = new Rect(_width - Margin - w, HelpTop, w, HelpHeight);
             _ink.Panel(card);
             if (t < 0.33f)
             {
@@ -779,10 +554,10 @@ namespace Zeldexile.UI
             if (rolling) GUI.BeginGroup(new Rect(card.x + 14f, card.y + 5f, card.width - 28f, card.height - 10f));
             float left = rolling ? -14f : card.x;
             float top = rolling ? -5f : card.y;
-            Text(new Rect(left, top + 6f, _helpWidth, 20f), Movement + "     " + Fold, _help, ink);
+            Text(new Rect(left, top + 6f, _helpWidth, 20f), Movement, _help, ink);
             Text(new Rect(left, top + 26f, _helpWidth, 20f), Fight, _help, ink);
             Text(new Rect(left, top + 46f, _helpWidth, 20f), Tools, _help, ink);
-            Text(new Rect(left, top + 66f, _helpWidth, 20f), Screens, _help, ink);
+            Text(new Rect(left, top + 66f, _helpWidth, 20f), Screens + "     " + Fold, _help, ink);
             if (rolling) GUI.EndGroup();
         }
 
@@ -792,6 +567,7 @@ namespace Zeldexile.UI
             float size = aim ? 29f : 7f;
             _ink.Badge(aim ? Mark.Sight : Mark.Dot,
                 new Rect((_width - size) * 0.5f, (_height - size) * 0.5f, size, size), Color.white);
+            if (aim) DrawArrowsLeft();
             DrawControls();
 
             var interaction = Interactor != null ? Interactor.Prompt : null;
@@ -799,12 +575,12 @@ namespace Zeldexile.UI
             if (Motor != null) switch (Motor.Current)
             {
                 case PlayerMotor.State.Climbing: action = Key + "Espaço" + End + " pular      " + Key + "S" + End + " soltar"; break;
-                case PlayerMotor.State.Airborne when !Motor.Dodging: action = Key + "Espaço" + End + " abrir planador"; break;
+                case PlayerMotor.State.Airborne when !Motor.Dodging && !Motor.Sliding: action = Key + "Espaço" + End + " abrir planador"; break;
                 case PlayerMotor.State.Gliding: action = Key + "Espaço" + End + " fechar planador"; break;
                 case PlayerMotor.State.Swimming:
-                    action = Motor.Diving
-                        ? Key + "Espaço" + End + " subir      " + Key + "Ctrl" + End + " descer      " + Key + "Shift" + End + " mais rápido"
-                        : Key + "Ctrl" + End + " mergulhar      " + Key + "Shift" + End + " impulso";
+                    action = Motor.Spent ? null : Motor.Diving
+                        ? Key + "Espaço" + End + " subir      " + Key + "Ctrl" + End + " descer      " + SwimFaster
+                        : Key + "Ctrl" + End + " mergulhar      " + SwimFaster;
                     break;
                 default:
                     if (Combat != null && Combat.Guarding) action = Key + "Espaço" + End + " defesa perfeita";
@@ -826,14 +602,14 @@ namespace Zeldexile.UI
                 _promptWidth = Measure(_promptText, _prompt) + 43f;
             }
 
-            // Above the bar; beside the log when both fit, above it when they do not.
-            float x = Mathf.Max((_width - _promptWidth) * 0.5f, _logRight);
-            float y = _height - BarHeight - 47f;
+            // Under the hero; beside the map when both fit, above it and the log when they do not.
+            float x = Mathf.Max((_width - _promptWidth) * 0.5f, _statusRight);
+            float y = PromptTop;
             // The open card of controls stands in the way on a small screen.
-            if (x + _promptWidth > _width - Margin || HelpLift > 0f && x < Margin + _helpWidth + 8f)
+            if (x + _promptWidth > _width - Margin || HelpLift > 0f)
             {
                 x = (_width - _promptWidth) * 0.5f;
-                y = Mathf.Min(y, HelpTop - 55f - Character.Log.Count * 19f);
+                y = Mathf.Min(_height - MapHeight - 52f - Character.Log.Count * 19f, HelpLift > 0f ? HelpTop - 44f : y);
             }
             var box = new Rect(x, y, _promptWidth, 36f);
             _ink.Panel(box);
@@ -849,8 +625,8 @@ namespace Zeldexile.UI
             if (Targeting == null || Targeting.Target == null) _markLow = 0f;
             foreach (var e in EnemyBrain.Active)
             {
-                if (e == null || e.Health.IsDead || e.Mind != null && (Targeting == null || Targeting.Target != e)) continue;
-                var p = ViewCamera.WorldToScreenPoint(e.transform.position + Vector3.up * e.BarHeight);
+                if (e == null || e.Health.IsDead || e.Mind != null && (Targeting == null || Targeting.Target != e) || e.IsBuried) continue;
+                var p = ViewCamera.WorldToScreenPoint(e.BarPoint);
                 bool locked = Targeting != null && Targeting.Target == e;
                 if (p.z < 0f || !locked && p.z > 40f) continue;
                 float x = p.x / _scale, y = _height - p.y / _scale;
@@ -872,7 +648,7 @@ namespace Zeldexile.UI
                         y = Mathf.Lerp(y, _height - chest.y / _scale, low);
                     }
 
-                    y = Mathf.Clamp(y, top, _height - BarHeight - 92f);
+                    y = Mathf.Clamp(y, top, PromptTop - 80f);
                     x = Mathf.Clamp(x, 60f, _width - 60f);
                 }
                 float width = locked ? 94f : 66f;
@@ -885,24 +661,80 @@ namespace Zeldexile.UI
                     _ink.Badge(Mark.Lock, new Rect(x - 16f, y - 52f - 18f * fall * fall + bob, 32f, 32f), new Color(1f, 1f, 1f, 1f - fall));
                     if (!great) StruckText(new Rect(x - 104f, y + 8f, 208, 18), e.DisplayName, _key, Paper);
                 }
-                if ((e.IsAware || locked) && !great) Bar(r, e.Health.Current / e.Health.Max, World.Palette.ForTier(e.Tier));
+                // Behind another creature its life and its sleep would be written on the face of the one in front. The
+                // warning of a blow always shows.
+                bool covered = !locked && Covered(e, p);
+                if ((e.IsAware || locked) && !great && !covered) Bar(r, e.Health.Current / e.Health.Max, World.Palette.ForTier(e.Tier));
                 float warning = locked ? x + 14f : x - 14f;
                 if (e.IsWindingUp) StruckText(new Rect(warning, y - 47, 28, 28), "<size=24>!</size>", _message, Hot);
-                else if (e.IsSleeping) StruckText(new Rect(warning, y - 45, 28, 24), "zz", _prompt, Blue);
+                else if (e.IsSleeping && !covered) StruckText(new Rect(warning, y - 45, 28, 24), "zz", _prompt, Blue);
                 string status = e.Health.IsFrozen ? "congelado" : e.Health.IsBurning ? "queimando" : e.IsStunned ? "atordoado" : "";
                 if (status.Length > 0) StruckText(new Rect(x - 57, y - 20, 114, 18), status, _key, Paper);
             }
         }
 
+        // When each creature was last seen behind another: what is hidden waits a moment to come back, instead of blinking.
+        private readonly Dictionary<EnemyBrain, float> _coveredAt = new Dictionary<EnemyBrain, float>();
+
+        /// <summary>Whether another creature stands between the camera and the mark over the head of this one.</summary>
+        private bool Covered(EnemyBrain e, Vector3 mark)
+        {
+            float at = Vector3.Distance(ViewCamera.transform.position, e.transform.position);
+            foreach (var other in EnemyBrain.Active)
+            {
+                if (other == null || other == e || other.Health.IsDead || other.BarHeight < 2f) continue;
+                if (Vector3.Distance(ViewCamera.transform.position, other.transform.position) > at - 0.4f) continue;
+                Vector3 head = ViewCamera.WorldToScreenPoint(other.BarPoint), feet = ViewCamera.WorldToScreenPoint(other.transform.position);
+                if (head.z <= 0f || feet.z <= 0f) continue;
+                float tall = head.y - feet.y;
+                if (mark.y < feet.y || mark.y > head.y + 40f * _scale || Mathf.Abs(mark.x - (head.x + feet.x) * 0.5f) > tall * 0.30f + 33f * _scale) continue;
+                _coveredAt[e] = Time.time;
+                return true;
+            }
+
+            return _coveredAt.TryGetValue(e, out float last) && Time.time - last < 0.35f;
+        }
+
         // ---------- Pouch ----------
 
-        private void DrawPouch()
+        private void DrawVideoTab()
         {
-            // Stop above the orbs and the skill keys.
-            var rect = new Rect(UnityEngine.Screen.width / 2f - 430, 60, 860,
-                UnityEngine.Screen.height - 72 - BarHeight * Mathf.Max(1f, _scale));
-            Fill(rect, new Color(0.06f, 0.07f, 0.09f, 0.95f));
-            GUILayout.BeginArea(new Rect(rect.x + 16, rect.y + 12, rect.width - 32, rect.height - 24));
+            foreach (var row in DisplaySettings.Rows)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(DisplaySettings.Name(row), _title, GUILayout.Width(130));
+                if (GUILayout.Button("<", GUILayout.Width(34), GUILayout.Height(28))) DisplaySettings.Change(row, -1);
+                GUILayout.Label(DisplaySettings.Value(row), _centred ??= new GUIStyle(_label) { alignment = TextAnchor.MiddleCenter }, GUILayout.Width(230), GUILayout.Height(28));
+                if (GUILayout.Button(">", GUILayout.Width(34), GUILayout.Height(28))) DisplaySettings.Change(row, 1);
+                GUILayout.Space(14);
+                GUILayout.Label("<color=#c0d8da>" + DisplaySettings.About(row) + "</color>", _besides ??= new GUIStyle(_small) { alignment = TextAnchor.MiddleLeft }, GUILayout.Height(28));
+                GUILayout.EndHorizontal();
+                GUILayout.Space(16);
+            }
+        }
+
+        private GUIStyle _centred, _besides;
+
+        /// <summary>Captures: opens the pouch on its last tab, the one of the screen.</summary>
+        internal void ShowVideo()
+        {
+            _tab = Tabs.Length - 1;
+            Open(Screen.Pouch);
+        }
+
+        private void DrawPouch(float wide, float high)
+        {
+            // Stop above the bars.
+            var rect = new Rect(wide / 2f - 430, 60, 860,
+                high - 72 - BeltTop);
+            // Four rows need no more than this.
+            if (_tab == Tabs.Length - 1) rect.height = Mathf.Min(rect.height, 336f);
+            // Twice: one coat lets the bright valley through the small letters.
+            _ink.Panel(rect, true);
+            _ink.Panel(rect, true);
+            var plain = GUI.skin.button;
+            GUI.skin.button = _pouchButton;
+            GUILayout.BeginArea(new Rect(rect.x + 26, rect.y + 22, rect.width - 52, rect.height - 44));
             GUILayout.BeginHorizontal();
             _tab = GUILayout.Toolbar(_tab, Tabs, GUILayout.Height(30));
             if (GUILayout.Button("Fechar (Tab)", GUILayout.Width(110), GUILayout.Height(30))) Open(Screen.None);
@@ -925,10 +757,11 @@ namespace Zeldexile.UI
                 case 3: DrawArmorTab(); break;
                 case 4: DrawMaterialsTab(); break;
                 case 5: DrawFoodTab(); break;
-                default: DrawRunesTab(); break;
+                default: DrawVideoTab(); break;
             }
             GUILayout.EndScrollView();
             GUILayout.EndArea();
+            GUI.skin.button = plain;
         }
 
         private void DrawGearTab(GearKind kind)
@@ -978,7 +811,7 @@ namespace Zeldexile.UI
             {
                 var piece = Character.Worn(slot);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"<b>{Armor.SlotName(slot)}:</b> " + (piece == null ? "<color=#999>nada</color>" : $"{Tinted(piece.Name, piece.Rarity)} {piece.Stars}  <size=12>defesa {piece.Defense} · {Describe(piece)}</size>"), _small, GUILayout.Width(640));
+                GUILayout.Label($"<b>{Armor.SlotName(slot)}:</b> " + (piece == null ? slot == ArmorSlot.Legs && Character.LegsTaken ? "<color=#999>fechado pelo macacão</color>" : "<color=#999>nada</color>" : $"{Tinted(piece.Name, piece.Rarity)} {piece.Stars}  <size=12>defesa {piece.Defense} · {Describe(piece)}</size>"), _small, GUILayout.Width(640));
                 if (piece != null && GUILayout.Button("Tirar", GUILayout.Width(80))) Character.TakeOff(slot);
                 GUILayout.EndHorizontal();
             }
@@ -992,7 +825,7 @@ namespace Zeldexile.UI
             foreach (var piece in Character.Wardrobe.ToList())
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label($"<b>{Tinted(piece.Name, piece.Rarity)}</b> {piece.Stars}  <size=12>{Armor.SlotName(piece.Slot)} · defesa {piece.Defense} · {Describe(piece)}</size>", _small, GUILayout.Width(640));
+                GUILayout.Label($"<b>{Tinted(piece.Name, piece.Rarity)}</b> {piece.Stars}  <size=12>{piece.KindName} · defesa {piece.Defense} · {Describe(piece)}</size>", _small, GUILayout.Width(640));
                 if (GUILayout.Button("Vestir", GUILayout.Width(80))) Character.Wear(piece);
                 GUILayout.EndHorizontal();
             }
@@ -1068,19 +901,6 @@ namespace Zeldexile.UI
             if (Character.Food.Count == 0) GUILayout.Label("Cozinhe numa panela sobre o fogo. Não existe cura comprável.", _small);
         }
 
-        private void DrawRunesTab()
-        {
-            GUILayout.Label("As quatro runas estão com você desde o início. Cada uma sai da sua tecla (1-4 no início) e gasta mana; troque as teclas em Habilidades (K).", _small);
-            GUILayout.Space(6);
-            for (var i = 0; i < Character.Runes.Count; i++)
-            {
-                var rune = Character.Runes[i];
-                var st = Caster != null ? Caster.StatsFor(i) : rune.Base;
-                GUILayout.Label($"<b>{i + 1}. {rune.Name}</b> ({ElementalReactions.DisplayName(st.Element)}) — {rune.Description}", _label);
-                GUILayout.Label($"   {st.ManaCost:0} de mana, {st.Damage:0} de dano, área {st.Radius:0.#} m, recarga {st.Cooldown:0.#} s" + (st.Chains > 0 ? $", salta {st.Chains}×" : ""), _small);
-            }
-        }
-
         // ---------- Cooking and prayer ----------
 
         // Keep the centre of the camera clear. IMGUI needs the same transform
@@ -1139,11 +959,8 @@ namespace Zeldexile.UI
             Color face = !available ? new Color32(27, 45, 51, 219)
                 : primary ? (hover ? Paper : Gold)
                 : hover ? new Color32(31, 87, 89, 255) : new Color32(19, 52, 62, 243);
-            Fill(new Rect(r.x + 1, r.y + 1, r.width - 2, r.height - 2), line);
-            Fill(new Rect(r.x + 3, r.y, r.width - 6, r.height), line);
-            Fill(new Rect(r.x, r.y + 3, r.width, r.height - 6), line);
-            Fill(new Rect(r.x + 3, r.y + 1, r.width - 6, r.height - 2), face);
-            Fill(new Rect(r.x + 1, r.y + 3, r.width - 2, r.height - 6), face);
+            Chamfer(r, 3f, line);
+            Chamfer(new Rect(r.x + 1f, r.y + 1f, r.width - 2f, r.height - 2f), 2.6f, face);
             Text(r, label, style ?? (label.Length == 1 ? _message : _action), available ? primary ? Dark : Paper : Muted);
             return clicked;
         }
@@ -1306,6 +1123,36 @@ namespace Zeldexile.UI
             _ink.Badge(Mark.Diamond, new Rect(r.x + 1f + fill - side * 0.5f, r.center.y - side * 0.5f, side, side),
                 Color.Lerp(color, Paper, 0.44f));
         }
+
+        /// <summary>A plate with its corners cut: straight and clean at any size of screen.</summary>
+        private void Chamfer(Rect r, float cut, Color c)
+        {
+            if (_corner == null)
+            {
+                const int side = 32;
+                _corner = new Texture2D(side, side, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+                for (var y = 0; y < side; y++)
+                    for (var x = 0; x < side; x++) _corner.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01((side - 1 - x - y) / 4f + 0.5f)));
+                _corner.Apply();
+            }
+
+            Fill(new Rect(r.x, r.y + cut, r.width, r.height - 2f * cut), c);
+            Fill(new Rect(r.x + cut, r.y, r.width - 2f * cut, cut), c);
+            Fill(new Rect(r.x + cut, r.yMax - cut, r.width - 2f * cut, cut), c);
+            var old = GUI.color;
+            GUI.color = c;
+            // The texture is full at its lower left: each corner turns that side inwards.
+            // Each one goes a little under the plate, so no seam shows between them.
+            const float under = 0.6f;
+            float s = cut + under, k = under / cut, one = 1f + k;
+            GUI.DrawTextureWithTexCoords(new Rect(r.x, r.y, s, s), _corner, new Rect(1f, -k, -one, one));
+            GUI.DrawTextureWithTexCoords(new Rect(r.xMax - s, r.y, s, s), _corner, new Rect(-k, -k, one, one));
+            GUI.DrawTextureWithTexCoords(new Rect(r.x, r.yMax - s, s, s), _corner, new Rect(1f, 1f, -one, -one));
+            GUI.DrawTextureWithTexCoords(new Rect(r.xMax - s, r.yMax - s, s, s), _corner, new Rect(-k, 1f, one, -one));
+            GUI.color = old;
+        }
+
+        private Texture2D _corner;
 
         private void Fill(Rect r, Color c)
         {

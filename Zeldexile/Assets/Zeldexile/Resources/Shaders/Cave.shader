@@ -28,6 +28,69 @@ Shader "Zeldexile/Cave"
         static float zxOutside = 0; // the lips stand in the open air, dressed and lit like the cliffs around them
 
         float _Water;
+        // The grid of the cave as it was baked, empty inside the rock. _ZxCaveLight is the same grid carried into the
+        // rock for whoever stands by a wall; here the difference between air and rock is what gives the light its side.
+        sampler3D _ZxCaveBare;
+
+        // No sun reaches the cave: whoever stands there would look pasted on its floor. Each body (CaveBody.cs) is a few
+        // rounded limbs. The rock close to them loses the light of the air; the rock behind them, seen from the fire of
+        // the den, loses the light of that fire, with an edge as soft as the flames are wide.
+        #define ZX_BODIES 6
+        #define ZX_LIMBS 14
+        float4 _ZxDenFire;                        // the middle of its flames, w 1 when it burns
+        float4 _ZxBody[ZX_BODIES];                // middle of a body, w how far its limbs go; 0 = no more bodies
+        float4 _ZxBodyTakes[ZX_BODIES];           // how much it takes: x of the air, y of the fire
+        float4 _ZxLimbFrom[ZX_BODIES * ZX_LIMBS]; // one end of a limb, w how thick it is there; 0 = no more limbs
+        float4 _ZxLimbTo[ZX_BODIES * ZX_LIMBS];
+
+        // What the bodies take from a point of the rock: x of the light of the air, y of the light of the fire.
+        float2 CaveBodies(float3 p, float3 n)
+        {
+            float open = 1.0, lit = 1.0;
+            float3 ray = _ZxDenFire.xyz - p;
+            float far2 = max(dot(ray, ray), 0.01), far = sqrt(far2);
+            // Its light only fills the den, and only the rock that faces it.
+            float share = _ZxDenFire.w * (1.0 - smoothstep(4.5, 10.0, far)) * saturate(dot(n, ray) / far * 3.0 + 0.4);
+            [loop] for (int b = 0; b < ZX_BODIES; b++)
+            {
+                float4 body = _ZxBody[b];
+                if (body.w <= 0.0) break;
+                float3 to = body.xyz - p;
+                float s = saturate(dot(to, ray) / far2);
+                float3 past = ray * s - to;
+                bool beside = _ZxBodyTakes[b].x > 0.0 && dot(to, to) < (body.w + 1.4) * (body.w + 1.4);
+                bool behind = share * _ZxBodyTakes[b].y > 0.0 && dot(past, past) < (body.w + 0.35) * (body.w + 0.35);
+                if (!beside && !behind) continue;
+                float near = 1.0, cast = 0.0;
+                [loop] for (int k = b * ZX_LIMBS; k < (b + 1) * ZX_LIMBS; k++)
+                {
+                    float4 from = _ZxLimbFrom[k], end = _ZxLimbTo[k];
+                    if (from.w <= 0.0) break;
+                    float3 v = end.xyz - from.xyz, w = p - from.xyz;
+                    float vv = max(dot(v, v), 0.0001), wv = dot(w, v);
+                    if (beside)
+                    {
+                        float q = saturate(wv / vv), r = lerp(from.w, end.w, q);
+                        float3 d = v * q - w;
+                        float l2 = max(dot(d, d), 0.0001);
+                        near *= 1.0 - 0.86 * saturate(dot(n, d) / sqrt(l2)) * min(r * r * 3.0 / l2, 1.0) * saturate(1.0 - l2 / (r * r * 34.0));
+                    }
+                    if (behind)
+                    {
+                        // Where the way from the rock to the flames passes nearest the limb.
+                        float rv = dot(ray, v), rw = dot(ray, w), span = max(far2 * vv - rv * rv, 0.0001);
+                        float t = saturate((rv * wv - vv * rw) / span);
+                        float q = saturate((rv * t + wv) / vv);
+                        t = saturate((rv * q - rw) / far2);
+                        float r = lerp(from.w, end.w, q), blur = 0.05 + 0.34 * t;
+                        cast = max(cast, 1.0 - smoothstep(r - blur, r + blur, length(w + ray * t - v * q)));
+                    }
+                }
+                open *= lerp(1.0, max(near, 0.32), _ZxBodyTakes[b].x);
+                lit *= (1.0 - cast * _ZxBodyTakes[b].y * 0.66) * lerp(1.0, 0.45 + 0.55 * saturate(near), _ZxBodyTakes[b].x);
+            }
+            return float2(open, lerp(1.0, lit, share));
+        }
 
         void CaveVert(inout appdata_full v, out Input o)
         {
@@ -119,12 +182,14 @@ Shader "Zeldexile/Cave"
             }
 
             float ao = IN.color.a;
+            float2 bodies = CaveBodies(w, n);
+            baked.g *= sqrt(bodies.y);
             float3 light = ZxCaveGlow(baked, w) * lerp(0.42, 1.08, smoothstep(0.05, 0.85, ao));
             // The baked light has no direction of its own: it falls from where the grid of the cave grows brighter.
             float3 cell = (w - _ZxCaveMin.xyz + n * 0.35) / _ZxCaveSize.xyz, step = 0.7 / _ZxCaveSize.xyz;
             float3 from = 0;
             #define ZX_TOWARDS(axis, e) { \
-                float4 a = tex3Dlod(_ZxCaveLight, float4(cell + e, 0)), b = tex3Dlod(_ZxCaveLight, float4(cell - e, 0)); \
+                float4 a = tex3Dlod(_ZxCaveBare, float4(cell + e, 0)), b = tex3Dlod(_ZxCaveBare, float4(cell - e, 0)); \
                 from.axis = dot(a.rgb / max(a.a, 0.2) - b.rgb / max(b.a, 0.2), 0.34); }
             ZX_TOWARDS(x, float3(step.x, 0, 0))
             ZX_TOWARDS(y, float3(0, step.y, 0))
@@ -135,7 +200,7 @@ Shader "Zeldexile/Cave"
             float3 view = normalize(_WorldSpaceCameraPos - w);
             float sheen = pow(1.0 - saturate(dot(n, view)), 3.0) * damp;
             float spark = smoothstep(0.86, 0.97, ZxHash(floor(w.xz * 24.0) + floor(w.y * 24.0))) * (1.0 - smoothstep(3.0, 11.0, distance(w, _WorldSpaceCameraPos)));
-            o.Albedo = albedo * _Color.rgb * ZxContactShade(w, n);
+            o.Albedo = albedo * _Color.rgb * ZxContactShade(w, n) * bodies.x;
             o.Emission = (o.Albedo * light + light * (sheen * 0.16 + spark * damp * 0.30)) * (1.0 - zxOutside);
             UNITY_BRANCH
             if (zxOutside > 0.0)

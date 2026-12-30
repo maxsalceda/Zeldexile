@@ -106,11 +106,28 @@ namespace Zeldexile.Characters
             return push - carried;
         }
 
-        /// <summary>The way out of the left leg for a hand closed at this point.</summary>
-        internal static Vector3 Room(CharacterRig rig, Vector3 point)
+        /// <summary>The way out of the left leg, or the right one, for a hand closed at this point.</summary>
+        internal static Vector3 Room(CharacterRig rig, Vector3 point, bool right = false)
         {
             var round = LegClearance.Radii(rig);
-            return Past(point, Fist * rig.Body.Hand, rig.LegL.position, rig.KneeL.position, round.hip, round.knee, Vector3.up);
+            Transform hip = right ? rig.LegR : rig.LegL, knee = right ? rig.KneeR : rig.KneeL;
+            return Past(point, Fist * rig.Body.Hand, hip.position, knee.position, round.hip, round.knee, Vector3.up);
+        }
+
+        /// <summary>How far a hand has to come, with its wrist here, for the forearm behind it to clear that thigh.</summary>
+        internal static Vector3 SleeveRoom(CharacterRig rig, Vector3 wrist, Vector3 elbow, bool right)
+        {
+            var round = LegClearance.Radii(rig);
+            Transform hip = right ? rig.LegR : rig.LegL, knee = right ? rig.KneeR : rig.KneeL;
+            var by = Vector3.zero;
+            // The elbow stays: what a point on the way to it needs, the wrist needs more of.
+            for (var i = 0; i < 3; i++)
+            {
+                var hold = 1f - 0.25f * i;
+                by += Past(Vector3.Lerp(elbow, wrist + by, hold), Sleeve * rig.Body.Arm, hip.position, knee.position, round.hip, round.knee, Vector3.up) / hold;
+            }
+
+            return by;
         }
 
         private Vector3 Clear(Vector3 point, float radius)

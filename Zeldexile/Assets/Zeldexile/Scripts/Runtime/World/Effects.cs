@@ -47,9 +47,8 @@ namespace Zeldexile.World
 
         private static void OnResolved(ElementalImpact impact)
         {
-            if (impact.SkipSurfaces || impact.Radius <= 0f) return;
-            ElementEchoes.Area(impact.Position, impact.Radius, Palette.ForElement(impact.Element),
-                impact.Element, impact.Direction);
+            if (impact.SkipSurfaces || impact.OwnLook || impact.Radius <= 0f) return;
+            ElementEchoes.Area(impact.Position, impact.Radius, Palette.ForElement(impact.Element), impact.Element);
         }
     }
 }

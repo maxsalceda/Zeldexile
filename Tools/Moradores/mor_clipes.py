@@ -5,7 +5,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 AQUI = os.path.dirname(os.path.abspath(__file__)); RAIZ = os.path.abspath(os.path.join(AQUI, '..', '..'))
-FONTE = os.path.join(RAIZ, 'Art', 'Meshy', 'moradores'); JOGO = os.path.join(RAIZ, 'Zeldexile/Assets/Zeldexile/Resources/Models/Skinned/Moradores')
+FONTE = os.path.join(RAIZ, 'Art', 'Meshy', 'moradores'); JOGO = os.environ.get('MOR_SAIDA') or os.path.join(RAIZ, 'Zeldexile/Assets/Zeldexile/Resources/Models/Skinned/Moradores')
 NOMES = {'Idle_02': 'parado', 'Chair_Sit_Idle_M': 'sentado', 'Stand_and_Chat': 'prosa', 'Wave_One_Hand': 'acena', 'Pull_Radish': 'arranca', 'Talk_with_Left_Hand_Raised': 'explica',
          'Agree_Gesture': 'concorda', 'Sleep_Normally': 'dorme', 'Sit_and_Drink': 'bebe', 'Listening_Gesture': 'escuta'}
 bpy.ops.wm.read_factory_settings(use_empty=True); acoes = {}

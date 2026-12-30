@@ -145,11 +145,11 @@ namespace Zeldexile.Tests
                 PlayerInputReader.ScriptedSprint = false;
                 PlayerInputReader.ScriptedMove = Vector2.zero;
                 yield return RegainCover(actor);
-                actor.TriggerCast();
+                actor.Play(ActionKind.Throw);
                 yield return null;
                 yield return null;
                 Assert.That(actor.ActionPlaying, Is.True);
-                Assert.That(actor.RainGuard, Is.Zero, "Casting must take the hand back immediately.");
+                Assert.That(actor.RainGuard, Is.Zero, "A throw must take the hand back immediately.");
                 yield return RegainCover(actor);
 
                 // Change to clear skies while the arm is still up in the open.

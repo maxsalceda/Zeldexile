@@ -91,13 +91,16 @@ namespace Zeldexile.UI
                 _world = _sheets.Count == 0 ? ground : Rect.MinMaxRect(Mathf.Min(_world.xMin, ground.xMin), Mathf.Min(_world.yMin, ground.yMin),
                     Mathf.Max(_world.xMax, ground.xMax), Mathf.Max(_world.yMax, ground.yMax));
                 _sheets.Add(new Sheet { Region = region, Art = Load(region.id), Ground = ground });
+                // The HUD shows this ground from the first moment.
+                _sheets[_sheets.Count - 1].Art.priority = 50;
                 Gather(region);
             }
 
             // Places with a seal claim their names before the plain ones.
             _places.Sort((a, b) => a.Water != b.Water ? b.Water.CompareTo(a.Water)
                 : a.Icon != b.Icon ? a.Icon.CompareTo(b.Icon) : string.CompareOrdinal(a.Name, b.Name));
-            foreach (var sheet in _sheets) Unknown(sheet.Ground);
+            // Around a sea there is only more sea.
+            foreach (var sheet in _sheets) if (sheet.Region.lake == null || !sheet.Region.lake.sea) Unknown(sheet.Ground);
             Mist();
         }
 
@@ -119,9 +122,13 @@ namespace Zeldexile.UI
             }
 
             if (region.lake?.shore != null && region.lake.shore.Length > 2)
-                _places.Add(new Place { At = origin + Centroid(region.lake.shore), Name = region.lake.name, Water = true, Icon = Icon.None });
+                _places.Add(new Place { At = origin + (region.lake.sea ? Offing(region) : Centroid(region.lake.shore)), Name = region.lake.name, Water = true, Icon = Icon.None });
+            foreach (var range in region.ranges) GatherRange(region, range, origin);
             foreach (var stream in region.streams)
             {
+                // The name of a brook would give away the closed cleft it comes through.
+                if (System.Array.Exists(region.ranges, range => System.Array.Exists(range.clefts, cleft => !HasRoad(region, cleft) &&
+                        System.Array.Exists(stream.points, p => new Polyline(cleft.points).Nearest(new P2(p.u, p.v), out _) < cleft.floor)))) continue;
                 // Written along the longest straight stretch of the water.
                 var best = 0f;
                 var place = new Place { Name = stream.name, Water = true, Icon = Icon.None };
@@ -140,6 +147,53 @@ namespace Zeldexile.UI
                 if (Mathf.Abs(place.Turn) < 1f) place.Turn = 1f;
                 if (best > 0f) _places.Add(place);
             }
+        }
+
+        /// <summary>A range is named once, over its longest closed stretch, and so are the clefts a road goes through. A cleft
+        /// without a road is for whoever finds it: the map keeps quiet about it.</summary>
+        private void GatherRange(RegionData region, RangeData range, Vector2 origin)
+        {
+            var cuts = new List<float> { 0f };
+            foreach (var cleft in range.clefts)
+            {
+                var middle = cleft.points[cleft.points.Length / 2];
+                cuts.Add(middle.u);
+                if (HasRoad(region, cleft))
+                    _places.Add(new Place { At = origin + new Vector2(middle.u, middle.v), Name = cleft.name, Icon = Icon.None });
+            }
+
+            cuts.Add(region.sizeU);
+            cuts.Sort();
+            var best = 1;
+            for (var k = 2; k < cuts.Count; k++) if (cuts[k] - cuts[k - 1] > cuts[best] - cuts[best - 1]) best = k;
+            var u = (cuts[best] + cuts[best - 1]) * 0.5f;
+            var line = new Polyline(range.points);
+            line.Nearest(new P2(u, range.points[0].v), out var along);
+            var at = line.At(along, out _);
+            _places.Add(new Place { At = origin + new Vector2(at.u, at.v), Name = range.name, Icon = Icon.None });
+        }
+
+        private static bool HasRoad(RegionData region, CleftData cleft)
+        {
+            var middle = cleft.points[cleft.points.Length / 2];
+            return System.Array.Exists(region.paths, path => System.Array.Exists(path.points, q => P2.Distance(q, middle) < 3f));
+        }
+
+        /// <summary>Open water far from every shore, near the middle of the region: where a sea is written.</summary>
+        private static Vector2 Offing(RegionData region)
+        {
+            var best = float.MinValue;
+            var at = Vector2.zero;
+            for (var v = 60f; v < region.sizeV - 60f; v += 20f)
+            for (var u = 60f; u <= region.sizeU - 60f; u += 20f)
+            {
+                var out_ = -Polygon.SignedDistance(region.lake.shore, new P2(u, v)) - 0.6f * Mathf.Abs(u - region.sizeU * 0.5f) - Mathf.Max(0f, 130f - v);
+                if (out_ <= best) continue;
+                best = out_;
+                at = new Vector2(u, v);
+            }
+
+            return at;
         }
 
         private static Icon IconOf(string kind)
@@ -215,7 +269,14 @@ namespace Zeldexile.UI
             _dragging = false;
         }
 
-        private Sheet SheetAt(Vector3 p) => _sheets.Find(s => s.Ground.Contains(new Vector2(p.x, p.z))) ?? _sheets[0];
+        /// <summary>The sheet of the ground a point is on, or the nearest one.</summary>
+        private Sheet SheetAt(Vector3 p)
+        {
+            var at = new Vector2(p.x, p.z);
+            var best = _sheets[0];
+            foreach (var sheet in _sheets) if (Away(sheet.Ground, at) < Away(best.Ground, at)) best = sheet;
+            return best;
+        }
 
         private static float Fit(Rect ground) => Mathf.Min(Screen.height * 0.94f / (ground.height + 2f * Margin),
             Screen.width * 0.94f / (ground.width + 2f * Margin));
@@ -300,6 +361,34 @@ namespace Zeldexile.UI
         public Vector2 ToScreen(Vector2 p) =>
             new Vector2(Middle.x + (p.x - _center.x) * _scale, Middle.y - (p.y - _center.y) * _scale);
 
+        /// <summary>Copies the painted ground around the traveller, north up, for the round map of the HUD. False while it loads.</summary>
+        internal bool Copy(Vector3 traveller, float reach, RenderTexture onto)
+        {
+            var sheet = SheetAt(traveller);
+            if (!sheet.Art.isDone || sheet.Picture == null) return false;
+            float wide = sheet.Ground.width + 2f * Margin, tall = sheet.Ground.height + 2f * Margin;
+            var scale = new Vector2(2f * reach / wide, 2f * reach / tall);
+            var corner = new Vector2((traveller.x - reach - sheet.Ground.xMin + Margin) / wide, (traveller.z - reach - sheet.Ground.yMin + Margin) / tall);
+            var before = RenderTexture.active;
+            Graphics.Blit(sheet.Picture, onto, scale, corner);
+            foreach (var other in _sheets)
+            {
+                // Beyond a shared border the ground of the neighbour covers the torn margin.
+                var ground = other.Ground;
+                if (other == sheet || !other.Art.isDone || other.Picture == null || !ground.Overlaps(new Rect(traveller.x - reach, traveller.z - reach, 2f * reach, 2f * reach))) continue;
+                RenderTexture.active = onto;
+                GL.PushMatrix();
+                GL.LoadPixelMatrix(0f, onto.width, onto.height, 0f);
+                var unit = onto.width / (2f * reach);
+                float across = ground.width + 2f * Margin, along = ground.height + 2f * Margin;
+                Graphics.DrawTexture(new Rect((ground.xMin - traveller.x + reach) * unit, (traveller.z + reach - ground.yMax) * unit, ground.width * unit, ground.height * unit),
+                    other.Picture, new Rect(Margin / across, Margin / along, ground.width / across, ground.height / along), 0, 0, 0, 0);
+                GL.PopMatrix();
+            }
+            RenderTexture.active = before;
+            return true;
+        }
+
         // ---------------------------------------------------------------- drawing
 
         private static GUIStyle Letter(Font font, FontStyle style)
@@ -360,8 +449,10 @@ namespace Zeldexile.UI
             GUI.color = tint;
         }
 
-        /// <summary>Signs grow more slowly than the ground they stand on.</summary>
-        private float Grow(float share) => Mathf.Pow(_scale / Fit(_sheets[0].Ground), share);
+        /// <summary>Signs grow more slowly than the ground they stand on. A square region that fills the screen gives the measure,
+        /// so that a longer sheet changes nothing for the others.</summary>
+        private float Grow(float share) => Mathf.Pow(_scale / Fit(Usual), share);
+        private static readonly Rect Usual = new Rect(0f, 0f, 1000f, 1000f);
 
         private void DrawSheet(Sheet sheet, float margin)
         {

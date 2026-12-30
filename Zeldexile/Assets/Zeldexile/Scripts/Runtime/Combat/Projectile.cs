@@ -13,23 +13,25 @@ namespace Zeldexile.Combat
         bool TryIntercept(int attack, Vector3 from, out int through, out bool perfect);
     }
 
-    /// <summary>Flies straight, then resolves one elemental impact where it hits or where its range ends.</summary>
+    /// <summary>Flies straight, then resolves one impact where it hits or where its range ends.</summary>
     public sealed class Projectile : MonoBehaviour
     {
         private const float CastRadius = 0.2f;
         private static readonly RaycastHit[] Hits = new RaycastHit[16];
 
-        private SkillStats _stats;
+        private ShotStats _stats;
         private Vector3 _direction;
         private GameObject _owner;
         private float _travelled;
+        /// <summary>What flies, when it is a thrown weapon.</summary>
+        internal WeaponDefinition Weapon;
 
         /// <summary>Raised once when the projectile ends: where, and whether it hit a living creature.</summary>
         public event Action<Vector3, bool> Ended;
 
-        public static Projectile Launch(SkillStats stats, Vector3 origin, Vector3 direction, GameObject owner)
+        public static Projectile Launch(ShotStats stats, Vector3 origin, Vector3 direction, GameObject owner)
         {
-            var go = Effects.Primitive(PrimitiveType.Sphere, null, Palette.Glow(Palette.ForElement(stats.Element)));
+            var go = Effects.Primitive(PrimitiveType.Sphere, null, Palette.Glow(Palette.ForElement(Element.None)));
             go.name = "Projétil";
             go.transform.position = origin;
             go.transform.localScale = Vector3.one * 0.35f;
@@ -96,16 +98,14 @@ namespace Zeldexile.Combat
         {
             var impact = new ElementalImpact
             {
-                Element = _stats.Element,
                 Position = point,
                 Radius = _stats.Radius,
                 Damage = _stats.Damage,
-                Chains = _stats.Chains,
-                ChainRange = _stats.ChainRange,
                 Force = _stats.Force,
                 Direction = _direction,
                 Owner = _owner,
-                SneakMultiplier = _stats.SneakMultiplier
+                SneakMultiplier = _stats.SneakMultiplier,
+                Weapon = Weapon
             };
             var before = CountAlive(point, _stats.Radius);
             ImpactResolver.Resolve(impact);

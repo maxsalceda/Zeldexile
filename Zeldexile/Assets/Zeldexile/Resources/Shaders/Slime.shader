@@ -174,7 +174,7 @@ Shader "Zeldexile/Slime"
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float depth = max(0.1, -mul(UNITY_MATRIX_V, float4(world, 1)).z);
                 float px = depth / (_ScreenParams.y * abs(UNITY_MATRIX_P[1][1]) * 0.5);
-                return ZxBody(v, clamp(_OutlineWidth, px * 1.4, px * 4.5));
+                return ZxBody(v, clamp(_OutlineWidth, px * 1.4 * ZxFiner(), px * 4.5 * ZxFiner()));
             }
 
             fixed4 frag (v2f i) : SV_Target

@@ -16,7 +16,7 @@ namespace Zeldexile.Characters
 
         /// <summary>The same radii on this body.</summary>
         internal static (float hip, float knee, float ankle) Radii(CharacterRig rig) =>
-            (HipRadius * rig.Body.Thigh, KneeRadius * rig.Body.Leg, AnkleRadius * rig.Body.Leg);
+            (HipRadius * rig.Body.Thigh + rig.Body.Fleshed, KneeRadius * rig.Body.Leg, AnkleRadius * rig.Body.Leg);
 
         /// <summary>Half the thickness of a blade or a stick, and the air left between it and the cloth.</summary>
         private const float Blade = 0.013f, Margin = 0.03f;

@@ -11,6 +11,8 @@ namespace Zeldexile.Characters
         /// <summary>The place of the straps on the scabbard, that hardly moves, in metres from the middle of the fist.</summary>
         private const float Pivot = 0.35f;
         private const float Limit = 15f;
+        /// <summary>In a run it stays this many degrees out, clear of the thigh at the top of the step: following each step, it would flap.</summary>
+        private const float Run = 2.8f;
         /// <summary>Pommel, grip and guard: where along the weapon, and how thick.</summary>
         private static readonly Vector2[] Hilt = { new Vector2(-0.11f, 0.026f), new Vector2(-0.04f, 0.02f), new Vector2(0.03f, 0.02f), new Vector2(0.09f, 0.024f) };
 
@@ -20,9 +22,9 @@ namespace Zeldexile.Characters
         internal bool Active => _turn > 0f;
 
         /// <summary>Turns the holder of the scabbard by what the thigh asks now.</summary>
-        internal void Apply(Transform holder, Transform scabbard, Vector3 hip, Vector3 knee, (float hip, float knee, float ankle) round, Vector3 outward, Vector3 up, float weight, float dt)
+        internal void Apply(Transform holder, Transform scabbard, Vector3 hip, Vector3 knee, (float hip, float knee, float ankle) round, Vector3 outward, Vector3 up, float weight, float run, float dt)
         {
-            if (weight <= 0f && _turn <= 0f) return;
+            if (weight <= 0f && run <= 0f && _turn <= 0f) return;
             var axis = scabbard.forward;
             var bone = knee - hip;
             var length = Mathf.Max(bone.sqrMagnitude, 1e-6f);
@@ -47,7 +49,7 @@ namespace Zeldexile.Characters
                 }
             }
 
-            wanted = Mathf.Min(wanted, Limit) * weight;
+            wanted = Mathf.Max(Mathf.Min(wanted, Limit) * weight, Run * run);
             if (dt > 0f) _turn = Mathf.SmoothDamp(_turn, wanted, ref _speed, wanted > _turn ? 0.03f : 0.12f, float.PositiveInfinity, dt);
             if (_turn < 0.05f && wanted <= 0f)
             {

@@ -50,6 +50,7 @@ Shader "Zeldexile/Water"
                 float3 world : TEXCOORD0;
                 float4 screen : TEXCOORD1;
                 float eyeDepth : TEXCOORD2;
+                float3 bed : TEXCOORD3;
             };
 
             float Wave (float2 xz)
@@ -59,12 +60,19 @@ Shader "Zeldexile/Water"
                       + 0.5 * sin((xz.x + xz.y) * _WaveScale * 1.7 - t * 0.9)) * _WaveHeight;
             }
 
-            v2f vert (appdata_base v)
+            struct appdata
+            {
+                float4 vertex : POSITION;
+                float3 bed : TEXCOORD0; // lake only: water over the bed (m), its steepness, how much of the lake is here
+            };
+
+            v2f vert (appdata v)
             {
                 v2f o;
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 world.y += Wave(world.xz);
                 o.world = world;
+                o.bed = v.bed;
                 o.pos = UnityWorldToClipPos(world);
                 o.screen = ComputeScreenPos(o.pos);
                 o.eyeDepth = -UnityWorldToViewPos(world).z;
@@ -88,7 +96,11 @@ Shader "Zeldexile/Water"
                 float bottom = depth * vertical;
                 float t = _Time.y;
                 float2 p = i.world.xz;
-                float small = ZxNoise(p * 2.65 - _ZxAirTravel.xy * 0.4);
+                // Far away the small grain is finer than a pixel: it would only sparkle.
+                float grain = 1 - smoothstep(30.0, 85.0, i.eyeDepth);
+                float small = 0.5;
+                UNITY_BRANCH
+                if (grain > 0.0) small = lerp(0.5, ZxNoise(p * 2.65 - _ZxAirTravel.xy * 0.4), grain);
                 float large = ZxNoise(p * 0.60 + _ZxAirTravel.yx * 0.21);
                 float detail = 1 - smoothstep(10.0, 56.0, i.eyeDepth);
                 float day = ZxCloudShadow(i.world);
@@ -100,12 +112,33 @@ Shader "Zeldexile/Water"
 
                 // Allow the shallows to follow the sand colour, with flecks of
                 // dancing light before the deeper cobalt takes over.
+                // The colour follows the water under this very point, not the length of the look through it: a hill of
+                // the bed no longer cuts its outline in the surface. What swims near the surface still shows through.
+                float through = bottom, flatBed = 0.0, beyond = 0.0;
+                bool lake = _AbyssRange > 0.0;
+                if (lake)
+                {
+                    through = min(bottom, max(0.0, i.bed.x));
+                    beyond = smoothstep(0.1, 0.9, bottom - i.bed.x) * smoothstep(0.1, 0.5, i.bed.x);
+                    bottom = lerp(bottom, max(0.0, i.bed.x), smoothstep(0.5, 2.2, i.bed.x));
+                    flatBed = 1.0 - smoothstep(0.03, 0.14, i.bed.y);
+                }
                 float fade = saturate(bottom / _DepthRange);
                 float4 c = lerp(_Shallow, _Deep, smoothstep(0.0, 1.0, fade));
                 if (_AbyssRange > 0.0) c = lerp(c, _Abyss, smoothstep(_DepthRange * 0.8, _AbyssRange, bottom + (large - 0.5) * 2.2));
                 float depthLine = 1.0 - smoothstep(0.38, 1.55, bottom);
-                c.a = lerp(c.a, 0.30 + 0.23 * saturate(bottom), depthLine);
+                // Below 3.4 m the bed is not dressed when seen from above (LakeBed): the water closes before that.
+                if (lake) c.a = lerp(_Shallow.a, 0.97, smoothstep(0.8, 3.4, through));
+                c.a = lerp(c.a, 0.30 + 0.23 * saturate(through), lake ? 1.0 - smoothstep(0.38, 1.55, through) : depthLine);
                 c.rgb *= (1.0 + (large - 0.5) * 0.078) * light;
+                // The look slips past the edge of the shelf into the dark: show the sand that lies under this point instead,
+                // as the bent ray would, or the shelf ends in a ruled line.
+                if (lake)
+                {
+                    float3 sand = float3(0.72, 0.70, 0.55) * light;
+                    c.rgb = lerp(c.rgb, lerp(sand, c.rgb, c.a), beyond);
+                    c.a = lerp(c.a, 0.97, beyond);
+                }
                 float caustic = abs(small*0.66 + large*0.34 - 0.49);
                 c.rgb += float3(0.085,0.157,0.138) * (1.0-smoothstep(0.006,0.056,caustic))
                        * lit * depthLine * (0.4+0.6*detail);
@@ -120,7 +153,10 @@ Shader "Zeldexile/Water"
                     float2 uv = 0.5 + 0.5 * proj.xy / max(0.0001, proj.w);
                     float border = min(min(uv.x,uv.y), min(1.0-uv.x,1.0-uv.y));
                     float mask = _ZxLakeMirrorWeight * smoothstep(0.003,0.055,border) * step(0.0001,proj.w);
-                    float2 slope = float2(dot(n,UNITY_MATRIX_V[0].xyz),dot(n,UNITY_MATRIX_V[2].xyz));
+                    // Only the ripple bends the image: calm water must land on its own mirror point, or the far
+                    // shore reads the sky above it.
+                    float3 ripple = n - float3(0,1,0);
+                    float2 slope = float2(dot(ripple,UNITY_MATRIX_V[0].xyz),dot(ripple,UNITY_MATRIX_V[2].xyz));
                     float2 bend = slope * float2(0.061,0.163) * (0.55 + detail * 0.45);
                     float3 reflection = tex2Dlod(_ZxLakeMirror, float4(saturate(uv+bend),0,0)).rgb;
                     mirrored = lerp(sky, reflection * float3(0.86,0.96,0.99), mask);
@@ -128,6 +164,10 @@ Shader "Zeldexile/Water"
                 }
                 c.rgb = lerp(c.rgb,mirrored,reflectance * step(0.001, _ZxSkyHorizon.a));
                 c.a = lerp(c.a,0.92,reflectance * 0.74);
+                // Cat's paws: where a gust touches the lake the skin of the water breaks up and darkens, with a torn edge, and
+                // the patch crosses it with the wind.
+                float paw = smoothstep(0.40, 0.78, ZxGust(p) + (large - 0.5) * 0.30 + (small - 0.5) * 0.10);
+                c.rgb *= 1.0 - paw * float3(0.36, 0.25, 0.17) * saturate(_ZxWind.z * 2.2);
                 float3 h = normalize(view + normalize(_WorldSpaceLightPos0.xyz));
                 float alignment = dot(n,h);
                 float glitter = smoothstep(0.9895,0.9991,alignment);
@@ -142,14 +182,16 @@ Shader "Zeldexile/Water"
                 float surfaceDepth = depth * lerp(1.0, max(0.52, vertical), bank);
                 float dist = surfaceDepth - edge;
                 float crest = 1.0 - smoothstep(0.015,0.082,abs(dist));
-                float pockets = smoothstep(0.54,0.72,small + 0.18 * (large-0.5));
+                // On a flat the same centimetres of depth span many metres: there the lace opens instead of whitening it all.
+                float pockets = smoothstep(0.54,0.72,small + 0.18 * (large-0.5)) * (1.0 - 0.8 * flatBed);
                 float bay = (1.0 - smoothstep(0.0,0.13,dist)) * (0.045 + 0.58 * pockets)
-                          + crest * (0.14 + 0.60 * small);
+                          + crest * (0.14 + 0.60 * small) * (1.0 - 0.65 * flatBed);
                 float rim = 1.0 - smoothstep(0.017,0.085,surfaceDepth);
                 float foam = saturate(bay * bank + rim * (0.37 + 0.32 * small) + rings * 0.8);
                 float3 foamLight = lerp(fill, _LightColor0.rgb, max(lit, 0.32));
                 c = lerp(c, float4(_Foam.rgb * foamLight, _Foam.a), foam);
                 c.rgb = ZxApplyAtmosphere(c.rgb, i.world);
+                if (lake) c.a *= saturate(i.bed.z);
                 return c;
             }
             ENDCG

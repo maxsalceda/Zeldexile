@@ -21,7 +21,13 @@ namespace Zeldexile.Domain
         /// <summary>Geleca do Aguapé: the slime of the shores. Water held together by daylight; gone at night.</summary>
         Slime,
         /// <summary>Mapinguari: the one-eyed stone knight that guards the top of the northern mesa. The great boss of the valley.</summary>
-        Mapinguari
+        Mapinguari,
+        /// <summary>Flamirubu: a flamingo with the face of a vulture. It fishes in flocks on the shores by day, runs fast and pecks.</summary>
+        Flamirubu,
+        /// <summary>Troll da Lapa: the big, slow cave dweller with a club. Two of them keep the den of the Lapa.</summary>
+        Troll,
+        /// <summary>Ipupiara: the nine metres of teeth that come out of the sea and out of the sand on the beach of the Mata da Juçara.</summary>
+        Ipupiara
     }
 
     /// <summary>Red → blue → black → silver: HP ×3 per step; the tier also sets the weapon carried.</summary>
@@ -48,7 +54,10 @@ namespace Zeldexile.Domain
             { EnemyFamily.Goblin, new[] { 14, 42, 120, 360 } },
             { EnemyFamily.Bugio, new[] { 30, 90, 270, 810 } },
             { EnemyFamily.Slime, new[] { 9, 27, 81, 243 } },
-            { EnemyFamily.Mapinguari, new[] { 12000, 18000, 24000, 30000 } }
+            { EnemyFamily.Mapinguari, new[] { 12000, 18000, 24000, 30000 } },
+            { EnemyFamily.Flamirubu, new[] { 20, 60, 180, 540 } },
+            { EnemyFamily.Troll, new[] { 90, 270, 810, 2430 } },
+            { EnemyFamily.Ipupiara, new[] { 1000, 1800, 2700, 3600 } }
         };
 
         private static readonly Dictionary<EnemyFamily, int[]> Attack = new Dictionary<EnemyFamily, int[]>
@@ -64,7 +73,10 @@ namespace Zeldexile.Domain
             { EnemyFamily.Goblin, new[] { 3, 8, 16, 30 } },
             { EnemyFamily.Bugio, new[] { 5, 12, 22, 38 } },
             { EnemyFamily.Slime, new[] { 2, 6, 12, 22 } },
-            { EnemyFamily.Mapinguari, new[] { 340, 380, 420, 460 } }
+            { EnemyFamily.Mapinguari, new[] { 340, 380, 420, 460 } },
+            { EnemyFamily.Flamirubu, new[] { 4, 10, 18, 32 } },
+            { EnemyFamily.Troll, new[] { 12, 26, 46, 80 } },
+            { EnemyFamily.Ipupiara, new[] { 24, 38, 58, 92 } }
         };
 
         public static int HealthOf(EnemyFamily family, EnemyTier tier) => Health[family][(int)tier];
@@ -85,7 +97,9 @@ namespace Zeldexile.Domain
                 case EnemyFamily.Brute:
                 case EnemyFamily.Agile:
                 case EnemyFamily.Bugio:
+                case EnemyFamily.Flamirubu:
                 case EnemyFamily.Scout: return 2;
+                case EnemyFamily.Troll: return 4;
                 case EnemyFamily.Giant:
                 case EnemyFamily.Golem: return 6;
                 case EnemyFamily.Sentinel: return 8;
@@ -108,6 +122,9 @@ namespace Zeldexile.Domain
                 case EnemyFamily.Bugio: return "Bugio Ruivo";
                 case EnemyFamily.Slime: return "Geleca do Aguapé";
                 case EnemyFamily.Mapinguari: return "Mapinguari";
+                case EnemyFamily.Flamirubu: return "Flamirubu";
+                case EnemyFamily.Troll: return "Troll da Lapa";
+                case EnemyFamily.Ipupiara: return "Ipupiara";
                 default: return "Sentinela";
             }
         }

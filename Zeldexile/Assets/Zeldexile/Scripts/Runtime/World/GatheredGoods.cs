@@ -4,8 +4,8 @@ using Zeldexile.Domain;
 
 namespace Zeldexile.World
 {
-    /// <summary>Loose materials on the island and spoils of battle. Each definition owns one
-    /// shared, opaque mesh. Placement and interaction stay on the pickup.</summary>
+    /// <summary>Loose materials on the island and spoils of battle. Fruit has models of its own (FruitModels);
+    /// every other definition owns one shared, opaque mesh carved here. Placement and interaction stay on the pickup.</summary>
     internal static class GatheredGoods
     {
         private static readonly Dictionary<string, Mesh> Meshes = new();
@@ -13,31 +13,26 @@ namespace Zeldexile.World
 
         internal static Transform Build(Transform parent, MaterialDefinition material)
         {
-            if (!Meshes.TryGetValue(material.Id, out var mesh) || mesh == null)
+            var look = new GameObject(material.Name);
+            look.transform.SetParent(parent, false);
+            if (FruitModels.TryFind(material.Id, out var fruit))
             {
-                mesh = OfTheValley(material.Id, out var pear) ? Region.StylizedTree.LooseFruit(pear) : new Carver().Make(material);
-                Meshes[material.Id] = mesh;
+                look.AddComponent<MeshFilter>().sharedMesh = fruit.Mesh;
+                look.AddComponent<MeshRenderer>().sharedMaterial = FruitModels.Skin;
+                return look.transform;
             }
+
+            if (!Meshes.TryGetValue(material.Id, out var mesh) || mesh == null)
+                Meshes[material.Id] = mesh = new Carver().Make(material);
             if (_surface == null)
             {
                 var shader = Shader.Find("Zeldexile/GatheredGoods");
                 _surface = shader != null ? new Material(shader) { name = "Colheita" } : Palette.Solid(Color.white);
             }
-
-            var look = new GameObject(material.Name);
-            look.transform.SetParent(parent, false);
-            var picked = OfTheValley(material.Id, out _) ? Region.InstancedNature.Fruit : null;
-            if (picked == null) look.transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.78f, Mathf.InverseLerp(0.18f, 0.29f, mesh.bounds.size.y));
+            look.transform.localScale = Vector3.one * Mathf.Lerp(1f, 0.78f, Mathf.InverseLerp(0.18f, 0.29f, mesh.bounds.size.y));
             look.AddComponent<MeshFilter>().sharedMesh = mesh;
-            look.AddComponent<MeshRenderer>().sharedMaterial = picked != null ? picked : _surface;
+            look.AddComponent<MeshRenderer>().sharedMaterial = _surface;
             return look.transform;
-        }
-
-        /// <summary>The fruit of the orchards is the same thing on the branch, on the grass and in the crates.</summary>
-        private static bool OfTheValley(string id, out bool pear)
-        {
-            pear = id == "pera_dourada";
-            return pear || id == "laranja_vale";
         }
 
         private static readonly Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
@@ -81,7 +76,6 @@ namespace Zeldexile.World
             {
                 switch (item.Category)
                 {
-                    case MaterialCategory.Fruit: Orchard(item.Id); break;
                     case MaterialCategory.Mushroom: Mushroom(item); break;
                     case MaterialCategory.Herb: Herbs(item); break;
                     case MaterialCategory.Meat: Food(item.Id); break;
@@ -208,139 +202,6 @@ namespace Zeldexile.World
                 var mid = Vector3.Lerp(basePoint, tip, 0.52f) + Y * width * 0.45f;
                 Sweep(4, side, R(basePoint, 0f, Shade(tint, 0.47f)),
                     R(mid, width, width * 0.23f, tint), R(tip, 0f, Shade(tint, 1.26f)));
-            }
-
-
-            private void Orchard(string id)
-            {
-                switch (id)
-                {
-                    case "banana":
-                        // Three fingers share a dark cut stalk, but diverge at the blossom end.
-                        for (int j = -1; j <= 1; j++)
-                        {
-                            var z = j * 6.6f;
-                            var h = j == 0 ? 5f : 0f;
-                            var yellow = j == 1 ? C(0xffb714) : C(0xffda30);
-                            Sweep(7, Z,
-                                R(P(-16, 21, z * 0.22f), 1.65f, Green),
-                                R(P(-14, 15, z * 0.57f), 2.8f, C(0xcfb31c)),
-                                R(P(-9, 8 + h * 0.45f, z), 3.9f, yellow),
-                                R(P(1, 4 + h, z * 1.22f), 4.2f, yellow),
-                                R(P(11, 5 + h, z * 1.18f), 3.7f, C(0xffcf18)),
-                                R(P(18, 10 + h, z), 2.4f, yellow),
-                                R(P(20, 13 + h, z), 1.1f, C(0xbb7320)),
-                                R(P(21, 14 + h, z), 1.1f, Bark));
-                        }
-                        Stem(P(-15, 19), P(-18, 26), 3.8f, 3.2f, Green);
-                        Stem(P(-18, 25), P(-18.4f, 26.8f), 3.3f, 3.1f, Bark);
-                        break;
-
-                    case "pimenta":
-                        Sweep(10, Z, R(P(-19, 8), 0f, C(0xb02518)), R(P(-13, 5), 2.1f, C(0xde221e, 0.42f)),
-                            R(P(-5, 5), 4.3f, C(0xff3313, 0.43f)), R(P(4, 9), 6.5f, C(0xe70e20, 0.53f)),
-                            R(P(10, 17), 7.4f, C(0xf52b18, 0.57f)), R(P(11, 22), 5.3f, C(0xf85222, 0.38f)),
-                            R(P(10, 24), 0f, C(0xff7e23)));
-                        Calyx(P(10, 23), 7f, Green);
-                        Sweep(6, Z, R(P(10, 22), 2.8f, Pine), R(P(10, 28), 1.6f, Green),
-                            R(P(7, 32), 1f, Lime), R(P(3, 33), 0.8f, Green));
-                        break;
-
-                    case "cenoura":
-                        var carrot = C(0xff751f);
-                        Sweep(10, Z, R(P(-23, 1), 0f, C(0xffc256)), R(P(-16, 2), 2.2f, C(0xf39625)),
-                            R(P(-6, 4), 4.5f, carrot), R(P(-4, 4.4f), 4.65f, C(0xc34a14)),
-                            R(P(-3.6f, 4.52f), 4.85f, carrot), R(P(6, 6), 7f, C(0xff8f20)),
-                            R(P(11, 7.2f), 7.35f, carrot), R(P(14, 8), 5.2f, C(0xe8af2e)),
-                            R(P(15, 8), 0f, C(0x909422)));
-                        for (int j = -2; j <= 2; j++)
-                        {
-                            var shoot = P(27 - j * j, 24 - j * j * 3, j * 4.8f);
-                            var start = P(14, 8);
-                            Leaf(start, shoot, Z, 3.3f, j % 2 == 0 ? Green : Lime);
-                            Leaf(Vector3.Lerp(start, shoot, 0.48f), shoot + P(-4, 1, 2.3f), Z, 1.9f, Green);
-                        }
-                        break;
-
-                    case "melancia":
-                        var rind = C(0x8dcf46, 0.32f);
-                        Sweep(24, X, 0.025f, 0.42f,
-                            H(0, 0, Pine), H(1, 10, C(0xd2de67)), H(6, 17, rind), H(13, 20, rind),
-                            H(23, 19, rind), H(29, 14, rind), H(32, 7, C(0xa3d948)), H(33, 0, Green));
-                        Sweep(5, Z, R(P(0, 32), 1.5f, Pine), R(P(1, 36), 1.3f, Green),
-                            R(P(5, 37), 0.9f, Lime), R(P(7, 35), 0.4f, Green));
-                        Leaf(P(1, 35), P(-12, 36, -4), Z, 5.5f, Pine);
-                        break;
-
-                    case "abobora":
-                        var gourd = C(0xff941c, 0.24f);
-                        Sweep(24, X, 0.16f, 0.63f, H(0, 0, Bark), H(1, 12, C(0xcd5119)),
-                            H(7, 19, gourd), H(16, 21, gourd), H(25, 17, gourd),
-                            H(28, 9, C(0xffb431)), H(26, 0, Bark));
-                        Stalk(P(0, 26), 3.5f);
-                        break;
-
-                    case "duriao":
-                        Oval(P(0, 16), P(15, 16, 15), C(0xb4b22c), 12);
-                        for (int band = -1; band <= 2; band++)
-                        for (int i = 0; i < 9; i++)
-                        {
-                            var spine = (Radial(Tau * (i + band * 0.5f) / 9f) + Y * (band * 0.51f)).normalized;
-                            var basePoint = P(0, 16) + spine * 13.3f;
-                            Stem(basePoint, basePoint + spine * (5.5f + (i % 3)), 4.5f, 0f,
-                                band == 2 ? C(0xddd650) : C(0xbac52f), 4);
-                        }
-                        Stalk(P(0, 31), 2.1f);
-                        break;
-
-                    case "fruta_raio":
-                        Sweep(14, X, 0.45f, 0.63f, H(0, 0, Bronze), H(6, 14, OldGold),
-                            H(17, 19, C(0xffda36, 0.48f)), H(27, 14, C(0xffef53)), H(31, 0, Lime));
-                        for (int i = 0; i < 5; i++)
-                        {
-                            var d = Radial(Tau * i / 5);
-                            Leaf(P(0, 28), P(0, 37) + d * 9, Vector3.Cross(d, Y), 3.8f, C(0x29b6ac));
-                        }
-                        break;
-
-                    case "pera_dourada":
-                        var gold = C(0xfcd339, 0.39f);
-                        Sweep(11, X, H(0, 0, Bark), H(1, 7, C(0xe7901c)), H(7, 13.8f, gold),
-                            H(15, 14.2f, gold), H(23, 9.4f, gold), H(31, 6.3f, C(0xffeb68)), H(34, 0, Lime));
-                        Stalk(P(0, 32), 1.35f);
-                        break;
-
-                    case "laranja_vale":
-                        Oval(P(0, 14), P(15, 14, 15), C(0xff8b16, 0.31f), 12);
-                        Calyx(P(0, 28), 4, Pine);
-                        Stalk(P(0, 27), 1.25f);
-                        break;
-
-                    default:
-                        Sweep(14, X, 0.051f, 0.935f, H(0, 0, Bark), H(1, 8.3f, C(0xad1528)),
-                            H(8, 13.4f, C(0xcb1227, 0.45f)), H(17, 15.5f, C(0xf22c25, 0.53f)),
-                            H(24, 13, C(0xff4d32, 0.53f)), H(27.5f, 7, C(0xfa4326, 0.43f)),
-                            H(25.3f, 0f, C(0x901b28)));
-                        Stalk(P(0, 25), 1.4f);
-                        break;
-                }
-            }
-
-            private void Stalk(Vector3 at, float width)
-            {
-                Sweep(6, Z, R(at, width, Bark), R(at + P(1, 5), width * 0.84f, C(0x864520)),
-                    R(at + P(4, 9), width * 0.76f, C(0xc17a36)));
-                Leaf(at + P(1, 5), at + P(-14, 9, -6), Z, 5.7f, Green);
-                Stem(at + P(1, 5.4f), at + P(-9, 9.3f, -4), 0.47f, 0.16f, Lime, 4);
-            }
-
-            private void Calyx(Vector3 center, float radius, Color color)
-            {
-                for (int j = 0; j < 5; j++)
-                {
-                    var d = Radial(j * Tau / 5);
-                    Leaf(center, center + d * radius - Y * 2.3f, Vector3.Cross(Y, d), radius * 0.31f, color);
-                }
             }
 
             private void Mushroom(MaterialDefinition item)
@@ -673,6 +534,35 @@ namespace Zeldexile.World
                             Leaf(P(1, 25 + i % 2 * 3), P(1 + r.x * 8, 30 + i % 2 * 3, r.z * 8), Y, 3.6f, i % 2 == 0 ? C(0xa68ce0) : C(0xc4b2f0));
                         }
                         Oval(P(1, 30, 0), P(2.2f, 2.2f, 2.2f), OldGold);
+                        return;
+                    case "pena_de_flamirubu":
+                        // A long flight feather, pink at the root and vulture purple at the tip, with a tuft of down.
+                        Stem(P(-9, 1), P(7, 31), 1.1f, 0.5f, Pearl, 5);
+                        Leaf(P(-6, 7), P(4, 25, 1), Z, 6.5f, C(0xe0647c));
+                        Leaf(P(-1, 17), P(10, 35, -1), Z, 5f, C(0x3b2a4a));
+                        Leaf(P(-8, 4), P(-12, 12, 2), Z, 3f, C(0xf2a3b0));
+                        Leaf(P(-7, 5), P(-1, 11, -2), Z, 3f, C(0xf2a3b0));
+                        return;
+                    case "bico_de_gancho":
+                        // The hooked beak: orange at the root, black where it bends down.
+                        Sweep(9, Z, R(P(-15, 22), 9, C(0x8a4a3a)), R(P(-12, 22), 10, C(0xe38a62)), R(P(-2, 24), 9, C(0xe38a62)),
+                            R(P(6, 22), 7.5f, C(0xe38a62)), R(P(8, 21), 7.2f, Ink), R(P(13, 14), 5f, Ink), R(P(13, 6), 2.4f, Ink), R(P(10, 0), 0, Ink));
+                        return;
+                    case "presa_de_troll":
+                        // A tusk as thick as a wrist, curved like a boar's: the blue-grey gum it was torn from and yellowed
+                        // ivory with a ring worn into it, up to the point.
+                        Sweep(10, Z, R(P(-14, 5), 7.5f, C(0x4d6276)), R(P(-12, 6), 10.5f, C(0x5f7890)),
+                            R(P(-8, 8), 10f, C(0x8d7a5c)), R(P(-6, 9), 9.4f, Bone), R(P(1, 14), 8.6f, Bone),
+                            R(P(2, 15), 9.2f, C(0xd9b877, 0.3f)), R(P(8, 21), 7f, Pearl), R(P(11.5f, 27), 5.2f, Bone),
+                            R(P(13, 32), 3.4f, Pearl), R(P(13, 36), 1.7f, Pearl), R(P(12.4f, 38.5f), 0, Pearl));
+                        return;
+                    case "garra_de_ipupiara":
+                        // As long as a forearm and hooked like a sickle: the deep blue hide it was torn from, the scale over
+                        // the root and black horn that thins to a point of worn amber.
+                        Sweep(10, Z, R(P(-15, 3), 7f, C(0x1b2a4a)), R(P(-13, 5), 10.5f, C(0x27406b)),
+                            R(P(-9, 8), 11.2f, C(0x31507f)), R(P(-7, 10), 9.0f, C(0xb08a4a, 0.25f)), R(P(-5, 12), 8.6f, C(0x2a2a33)),
+                            R(P(1, 18), 7.4f, C(0x34333c)), R(P(6, 24), 5.9f, C(0x4a4038)), R(P(8.5f, 30), 4.3f, C(0x7a5a35)),
+                            R(P(7.5f, 36), 2.6f, C(0xb98a4a, 0.2f)), R(P(4.5f, 40), 1.1f, C(0xe0b878, 0.3f)), R(P(2.6f, 41.6f), 0, C(0xe0b878, 0.3f)));
                         return;
                     case "lasca_ferrugem":
                         Crystal(P(0, 2), 8, 27, C(0x9c2f20, 0.45f), 5);

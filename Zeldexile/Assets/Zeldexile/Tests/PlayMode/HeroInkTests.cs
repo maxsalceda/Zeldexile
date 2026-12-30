@@ -298,8 +298,8 @@ namespace Zeldexile.Tests
             }
         }
 
-        // ToonOutlineTextured without the hero keyword: _OutlineWidth stays a width in metres (clamped to the pixel
-        // range), now also above and below the shape. Before, the flipped projection pinned it at 1.2 px on the sides
+        // ToonOutlineTextured without the hero keyword (Kaya and Anahí): _OutlineWidth is a width in metres at the play
+        // distance, and ZxHeroLine (HeroLine.cginc) thins it more slowly than the figure, also above and below the shape. Before, the flipped projection pinned it at 1.2 px on the sides
         // and left the top and bottom bare.
         [UnityTest]
         public IEnumerator OtherMaterialsKeepTheirWidthInMetres()
@@ -343,7 +343,7 @@ namespace Zeldexile.Tests
                 }
 
                 var bare = Shoot(0f);
-                // 0.008 m at 5 m in 1080p with a 60 degree lens is 1.5 px; 0.016 m is 3 px, the top of the range.
+                // By ZxHeroLine, 0.008 m at 5 m in 1080p with a 60 degree lens is 1.46 px, and 0.016 m is twice that.
                 var thin = Measure(Shoot(0.008f), bare, width, height, height);
                 var thick = Measure(Shoot(0.016f), bare, width, height, height);
                 Debug.Log($"Other materials: 8 mm covered={thin.Covered:P1} horizontal={thin.Horizontal:P1} median={thin.Median:F2} px; " +

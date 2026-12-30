@@ -117,8 +117,8 @@ namespace Zeldexile.World.Underwater
 
         public static LakeLife Build(RegionWorld world, Transform root)
         {
-            if (world.Data.id != "vale_inicial" || world.Water?.LakeSurface == null) return null;
-            var life = new GameObject("Bichos do lago").AddComponent<LakeLife>();
+            if (world.Data.id != RegionIds.Valley && world.Data.id != RegionIds.South || world.Water?.LakeSurface == null) return null;
+            var life = new GameObject(world.Data.id == RegionIds.South ? "Bichos do mar" : "Bichos do lago").AddComponent<LakeLife>();
             life.transform.SetParent(root, false);
             life._world = world;
             life.Settle();
@@ -127,20 +127,30 @@ namespace Zeldexile.World.Underwater
 
         private void Settle()
         {
-            Current = this;
+            // The one asked for by name is the lake of the valley, built first.
+            if (Current == null) Current = this;
             _hero = _world.Player != null ? _world.Player.transform : null;
             if (_hero != null)
             {
                 _hero.TryGetComponent(out _heroLife);
                 _hero.TryGetComponent(out _motor);
             }
-            _basin = _world.Water.LakeSurface.GetComponentInChildren<Renderer>().bounds;
+            // The surface of a sea is many sheets: its water volume is the whole of it.
+            _basin = _world.Data.lake.sea ? _world.Water.LakeVolume.GetComponent<BoxCollider>().bounds : _world.Water.LakeSurface.GetComponentInChildren<Renderer>().bounds;
             foreach (var site in LakeSites.For(_world.Data.id))
             {
                 var tall = site.Kind == LakeSiteKind.BellTower ? 14f : site.Kind == LakeSiteKind.Needle ? 8.6f * site.Scale : site.Kind == LakeSiteKind.Head || site.Kind == LakeSiteKind.Hand ? 1.7f * site.Scale : site.Kind == LakeSiteKind.Guardian ? 4f : 0f;
                 if (tall > 0f) _blocks.Add((new Vector2(site.U, site.V), site.Footprint, _world.Field.Height(site.U, site.V) + tall));
             }
 
+            if (_world.Data.id == RegionIds.South) Sea();
+            else Lake();
+            _spray = WaterSplash.Create("Respingos dos peixes", transform, 260);
+            _air = Bubbles.Create("Bolhas dos bichos", transform, 160);
+        }
+
+        private void Lake()
+        {
             var lambari = Kind("lambari", 0.21f, 0.55f, 2.6f, 5.5f, 11f, 2.6f, 40f);
             var piraputanga = Kind("piraputanga", 0.58f, 0.85f, 3.8f, 3.4f, 7.5f, 3.4f, 52f, shadow: true);
             var dourado = Kind("dourado", 0.98f, 1.15f, 4.8f, 2.6f, 6.2f, 4.2f, 60f, 1.4f, shadow: true);
@@ -180,8 +190,34 @@ namespace Zeldexile.World.Underwater
             Apart(tracaja, 3, 712f, 478f, 24f, 0.6f, 0.8f, 8f, true);
             Apart(tracaja, 2, 762f, 334f, 16f, 0.6f, 0.8f, 8f, true);
             Apart(tracaja, 2, 762f, 546f, 16f, 0.6f, 0.8f, 8f, true);
-            _spray = WaterSplash.Create("Respingos dos peixes", transform, 260);
-            _air = Bubbles.Create("Bolhas dos bichos", transform, 160);
+        }
+
+        /// <summary>
+        /// The sea of the southern region, with the bodies of the lake in the silver of salt water: clouds of peixe-rei in
+        /// the wading water, tainhas that leap over the bar, rays on the sand and turtles off the rocky points.
+        /// </summary>
+        private void Sea()
+        {
+            var silver = new Color(1.05f, 1.16f, 1.22f, 0.85f);
+            var peixeRei = Kind("lambari", 0.19f, 0.6f, 2.8f, 5.5f, 11f, 2.6f, 42f, 1.2f, dress: silver);
+            var dourado = Kind("dourado", 0.95f, 1.2f, 4.8f, 2.6f, 6.2f, 4.2f, 60f, 1.4f, shadow: true);
+            // The third kind is the one that leaps most.
+            var tainha = Kind("piraputanga", 0.62f, 0.95f, 4.0f, 3.2f, 7.5f, 3.4f, 55f, 1.2f, shadow: true, dress: new Color(0.95f, 1.05f, 1.12f, 0.9f));
+            var arraia = Kind("arraia", 1.15f, 0.45f, 2.2f, 1.6f, 4.0f, 2.8f, 50f, 0.35f, 0.035f, 1, true, new Color(1.05f, 0.92f, 0.72f, 0.55f));
+            var tartaruga = Kind("tracaja", 1.05f, 0.5f, 1.7f, 1.2f, 2.2f, 2.4f, 58f, 0.35f, 0.11f, 2, true, new Color(0.86f, 0.98f, 0.62f, 0.45f));
+
+            // Over the first shelf, twenty to thirty metres from the sand.
+            foreach (var (u, v) in new[] { (72f, 1148f), (48f, 954f), (90f, 849f), (56f, 724f), (80f, 608f), (152f, 420f), (254f, 348f), (335f, 318f), (407f, 287f), (704f, 307f), (803f, 345f), (907f, 461f), (887f, 605f), (907f, 689f), (927f, 869f), (908f, 955f), (944f, 1064f) })
+                Together(peixeRei, 24, u, v, 9f, 0.45f, 1.7f, 0.35f, 0.8f);
+            // Between the bar and the open water.
+            foreach (var (u, v) in new[] { (34f, 1138f), (15f, 944f), (24f, 730f), (124f, 392f), (322f, 280f), (384f, 254f), (720f, 272f), (824f, 308f), (940f, 450f), (930f, 640f), (950f, 878f), (944f, 951f) })
+                Together(tainha, 12, u, v, 15f, 0.8f, 3.2f, 0.7f, 1.6f);
+            foreach (var (u, v) in new[] { (302f, 232f), (744f, 232f), (968f, 640f) })
+                Together(dourado, 5, u, v, 22f, 1.8f, 6f, 1.2f, 2.2f);
+            foreach (var (u, v) in new[] { (60f, 1062f), (52f, 726f), (250f, 336f), (402f, 280f), (712f, 296f), (910f, 688f), (912f, 956f) })
+                Apart(arraia, 2, u, v, 14f, 0.05f, 0.9f);
+            foreach (var (u, v) in new[] { (548f, 176f), (944f, 800f), (92f, 540f), (306f, 262f), (966f, 1100f) })
+                Apart(tartaruga, 2, u, v, 26f, 0.6f, 0.7f, 6f, true);
         }
 
         private void OnDestroy()
@@ -190,7 +226,7 @@ namespace Zeldexile.World.Underwater
             if (_plop != null) Destroy(_plop);
         }
 
-        private LakeSpecies Kind(string name, float length, float cruise, float dash, float turn, float stroke, float shy, float reach, float gloss = 1f, float belly = 0.16f, int motion = 0, bool shadow = false)
+        private LakeSpecies Kind(string name, float length, float cruise, float dash, float turn, float stroke, float shy, float reach, float gloss = 1f, float belly = 0.16f, int motion = 0, bool shadow = false, Color? dress = null)
         {
             var k = new LakeSpecies { Name = name, Length = length, Cruise = cruise, Dash = dash, Turn = turn, Stroke = stroke, Shy = shy, Reach = reach, Gloss = gloss, Belly = belly * length, Motion = motion, Shadow = shadow };
             var data = Resources.Load<TextAsset>("World/Peixes/" + name);
@@ -209,6 +245,7 @@ namespace Zeldexile.World.Underwater
             k.Skin.SetTexture("_MainTex", Resources.Load<Texture2D>("World/Peixes/" + name));
             k.Skin.SetFloat("_Motion", motion);
             k.Skin.SetFloat("_Gloss", gloss);
+            if (dress.HasValue) k.Skin.SetColor("_Dress", dress.Value);
             Kinds.Add(k);
             return k;
         }

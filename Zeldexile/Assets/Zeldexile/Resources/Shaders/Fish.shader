@@ -7,6 +7,8 @@ Shader "Zeldexile/Fish"
         [NoScaleOffset] _MainTex ("Skin", 2D) = "white" {}
         _Motion ("Motion (0 fish, 1 ray, 2 turtle)", Float) = 0
         _Gloss ("Gloss", Range(0,2)) = 1
+        // rgb over the grey of the skin, alpha how much of it: the silver of the fish of the sea. 0 = the skin as painted.
+        _Dress ("Dress", Color) = (1,1,1,0)
     }
     SubShader
     {
@@ -19,6 +21,7 @@ Shader "Zeldexile/Fish"
 
         sampler2D _MainTex;
         float _Motion, _Gloss;
+        half4 _Dress;
         // x phase of the stroke, y how hard it swims, z how much it bends into a turn, w its own shade
         UNITY_INSTANCING_BUFFER_START(Props)
             UNITY_DEFINE_INSTANCED_PROP(float4, _Swim)
@@ -109,6 +112,7 @@ Shader "Zeldexile/Fish"
                 float3 n = normalize(i.normal) * (face > 0 ? 1.0 : -1.0);
                 float3 l = normalize(_WorldSpaceLightPos0.xyz + float3(0, 0.6, 0));
                 half3 skin = tex2D(_MainTex, i.uv).rgb * i.shade;
+                skin = lerp(skin, (dot(skin, half3(0.3, 0.5, 0.2)) * 0.8 + 0.16) * _Dress.rgb, _Dress.a);
                 float lit = smoothstep(-0.20, 0.42, dot(n, l));
                 half3 c = skin * (ZxAmbientFor(n) * 0.78 + _LightColor0.rgb * (0.16 + 0.52 * lit));
                 // Wet flanks flash when they turn to the light; the outline catches the glow of the water.

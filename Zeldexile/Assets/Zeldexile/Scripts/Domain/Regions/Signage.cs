@@ -33,6 +33,8 @@ namespace Zeldexile.Domain.Regions
                 all.Add(new Plank { Name = name, Bearing = bearing < 0f ? bearing + 360f : bearing, Distance = (float)Math.Sqrt(du * du + dv * dv) });
             }
 
+            foreach (var way in Ways)
+                if (way.Region == region.id && Math.Abs(way.U - u) + Math.Abs(way.V - v) < way.Reach) Add(way.Name, way.U, way.V);
             foreach (var mark in region.landmarks) Add(mark.name, mark.u, mark.v);
             foreach (var poi in region.pois)
                 if (Known(poi.kind)) Add(poi.name, poi.u, poi.v);
@@ -47,6 +49,12 @@ namespace Zeldexile.Domain.Regions
             }
             return planks;
         }
+
+        /// <summary>The road into the next region, on the signposts of this one within reach of it. The jungle cleft has no road: nobody points to it.</summary>
+        public static readonly (string Region, string Name, float U, float V, float Reach)[] Ways =
+        {
+            (RegionIds.Valley, "Mata da Juçara", 470f, 0f, 120f), (RegionIds.South, "Vale dos Pomares", 470f, 1500f, 5000f)
+        };
 
         private static float Turn(float a, float b)
         {

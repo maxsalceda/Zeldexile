@@ -73,10 +73,12 @@ namespace Zeldexile.Tests
                 var chest = rig.ArmL.parent;
                 Vector3 Guard() => Quaternion.Inverse(chest.rotation) * (rig.WristL.position - chest.position);
                 var (guard, stray) = (Guard(), 0f);
+                var heavy = false;
                 for (var i = 0; i < 620; i++)
                 {
                     if (i == 2 || i % 14 == 0 && i < 200) PlayerInputReader.ScriptedAttackPress = true;
-                    if (i == 270) PlayerInputReader.ScriptedHeavyPress = true;
+                    // Pressed in the middle of a combo of both hands it is lost, as in the game.
+                    if (i >= 270 && !heavy && !combat.ClipRunning && !presenter.Animator.ActionPlaying) heavy = PlayerInputReader.ScriptedHeavyPress = true;
                     // The spear and the big blade go back to the belt as the sword does.
                     if (weapon.HasValue && i > 380 && !combat.ClipRunning) PlayerInputReader.ScriptedSheathePress = true;
                     yield return null;

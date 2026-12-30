@@ -57,7 +57,7 @@ Shader "Zeldexile/WaterLily"
             float nearFeet = 1.0 - smoothstep(0.0, 1.20, length(delta));
             nearFeet *= _ZxPlayerPos.w * (1.0 - smoothstep(1.4, 2.0, abs(centre.y - _ZxPlayerPos.y)));
             float3 motion = 0;
-            motion.xz = _ZxWind.xy * drift * (0.008 + _ZxWind.z * 0.016) + delta * nearFeet * 0.42;
+            motion.xz = _ZxWind.xy * drift * (0.008 + ZxWindAt(centre.xz) * 0.016) + delta * nearFeet * 0.42;
             motion.y = LakeLevel(world.xz + motion.xz);
             v.vertex.xyz += mul((float3x3)unity_WorldToObject, motion);
             o.color = v.color;

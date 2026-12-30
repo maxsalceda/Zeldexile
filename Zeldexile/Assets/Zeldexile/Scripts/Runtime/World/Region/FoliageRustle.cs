@@ -8,7 +8,7 @@ using Zeldexile.World.Atmosphere;
 namespace Zeldexile.World.Region
 {
     /// <summary>
-    /// The hero wading through bushes. Every bush touched is a pair of damped springs: the body pushes its branches
+    /// The hero (and the creatures and villagers around, WalkersInGrass) wading through bushes. Every bush touched is a pair of damped springs: the body pushes its branches
     /// the way it goes, they follow late, and swing back and forth once let go (bent in the shader, ZxFoliageYield).
     /// Leaves tremble where the body brushes them, a few come loose, and the foliage rustles with every stride,
     /// louder the faster the hero goes. Standing still in a bush is silent.
@@ -36,6 +36,15 @@ namespace Zeldexile.World.Region
         private readonly Vector4[] _roots = new Vector4[Slots], _bends = new Vector4[Slots];
         private Vector2 _brush, _brushSpeed;
         private int _latest = -1;
+
+        /// <summary>Somebody inside a bush: where, how fast (of a run) and which bush.</summary>
+        private struct Wader
+        {
+            public Vector2 At, Travel;
+            public InstancedNature.Thicket Bush;
+        }
+        private readonly Wader[] _held = new Wader[Slots];
+        private readonly bool[] _holds = new bool[Slots];
 
         private readonly AudioClip[] _clips = new AudioClip[Brushes + 2];
         private AudioSource _sound;
@@ -119,24 +128,14 @@ namespace Zeldexile.World.Region
         /// <summary>Pushes the bush around the hero and lets the others swing to rest.</summary>
         private void Swing(bool inside, InstancedNature.Thicket bush, Vector3 velocity, float dt)
         {
-            var foot = new Vector2(bush.Foot.x, bush.Foot.z);
-            var slot = -1;
-            if (inside)
-            {
-                var rest = 0;
-                for (var i = 0; i < Slots; i++)
-                {
-                    if (_sways[i].Used && (_sways[i].Foot - foot).sqrMagnitude < 0.01f) slot = i;
-                    if (!_sways[i].Used || _sways[rest].Used && _sways[i].Idle > _sways[rest].Idle) rest = i;
-                }
-                if (slot < 0)
-                {
-                    slot = rest;
-                    _sways[slot] = new Sway { Foot = foot, Used = true };
-                }
-            }
-
+            for (var i = 0; i < Slots; i++) _holds[i] = false;
             var travel = Vector2.ClampMagnitude(new Vector2(velocity.x, velocity.z) / 6f, 1f);
+            // The hero has the first word; the others take the bushes left over.
+            var slot = inside ? Hold(transform.position, travel, bush) : -1;
+            foreach (var other in WalkersInGrass.Near)
+                if (InstancedNature.ThicketAt(other.Feet, out var theirs))
+                    Hold(other.Feet, Vector2.ClampMagnitude(new Vector2(other.Velocity.x, other.Velocity.z) / 6f, 1f), theirs);
+
             for (var i = 0; i < Slots; i++)
             {
                 ref var s = ref _sways[i];
@@ -144,14 +143,14 @@ namespace Zeldexile.World.Region
                 var goal = Vector2.zero;
                 // Held by the body the branches are muffled; free, they swing a few times.
                 var damping = 0.17f;
-                if (i == slot)
+                if (_holds[i])
                 {
                     s.Idle = 0f;
-                    var off = foot - new Vector2(transform.position.x, transform.position.z);
-                    var reach = Mathf.Max(0.3f, bush.Radius);
+                    var off = s.Foot - _held[i].At;
+                    var reach = Mathf.Max(0.3f, _held[i].Bush.Radius);
                     var depth = 1f - Mathf.Clamp01(off.magnitude / reach);
-                    var pace = travel.magnitude;
-                    var way = pace > 0.02f ? travel / pace : Vector2.zero;
+                    var pace = _held[i].Travel.magnitude;
+                    var way = pace > 0.02f ? _held[i].Travel / pace : Vector2.zero;
                     // The body leans on the near side from outside. Once past the middle it no longer pushes the
                     // branches back: they cling to it, carried along until they slip free.
                     var ahead = pace > 0.02f ? Mathf.Clamp01(Vector2.Dot(off / reach, way) * 2f + 0.5f) : 0.6f;
@@ -184,6 +183,30 @@ namespace Zeldexile.World.Region
             Shader.SetGlobalVectorArray(RootId, _roots);
             Shader.SetGlobalVectorArray(BendId, _bends);
             Shader.SetGlobalVector(BrushId, new Vector4(_brush.x, 0f, _brush.y, 0f));
+        }
+
+        /// <summary>Gives a bush to whoever is in it; -1 when every spring is taken.</summary>
+        private int Hold(Vector3 at, Vector2 travel, InstancedNature.Thicket bush)
+        {
+            var foot = new Vector2(bush.Foot.x, bush.Foot.z);
+            int slot = -1, rest = -1;
+            for (var i = 0; i < Slots; i++)
+            {
+                if (_sways[i].Used && (_sways[i].Foot - foot).sqrMagnitude < 0.01f) slot = i;
+                if (_holds[i]) continue;
+                if (rest < 0 || !_sways[i].Used || _sways[rest].Used && _sways[i].Idle > _sways[rest].Idle) rest = i;
+            }
+            // Two in the same bush: it follows the first.
+            if (slot >= 0 && _holds[slot]) return slot;
+            if (slot < 0)
+            {
+                if (rest < 0) return -1;
+                slot = rest;
+                _sways[slot] = new Sway { Foot = foot, Used = true };
+            }
+            _holds[slot] = true;
+            _held[slot] = new Wader { At = new Vector2(at.x, at.z), Travel = travel, Bush = bush };
+            return slot;
         }
 
         private void LateUpdate()

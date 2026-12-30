@@ -110,7 +110,8 @@ namespace Zeldexile.Tests
             var written = JourneyFile.Read(out var state);
             Assert.That(state, Is.EqualTo(JourneyState.Good));
             Assert.That(written.chests.Count, Is.EqualTo(1));
-            Assert.That(written.fallen.Count, Is.EqualTo(2));
+            Assert.That(written.fallen.Count, Is.EqualTo(3));
+            Assert.That(written.drawn, Is.EqualTo(new[] { SwordInStone.Id }));
             Assert.That(written.gathered.Count, Is.GreaterThanOrEqualTo(3));
             Assert.That(written.bells.Count, Is.EqualTo(1));
             Assert.That(written.quests.accepted, Is.EqualTo(new[] { QuestCatalog.All[0].Id }));
@@ -122,6 +123,7 @@ namespace Zeldexile.Tests
             Assert.That(RegionWorld.Current, Is.Not.SameAs(world));
             world = RegionWorld.Current;
             Assert.That(JourneyProof.Differences(written, world.Journey.Collect()), Is.Empty);
+            Assert.That(World.Region.StoneSword.Current.Blade, Is.Null, "the sword went back to its stone");
             Assert.That(Vector3.Distance(world.Motor.Feet, stood), Is.LessThan(0.3f));
             Assert.That(world.Player.Weapon.Attack, Is.EqualTo(attack));
             Assert.That(world.Player.Log, Is.Empty, "opening the journey told old news");
@@ -135,12 +137,13 @@ namespace Zeldexile.Tests
 
             // The Blood Moon brings back what it always did.
             var fallen = world.Journey.Collect().fallen.Count;
-            Assert.That(fallen, Is.EqualTo(2));
+            Assert.That(fallen, Is.EqualTo(3));
             var sky = AtmosphereController.Current;
             sky.Sleep((float)(BloodMoon.PeriodDays * 24.0 - sky.Clock.TotalHours) + 10f);
             yield return null;
             var after = world.Journey.Collect();
             Assert.That(after.fallen, Is.Empty);
+            Assert.That((after.drawn.Count, World.Region.StoneSword.Current.Blade == null), Is.EqualTo((1, true)));
             Assert.That(after.gathered, Is.Empty);
             Assert.That(after.chests.Count, Is.EqualTo(1));
             Assert.That(after.bells.Count, Is.EqualTo(1));

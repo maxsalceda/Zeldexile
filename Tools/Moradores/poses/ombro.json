@@ -1,0 +1,117 @@
+{
+"n": 4,
+"fotos": [
+{
+"leg": "erguido 60 frente",
+"pose": "ergue",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.38
+],
+"larg": 0.95
+},
+{
+"leg": "erguido 60 3/4",
+"pose": "ergue",
+"dir": [
+-38,
+0
+],
+"alvo": [
+0,
+0,
+1.38
+],
+"larg": 0.95
+},
+{
+"leg": "erguido 60 perfil",
+"pose": "ergue",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+0,
+1.38
+],
+"larg": 0.95
+},
+{
+"leg": "erguido 60 costas",
+"pose": "ergue",
+"dir": [
+180,
+0
+],
+"alvo": [
+0,
+0,
+1.38
+],
+"larg": 0.95
+},
+{
+"leg": "para a frente frente",
+"pose": "frente",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+-0.1,
+1.38
+],
+"larg": 0.95
+},
+{
+"leg": "para a frente 3/4",
+"pose": "frente",
+"dir": [
+-38,
+0
+],
+"alvo": [
+0,
+-0.1,
+1.38
+],
+"larg": 0.95
+},
+{
+"leg": "para a frente perfil",
+"pose": "frente",
+"dir": [
+-90,
+0
+],
+"alvo": [
+0,
+-0.1,
+1.38
+],
+"larg": 0.95
+},
+{
+"leg": "para a frente costas",
+"pose": "frente",
+"dir": [
+180,
+0
+],
+"alvo": [
+0,
+-0.1,
+1.38
+],
+"larg": 0.95
+}
+]
+}

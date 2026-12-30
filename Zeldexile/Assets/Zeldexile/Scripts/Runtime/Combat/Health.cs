@@ -144,6 +144,17 @@ namespace Zeldexile.Combat
             return before - (Temporary + Ward.Current + Current);
         }
 
+        /// <summary>Ends it at once, whatever it wears, drinks, guards or dodges. Only the free camera is out of reach.</summary>
+        public bool Slay(Vector3 direction)
+        {
+            if (IsDead || Untouchable) return false;
+            Current = Temporary = 0f;
+            LastHitDirection = direction.normalized;
+            IsDead = true;
+            Died?.Invoke(this);
+            return true;
+        }
+
         private void Update()
         {
             if (IsDead || Untouchable) return;

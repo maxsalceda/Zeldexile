@@ -3,7 +3,7 @@ import os, sys, time
 import numpy as np
 from PIL import Image, ImageFilter
 R = 'D:/19 - Zeldexile'; OUT = R + '/Builds/anahi'; TEX = OUT + '/tex'; os.makedirs(TEX, exist_ok=True); K = R + '/Zeldexile/Assets/Zeldexile/Resources/Models/Skinned/'; t0 = time.time(); SO = sys.argv[1:]; faz = lambda k: not SO or k in SO
-z = np.load(OUT + '/a34.npz'); PELE = np.array([250, 204, 186.]); TIJOLO = np.array([143, 67, 66.]); CORDAO = np.array([170, 148, 124.]); MALHA = np.array([74, 50, 66.])
+z = np.load(OUT + '/a34.npz'); PELE = np.array([250, 204, 186.]); TIJOLO = np.array([143, 67, 66.]); CORDAO = np.array([170, 148, 124.]); MALHA = np.array([60, 46, 98.]); VIES = np.array([158, 138, 206.])
 def raster(uv, attr, n, ordem=None):
     """attr interpolado por texel (n x n, linha 0 em cima); triângulos com meio texel de sobra"""
     out = np.full((n, n, attr.shape[2]), np.nan, np.float32); p = np.stack([uv[..., 0] * n - .5, (1 - uv[..., 1]) * n - .5], 2); ids = np.arange(len(p)) if ordem is None else ordem
@@ -41,11 +41,24 @@ for nome, mi in (('corpo', 0), ('maos', 2)):
     cor = PELE * (1 + (np.minimum(r, 1.03) - 1) * f[..., None])
     if nome == 'maos': cor = mix(cor, np.array([250, 222, 212.]) * np.ones_like(cor), sv(lum, 1.06, 1.16) * (1 - .5 * sv(lum, 1.3, 1.4)))
     if nome == 'corpo':
-        bp = np.median(im[pano & cheio], 0); rp = np.clip(im.mean(2) / bp.mean(), .5, 1.6); cor = np.where(pano[..., None], MALHA * (1 + (rp - 1) * .8)[..., None], cor)
-        # o top esportivo: decote em U, cava e faixa sob o busto, sempre pintado na pele
-        fr = y < .02; ry = np.where(fr, .098, .070); gola = (np.hypot(x / .097, (h - 1.392) / ry) - 1) * .085; cava = np.where(h > 1.292, .1255, np.minimum(.1255 + ((1.292 - h) / .060) ** 2 * .035, .20)) - np.abs(x); d = np.minimum(np.minimum(gola, cava), h - 1.128); d = np.where(bra > .45, -1, d); top = sv(d, -.0006, .0006) * cheio
-        c = np.broadcast_to(MALHA, cor.shape).copy(); viés = 1 - sv(np.abs(np.minimum(gola, cava) - .0045), .0030, .0042); c *= (1 - .16 * viés)[..., None]; pesp = np.abs(np.minimum(gola, cava) - .0095) < .0005; c *= np.where(pesp & (np.sin((h + x) * 2400) > -.3), .74, 1)[..., None]; faixa = 1 - sv(h, 1.150, 1.151); c *= (1 - .14 * faixa * (.75 + .25 * np.sin(np.arctan2(x, -y) * 260)))[..., None]; cor = mix(cor, c, top)
-        borda = np.exp(-((d + .0015) / .0016) ** 2) * (1 - top); cor *= (1 - .10 * borda)[..., None]
+        # Quatro peles: o conjunto inteiro (sem roupa por cima), só a parte de cima, só a de baixo e lisa. O jogo escolhe pelo que as peças fecham
+        # ("fecha" no json): roupa de baixo não aparece sob traje. A pele que o conjunto cobria é lisa, no tom dela, sem desenho nenhum
+        ax = np.abs(x); xq = np.clip(ax, .02, .175); xs = [.02, .05, .08, .11, .14, .175]; cf = np.polyfit(xs, [.786, .802, .829, .857, .882, .900], 3); cc = np.polyfit(xs, [.784, .787, .797, .820, .856, .900], 3); atras = sv(y, -.03, .04)
+        lisa = np.maximum(sv(h, 1.10, 1.13) * (1 - sv(h, 1.33, 1.37)) * (bra < .5), np.where(pano, 1, sv(h, .56, .64) * (1 - sv(h, .99, 1.02)) * (bra < .5))); cor = mix(cor, np.broadcast_to(PELE, cor.shape), lisa)
+        # embaixo: a perna abre do gancho (0,79 m) ao alto do quadril (0,90 m), costas cobertas; o cós vai a 0,945 m
+        lin = np.polyval(cf, xq) * (1 - atras) + np.polyval(cc, xq) * atras; inc = np.polyval(np.polyder(cf), xq) * (1 - atras) + np.polyval(np.polyder(cc), xq) * atras; cos_ = .940 + .55 * ax ** 2 * (1 - atras) + .010 * atras
+        baixo = np.where(pano & (bra < .5), np.minimum((h - lin) / np.sqrt(1 + inc ** 2), cos_ - h), -1)
+        # em cima: bojos inteiros, alças finas por cima do ombro e faixa nas costas
+        frente = 1 - sv(y, -.02, .03); alto = (1.258 + .034 * np.exp(-((ax - .078) / .034) ** 2) * (1 - sv(ax, .084, .116)) - .026 * sv(ax, .084, .118)) * frente + 1.192 * (1 - frente); cima = np.minimum(alto - h, h - (1.146 * frente + 1.156 * (1 - frente))); alca = np.where(h > 1.17, .0062 - np.abs(ax - .080), -1); cima = np.where((bra > .30) | (h > 1.236) & (ax > .118), -1, np.maximum(cima, alca))
+        def veste(c, d, onde):
+            t = sv(d, -.0006, .0006) * onde; p = np.broadcast_to(MALHA, c.shape); p = mix(p, np.broadcast_to(VIES, c.shape), 1 - sv(np.abs(d - .0020), .0012, .0019)); c = mix(c, p, t); return c * (1 - .10 * np.exp(-((d + .0015) / .0016) ** 2) * (1 - t) * onde)[..., None]
+        sys.path.insert(0, R + '/Tools'); import umbigo; A_ = umbigo.afim(z['cX'][F].reshape(-1, 3), uv.reshape(-1, 2), 'anahi')
+        for sufixo, em_cima, em_baixo in (('', 1, 1), ('_semcima', 0, 1), ('_sembaixo', 1, 0), ('_lisa', 0, 0)):
+            c = cor
+            if em_baixo: c = veste(c, baixo, cheio)
+            if em_cima: c = veste(c, cima, cheio)
+            grava(nome + sufixo, umbigo.pinta(espalha(c, cheio), A_, 'anahi'))
+        continue
     grava(nome, espalha(cor, cheio))
 # ---------------- roupa: a camisa fica como a do Kaya; a calça muda de cor
 if faz('traje'):
@@ -57,25 +70,30 @@ if faz('rosto'):
     n = 2048; u, F, uv, rot, cam = z['fu'], z['fF'], z['fuv'], z['frot'], z['fcam']; cm = np.where(cam > 12, 12, cam); olho = np.where((rot >= 1) & (rot <= 11), rot, 14)
     dentro = np.where(cm[F].min(1) < 3, 0, 1) + np.where(olho[F].min(1) < 4, 0, 1); at = np.concatenate([u[F], cm[F][..., None], olho[F][..., None], z['fum'][F][..., None]], 2).astype(np.float32); bom = ~z['fruim']; P = raster(uv, at, n, np.nonzero(bom & (dentro < 2))[0]); P2 = raster(uv, at, n, np.nonzero(bom & (dentro == 2))[0]); P = np.where(np.isnan(P2), P, P2); cheio = ~np.isnan(P[..., 0]); P = np.nan_to_num(P); x, y, h, c_, o_, m_ = [P[..., i] for i in range(6)]; ax = np.abs(x); cor = np.broadcast_to(PELE, (n, n, 3)).copy().astype(np.float32); fr = y < -.05
     g = lambda cx, cz, rx, rz: np.exp(-((ax - cx) / rx) ** 2 - ((h - cz) / rz) ** 2) * fr
-    cor *= 1 - np.array([.012, .115, .110]) * (g(.232, .120, .085, .050) * .95)[..., None]            # blush
-    cor *= 1 - np.array([.010, .070, .070]) * (g(0, .078, .035, .030) * .8 + g(.0, -.185, .06, .03) * .35)[..., None]
+    cor *= 1 - np.array([.012, .115, .110]) * (g(.222, .122, .104, .062) * .49)[..., None]            # blush
+    cor *= 1 - np.array([.010, .070, .070]) * (g(0, .092, .030, .026) * .8 + g(.0, -.160, .06, .03) * .35)[..., None]
     cor *= 1 - np.array([.03, .10, .09]) * (sv(ax, .425, .47) * sv(h, .06, .10) * (1 - sv(h, .33, .36)) * .75)[..., None]                    # orelha
-    cor *= 1 - np.array([.05, .115, .10]) * (np.exp(-((ax - .20) / .085) ** 2 - ((h - .352) / .022) ** 2) * fr * .55 + np.clip(1 - np.abs(o_ - 5.2) / 1.6, 0, 1) * (h > .285) * .30)[..., None]   # pálpebra
-    LAB, LABF, LIN = np.array([222, 143, 137.]), np.array([201, 108, 108.]), np.array([118, 48, 52.])
-    t = 1 - sv(c_, 5.75, 6.35); tom = mix(np.broadcast_to(LAB, cor.shape), np.broadcast_to(LABF, cor.shape), (1 - sv(c_, 3.1, 5.0)) * .75); baixo = h < -.047; tom = mix(tom, np.array([236, 160, 150.]) * np.ones_like(cor), np.exp(-((ax - .012) / .035) ** 2 - ((h + .069) / .009) ** 2) * .55); cor = mix(cor, tom, t * .92)
-    lin = 1 - sv(c_, 3.12, 3.42); cor = mix(cor, np.broadcast_to(LIN, cor.shape), lin * (c_ < 6) * .95); cor = mix(cor, np.broadcast_to(np.array([150, 66, 68.]), cor.shape), (c_ < 2.6) * .8)
-    cor *= 1 - np.array([.05, .12, .11]) * (np.exp(-(ax / .055) ** 2 - ((h + .104) / .010) ** 2) * fr * .55)[..., None]                      # sob o lábio
-    nar = np.abs((h - .0685) + (ax - .0365) * -.35 + ((ax - .027) / .012) ** 2 * .0045); cor = mix(cor, np.array([150, 82, 74.]) * np.ones_like(cor), np.exp(-(nar / .0032) ** 2) * (1 - sv(np.abs(ax - .0275), .008, .012)) * fr * (y > -.56) * .85)
-    t = 1 - sv(o_, 3.0, 4.1); cor = mix(cor, np.array([225, 150, 140.]) * np.ones_like(cor), t * .8); cor = mix(cor, np.array([214, 122, 118.]) * np.ones_like(cor), np.exp(-((ax - .124) / .010) ** 2 - ((h - .262) / .012) ** 2) * (o_ < 4) * .8)
+    cor *= 1 - np.array([.05, .115, .10]) * (np.exp(-((ax - .195) / .090) ** 2 - ((h - .362) / .022) ** 2) * fr * .55 + np.clip(1 - np.abs(o_ - 5.2) / 1.6, 0, 1) * (h > .2895) * .30)[..., None]   # pálpebra
+    # lábios: rosa que nasce na linha da boca e se desfaz antes do contorno e dos cantos (boca pequena e macia), o de cima meio tom abaixo, um brilho no de baixo
+    LAB, LABF, LIN = np.array([238, 152, 150.]), np.array([216, 104, 118.]), np.array([126, 50, 62.]); NBm = int(np.load(OUT + '/a30.npz')['NB'])
+    s_ = np.sin(np.pi / 2 * np.clip(np.where(m_ <= NBm, m_, 2 * NBm - m_) / NBm, 0, 1)) ** .9; baixo = m_ > NBm        # 0 no meio da boca, 1 no canto
+    t = (1 - sv(c_, 4.7, 6.45)) * (1 - .45 * sv(s_, .55, 1.)); tom = mix(np.broadcast_to(LAB, cor.shape), np.broadcast_to(LABF, cor.shape), (1 - sv(c_, 3.1, 5.2)) * .8) * np.where(baixo, 1., .955)[..., None]
+    tom = mix(tom, np.array([255, 226, 222.]) * np.ones_like(cor), np.exp(-((c_ - 4.9) / .55) ** 2 - (s_ / .34) ** 2) * baixo * .5); cor = mix(cor, tom, t * .90)
+    lin = (1 - sv(c_, 3.10, 3.38)) * (1 - .30 * sv(s_, .75, 1.)); cor = mix(cor, np.broadcast_to(LIN, cor.shape), lin * (c_ < 6) * .92); cor = mix(cor, np.broadcast_to(np.array([150, 66, 68.]), cor.shape), (c_ < 2.6) * .8)
+    cor *= 1 - np.array([.05, .12, .11]) * (np.exp(-(ax / .045) ** 2 - ((h + .076) / .009) ** 2) * fr * .5)[..., None]                      # sob o lábio
+    nar = np.abs((h - .0815) + (ax - .029) * -.35 + ((ax - .0215) / .010) ** 2 * .0040); cor = mix(cor, np.array([150, 82, 74.]) * np.ones_like(cor), np.exp(-(nar / .0030) ** 2) * (1 - sv(np.abs(ax - .022), .0065, .010)) * fr * (y > -.53) * .85)
+    t = 1 - sv(o_, 3.0, 4.1); cor = mix(cor, np.array([225, 150, 140.]) * np.ones_like(cor), t * .8); cor = mix(cor, np.array([214, 122, 118.]) * np.ones_like(cor), np.exp(-((ax - .106) / .010) ** 2 - ((h - .262) / .012) ** 2) * (o_ < 4) * .8)
     cor[~cheio] = PELE; grava('rosto', espalha(cor, cheio, 12))
 # ---------------- olhos
-n = 1024; yy, xx = np.mgrid[0:n, 0:n]; qx, qy = (xx + .5) / n - .5, .5 - (yy + .5) / n; r = np.hypot(qx, qy); IR = .0452 / .276; a = np.arctan2(qy, qx); q = r / IR; aa = 1 / (n * IR)
-cor = np.array([248, 247, 252.]) * (1 - .10 * sv(r, .20, .50))[..., None]; v = np.clip(.5 - .5 * qy / IR, 0, 1)
-iris = mix(np.array([58, 34, 122.]) * np.ones(cor.shape), np.array([132, 92, 206.]) * np.ones(cor.shape), sv(v, .25, .72)); iris = mix(iris, np.array([196, 160, 240.]) * np.ones(cor.shape), sv(v, .62, 1.0) * .8 * sv(q, .35, .7))
+# A íris é grande (a30: IRIS) e viva: índigo fundo em cima, violeta cheio no meio, lilás claro embaixo, com uma meia-lua de luz, um reflexo
+# rosado junto à borda, o anel escuro em volta e um aro claro e fino rente à pupila. Os brilhos brancos são do shader (HeroEye), não da tinta.
+z30 = np.load(OUT + '/a30.npz'); n = 1024; yy, xx = np.mgrid[0:n, 0:n]; qx, qy = (xx + .5) / n - .5, .5 - (yy + .5) / n; r = np.hypot(qx, qy); IR = float(z30['IRIS']) / (2 * float(z30['R'])); a = np.arctan2(qy, qx); q = r / IR; aa = 1 / (n * IR)
+cor = np.array([248, 247, 252.]) * (1 - .10 * sv(r, .20, .50))[..., None]; v = np.clip(.5 - .5 * qy / IR, 0, 1); C = lambda *c: np.array(c, float) * np.ones(cor.shape)
+iris = mix(C(46, 24, 118), C(122, 70, 224), sv(v, .18, .62)); iris = mix(iris, C(206, 160, 255), sv(v, .55, .98) * sv(q, .30, .75))
 rng = np.random.default_rng(4); fib = np.zeros_like(a)
 for k_ in range(18): fib += np.sin(a * rng.integers(9, 60) + rng.uniform(0, 6.28)) / 18 ** .5
-iris *= (1 + .10 * fib * sv(q, .45, .75) * (1 - sv(q, .80, .95)))[..., None]; iris = mix(iris, np.array([224, 196, 255.]) * np.ones(cor.shape), np.exp(-((q - .74) / .055) ** 2) * sv(-qy / IR, .15, .75) * .55)
-iris = mix(iris, np.array([36, 20, 66.]) * np.ones(cor.shape), sv(q, .845, .90)); iris = mix(iris, np.array([40, 22, 84.]) * np.ones(cor.shape), (1 - sv(q, .40, .56)) * .8); iris = mix(iris, np.array([18, 10, 28.]) * np.ones(cor.shape), 1 - sv(q, .375, .375 + 3 * aa))
+iris *= (1 + .07 * fib * sv(q, .42, .70) * (1 - sv(q, .80, .93)))[..., None]; lua = sv(q, .47, .53) * (1 - sv(q, .80, .86)) * sv(-qy / IR, .02, .40); iris = mix(iris, C(236, 208, 255), lua * .46); iris = mix(iris, C(248, 228, 255), np.exp(-((q - .66) / .09) ** 2) * sv(-qy / IR, .20, .70) * .50); iris = mix(iris, C(255, 184, 232), np.exp(-((q - .81) / .045) ** 2) * sv(-qy / IR, .35, .85) * .42)
+iris = mix(iris, C(30, 14, 62), sv(q, .885, .945)); iris = mix(iris, C(34, 18, 86), (1 - sv(q, .34, .52)) * .85); iris = mix(iris, C(150, 104, 246), np.exp(-((q - .355) / .022) ** 2) * .55 * sv(v, .25, .8)); iris = mix(iris, C(14, 8, 26), 1 - sv(q, .315, .315 + 3 * aa))
 cor = mix(cor, iris, 1 - sv(q, 1 - 2 * aa, 1 + 2 * aa)); cor *= (1 - .10 * np.exp(-((q - 1.03) / .05) ** 2) * (q > 1))[..., None]; grava('olhos', cor)
 # ---------------- traços e boca: paletas (u = peça, v = ao longo)
 def paleta(nome, cols, n=128):
@@ -87,10 +105,11 @@ paleta('tracos', [[(34, 22, 32), (24, 17, 26)], [(120, 72, 72), (96, 58, 62)], [
 paleta('boca', [[(170, 70, 74), (134, 44, 52), (92, 24, 34), (54, 12, 20)], [(252, 249, 245), (248, 243, 238), (206, 180, 172), (120, 70, 72)], [(244, 240, 236), (238, 230, 224), (190, 158, 150), (110, 62, 64)], [(226, 120, 122), (214, 104, 108), (190, 82, 88), (130, 44, 54)]])
 # ---------------- cabelo: só pinceladas (o jogo tinge); u dá a volta na cabeça, v desce
 if faz('cabelo'):
+    # Cor chapada com poucos fios desenhados: uns claros, finos e compridos, alguns escuros entre eles e um grão quase invisível. Eram quatro escalas de listras
+    # por toda parte, e de perto o cabelo parecia veludo cotelê: pesado. (quantos, largura em u, força, sinal: 0 sorteia)
     n = 1024; rng = np.random.default_rng(11); y = np.arange(n) / n; o = np.zeros((n, n))
-    for q, larg, forca in ((26, .016, .30), (110, .0065, .34), (300, .0026, .34), (520, .0012, .20)):
+    for q, larg, forca, sinal in ((12, .020, .045, 0), (58, .0030, .30, 1), (40, .0022, .20, -1), (140, .0011, .085, 0)):
         meia = int(4 * larg * n) + 8
         for _ in range(q):
-            c, y0, comp_, sinal = rng.random(), rng.random(), rng.uniform(.22, .8), rng.choice([-1, 1], p=[.58, .42]); col = int(c * n) + np.arange(-meia, meia + 1); dx = col[None] / n - c - .004 * np.sin(2 * np.pi * (y[:, None] + rng.random())); dy = (y - y0 + .5) % 1 - .5; np.add.at(o, (slice(None), col % n), sinal * forca * rng.uniform(.4, 1) * np.exp(-(dx / larg) ** 2) * (1 - sv(np.abs(dy), comp_ * .28, comp_ * .5))[:, None])
-    fx = np.abs(np.fft.fftfreq(n) * n); o = np.fft.ifft(np.fft.fft(o, axis=1) * (.25 + .75 * sv(fx, 14, 40)), axis=1).real        # sem manchas largas: o brilho segue os fios claros e tem de cair por igual em volta da cabeça
-    o = o / o.std(); l = .5 + .165 * np.tanh(o * .8); grava('cabelo', (np.array([1.02, .96, 1.10]) * l[..., None] * 255).astype(np.float32))
+            c, y0, comp_, sg = rng.random(), rng.random(), rng.uniform(.30, .85), sinal or rng.choice([-1, 1]); col = int(c * n) + np.arange(-meia, meia + 1); dx = col[None] / n - c - .003 * np.sin(2 * np.pi * (y[:, None] + rng.random())); dy = (y - y0 + .5) % 1 - .5; np.add.at(o, (slice(None), col % n), sg * forca * rng.uniform(.55, 1) * np.exp(-(dx / larg) ** 2) * (1 - sv(np.abs(dy), comp_ * .20, comp_ * .5))[:, None])
+    l = .5 * (1 + np.clip(o, -.30, .44)); grava('cabelo', (np.array([1.02, .96, 1.10]) * l[..., None] * 255).astype(np.float32))

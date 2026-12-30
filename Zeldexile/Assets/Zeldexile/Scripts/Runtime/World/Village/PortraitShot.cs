@@ -149,7 +149,7 @@ namespace Zeldexile.World.Village
             var to = Vector3.ProjectOnPlane(hero - _chosenAt, Vector3.up);
             var axis = to.sqrMagnitude > 0.01f ? Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg : _who.transform.eulerAngles.y;
             // Who stands turns to the hero; who sits only turns the head.
-            if (_who.At.Seat > 0f && _who.Step == VillagerActor.Phase.Settled)
+            if (_who.Rooted && _who.Step == VillagerActor.Phase.Settled)
                 axis = _who.At.Yaw + Mathf.Clamp(Mathf.DeltaAngle(_who.At.Yaw, axis), -50f, 50f);
             var seated = _who.At.Seat > 0f;
             var face = _chosenFor = FaceOf(_who);

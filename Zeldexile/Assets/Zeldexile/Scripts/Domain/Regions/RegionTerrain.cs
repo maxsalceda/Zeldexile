@@ -39,8 +39,18 @@ namespace Zeldexile.Domain.Regions
         /// <summary>Distance from the centerline of the nearest path (large when none is near).</summary>
         public float PathDistance;
         public float Forest, SparseForest, OrangeOrchard, PearOrchard, Flowers, Rock, Clearing;
+        /// <summary>0..1 thick old forest (also counted in Forest), stands of flowering trees, palms, and tall thick grass.</summary>
+        public float Jungle, Blossom, Palms, TallGrass;
         /// <summary>0..1 on the cliff faces of plateaus.</summary>
         public float Cliff;
+        /// <summary>0..1 on the broken ground of the open country and around it: where big loose rock lies.</summary>
+        public float Crag;
+        /// <summary>0..1 dry or wet sand of a sea beach, and the band of low plants behind it.</summary>
+        public float Sand, Restinga;
+        /// <summary>0..1 on the mountain that closes a border: no hand holds there and no foot stands.</summary>
+        public float Barrier;
+        /// <summary>0..1 where the floor of the rain forest is dead leaves and its wet rock is moss. Only in a region by the sea.</summary>
+        public float Litter;
         public float Moisture;
         /// <summary>Low-frequency 0..1 noise for color and density variation.</summary>
         public float Variation;
@@ -52,7 +62,7 @@ namespace Zeldexile.Domain.Regions
     /// graded paths with bridge ramps, and soft cover areas. Deterministic for a given RegionData.
     /// Heights are relative to the region's lake surface (world Y = lakeLevel + H).
     /// </summary>
-    public sealed class RegionTerrain
+    public sealed partial class RegionTerrain
     {
         private sealed class StreamLine
         {
@@ -97,7 +107,12 @@ namespace Zeldexile.Domain.Regions
         private readonly P2[] _smoothSpots;
         /// <summary>Levelled ground, empty while the land under it is still being measured.</summary>
         private GroundPad[] _pads = new GroundPad[0];
+        /// <summary>The broken ground of the open country, and the rock around the goblin camps (empty while it is measured).</summary>
+        private readonly Landforms _landforms;
+        private CampGround[] _camps = new CampGround[0];
         private readonly Func<float, float, float?> _neighborEdgeY;
+        private readonly Func<float, float, TerrainSample?> _neighborCover;
+        private readonly List<MountainRange> _ranges = new List<MountainRange>();
         // One hit list per thread: the height field bakes rows in parallel.
         [ThreadStatic] private static List<SegmentIndex.Hit> _threadHits;
         private static List<SegmentIndex.Hit> Hits => _threadHits ??= new List<SegmentIndex.Hit>();
@@ -109,8 +124,11 @@ namespace Zeldexile.Domain.Regions
         /// Edge contract: world Y of an existing neighbor region at a point on this region's border (world X, Z),
         /// or null where there is no neighbor. This region's border blends into it, so the seam is exact.
         /// </param>
-        public RegionTerrain(RegionData data, Func<float, float, float?> neighborEdgeY = null)
+        /// <param name="neighborCover">What covers the neighbour's ground at that same point, so its colour and its plants
+        /// do not change on the line.</param>
+        public RegionTerrain(RegionData data, Func<float, float, float?> neighborEdgeY = null, Func<float, float, TerrainSample?> neighborCover = null)
         {
+            _neighborCover = neighborCover;
             Data = data;
             _seed = data.seed;
             _neighborEdgeY = neighborEdgeY;
@@ -133,9 +151,29 @@ namespace Zeldexile.Domain.Regions
             for (var i = 0; i < data.pois.Length; i++) _smoothSpots[i] = new P2(data.pois[i].u, data.pois[i].v);
             _smoothSpots[data.pois.Length] = new P2(data.spawn.u, data.spawn.v);
 
+            _landforms = new Landforms(data, _paths.ConvertAll(p => p.Line), _streams.ConvertAll(s => s.Line));
+            var camps = new List<CampGround>();
+            foreach (var site in GoblinCampSites.Of(data.id))
+            {
+                var ground = site.Ground;
+                var sum = 0f;
+                for (var k = 0; k < 24; k++)
+                {
+                    var a = k * 2.39996;
+                    var r = ground.Inner * (float)Math.Sqrt((k + 0.5f) / 24f);
+                    sum += Relief(new P2(site.U + r * (float)Math.Cos(a), site.V + r * (float)Math.Sin(a)), out _);
+                }
+
+                ground.Floor = sum / 24f + (ground.Shape == CampShape.Mound ? ground.Height : ground.Raise);
+                camps.Add(ground);
+            }
+
+            _camps = camps.ToArray();
+            RaiseRanges();
+
             var pads = GroundPad.Of(data.id);
             foreach (var pad in pads)
-                if (float.IsNaN(pad.Height)) pad.Height = MeanHeight(pad);
+                if (float.IsNaN(pad.Height)) pad.Height = pad.Upon != null ? pad.Upon.Height : MeanHeight(pad);
             _pads = pads.ToArray();
 
             foreach (var st in _streams) BuildStreamProfile(st);
@@ -164,9 +202,11 @@ namespace Zeldexile.Domain.Regions
         {
             var s = new TerrainSample { PathDistance = 999f, StreamDistance = 999f };
             var p = new P2(u, v);
-            s.H = Relief(p, out s.Cliff);
+            s.H = Relief(p, out s.Cliff, out var crag, out s.Barrier);
             s.Variation = RegionMath.Fbm(u / 55f, v / 55f, _seed + 401, 2) * 0.5f + 0.5f;
             Cover(p, ref s);
+            s.Crag = crag;
+            s.Rock = Math.Max(s.Rock, crag * 0.4f);
             ApplyLake(p, ref s);
             ApplyStreams(p, ref s, out var channel);
             ApplyPaths(p, ref s, channel);
@@ -179,17 +219,28 @@ namespace Zeldexile.Domain.Regions
                 // A trail that arrives here ends flush with the floor.
                 s.H = RegionMath.Lerp(s.H, pad.Height, w);
                 s.Clearing = Math.Max(s.Clearing, w);
+                s.Sand = Math.Max(s.Sand, Math.Min(1f, w * 5f) * pad.Sand);
                 s.Path = Math.Max(s.Path, w * pad.Worn * RegionMath.SmoothStep(0.2f, 0.75f, 0.5f + 0.5f * RegionMath.Fbm(u / 6f, v / 6f, _seed + 91, 2)));
             }
 
             var toWater = Math.Min(s.LakeDistance < 0f ? 0f : s.LakeDistance, Math.Max(0f, s.StreamDistance));
             s.Moisture = RegionMath.Clamp01(Math.Max(1f - RegionMath.SmoothStep(0f, 45f, toWater), s.Forest * 0.55f) - s.Cliff * 0.5f);
+            if (s.Jungle > 0f && Data.lake != null && Data.lake.sea)
+            {
+                // Dead leaves lie deep under the closed crowns and thin out in wandering patches, where the green comes through.
+                var drift = RegionMath.Fbm(u / 8.5f, v / 8.5f, _seed + 7901, 2) * 0.5f + 0.5f;
+                s.Litter = s.Jungle * (1f - s.Clearing) * (1f - s.Sand) * RegionMath.SmoothStep(0.22f, 0.48f, drift);
+            }
             return s;
         }
 
         /// <summary>Ground before water and paths: rolling base, hills, small detail, then plateaus.</summary>
-        private float Relief(P2 p, out float cliff)
+        private float Relief(P2 p, out float cliff) => Relief(p, out cliff, out _, out _);
+
+        private float Relief(P2 p, out float cliff, out float crag, out float barrier)
         {
+            crag = 0f;
+            barrier = 0f;
             var r = Data.relief;
             var h = r.baseHeight
                     + r.rollAmplitude * RegionMath.Fbm(p.u / r.rollWavelength, p.v / r.rollWavelength, _seed + 11, 3)
@@ -213,6 +264,8 @@ namespace Zeldexile.Domain.Regions
             // Soft ceiling, so stacked hills never spike.
             if (h > r.maxHeight * 0.85f) h = r.maxHeight * 0.85f + (h - r.maxHeight * 0.85f) * 0.35f;
 
+            h = _landforms.Shape(p, h, lift, ref cliff, ref crag);
+
             for (var i = 0; i < Data.plateaus.Length; i++)
             {
                 var pl = Data.plateaus[i];
@@ -228,6 +281,22 @@ namespace Zeldexile.Domain.Regions
                     h = lifted;
                     cliff = Math.Max(cliff, t > 0.02f && t < 0.98f ? 1f : 0f);
                 }
+            }
+
+            foreach (var range in _ranges)
+            {
+                h = range.Shape(p, h, ref cliff, ref crag, out var closed);
+                barrier = Math.Max(barrier, closed);
+            }
+
+            foreach (var camp in _camps)
+            {
+                var far = P2.Distance(p, new P2(camp.U, camp.V));
+                if (far > camp.GateEnd + camp.Outer) continue;
+                var open = _landforms.Open(p);
+                h = camp.Shaped(p, h, open, _seed, out var wall);
+                if (far > camp.Inner + 4f) crag = Math.Max(crag, open * (1f - RegionMath.SmoothStep(camp.Outer - 2f, camp.Outer + 7f, far)) * (camp.OnWay(p) ? 0f : 1f));
+                cliff = Math.Max(cliff, wall);
             }
 
             foreach (var pad in _pads)
@@ -334,6 +403,13 @@ namespace Zeldexile.Domain.Regions
                     case "prado_florido": s.Flowers = Math.Max(s.Flowers, m); break;
                     case "rochedo": s.Rock = Math.Max(s.Rock, m); break;
                     case "clareira": s.Clearing = Math.Max(s.Clearing, m); break;
+                    case "mata":
+                        s.Jungle = Math.Max(s.Jungle, m);
+                        s.Forest = Math.Max(s.Forest, m);
+                        break;
+                    case "florada": s.Blossom = Math.Max(s.Blossom, m); break;
+                    case "palmeiral": s.Palms = Math.Max(s.Palms, m); break;
+                    case "capinzal": s.TallGrass = Math.Max(s.TallGrass, m); break;
                 }
             }
         }
@@ -346,6 +422,12 @@ namespace Zeldexile.Domain.Regions
             if (lake == null || lake.shore.Length < 3)
             {
                 s.LakeDistance = 999f;
+                return;
+            }
+
+            if (lake.sea)
+            {
+                ApplySea(p, ref s);
                 return;
             }
 
@@ -551,6 +633,8 @@ namespace Zeldexile.Domain.Regions
                 surface = stepped;
             }
 
+            if (d.poolLength > 0f) SettleInPools(d, surface);
+
             if (d.feedsLake)
                 for (var i = 0; i < count; i++) surface[i] = Math.Max(surface[i], 0f);
 
@@ -565,6 +649,36 @@ namespace Zeldexile.Domain.Regions
             }
 
             st.Surface = surface;
+        }
+
+        /// <summary>
+        /// Steep reaches gather their fall in a few places: a pool nearly level, of no fixed length, and one drop at its end.
+        /// The pool lies closer to the ground at its lower end, so that it is dug into the slope more than it stands on it.
+        /// </summary>
+        private void SettleInPools(StreamData d, float[] surface)
+        {
+            const float steep = 0.2f;
+            var from = (float[])surface.Clone();
+            var seed = RegionMath.HashString(d.id);
+            for (var i = 0; i < surface.Length - 1;)
+            {
+                var length = Math.Max(2, (int)Math.Round(d.poolLength * RegionMath.Lerp(0.7f, 1.4f, RegionMath.Hash01(_seed, seed, i, 5)) / ProfileStep));
+                var end = Math.Min(surface.Length - 1, i + length);
+                // A fall written in the data ends the pool above it and is left as it is.
+                for (var k = i; k < end; k++)
+                    if (from[k] - from[k + 1] > 4f) { end = k; break; }
+                if (end == i || (from[i] - from[end]) / ((end - i) * ProfileStep) < steep)
+                {
+                    i++;
+                    continue;
+                }
+
+                var level = RegionMath.Lerp(from[i], from[end], 0.78f);
+                for (var k = i + 1; k <= end; k++) surface[k] = Math.Max(from[end], level - 0.012f * (k - i - 1) * ProfileStep);
+                i = end;
+            }
+
+            for (var i = 1; i < surface.Length; i++) surface[i] = Math.Min(surface[i], surface[i - 1]);
         }
 
         /// <summary>Ground with relief and lake only (what a stream cuts into).</summary>
@@ -800,6 +914,8 @@ namespace Zeldexile.Domain.Regions
             if (!y.HasValue) return;
             var t = RegionMath.SmoothStep(0f, band, distance);
             s.H = RegionMath.Lerp(y.Value - Data.lakeLevel, s.H, t);
+            var cover = _neighborCover?.Invoke(edgeX, edgeZ);
+            if (cover.HasValue) BlendCover(ref s, cover.Value, t);
         }
     }
 }

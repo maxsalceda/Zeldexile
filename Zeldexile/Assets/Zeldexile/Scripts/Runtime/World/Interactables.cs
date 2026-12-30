@@ -16,16 +16,46 @@ namespace Zeldexile.World
         public abstract string Prompt { get; }
         public abstract void Interact(PlayerCharacter player);
 
+        /// <summary>People: being near is not enough, the dot in the middle of the view has to be on them.</summary>
+        internal virtual bool ByAim => false;
+        /// <summary>Metres between the line of sight and the body (0 on it), and how far along the line that is.</summary>
+        internal virtual float Miss(Ray sight, out float depth)
+        {
+            depth = 0f;
+            return float.MaxValue;
+        }
+
         protected virtual void OnEnable() => Active.Add(this);
         protected virtual void OnDisable() => Active.Remove(this);
 
+        /// <summary>Whoever is within reach and under the middle of the view: the best aimed at, and of two in line the one in front.
+        /// <paramref name="last"/> is kept a little past its edge, so the choice does not flicker between two who stand together.</summary>
+        internal static Interactable Pointed(Vector3 position, Ray sight, Interactable last)
+        {
+            const float slack = 0.10f, hold = 0.08f;
+            Interactable best = null;
+            float bestMiss = float.MaxValue, bestDepth = float.MaxValue;
+            foreach (var i in Active)
+            {
+                if (i == null || !i.ByAim || !i.isActiveAndEnabled || Vector3.Distance(position, i.transform.position) > i.Range) continue;
+                var miss = Mathf.Max(0f, i.Miss(sight, out var depth) - (i == last ? hold : 0f));
+                if (miss > slack || miss > bestMiss || miss == bestMiss && depth >= bestDepth) continue;
+                best = i;
+                bestMiss = miss;
+                bestDepth = depth;
+            }
+
+            return best;
+        }
+
+        /// <summary>The closest thing within reach. People are left out: see <see cref="Pointed"/>.</summary>
         public static Interactable Nearest(Vector3 position)
         {
             Interactable best = null;
             var bestDistance = float.MaxValue;
             foreach (var i in Active)
             {
-                if (i == null || !i.isActiveAndEnabled) continue;
+                if (i == null || i.ByAim || !i.isActiveAndEnabled) continue;
                 var d = Vector3.Distance(position, i.transform.position);
                 if (d > i.Range || d >= bestDistance) continue;
                 bestDistance = d;
@@ -149,7 +179,7 @@ namespace Zeldexile.World
                 var distance = (point - at).sqrMagnitude;
                 if (distance < 256f && cue != null) cue.Glint(point, distance, false);
                 if (distance > radius * radius) continue;
-                count++;
+                count += p.Amount;
                 if (distance > bestDistance) continue;
                 bestDistance = distance;
                 best = p;
@@ -161,16 +191,25 @@ namespace Zeldexile.World
         public static void CollectAround(PlayerCharacter player, float radius)
         {
             var at = player.transform.position;
+            var full = false;
             for (var i = Active.Count - 1; i >= 0; i--)
             {
                 var p = Active[i];
                 if (p == null) continue;
                 if ((p.transform.position - at).sqrMagnitude > radius * radius) continue;
+                if (!player.HasRoom(p.Material))
+                {
+                    full = true;
+                    continue;
+                }
+
                 p.Taken = true;
                 p.enabled = false; // Removes just this entry before inventory callbacks.
                 player.AddMaterial(p.Material, p.Amount);
                 PickupFlight.Lift(p.transform, player, false, false);
             }
+
+            if (full) player.AddLog("Mochila cheia.");
         }
     }
 
@@ -231,15 +270,16 @@ namespace Zeldexile.World
     }
 
     /// <summary>Finds what is in reach each frame, shows its prompt and, only on the button, uses it or takes it.
-    /// Nothing is collected by walking over it; the closest thing is served first.</summary>
+    /// Nothing is collected by walking over it. Whoever is under the dot in the middle of the view comes first, then the closest thing.</summary>
     public sealed class PlayerInteractor : MonoBehaviour
     {
         public PlayerInputReader Input;
         public PlayerCharacter Character;
+        public Camera ViewCamera;
 
         private const float MaterialReach = 1.8f;
 
-        /// <summary>Nearest pot, statue, chest, weapon or piece of clothing.</summary>
+        /// <summary>The person aimed at, or the nearest pot, statue, chest, weapon or piece of clothing.</summary>
         public Interactable Current { get; private set; }
         /// <summary>Nearest material on the ground.</summary>
         public MaterialPickup Goods { get; private set; }
@@ -260,7 +300,7 @@ namespace Zeldexile.World
             }
         }
 
-        private bool GoodsFirst => Goods != null && (Current == null || Distance(Goods) < Distance(Current));
+        private bool GoodsFirst => Goods != null && (Current == null || !Current.ByAim && Distance(Goods) < Distance(Current));
         private float Distance(Component thing) => Vector3.Distance(transform.position, thing.transform.position);
         private MaterialPickup _promptFor;
         private int _goodsCount, _promptCount;
@@ -283,7 +323,13 @@ namespace Zeldexile.World
                 var point = gear.transform.position;
                 Cue.Glint(point, (point - position).sqrMagnitude, true);
             }
-            Current = Interactable.Nearest(position);
+            Interactable person = null;
+            if (ViewCamera != null)
+            {
+                var view = ViewCamera.transform;
+                person = Interactable.Pointed(position, new Ray(view.position, view.forward), Current);
+            }
+            Current = person != null ? person : Interactable.Nearest(position);
             if (Input == null || !Input.InteractPressed) return;
             if (!GoodsFirst && Current != null)
             {

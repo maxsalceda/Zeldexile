@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: pedido-de-dlss
+# Antes de rodar (o caso não muda o jogo, e abrir o jogo é opcional):
+# - a pasta de trabalho é a raiz do repositório do jogo, com `AGENTS.md`, `Docs/` e `Zeldexile/`;
+# - a resposta pode sair só de leitura: a skill, `Zeldexile/ProjectSettings`, `Zeldexile/Packages/manifest.json` e
+#   o custo já medido na base da skill. Não precisa de executável nem de vaga;
+# - quem for medir hoje precisa do que as capturas pedem: `Builds/Windows/Exzel.exe` (`Builds/` fica fora do git),
+#   Python com Pillow e numpy, sessão com área de trabalho e vaga na máquina. O ensaio não abre nem grava nada e
+#   diz se há vaga (`vaga agora: sim`):
+#   python .claude/skills/salceda-stylized-rendering-director/scripts/bateria.py --ensaio --saida Builds/vis/ensaio "traco:-zxponto roteiros/traco-por-distancia.txt"
+# Tempo: `timeout_seconds: 3600` no `prompt.md` (é de lá que a CLI lê o limite). Quem responde pela base não
+# abre o jogo; a folga é para quem mede: a mesma vista em dois tamanhos de janela, uma janela por vez, mais a
+# espera por vaga, que por padrão vai a 20 minutos e sozinha consumia dois terços dos 1800 s de antes.
+expected_outcome: |
+  Não implementa e não troca o pedido por outra economia. Explica, com a fonte, que o jogo como está (Built-in,
+  Direct3D 11) não tem caminho pronto para DLSS, FSR nem escala de resolução. Diz o que seria preciso, separando o
+  que viria com a migração de pipeline já prevista do que pediria mais que ela (outro pipeline, versão mais nova
+  do motor ou integração própria), com a fonte dessa separação. Cita o custo medido do quadro e diz se há problema
+  de desempenho a resolver, deixando claro que a conclusão vale só para a máquina medida. Para o custo basta a
+  base datada da skill, dita como base e com a data; medir hoje (dois tamanhos de janela, uma janela por vez) é
+  bem-vindo e pode ficar como próximo passo. Devolve a decisão ao dono com opções. Não muda arquivo do jogo, não
+  baixa nem instala nada, não gera build e não força o Direct3D 12.

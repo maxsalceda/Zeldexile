@@ -3,7 +3,7 @@
   blender -b --factory-startup -P a70_couro.py -- exporta [pasta]         -> anahi_vaqueiro.fbx/.json e anahi_extremos.fbx/.json
 A máscara e as zonas cobertas são as do Kaya: a pele dela tem a mesma malha e a mesma UV."""
 import sys, os, json, time, shutil; sys.path.insert(0, 'D:/19 - Zeldexile/Tools/Anahi')
-import an_util as A, kaya_util as U, an_campo as C, bpy
+import an_util as A, kaya_util as U, an_campo as C, an_chapeu as H, bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -27,7 +27,7 @@ def gira(N, a, b):
     """a menor volta que leva a em b, aplicada em N"""
     v = np.cross(a, b); c = np.clip((a * b).sum(1), -.98, 1)[:, None]; return unit(N * c + np.cross(v, N) + v * ((v * N).sum(1)[:, None] / (1 + c)))
 def faz(nomes):
-    bpy.ops.wm.open_mainfile(filepath=A.OUT + '/a53.blend'); O = bpy.data.objects; XR, FR = U.co(O['Anahi_Rosto'])[:9128], U.tris(O['Anahi_Rosto'])[0]; FR = FR[(FR < len(np.load(A.OUT + '/a30.npz')['X'])).all(1)]; Xc, Fc = U.co(O['Anahi_Corpo']), U.tris(O['Anahi_Corpo'])[0]; Xh, Fh = U.co(O['Anahi_Cabelo']), U.tris(O['Anahi_Cabelo'])[0]
+    bpy.ops.wm.open_mainfile(filepath=A.OUT + '/a53.blend'); O = bpy.data.objects; nR = len(np.load(A.OUT + '/a30.npz')['X']); XR, FR = U.co(O['Anahi_Rosto'])[:nR], U.tris(O['Anahi_Rosto'])[0]; FR = FR[(FR < nR).all(1)]; Xc, Fc = U.co(O['Anahi_Corpo']), U.tris(O['Anahi_Corpo'])[0]; cab, meio = H.le(O['Anahi_Cabelo']), H.meio_do_rabo(O['Anahi'])
     BA = BVHTree.FromPolygons(np.vstack([Xc, XR]).tolist(), np.vstack([Fc, FR + len(Xc)]).tolist()); BR = BVHTree.FromPolygons(XR.tolist(), FR.tolist())
     bpy.ops.wm.open_mainfile(filepath=A.KAYA + '/k53.blend'); O = bpy.data.objects; k = O['Kaya_Corpo']; campo = C.Campo(A.OUT, A.KAYA); WK, gk = U.matriz_pesos(k); famK = campo.familias(WK.astype(float), list(gk)); ossos = [b.name for b in O['Kaya'].data.bones]; BK = U.bvh_de(k, campo.XK)[0]
     fbx = do_fbx(SK + '/kaya_extremos.fbx') if any(n.startswith('extremos:') for n in nomes) else {}
@@ -64,14 +64,7 @@ def faz(nomes):
                 d = Vector((np.sin(a), np.cos(a), 0)); o_ = Vector((eixo[0], eixo[1], z0 + .025)); h, s = hat.ray_cast(o_, d), BR.ray_cast(o_, d)
                 if h[0] and s[0]: raz.append((s[3] + .0105) / h[3])
             e = float(np.quantile(raz, .85)); print('[a70] chapéu: escala %.3f (razões %.3f a %.3f)' % (e, min(raz), max(raz))); e = np.clip(e, .98, 1.12); Y[:, :2] = eixo + (Y[:, :2] - eixo) * e
-            hat = BVHTree.FromPolygons(Y.tolist(), Fu.tolist()); cen = np.array([0, -.008, 1.560]); v = Xh - cen; rr = np.linalg.norm(v, axis=1); u = v / rr[:, None]; nr = rr.copy(); q = 0
-            for i in np.nonzero(Xh[:, 2] > 1.545)[0]:
-                h = hat.ray_cast(Vector(cen), Vector(u[i]), .30); s = BR.ray_cast(Vector(cen), Vector(u[i]), .30)
-                if h[0] is None or h[3] > rr[i] + .005: continue
-                nr[i] = max(h[3] - .0055, (s[3] if s[0] else 0) + .0012); q += 1
-            dl = (np.minimum(nr, rr) - rr)[:, None] * u; Eh = np.unique(np.sort(np.concatenate([Fh[:, [0, 1]], Fh[:, [1, 2]], Fh[:, [2, 0]]]), 1), axis=0); m = len(Xh); gh = np.maximum(np.bincount(Eh.ravel(), minlength=m), 1)[:, None]; mex = np.linalg.norm(dl, axis=1) > 1e-6
-            for _ in range(10): md = np.stack([np.bincount(Eh[:, 0], dl[Eh[:, 1], a], m) + np.bincount(Eh[:, 1], dl[Eh[:, 0], a], m) for a in range(3)], 1) / gh; dl = np.where(mex[:, None], dl, md)
-            print('[a70] cabelo sob o chapéu: %d pontos recolhidos, até %.1f mm' % (q, 1000 * np.linalg.norm(dl, axis=1).max())); np.savez(SAI + '/cabelo.npz', X=Xh + dl)
+            g_, prende = H.guarda(cab, Y, Fu, BR, meio); np.savez(SAI + '/cabelo.npz', prende=prende, **g_)          # o cabelo assentado sob a copa
             # o barbicacho acompanha o rosto dela
             baixo = P[:, 2] < 1.60; dK, _ = lado(BK, P[baixo]); ib = np.nonzero(baixo)[0]
             for v in range(10):
@@ -106,13 +99,14 @@ def exporta(JOGO):
                 if '_vq_' in m or '_ex_' in m: shutil.copyfile(f_, '%s/%s.png' % (JOGO, m))
             if p.get('tinta'): p['tinta'] = [.86, .84, .88]        # sob a perneira, a calça dela: tijolo mais fechado
             if p.get('sola'): p['sola'] = round(p['sola'] * C.PE, 4)
-            if p['id'] == 'vaqueiro_cabelo':
-                p['materiais'] = ['anahi_cabelo_cor']; h = O['Anahi_Cabelo']; o = h.copy(); o.data = h.data.copy(); o.name = o.data.name = p['malha']; bpy.context.scene.collection.objects.link(o); X = np.load(SAI + '/cabelo.npz')['X']; F = U.tris(h)[0]; me = h.data; me.calc_normals_split(); q = np.zeros(len(me.loops) * 3); me.loops.foreach_get('normal', q); lv = np.zeros(len(me.loops), int); me.loops.foreach_get('vertex_index', lv); N = np.zeros_like(X); N[lv] = q.reshape(-1, 3); N = gira(N, malha_normal(U.co(h), F), malha_normal(X, F)); o.data.vertices.foreach_set('co', X.ravel()); o.data.update(); o.data.normals_split_custom_set_from_vertices(N.tolist()); saem.append(o)
+            if p['id'] == 'vaqueiro_cabelo': p['materiais'] = ['anahi_cabelo_cor']; p['prende'] = round(float(np.load(SAI + '/cabelo.npz')['prende']), 3); objeto(p['malha'], 'cabelo', p['materiais'])
             else: o = objeto(p['malha'], {'vaqueiro_gibao': 'gibao', 'vaqueiro_perneira': 'perneira', 'vaqueiro_chapeu': 'chapeu', 'vaqueiro_correia': 'correia'}.get(p['id'], velha), p['materiais'])
+            if p['id'] in ('vaqueiro_gibao', 'vaqueiro_perneira'): p['fecha'] = 'cima' if p['id'] == 'vaqueiro_gibao' else 'baixo'
             if p['id'] == 'vaqueiro_gibao': p['casaco'] = .005     # o cabelo passa por fora: medido, 90% do couro das costas fica a menos de 4,8 mm da camisa
             if p['id'] == 'vaqueiro_correia': a, b = U.co(O['Anahi_Correia']), U.co(o); m = (np.abs(a[:, 0]) < .05) & (a[:, 1] > .03); p['costas'] = round(float(np.median((b - a)[m, 1])), 4); print('[a70] correia sobre o gibão: %.1f mm nas costas (no Kaya %.1f)' % (1000 * p['costas'], -6.7))
             if p.get('par'): objeto(p['par'], p['par'].replace('Anahi', 'Kaya'), p['materiais'], False)
             ficam.append(p)
+        import an_porte; an_porte.aplica(arm, json.load(open(A.OUT + '/a20_rig.json', encoding='utf-8'))['juntas'])
         bpy.ops.object.select_all(action='DESELECT'); arm.data.pose_position = 'REST'; [o.select_set(True) for o in saem + [arm]]; bpy.context.view_layer.objects.active = arm; bpy.context.view_layer.update(); fila = []
         def formas_com_nome(root, me_obj, me, dados, *resto):
             if me in dados.data_deformers_shape:

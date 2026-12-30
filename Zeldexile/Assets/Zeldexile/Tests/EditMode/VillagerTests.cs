@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Zeldexile.Domain;
+using Zeldexile.Domain.Regions;
 
 namespace Zeldexile.Tests
 {
@@ -149,6 +151,124 @@ namespace Zeldexile.Tests
                 for (var i = 1; i < quivers.Length; i++)
                     Assert.That((float)quivers[i].Price / quivers[i].Arrows, Is.LessThanOrEqualTo((float)quivers[i - 1].Price / quivers[i - 1].Arrows), shop.Title);
             }
+        }
+    }
+
+    /// <summary>The five people of the first camp and what each of them does for whoever arrives.</summary>
+    public sealed class EncampmentTests
+    {
+        private static readonly string[] People = { "matinta", "justino", "carmem", "jorge", "cosme" };
+
+        [Test]
+        public void FivePeopleLiveInTheCampAndNeverLeaveIt()
+        {
+            foreach (var id in People)
+            {
+                var who = Villagers.Find(id);
+                Assert.That(who, Is.Not.Null, id);
+                Assert.That(QuestCatalog.Of(id), Is.Not.Null, id + " asks for nothing");
+                Assert.That(Story.AnswerOf(id), Is.Not.Null, id + " says nothing about Maren");
+                foreach (var post in who.Day.SelectMany(s => s.Posts).Append(who.Shelter))
+                    Assert.That(Math.Sqrt(Math.Pow(post.U - Encampment.U, 2) + Math.Pow(post.V - Encampment.V, 2)), Is.LessThan(20.0), id);
+            }
+        }
+
+        [TestCase("matinta", Duty.Brew)]
+        [TestCase("justino", Duty.Smoke)]
+        [TestCase("carmem", Duty.Fan)]
+        [TestCase("jorge", Duty.Smith)]
+        [TestCase("cosme", Duty.Lick)]
+        [TestCase("chiquinha", Duty.Braid)]
+        public void EachIsAtTheirWorkWhenTheHeroWakesUp(string id, Duty duty) => Assert.That(Villagers.Find(id).PostAt(9f).Duty, Is.EqualTo(duty));
+
+        [Test]
+        public void TheSmithAsksMoreForBetterSteelAndDeeperWear()
+        {
+            var weapon = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 1));
+            var better = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 4));
+            Assert.That(Trade.MendPrice(null), Is.Zero);
+            Assert.That(Trade.MendPrice(weapon), Is.Zero, "Nothing to mend in a new one.");
+            Wear(weapon, 0.3f);
+            var little = Trade.MendPrice(weapon);
+            Wear(weapon, 0.7f);
+            Assert.That(little, Is.GreaterThan(0));
+            Assert.That(Trade.MendPrice(weapon), Is.GreaterThan(little));
+            Wear(better, 0.7f);
+            Assert.That(Trade.MendPrice(better), Is.GreaterThan(Trade.MendPrice(weapon)));
+            weapon.Mend();
+            Assert.That(weapon.DurabilityNormalized, Is.EqualTo(1f));
+            Assert.That(Trade.MendPrice(weapon), Is.Zero);
+        }
+
+        /// <summary>The tent of the hero stands by itself across the road: nobody drives over its ropes and no floor leans.</summary>
+        [Test]
+        public void TheTentOfTheHeroStandsClearOfTheRoadOnLevelGround()
+        {
+            var json = System.IO.File.ReadAllText(System.IO.Path.Combine(UnityEngine.Application.dataPath, "Zeldexile/Resources/World/Regions/vale_inicial.json"));
+            var terrain = new RegionTerrain(UnityEngine.JsonUtility.FromJson<RegionData>(json));
+            float low = float.MaxValue, high = float.MinValue;
+            for (var right = -3.2f; right <= 3.21f; right += 0.8f)
+                for (var front = -2.4f; front <= 2.81f; front += 0.65f)
+                {
+                    var (u, v, _) = Encampment.Hero.At(right, front);
+                    var ground = terrain.Sample(u, v);
+                    Assert.That(ground.PathDistance, Is.GreaterThan(3f), $"{right}, {front} is on the road");
+                    if (Math.Abs(right) > 2.2f) continue;
+                    low = Math.Min(low, ground.H);
+                    high = Math.Max(high, ground.H);
+                }
+            Assert.That(high - low, Is.LessThan(0.03f), "The floor leans.");
+            foreach (var other in new[] { Encampment.Witch, Encampment.Forge, Encampment.Wagon, Encampment.Stump, Encampment.Fruit, Encampment.Family, Encampment.Solo })
+                Assert.That(Math.Sqrt(Math.Pow(other.East - Encampment.Hero.East, 2) + Math.Pow(other.North - Encampment.Hero.North, 2)), Is.GreaterThan(6.0));
+            Assert.That(Trade.BedPrice(Encampment.HeroBed), Is.Zero, "His own bed costs nothing.");
+        }
+
+        /// <summary>The tent of the braider: level, off both roads, clear of the ropes of the hero's, and her life within reach of the camp.</summary>
+        [Test]
+        public void TheTentOfTheBraiderStandsBesideTheHeros()
+        {
+            var json = System.IO.File.ReadAllText(System.IO.Path.Combine(UnityEngine.Application.dataPath, "Zeldexile/Resources/World/Regions/vale_inicial.json"));
+            var terrain = new RegionTerrain(UnityEngine.JsonUtility.FromJson<RegionData>(json));
+            float low = float.MaxValue, high = float.MinValue;
+            for (var right = -1.8f; right <= 1.81f; right += 0.6f)
+                for (var front = -1.6f; front <= 2.21f; front += 0.55f)
+                {
+                    var (u, v, _) = Encampment.Braider.At(right, front);
+                    var ground = terrain.Sample(u, v);
+                    Assert.That(ground.PathDistance, Is.GreaterThan(2.6f), $"{right}, {front} is on the road");
+                    if (front > 1.4f) continue;
+                    low = Math.Min(low, ground.H);
+                    high = Math.Max(high, ground.H);
+                }
+            Assert.That(high - low, Is.LessThan(0.03f), "The floor leans.");
+            Assert.That(Math.Sqrt(Math.Pow(Encampment.Braider.East - Encampment.Hero.East, 2) + Math.Pow(Encampment.Braider.North - Encampment.Hero.North, 2)), Is.GreaterThan(6.0));
+            var who = Villagers.Find("chiquinha");
+            Assert.That(Story.AnswerOf("chiquinha"), Is.Not.Null);
+            foreach (var post in who.Day.SelectMany(s => s.Posts).Append(who.Shelter))
+                Assert.That(Math.Sqrt(Math.Pow(post.U - Encampment.U, 2) + Math.Pow(post.V - Encampment.V, 2)), Is.LessThan(20.0), post.Key);
+        }
+
+        internal static void Wear(WeaponInstance weapon, float gone)
+        {
+            for (var i = 0; i < 2000 && weapon.DurabilityNormalized > 1f - gone; i++) weapon.Strike();
+        }
+
+        [Test]
+        public void CarmemPaysMoreForWhatCreaturesLeaveAndTheSameForFruit()
+        {
+            var carmem = Trade.Of("carmem");
+            var others = Trade.Shops.First(s => s.Buys && s != carmem);
+            foreach (var id in new[] { "pena_de_flamirubu", "gota_de_geleca", "ourico_castanha" })
+                Assert.That(carmem.PriceOf(MaterialCatalog.Find(id)), Is.GreaterThan(others.PriceOf(MaterialCatalog.Find(id))), id);
+            Assert.That(carmem.PriceOf(MaterialCatalog.Find("laranja_vale")), Is.EqualTo(others.PriceOf(MaterialCatalog.Find("laranja_vale"))));
+        }
+
+        [Test]
+        public void ThePotionsGiveFourDifferentThingsAndNeverLife()
+        {
+            Assert.That(Trade.Potions.Select(p => p.effect).Distinct().Count(), Is.EqualTo(Trade.Potions.Count));
+            Assert.That(Trade.Potions.Any(p => p.effect == FoodEffect.None || p.effect == FoodEffect.Hearty), Is.False);
+            Assert.That(Trade.PotionPrice, Is.GreaterThan(0));
         }
     }
 

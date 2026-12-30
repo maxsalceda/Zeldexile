@@ -23,7 +23,7 @@ namespace Zeldexile.EditorTools
             importer.filterMode = FilterMode.Trilinear;
             importer.anisoLevel = 8;
             // The strands of the long hair go around the head and down in metres: that texture is a tile. Everything else is an atlas.
-            importer.wrapMode = assetPath.EndsWith("/anahi_cabelo_cor.png") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            importer.wrapMode = assetPath.EndsWith("/anahi_cabelo_cor.png") || assetPath.EndsWith("/anahi_solto_cor.png") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             importer.maxTextureSize = 4096;
             importer.textureCompression = TextureImporterCompression.CompressedHQ;
             importer.isReadable = false;

@@ -6,19 +6,19 @@ using Zeldexile.Gameplay;
 
 namespace Zeldexile.World
 {
-    /// <summary>Footprints of the spells themselves, independent of contact reactions on
+    /// <summary>Footprints of the elements themselves, independent of contact reactions on
     /// creatures. All ongoing wavefronts and chain discharges share one translucent mesh.</summary>
     [DefaultExecutionOrder(1170)]
     internal sealed class ElementEchoes : MonoBehaviour
     {
-        private enum Form { Dust, Ember, Frost, Gust, Charge, Chain, Pool }
+        private enum Form { Dust, Ember, Frost, Charge, Chain, Pool }
 
         private struct Wake
         {
             internal Form Shape;
             internal Vector3 At, End;
             internal Color Ink;
-            internal float Radius, Heading, Spread, Age, Duration;
+            internal float Radius, Age, Duration;
             internal uint Seed;
             internal WaterVolume Water;
         }
@@ -26,7 +26,6 @@ namespace Zeldexile.World
         private const float Tau = 2f * Mathf.PI;
         private static readonly Color Violet = new(0.53f, 0.29f, 1f);
         private static readonly Color Gold = new(1f, 0.94f, 0.39f);
-        private static readonly Color Mint = new(0.34f, 1f, 0.84f);
 
         private static ElementEchoes _active;
         private readonly Wake[] _wakes = new Wake[14];
@@ -43,7 +42,7 @@ namespace Zeldexile.World
         private uint _seed = 3817u;
 
         internal static void Area(Vector3 position, float radius, Color tint,
-            Element element = Element.None, Vector3 direction = default)
+            Element element = Element.None)
         {
             if (radius <= 0f) return;
             var w = new Wake
@@ -59,15 +58,6 @@ namespace Zeldexile.World
                 case Element.Ice:
                     w.Shape = Form.Frost;
                     w.Ink = new Color(0.22f, 0.71f, 1f);
-                    break;
-                case Element.Wind:
-                    w.Shape = Form.Gust;
-                    w.Ink = Mint;
-                    w.Duration = 0.42f;
-                    w.Heading = Mathf.Atan2(direction.z, direction.x);
-                    // Lufada uses range for reach and radius to widen the fan.
-                    w.Spread = (35f + radius * 3f) * Mathf.Deg2Rad;
-                    w.Radius = RuneCatalog.Lufada.Base.Range;
                     break;
                 case Element.Lightning:
                     w.Shape = Form.Charge;
@@ -99,7 +89,7 @@ namespace Zeldexile.World
             var camera = Camera.main;
             if (camera == null || Vector3.Distance(camera.transform.position, w.At) > 85f + w.Radius) return;
             if (_active == null)
-                _active = new GameObject("Rastros de runas").AddComponent<ElementEchoes>();
+                _active = new GameObject("Rastros dos elementos").AddComponent<ElementEchoes>();
             _active.StartWake(w);
         }
 
@@ -126,7 +116,7 @@ namespace Zeldexile.World
             gameObject.AddComponent<MeshFilter>().sharedMesh = _mesh;
             _view = gameObject.AddComponent<MeshRenderer>();
             _view.enabled = false;
-            _material = new Material(Shader.Find("Zeldexile/ImpactInk")) { name = "Contorno das runas" };
+            _material = new Material(Shader.Find("Zeldexile/ImpactInk")) { name = "Contorno dos rastros" };
             _view.sharedMaterial = _material;
             _view.shadowCastingMode = ShadowCastingMode.Off;
             _view.receiveShadows = false;
@@ -173,7 +163,6 @@ namespace Zeldexile.World
                 {
                     case Form.Chain: Lightning(w, t, strength); break;
                     case Form.Pool: Conduct(w, t, strength); break;
-                    case Form.Gust: Gale(w, t, strength); break;
                     case Form.Charge: Charge(w, t, strength); break;
                     default: Wave(w, t, strength * w.Ink.a); break;
                 }
@@ -226,7 +215,7 @@ namespace Zeldexile.World
         // Allow the wake to climb low banks, but do not teleport it to a cliff above.
         private static Vector3 Surface(Vector3 p)
         {
-            var world = RegionWorld.Current;
+            var world = RegionWorld.At(p);
             if (world == null || world.Field == null) return p;
             var local = p - world.Origin;
             if (!world.Field.Contains(local.x, local.z)) return p;
@@ -297,52 +286,6 @@ namespace Zeldexile.World
                     Row(basePoint + offset * 0.46f, width, w.Ink, tip, opacity * 0.83f);
                     Row(basePoint + offset, width * 0.035f, tip, tip, opacity * 0.68f);
                 }
-            }
-        }
-
-        private void Gale(Wake w, float t, float opacity)
-        {
-            // Three successive folded ribbons fan out only inside the cast cone.
-            for (int k = 0; k < 3; k++)
-            {
-                float f = Mathf.Clamp01((t - k * 0.104f) * 1.37f);
-                if (f <= 0f && k != 0) continue;
-                float reach = w.Radius * (0.12f + 0.88f * f * (2f - f));
-                float spin = k * 1.91f + t * 5.4f;
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    Begin();
-                    for (int i = 0; i <= 12; i++)
-                    {
-                        float u = i / 12f;
-                        var ray = Ray(w.Heading + w.Spread * side * u);
-                        float curl = Mathf.Sin(u * 5f + spin);
-                        var p = w.At + ray * (reach * (1f - 0.21f * u * u))
-                            + Vector3.up * (curl * 0.29f - 0.23f * k);
-                        var width = (Vector3.up * 0.083f + ray * (0.068f * curl)) *
-                            (0.12f + Mathf.Sin(u * Mathf.PI));
-                        float strength = opacity * (1f - f * 0.62f);
-                        Row(p, width, w.Ink, Color.white, strength * (0.85f - u * 0.18f), 0.24f);
-                    }
-                }
-            }
-
-            // Loose leaves bend up into the pressure front and turn edge-on.
-            uint seed = w.Seed;
-            for (int i = 0; i < 9; i++)
-            {
-                float angle = w.Heading + w.Spread * (i + Next(ref seed) - 4.5f) * 0.21f;
-                var ray = Ray(angle);
-                float distance = w.Radius * (0.14f + 0.81f * t) * (0.61f + Next(ref seed) * 0.39f);
-                float phase = i * 4.21f + 8f * t;
-                var p = w.At + ray * distance + Vector3.up * (0.39f * Mathf.Sin(phase) - 0.17f);
-                var axis = ray * 0.17f + Vector3.up * (Mathf.Cos(phase) * 0.09f);
-                var side = new Vector3(-ray.z, 0.61f, ray.x) * 0.047f;
-                var leaf = i % 2 == 0 ? new Color(0.78f, 0.99f, 0.42f) : w.Ink;
-                Begin();
-                Row(p - axis, side * 0.03f, leaf, leaf, opacity * 0.26f);
-                Row(p, side, leaf, Color.white, opacity * 0.88f);
-                Row(p + axis, side * 0.03f, leaf, leaf, opacity * 0.61f);
             }
         }
 

@@ -65,6 +65,8 @@ namespace Zeldexile.Tests
         /// <summary>The bone of the last <see cref="PoseError"/>, for the message of a failure.</summary>
         private static string _worstBone;
 
+        private static readonly string[] Legs = { "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot" };
+
         private static string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
         /// <summary>
@@ -91,8 +93,11 @@ namespace Zeldexile.Tests
             var reaches = direct.Current == rig.DrawSword && direct.Time - presenter.DrawGrab is > -0.27f and < 0.5f;
             // On Kaya the fist round the shield's handle goes with the forearm, not with the clip: see ShieldFistError.
             var fist = shieldUp && rig.ShieldLocksWrist ? skeleton.IndexOf("LeftHand") : -1;
+            // The run finds the ground with the legs and leans with it (DirectLayer.Ground).
+            var strides = direct.Current == rig.Sprint;
             for (var i = 0; i < rotations.Length; i++)
             {
+                if (strides && Legs.Contains(skeleton.Names[i]) && Quaternion.Angle(rotations[i], skeleton.Bones[i].localRotation) < 30f) continue;
                 if (direct.ShieldGrip > 0f && skeleton.Names[i].StartsWith("LeftHand")) continue;
                 if (i == fist) continue;
                 if (rolled && skeleton.Names[i] == "RightHand") continue;
@@ -116,16 +121,16 @@ namespace Zeldexile.Tests
             rig.ShieldLocksWrist ? Quaternion.Angle(rig.WristL.rotation, rig.ElbowL.rotation) : 0f;
 
         /// <summary>
-        /// The heavy attack plays the capture bone for bone, its steps really move the hero, and the foot under the
-        /// first cut stays planted. A basic swing pressed meanwhile follows it.
+        /// The leap plays the capture bone for bone and really carries the hero, and once he lands the foot under the
+        /// cut stays planted. A basic swing pressed meanwhile follows it.
         /// </summary>
         [UnityTest]
-        public IEnumerator HeavyStepsIntoTheCutOnPlantedFeet()
+        public IEnumerator LeapCarriesTheHeroAndLandsOnPlantedFeet()
         {
             var combat = _world.Player.GetComponent<PlayerCombat>();
             var rig = combat.Rig;
-            Assert.That(rig.HeavyAttack, Is.Not.Null);
-            Assert.That(rig.HeavyAttack.Strikes.Count, Is.EqualTo(2), "a falling cut and a backhand");
+            Assert.That(rig.LeapAttack, Is.Not.Null);
+            Assert.That(rig.LeapAttack.Strikes.Count, Is.EqualTo(1), "one falling cut");
             PlayerInputReader.ScriptedHeavyPress = true;
             var limit = Time.time + 6f;
             while (combat.CurrentClip != PlayerCombat.ClipAction.Heavy && Time.time < limit) yield return null;
@@ -133,20 +138,20 @@ namespace Zeldexile.Tests
 
             var from = combat.transform.position;
             var ahead = combat.transform.forward;
-            var cut = rig.HeavyAttack.Strikes[0];
+            var cut = rig.LeapAttack.Strikes[0];
             Vector3? planted = null;
             float slip = 0f, error = 0f, fist = 0f;
             var pressed = false;
             while (combat.CurrentClip == PlayerCombat.ClipAction.Heavy && Time.time < limit + 4f)
             {
                 // Read what the last frame drew, before this frame's clips run.
-                var t = rig.Direct.Current == rig.HeavyAttack ? rig.Direct.Time : 0f;
+                var t = rig.Direct.Current == rig.LeapAttack ? rig.Direct.Time : 0f;
                 if (t > 0.3f && rig.Direct.Weight >= 1f)
                 {
                     error = Mathf.Max(error, PoseError(rig, true));
                     fist = Mathf.Max(fist, ShieldFistError(rig));
                 }
-                if (t > cut - 0.03f && t < cut + 0.15f)
+                if (t > cut + 0.16f && t < cut + 0.5f)
                 {
                     var toes = rig.ToesL.position;
                     planted ??= toes;
@@ -157,12 +162,12 @@ namespace Zeldexile.Tests
             }
 
             var walked = Vector3.Dot(combat.transform.position - from, ahead);
-            Debug.Log($"Heavy: {F(rig.HeavyAttack.Duration)} s, cuts {string.Join(" ", rig.HeavyAttack.Strikes.Select(F))}, walked {F(walked)} m, slip {F(slip)} m, pose {F(error)} deg, shield fist {F(fist)} deg");
+            Debug.Log($"Heavy: {F(rig.LeapAttack.Duration)} s, cuts {string.Join(" ", rig.LeapAttack.Strikes.Select(F))}, walked {F(walked)} m, slip {F(slip)} m, pose {F(error)} deg, shield fist {F(fist)} deg");
             Assert.That(error, Is.LessThan(0.05f), "heavy bones are the clip's");
             Assert.That(fist, Is.LessThan(0.05f), "the shield does not turn on the fist");
             Assert.That(planted, Is.Not.Null);
             Assert.That(slip, Is.LessThan(0.06f), "the lead foot holds under the cut");
-            Assert.That(walked, Is.InRange(0.8f, 1.9f), "the steps of the capture move the hero");
+            Assert.That(walked, Is.InRange(2.6f, 3.8f), "the steps of the capture move the hero");
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Attack1), "the queued swing follows the heavy");
         }
 
@@ -206,9 +211,9 @@ namespace Zeldexile.Tests
                         snap = Mathf.Max(snap, Quaternion.Angle(last[b], bones[b].localRotation));
                 for (var b = 0; b < last.Length; b++) last[b] = bones[b].localRotation;
             }
-            Debug.Log($"Hammered heavy: shortest {F(shortest)} of {F(rig.HeavyAttack.Duration)} s, restart step {F(snap)} deg");
+            Debug.Log($"Hammered heavy: shortest {F(shortest)} of {F(rig.LeapAttack.Duration)} s, restart step {F(snap)} deg");
             Assert.That(repeats, Is.EqualTo(2), "the blow repeats while hammered");
-            Assert.That(shortest, Is.GreaterThan(rig.HeavyAttack.Duration - 0.02f), "each blow ends first");
+            Assert.That(shortest, Is.GreaterThan(rig.LeapAttack.Duration - 0.02f), "each blow ends first");
             Assert.That(snap, Is.LessThan(30f), "the next blow eases in");
         }
 
@@ -251,7 +256,7 @@ namespace Zeldexile.Tests
             }
         }
 
-        /// <summary>An empty wheel leaves only the walk, at the pace of V held, until it is full again.</summary>
+        /// <summary>An empty wheel leaves only the walk, until it is full again.</summary>
         [UnityTest]
         public IEnumerator EmptyWheelOnlyWalksUntilFull()
         {
@@ -293,8 +298,17 @@ namespace Zeldexile.Tests
             while (combat.CurrentClip != PlayerCombat.ClipAction.Heavy && Time.time < limit) yield return null;
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Heavy));
             yield return new WaitForSeconds(0.75f);
-            var ground = Mathf.Min(rig.AnkleL.position.y, rig.AnkleR.position.y);
             PlayerInputReader.ScriptedJump = true;
+            yield return new WaitForSeconds(0.1f);
+            Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Heavy), "the leap is not cut in the air");
+            Assert.That(combat.Motor.IsGrounded, Is.True);
+            var ground = 0f;
+            while (combat.Motor.IsGrounded && Time.time < limit)
+            {
+                ground = Mathf.Min(rig.AnkleL.position.y, rig.AnkleR.position.y);
+                yield return null;
+            }
+
             yield return new WaitForSeconds(0.22f);
             Assert.That(combat.Motor.IsGrounded, Is.False);
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.None));
@@ -343,8 +357,12 @@ namespace Zeldexile.Tests
             Assert.That(motor.Sprinting, Is.True);
             Assert.That(rig.Direct.Current, Is.EqualTo(rig.Sprint));
             Assert.That(rig.Direct.Weight, Is.EqualTo(1f));
+            // The clip itself, without the swing of its own that LooseLimbs gives the arms over it (LooseLimbsTests), nor what they open for the body (HandRoomTests).
+            LooseLimbs.Still = HeroPresenter.BareArms = true;
+            yield return null;
             yield return null;
             var sprintError = PoseError(rig);
+            LooseLimbs.Still = HeroPresenter.BareArms = false;
             log.AppendLine($"sprint: pose error {F(sprintError)} deg");
             Assert.That(sprintError, Is.LessThan(0.05f), "sprint bones are the clip's");
             PlayerInputReader.ScriptedMove = null;
@@ -424,7 +442,15 @@ namespace Zeldexile.Tests
             var attackError = PoseError(rig, true);
             log.AppendLine($"attack 2: pose error {F(attackError)} deg");
             Assert.That(attackError, Is.LessThan(0.05f));
+            // And again: the third, the last one.
+            PlayerInputReader.ScriptedAttackPress = true;
             yield return new WaitForSeconds(rig.BasicAttack2.Duration);
+            Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.Attack3));
+            Assert.That(rig.Direct.Current, Is.EqualTo(rig.BasicAttack3));
+            attackError = PoseError(rig, true);
+            log.AppendLine($"attack 3: pose error {F(attackError)} deg");
+            Assert.That(attackError, Is.LessThan(0.05f));
+            yield return new WaitForSeconds(rig.BasicAttack3.Duration);
             Assert.That(combat.CurrentClip, Is.EqualTo(PlayerCombat.ClipAction.None), "no press, the combo ends");
 
             // The sheathe button puts the sword back.

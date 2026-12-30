@@ -15,7 +15,7 @@ namespace Zeldexile.Combat
     [DefaultExecutionOrder(60)]
     public sealed class MapinguariMind : BossMind
     {
-        public enum Stage { Rest, Rise, Fight, Blow, Charge, Guard, Gather, Ray, Down, Return }
+        public enum Stage { Rest, Rise, Fight, Blow, Charge, Guard, Gather, Ray, Doom, Down, Return }
 
         /// <summary>The boss the HUD shows; null when there is none in the region.</summary>
         public static MapinguariMind Current { get; private set; }
@@ -47,20 +47,20 @@ namespace Zeldexile.Combat
         private int _words;
         private float _side = 1f;
         private float _rayYaw, _rayAim;
+        private float _doom;
+        private bool _doomLit, _doomed;
+        private Vector3 _doomAt;
 
         public Stage Now { get; private set; } = Stage.Rest;
-        public bool Fighting => Now >= Stage.Rise && Now <= Stage.Down && !_brain.Health.IsDead;
+        public override bool Fighting => Now >= Stage.Rise && Now <= Stage.Down && !_brain.Health.IsDead;
         public bool Furious => _furious;
         public GiantMove Move => _blow.Move;
         public PrismDance Dance => _dance;
         public PrismBeams Beams => _beams;
-        public EnemyBrain Brain => _brain;
+        public override EnemyBrain Brain => _brain;
+        internal override string Title => "Mapinguari, o Guardião do Sol";
         /// <summary>A ray is touching the hero in this frame.</summary>
         public bool RayOnHim { get; private set; }
-        /// <summary>What it says, for as long as it takes to read.</summary>
-        public string Saying { get; private set; }
-        public float SayingSince { get; private set; }
-        public float SayingUntil { get; private set; }
 
         /// <summary>A blow or a ray reached the hero (true when his shield took it).</summary>
         public event Action<string, bool> Reached;
@@ -106,14 +106,6 @@ namespace Zeldexile.Combat
         /// <summary>Holds the mind of its own choices: only what is asked for happens.</summary>
         internal bool Obeying { get; set; }
 
-        private void Say(string words)
-        {
-            words = Heroes.Fit(words);
-            Saying = words;
-            SayingSince = Time.time;
-            SayingUntil = Time.time + 2.2f + words.Length * 0.055f;
-        }
-
         // ---------------------------------------------------------------- thought
 
         internal override Vector3 Think(float dt)
@@ -122,13 +114,7 @@ namespace Zeldexile.Combat
             _actor.Tempo = Tempo;
             var target = _brain.Target;
             if (target == null) return Vector3.zero;
-            if (_life == null)
-            {
-                _life = target.GetComponent<Health>();
-                _shield = target.GetComponent<IDamageInterceptor>();
-                _motor = target.GetComponent<PlayerMotor>();
-            }
-
+            Know(target);
             _clock += dt * Tempo;
             _pause -= dt;
             _sinceRay += dt;
@@ -150,7 +136,7 @@ namespace Zeldexile.Combat
                 _brain.Heed(3f);
                 _lost = gone ? _lost + dt : 0f;
                 var over = _life != null && _life.IsDead;
-                if (_lost > (over ? 0.8f : 3f) && Now != Stage.Blow && Now != Stage.Down)
+                if (_lost > (over ? 0.8f : 3f) && Now != Stage.Blow && Now != Stage.Doom && Now != Stage.Down)
                 {
                     Say(over ? MapinguariFight.Won : MapinguariFight.Fled);
                     if (over) _actor.Play(MapinguariActor.Motion.Mock, 0.3f);
@@ -177,6 +163,7 @@ namespace Zeldexile.Combat
                     return Vector3.zero;
                 case Stage.Gather:
                 case Stage.Ray: return Cast(to, dt);
+                case Stage.Doom: return Vector3.zero;
                 case Stage.Down:
                     if (_clock < DownSeconds * Tempo) return Vector3.zero;
                     _actor.Release();
@@ -187,10 +174,18 @@ namespace Zeldexile.Combat
             }
         }
 
+        private void Know(Transform target)
+        {
+            if (_life != null) return;
+            _life = target.GetComponent<Health>();
+            _shield = target.GetComponent<IDamageInterceptor>();
+            _motor = target.GetComponent<PlayerMotor>();
+        }
+
         private void Go(Stage stage)
         {
-            if (Now == Stage.Ray || Now == Stage.Gather) _beams.Hide();
-            if (Now == Stage.Guard || Now == Stage.Ray || Now == Stage.Gather) _actor.Release();
+            if (Now == Stage.Ray || Now == Stage.Gather || Now == Stage.Doom) _beams.Hide();
+            if (Now == Stage.Guard || Now == Stage.Ray || Now == Stage.Gather || Now == Stage.Doom) _actor.Release();
             _brain.WindDown();
             Now = stage;
             _clock = 0f;
@@ -399,6 +394,62 @@ namespace Zeldexile.Combat
             }
         }
 
+        // ---------------------------------------------------------------- the sword of the stone
+
+        /// <summary>Somebody pulls at the sword. Whatever it was doing, even down on one knee, it ends him with a single ray.</summary>
+        internal void Condemn()
+        {
+            if (_brain == null || _brain.Health.IsDead || _brain.Target == null || Now == Stage.Doom) return;
+            Know(_brain.Target);
+            Say(MapinguariFight.Theft);
+            _brain.Heed(3f);
+            _ring = -1f;
+            _lost = _doom = 0f;
+            _doomLit = _doomed = false;
+            Go(Stage.Doom);
+            _actor.Hold(MapinguariActor.Motion.Gather, 0.08f);
+        }
+
+        /// <summary>Runs after the pose and not with the thought, so that nothing that stuns it saves him.</summary>
+        private void Execute()
+        {
+            _doom += Time.deltaTime;
+            if (!_doomed) _doomAt = Feet + Vector3.up * 1.15f;
+            _actor.Regard = _doomAt;
+            var eye = _actor.Eye.position;
+            var way = _doomAt - transform.position;
+            way.y = 0f;
+            if (way.sqrMagnitude > 0.01f) transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(way), 420f * Time.deltaTime);
+            if (_doom < MapinguariFight.DoomWarning)
+            {
+                _beams.Strike(eye, _doomAt, false, Mathf.Clamp01(_doom / (MapinguariFight.DoomWarning * 0.8f)));
+                return;
+            }
+
+            if (!_doomLit)
+            {
+                _doomLit = true;
+                _actor.Hold(MapinguariActor.Motion.Ray, 0.05f);
+                GameFeel.AddTrauma(0.5f);
+            }
+
+            const float end = MapinguariFight.DoomWarning + MapinguariFight.DoomBurn;
+            _beams.Strike(eye, _doomAt, true, Mathf.Clamp01((end + MapinguariFight.DoomFade - _doom) / MapinguariFight.DoomFade));
+            if (!_doomed && _doom >= end)
+            {
+                _doomed = true;
+                Effects.Flash(_doomAt, 1.6f, new Color(1f, 0.25f, 0.16f));
+                if (_life.Slay(_doomAt - eye)) Reached?.Invoke("condenação", false);
+            }
+
+            if (_doom < end + MapinguariFight.DoomFade) return;
+            _sinceRay = 0f;
+            _pause = 4f;
+            Say(MapinguariFight.Won);
+            Go(Stage.Return);
+            _actor.Play(MapinguariActor.Motion.Mock, 0.3f);
+        }
+
         // ---------------------------------------------------------------- blows
 
         private Vector3 Feet => _motor != null ? _motor.Feet : _brain.Target.position;
@@ -408,6 +459,12 @@ namespace Zeldexile.Combat
             if (_brain == null || _brain.Target == null || _actor == null) return;
             RunRing();
             if (_brain.Health.IsDead || _life == null) return;
+            if (Now == Stage.Doom)
+            {
+                Execute();
+                return;
+            }
+
             _actor.Regard = Now == Stage.Ray || Now == Stage.Gather && _clock > 1.1f ? _beams.Focus
                 : Fighting ? _brain.Target.position + Vector3.up * 1.4f : (Vector3?)null;
             Shine();
@@ -546,7 +603,7 @@ namespace Zeldexile.Combat
 
         private void Shake(float amount)
         {
-            if (!Fighting || Now == Stage.Down || Now == Stage.Rise) return;
+            if (!Fighting || Now == Stage.Down || Now == Stage.Rise || Now == Stage.Doom) return;
             _poise += amount;
             if (_poise < PoiseLimit) return;
             _poise = 0f;
@@ -650,6 +707,7 @@ namespace Zeldexile.Combat
         {
             if (reach <= 0.5f) return true;
             var at = transform.position;
+            if (StoneSword.InTheWay(at, to.normalized * reach, 1.9f)) return false;
             var count = Physics.CapsuleCastNonAlloc(at + Vector3.up * 2.2f, at + Vector3.up * 4.4f, 0.98f, to.normalized, Ahead, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (var i = 0; i < count; i++)
                 if (!Ahead[i].transform.IsChildOf(transform)) return false;

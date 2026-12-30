@@ -1,0 +1,69 @@
+# Faixas de efeitos em tempo real. A câmera segue o acontecimento, pois leva o ouvinte.
+cena chamado 5.4
+hora 16.25
+heroi 438.3 ~0 400.6 76
+bugio 448 403 256 0
+cam mundo
+k 0 446 ~0.9 402 448 ~1 403 40
+e 0.54 elenco 1
+
+cena asa 5
+hora 9.5
+heroi 448 ~0 393 0
+flamirubu 448 399 180 0
+flamirubu 447 400.5 178 1
+cam heroi 0 0
+k 0 0 1.32 2 0 1.25 5.8 45
+e 0.6 elenco 1
+
+cena pingo 4.5
+hora 11.3
+heroi 448 ~0 393 0
+geleca 448 397 180 0
+cam heroi 0 0
+k 0 0 0.62 1 0 0.4 4 55
+e 0.52 elenco 1
+
+cena estocada 3.2
+hora 16.6
+heroi 448 ~0 399 0
+arma lanca_3
+bugio 448 402.8 180 0
+cam heroi 0 0
+k 0 1.4 0.93 0 0 0.92 1.35 40
+e -2 golpe
+e 0.02 elenco 1
+e 0.5 persegue
+e 0.91 golpes 0.52
+
+cena flecha 3.7
+hora 16.2
+heroi 447 ~0 392 0
+arma arco_3
+cam heroi 0 0
+k 0 0.45 1.38 -0.61 0 1.21 12 34
+e 0.4 mira 1
+e 2.05 solta
+
+cena runas 5
+hora 17
+heroi 447 ~0 393 0
+bugio 447 398 180 0
+bugio 448.3 398.3 192 1
+cam heroi 0 0
+k 0 0.31 1.35 -0.81 0 0.9 4 40
+e 0.5 runa 1
+e 1.9 runa 2
+e 3.4 runa 0
+
+cena lago 6.6
+hora 7
+heroi 768 ~0 279 355
+cam heroi 0 355
+k 0 0.1 1.3 1.1 0.2 0.9 6 40
+
+cena queda 4
+hora 8.1
+heroi 313 ~0 786 200
+cam mundo
+k 0 303 ~1.45 780 301.5 ~1.4 789 47

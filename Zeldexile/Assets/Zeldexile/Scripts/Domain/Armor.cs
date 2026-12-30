@@ -20,12 +20,21 @@ namespace Zeldexile.Domain
         public readonly int BaseDefense;
         public readonly StatModifier Effect;
         public readonly StatModifier SetBonus;
+        /// <summary>
+        /// As written, with the two heroes' forms in braces where they wear different things: show <see cref="NameOf"/>. Null for a
+        /// piece that has no model yet: it does not exist in the game (<see cref="Has"/>).
+        /// </summary>
         public readonly string[] PieceNames;
         public readonly int[] Prices;
         public readonly bool IsMetal;
+        /// <summary>
+        /// The piece of the set that is a jumpsuit, if it has one. This mark is all a jumpsuit needs: it is worn in the place of
+        /// the chest and closes the one of the legs, whichever of the two its model and its saved name belong to.
+        /// </summary>
+        public readonly ArmorSlot? Jumpsuit;
 
         public ArmorSetDefinition(string id, string name, int baseDefense, StatModifier effect, StatModifier setBonus,
-            string[] pieceNames, int[] prices, bool isMetal = false)
+            string[] pieceNames, int[] prices, bool isMetal = false, ArmorSlot? jumpsuit = null)
         {
             Id = id;
             Name = name;
@@ -35,7 +44,14 @@ namespace Zeldexile.Domain
             PieceNames = pieceNames;
             Prices = prices;
             IsMetal = isMetal;
+            Jumpsuit = jumpsuit;
         }
+
+        /// <summary>The piece as the hero being played would call it.</summary>
+        public string NameOf(ArmorSlot slot) => Heroes.Fit(PieceNames[(int)slot]);
+
+        /// <summary>The set has this piece. A set may have only gloves, or only boots.</summary>
+        public bool Has(ArmorSlot slot) => PieceNames[(int)slot] != null;
 
         public bool HasSetBonus => SetBonus.Value != 0f;
     }
@@ -46,8 +62,16 @@ namespace Zeldexile.Domain
         public const int MaxLevel = 4;
 
         public readonly ArmorSetDefinition Set;
+        /// <summary>Which piece of its set it is: its name, its model and its id in a saved journey. Where it is worn is <see cref="Place"/>.</summary>
         public readonly ArmorSlot Slot;
         public int Level;
+
+        /// <summary>One garment for the chest and the legs.</summary>
+        public bool IsJumpsuit => Set.Jumpsuit == Slot;
+        public ArmorSlot Place => IsJumpsuit ? ArmorSlot.Body : Slot;
+        /// <summary>It takes that place of the body, or closes it.</summary>
+        public bool Covers(ArmorSlot place) => place == Place || IsJumpsuit && place == ArmorSlot.Legs;
+        public string KindName => IsJumpsuit ? "Macacão" : Armor.SlotName(Slot);
 
         public ArmorPiece(ArmorSetDefinition set, ArmorSlot slot, int level = 0)
         {
@@ -61,7 +85,7 @@ namespace Zeldexile.Domain
         public ItemRarity Rarity => Traits?.Rarity ?? ItemRarity.Common;
         public StatModifier Inherent => InherentTraits.Of(Set, Slot);
 
-        public string Name => Traits == null ? Set.PieceNames[(int)Slot] : Traits.Named(Set.PieceNames[(int)Slot]);
+        public string Name => Traits == null ? Set.NameOf(Slot) : Traits.Named(Set.NameOf(Slot));
         public int Defense => Armor.DefenseFor(Armor.BaseOf(Set, Slot), Level);
         public string Stars => Level == 0 ? "" : new string('★', Level);
     }
@@ -121,6 +145,15 @@ namespace Zeldexile.Domain
             return null;
         }
 
+        /// <summary>All the places of the body in one set, at any level: what the power of a whole outfit asks for. A jumpsuit fills two.</summary>
+        public static bool Whole(ArmorSetDefinition set, params ArmorPiece[] worn)
+        {
+            if (worn.Length < 5) return false;
+            foreach (var place in Slots)
+                if (!Array.Exists(worn, piece => piece != null && piece.Set == set && piece.Covers(place))) return false;
+            return true;
+        }
+
         public static bool SetBonusActive(params ArmorPiece[] worn) => ActiveSet(worn) != null;
 
         public static int TotalDefense(params ArmorPiece[] worn)
@@ -162,51 +195,49 @@ namespace Zeldexile.Domain
         }
     }
 
+    /// <summary>Only clothes that have a model are here, piece by piece; the "-zxitens" capture fails for one without it.</summary>
     public static class ArmorCatalog
     {
         private static StatModifier S(StatId id, float v) => new StatModifier(id, v);
         private static readonly StatModifier None = new StatModifier(StatId.DefenseBonus, 0f);
 
         public static readonly ArmorSetDefinition OldClothes = new ArmorSetDefinition("velha", "Roupa velha", 1, None, None,
-            new[] { "Gorro velho", "Camisa velha", "Calça surrada", "Luvas remendadas", "Botinas gastas" }, new[] { 0, 0, 0, 0, 0 });
+            new[] { null, "Camisa velha", "Calça surrada", null, "Botinas gastas" }, new[] { 0, 0, 0, 0, 0 });
 
         public static readonly ArmorSetDefinition Basic = new ArmorSetDefinition("basico", "Traje do campo", 3, None, None,
-            new[] { "Capuz do campo", "Túnica do campo", "Calça do campo", "Luvas do campo", "Botas do campo" }, new[] { 60, 120, 90, 45, 55 });
+            new[] { null, null, null, "Luvas do campo", "Botas do campo" }, new[] { 0, 0, 0, 45, 55 });
 
         /// <summary>What creatures drop: the leather of the cowhands of the caatinga.</summary>
         public static readonly ArmorSetDefinition Cowhand = new ArmorSetDefinition("vaqueiro", "Couro de vaqueiro", 2, None, None,
             new[] { "Chapéu de couro", "Gibão de couro", "Perneira de couro", "Luvas de couro", "Botinas de couro" }, new[] { 0, 0, 0, 0, 0 });
 
-        public static readonly ArmorSetDefinition Stealth = new ArmorSetDefinition("furtivo", "Traje furtivo", 2,
-            S(StatId.NoiseReduction, 30f), S(StatId.NightSpeedPercent, 20f),
-            new[] { "Máscara furtiva", "Peitoral furtivo", "Calça furtiva", "Luvas furtivas", "Meias furtivas" }, new[] { 300, 400, 300, 200, 220 });
+        public static readonly ArmorSetDefinition Cold = new ArmorSetDefinition("frio", "Traje de penas", 3, None, None,
+            new[] { null, null, null, "Luvas de penas", "Botas de penas" }, new[] { 0, 0, 0, 220, 240 });
 
-        public static readonly ArmorSetDefinition Cold = new ArmorSetDefinition("frio", "Traje de penas", 3,
-            S(StatId.ColdResistance, 1f), S(StatId.Unfreezable, 1f),
-            new[] { "Cocar de penas", "Túnica de penas", "Calça de penas", "Luvas de penas", "Botas de penas" }, new[] { 400, 420, 330, 220, 240 });
+        /// <summary>The first set hidden in the world: never sold and never dropped. Petals of the coral tree of the river banks.</summary>
+        public static readonly ArmorSetDefinition CoralTree = new ArmorSetDefinition("corticeira", "Traje da Corticeira", 3,
+            S(StatId.ManaBonus, 5f), S(StatId.ManaRegen, 25f),
+            new[] { "{Testeira|Diadema} da Corticeira", "{Colete|Corpete} da Corticeira", "{Casaca|Saia} da Corticeira", "Luvas da Corticeira", "Botas da Corticeira" }, new[] { 0, 0, 0, 0, 0 });
 
-        public static readonly ArmorSetDefinition Desert = new ArmorSetDefinition("deserto", "Traje do deserto", 3,
-            S(StatId.HeatResistance, 1f), S(StatId.ShockResistance, 1f),
-            new[] { "Faixa do deserto", "Ombreira do deserto", "Calça do deserto", "Luvas do deserto", "Botas do deserto" }, new[] { 400, 800, 600, 300, 350 });
+        /// <summary>The witch's set, in the blue and purple of the jacarandas: neither sold nor dropped. Mana comes back sooner to who wears it.</summary>
+        public static readonly ArmorSetDefinition Jacaranda = new ArmorSetDefinition("jacaranda", "Traje do Jacarandá", 3,
+            S(StatId.ManaRegen, 10f), S(StatId.ManaBonus, 20f),
+            new[] { "Chapéu do Jacarandá", "{Gibão|Corpete} do Jacarandá", "{Calça|Saia} do Jacarandá", "Luvas do Jacarandá", "{Botas|Sandálias} do Jacarandá" }, new[] { 0, 0, 0, 0, 0 });
 
-        public static readonly ArmorSetDefinition Fire = new ArmorSetDefinition("fogo", "Traje ígneo", 3,
-            S(StatId.FlameGuard, 1f), S(StatId.Fireproof, 1f),
-            new[] { "Elmo ígneo", "Couraça ígnea", "Grevas ígneas", "Manoplas ígneas", "Botas ígneas" }, new[] { 400, 360, 500, 280, 300 }, isMetal: true);
-
-        public static readonly ArmorSetDefinition Swim = new ArmorSetDefinition("nado", "Traje das águas", 3,
-            S(StatId.SwimSpeedPercent, 30f), S(StatId.SwimCostReduction, 50f),
-            new[] { "Elmo das águas", "Couraça das águas", "Grevas das águas", "Manoplas das águas", "Botas das águas" }, new[] { 0, 0, 0, 0, 0 }, isMetal: true);
-
-        public static readonly ArmorSetDefinition Climb = new ArmorSetDefinition("escalada", "Traje do escalador", 3,
-            S(StatId.ClimbSpeedPercent, 20f), S(StatId.ClimbCostReduction, 30f),
-            new[] { "Bandana do escalador", "Colete do escalador", "Calça do escalador", "Luvas do escalador", "Botas do escalador" }, new[] { 0, 0, 0, 0, 0 });
-
-        public static readonly ArmorSetDefinition Ancient = new ArmorSetDefinition("ancestral", "Traje ancestral", 4,
-            S(StatId.SentinelDamageReduction, 20f), S(StatId.AncientProficiency, 1f),
-            new[] { "Elmo ancestral", "Couraça ancestral", "Grevas ancestrais", "Manoplas ancestrais", "Botas ancestrais" }, new[] { 1000, 1200, 1000, 700, 800 }, isMetal: true);
+        /// <summary>The blue macaw's set, for the staff: neither sold nor dropped. It has a jumpsuit or a coat, never both at once, and nothing for the head.</summary>
+        public static readonly ArmorSetDefinition BlueMacaw = new ArmorSetDefinition("araraazul", "Traje da Arara-azul", 3,
+            S(StatId.ManaBonus, 5f), S(StatId.ManaRegen, 25f),
+            new[] { null, "Jaqueta da Arara-azul", "Macacão da Arara-azul", "Luvas da Arara-azul", "Botas da Arara-azul" }, new[] { 0, 0, 0, 0, 0 }, jumpsuit: ArmorSlot.Legs);
 
         public static readonly IReadOnlyList<ArmorSetDefinition> All = new[]
-            { OldClothes, Basic, Cowhand, Stealth, Cold, Desert, Fire, Swim, Climb, Ancient };
+            { OldClothes, Basic, Cowhand, Cold, CoralTree, Jacaranda, BlueMacaw };
+
+        /// <summary>The pieces a set has, from head to foot.</summary>
+        public static IEnumerable<ArmorSlot> SlotsOf(ArmorSetDefinition set)
+        {
+            foreach (var slot in Armor.Slots)
+                if (set.Has(slot)) yield return slot;
+        }
 
         public static ArmorSetDefinition Find(string id)
         {

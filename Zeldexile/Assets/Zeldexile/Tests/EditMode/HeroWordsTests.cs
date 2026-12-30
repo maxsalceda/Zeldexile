@@ -81,7 +81,7 @@ namespace Zeldexile.Tests
 
             var greetings = new HashSet<string>();
             for (var turn = 0; greetings.Add(MapinguariFight.Greet(turn)); turn++) yield return ("Mapinguari", MapinguariFight.Greet(turn));
-            foreach (var line in new[] { MapinguariFight.Furious, MapinguariFight.Fled, MapinguariFight.Won, MapinguariFight.Fallen }) yield return ("Mapinguari", line);
+            foreach (var line in new[] { MapinguariFight.Furious, MapinguariFight.Fled, MapinguariFight.Won, MapinguariFight.Fallen, MapinguariFight.Theft }) yield return ("Mapinguari", line);
         }
 
         /// <summary>The faces of a line, one for each sentence, as the conversation shows them.</summary>
@@ -134,7 +134,8 @@ namespace Zeldexile.Tests
             var wrong = new Regex(@"(?<!\w)(" + (hero.Feminine ? ToHim : ToHer) + @")(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             foreach (var (from, line) in Lines())
             {
-                var said = Heroes.Fit(line, hero);
+                // One of the cows of Rosalino is called Moça: it is her name, nobody is being spoken to.
+                var said = Heroes.Fit(line, hero).Replace("é a Moça.", "é a vaca.");
                 Assert.That(wrong.IsMatch(said), Is.False, $"{from}: {said}");
             }
         }

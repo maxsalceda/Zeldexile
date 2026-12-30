@@ -16,6 +16,7 @@ namespace Zeldexile.World.Underwater
         private const CameraEvent Stage = CameraEvent.BeforeForwardAlpha;
         private const int BeamsPass = 0, SoftenPass = 1, TakePass = 2, GivePass = 3, LidPass = 4;
         private static readonly int Water = Shader.PropertyToID("_ZxWater");
+        private static readonly int Open = Shader.PropertyToID("_ZxOpenSea");
         private static readonly int At = Shader.PropertyToID("_ZxLensAt");
         private static readonly int Across = Shader.PropertyToID("_ZxLensX");
         private static readonly int Upward = Shader.PropertyToID("_ZxLensY");
@@ -146,6 +147,7 @@ namespace Zeldexile.World.Underwater
                 return;
             }
 
+            Shader.SetGlobalFloat(Open, water.Sea != null ? 1f : 0f);
             Vector4 sun = Shader.GetGlobalVector(Sun);
             var key = Shader.GetGlobalVector(Key);
             // Sunlight that gets in: little at grazing angles, less under clouds, none at night.

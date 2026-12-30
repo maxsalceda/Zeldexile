@@ -62,25 +62,25 @@ namespace Zeldexile.Tests
             Assert.That(hero.Bow, Is.SameAs(bow));
             Assert.That(motor.CameraRig, Is.Null);
             Assert.That(motor.Targeting, Is.Null);
-            Assert.That(combat.Caster, Is.Null);
+            Assert.That(combat.ViewCamera, Is.Null);
             for (var i = 0; i < 30; i++) yield return null;
             var parts = rig.GetComponentsInChildren<MeshRenderer>(true);
-            var back = parts.Single(r => r.enabled && CharacterRig.Classify(r.name) == GearPart.BowBack);
             var hand = parts.Single(r => CharacterRig.Classify(r.name) == GearPart.BowHand && r.transform.Find("Flecha") != null);
             var arrow = hand.transform.Find("Flecha").GetComponent<MeshRenderer>();
             var limbs = hand.GetComponent<MeshFilter>().sharedMesh;
             bool Visible(Renderer r) => r.enabled && r.gameObject.activeInHierarchy;
+            bool OnBack() => rig.GetComponentsInChildren<Renderer>(true).Any(r => Visible(r) && CharacterRig.Classify(r.name) == GearPart.BowBack);
             float HipYaw() => Mathf.DeltaAngle(0f, rig.Hips.localEulerAngles.y);
             var rest = HipYaw();
             var brace = StringDepth(limbs);
-            Assert.That(Visible(back) && !Visible(hand) && !Visible(arrow), Is.True);
+            Assert.That(!OnBack() && !Visible(hand) && !Visible(arrow), Is.True, "He carries no bow until he aims.");
             Assert.That(brace, Is.InRange(0.10f, 0.23f));
 
             var aim = new GamepadState { rightTrigger = 1f };
             InputSystem.QueueStateEvent(_pad, aim);
             for (var i = 0; i < 50; i++) yield return null;
             Assert.That(combat.Aiming && animator.Aiming, Is.True);
-            Assert.That(Visible(hand) && Visible(arrow) && !Visible(back), Is.True);
+            Assert.That(Visible(hand) && Visible(arrow) && !OnBack(), Is.True);
             var draw = StringDepth(limbs);
             Assert.That(draw - brace, Is.GreaterThan(0.16f), "The string never moved towards the cheek.");
             Assert.That(-arrow.transform.localPosition.z, Is.EqualTo(draw).Within(0.01f));
@@ -104,7 +104,7 @@ namespace Zeldexile.Tests
                     yield return null;
                     Assert.That(motor.IsGrounded && combat.Aiming, Is.True);
                     Assert.That(Vector3.Angle(motor.transform.forward, Vector3.forward), Is.LessThan(2f), "Strafing steered the shot.");
-                    Assert.That(Visible(hand) && Visible(arrow) && !Visible(back), Is.True);
+                    Assert.That(Visible(hand) && Visible(arrow) && !OnBack(), Is.True);
                     Assert.That(Vector3.Distance(hand.transform.position, rig.WristL.position), Is.LessThan(0.11f));
                     Assert.That(Vector3.Distance(arrow.transform.position, rig.WristR.position), Is.LessThan(0.12f));
                     Assert.That(Vector3.Distance(rig.WristR.position, rig.Head.position), Is.LessThan(0.18f));
@@ -165,7 +165,7 @@ namespace Zeldexile.Tests
             InputSystem.QueueStateEvent(_pad, default(GamepadState));
             for (var i = 0; i < 45; i++) yield return null;
             Assert.That(combat.Aiming || animator.Aiming || combat.ClipRunning, Is.False);
-            Assert.That(Visible(back) && !Visible(hand) && !Visible(arrow), Is.True);
+            Assert.That(!OnBack() && !Visible(hand) && !Visible(arrow), Is.True, "It is gone when he lowers it.");
             Assert.That(Mathf.Abs(Mathf.DeltaAngle(rest, HipYaw())), Is.LessThan(14f));
             Assert.That(Mathf.Max(rig.WristR.position.y, rig.WristL.position.y), Is.LessThan(rig.Head.position.y - 0.25f));
         }

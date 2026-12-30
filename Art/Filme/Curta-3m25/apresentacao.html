@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Quando eu acordar · EXZEL</title>
+<style>
+:root{
+  --night:#0b1017;--panel:#121b25;--lift:#192430;--rule:#273541;--text:#f2eee7;
+  --soft:#b1c1d0;--muted:#95a9ba;--gold:#edcb8f;--accent:#9c8051;--mint:#98d3bc;
+  --serif:Georgia,"Times New Roman",serif;--mono:"Cascadia Mono",Consolas,monospace;
+  --edge:clamp(20px,3.4vw,64px);--gap:clamp(22px,2.2vw,46px);
+  font-family:"Segoe UI",system-ui,sans-serif;color:var(--text);background:var(--night);
+  -webkit-font-smoothing:antialiased;scrollbar-color:#40505c transparent;
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,h4,p,figure,blockquote{margin:0}
+body{min-height:100vh;background:radial-gradient(ellipse at 45% -12%,#192b3b77,transparent 64%)}
+button,select,textarea{font:inherit;color:inherit;border:0;background:transparent}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;gap:8px;justify-content:center;padding:0;line-height:1.2}
+button:disabled{opacity:.3;cursor:default}
+button:not(:disabled):hover{color:var(--gold)}
+button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button,select,textarea,a{-webkit-tap-highlight-color:transparent}
+textarea{resize:vertical;display:block;border:1px solid #354656;border-radius:6px;background:#0c131c;width:100%;padding:14px;line-height:1.6;font-size:14px}
+textarea::placeholder{color:#8ea0b1}
+select{background:var(--panel);border-radius:6px;padding:9px 12px;max-width:100%;font-size:14px}
+[hidden]{display:none!important}
+svg{flex-shrink:0;vertical-align:middle}
+.ico{width:17px;height:17px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.mono,time{font:13px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.label{font-weight:650;font-size:10.5px;letter-spacing:.15em;line-height:1.4;text-transform:uppercase}
+.gold{color:var(--gold)}
+.dim{color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.line{height:1px;background:var(--rule);flex:1}
+.ghost,.primary,.circle{border:1px solid #394a57;border-radius:6px;min-height:37px;padding:9px 14px;font-size:13px;font-weight:550}
+.ghost:hover,.circle:hover{background:var(--lift)}
+.primary{color:#201b15;background:var(--gold);border-color:var(--gold)}
+.primary:not(:disabled):hover{color:#000;background:#ffe3ae}
+.primary.checked{background:transparent;border-color:#5c8f78;color:var(--mint)}
+.primary.checked:hover{color:var(--mint);background:#18382c}
+.circle{width:35px;height:35px;min-height:0;padding:0;flex:none;border-radius:50%}
+header{border-bottom:1px solid var(--rule)}
+.head,main,footer{max-width:1900px;margin:0 auto;padding-inline:var(--edge)}
+.head{min-height:78px;gap:24px}
+.brand{color:var(--gold);display:flex;align-items:center;gap:11px;font:19px var(--serif);letter-spacing:.22em}
+.mark{width:37px;height:41px}
+h1{font:italic clamp(21px,1.7vw,29px) var(--serif);letter-spacing:-.02em;padding-left:25px;border-left:1px solid #394554}
+.switch{margin-left:auto;padding:3px;background:#090e15;border:1px solid var(--rule);border-radius:7px;gap:1px}
+.switch button{font-size:13px;font-weight:600;padding:8px 17px;border-radius:4px;color:var(--soft)}
+.switch button[aria-pressed=true]{background:#263745;color:var(--text);box-shadow:0 1px 4px #0005}
+.utility{font-size:14px;font-weight:500}
+.utility .ico{color:var(--soft)}
+main{display:grid;grid-template-columns:clamp(196px,15vw,260px) minmax(0,1fr) clamp(292px,23vw,410px);gap:var(--gap);padding-block:32px 24px;align-items:start}
+aside{padding-right:clamp(14px,1.65vw,32px);border-right:1px solid var(--rule);align-self:stretch}
+aside>.row:first-child{margin-bottom:16px;height:22px}
+.scenes{display:grid;gap:5px}
+.navItem{display:grid;grid-template-columns:24px 1fr 14px;align-items:center;gap:8px;text-align:left;border-left:2px solid transparent;padding:11px 5px 11px 9px;color:var(--soft)}
+.navItem[aria-current=true]{border-left-color:var(--gold);color:var(--gold);background:linear-gradient(90deg,#e6b75f19,transparent)}
+.navItem:hover{background:#ffffff05}
+.navItem .mono{color:var(--muted);font-size:13px}
+.navItem[aria-current=true] .mono{color:var(--gold)}
+.navItem strong{display:block;font-size:14px;font-weight:550;line-height:1.25}
+.navItem time{display:block;margin-top:5px;color:#9eb2c2;font-size:11px;line-height:1.3}
+.tick{color:var(--mint)}
+.noteDot{width:6px;height:6px;border-radius:50%;background:var(--gold)}
+.summary{font-size:12px;line-height:1.6;color:var(--muted);margin-top:24px;border-top:1px solid var(--rule);padding-top:18px}
+.summary .row{color:var(--soft);margin-bottom:10px;font-size:13px}
+.progress{background:var(--rule);height:3px;border-radius:3px;margin-bottom:13px}
+.progress i{display:block;background:var(--mint);height:100%;border-radius:3px}
+.mobileNav{display:none}
+article,.inspector{min-width:0}
+.titleline{gap:14px;color:var(--gold)}
+.titleline time{font-size:12px;color:var(--soft)}
+h2{font:clamp(32px,2.75vw,52px)/1.12 var(--serif);letter-spacing:-.036em;margin:10px 0 8px}
+#intent{color:var(--soft);font-size:clamp(14px,1.07vw,17px);line-height:1.5;max-width:75ch;overflow-wrap:anywhere}
+#screen{display:block;position:relative;width:100%;aspect-ratio:16/9;background:#070b11;overflow:hidden;border-radius:5px;box-shadow:0 12px 40px #0004;margin-top:21px;cursor:zoom-in}
+#screen img,.thumbnail img,.bigImage{display:block;width:100%;height:100%;object-fit:contain}
+.enlarge{position:absolute;right:14px;bottom:14px;display:grid;place-items:center;border-radius:5px;background:#03070c95;color:white;width:34px;height:34px}
+#screen:hover .enlarge{color:var(--gold);background:#070d12dc}
+.transport{padding:16px 0;gap:7px}
+#planName{font-size:12px;color:var(--gold);margin-right:4px}
+#planTime{font-size:12px;color:var(--soft)}
+#position{min-width:49px;text-align:center;color:var(--soft)}
+.transport #back{margin-left:auto}
+#strip{display:flex;gap:10px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#344654 transparent;scroll-snap-type:x proximity;padding:3px 2px 10px;overscroll-behavior-x:contain}
+.thumbnail{scroll-snap-align:start;flex:0 0 clamp(94px,17%,182px);padding:0;display:block;position:relative;border-radius:3px;overflow:hidden;aspect-ratio:16/9;opacity:.7;outline-offset:-2px}
+.thumbnail:hover,.thumbnail[aria-current=true]{opacity:1}
+.thumbnail[aria-current=true]{outline:2px solid var(--gold)}
+.thumbnail .mono{position:absolute;bottom:5px;left:6px;background:#090d12db;color:white;font-size:10px;padding:3px 5px;border-radius:2px}
+.thumbnail[aria-current=true] .mono{background:var(--gold);color:#0b1017}
+#sceneControls{margin-top:8px}
+#sceneControls button{font-size:13px;padding-block:10px;color:var(--soft)}
+#sceneControls button:hover:not(:disabled){color:var(--gold)}
+.tabs{display:flex;gap:clamp(13px,1.6vw,29px);border-bottom:1px solid var(--rule);margin-bottom:23px}
+.tabs button{color:var(--muted);border-bottom:2px solid transparent;padding:6px 0 14px;font-size:14px;font-weight:600}
+.tabs [aria-pressed=true]{color:var(--gold);border-bottom-color:var(--gold)}
+#panel{min-height:285px;overflow-wrap:anywhere}
+.field{margin:0 0 20px}
+.field h3{margin-bottom:6px;display:flex;align-items:center;gap:8px;color:var(--gold)}
+.field p,.hint,.speaker p,.profile p{font-size:14px;line-height:1.55;color:#d3dee8}
+.hint,.speaker p{font-size:13px;color:var(--muted)}
+.talk{border:1px solid #293948;background:linear-gradient(125deg,#1a2835,#101821);border-radius:7px;padding:16px;margin-bottom:10px;text-align:left;width:100%;display:block}
+.speaker>.row{margin:0 0 8px;gap:6px;flex-wrap:wrap}
+.speaker time{font-size:11px}
+.speaker blockquote{font:20px/1.32 var(--serif);color:var(--text);margin-bottom:6px}
+.speaker button{font-size:12px;color:var(--gold);letter-spacing:.04em;font-weight:600}
+.speaker .ico{width:14px;height:14px}
+.speaker p{font-style:italic}
+.talk.current{border-color:var(--accent)}
+.talk .jump{color:var(--soft);margin-top:11px;font-size:12px}
+.panelScroll{max-height:clamp(330px,57vh,750px);overflow-y:auto;scrollbar-width:thin;padding-inline-end:6px;overscroll-behavior-y:contain}
+.panelScroll h3{margin-bottom:12px}
+.inspector{padding:0 0 12px}
+.inspectorActions{border-top:1px solid var(--rule);margin-top:22px;padding-top:16px;display:flex;flex-wrap:wrap;gap:10px}
+.inspectorActions button{flex:1 0 auto;padding-inline:10px}
+#localMsg{margin-top:10px;font-size:12px;line-height:1.42;color:var(--muted)}
+#prompt{font:13px/1.55 "Segoe UI",sans-serif;height:clamp(220px,38vh,600px);margin:13px 0;scrollbar-width:thin}
+footer a{color:var(--gold);text-decoration:none}footer a:hover{text-decoration:underline}
+footer{padding-bottom:20px;color:var(--muted);font-size:12px}
+footer>div{border-top:1px solid var(--rule);padding-top:16px}
+dialog{border:1px solid #37465a;background:var(--panel);color:var(--text);border-radius:11px;width:min(94vw,750px);padding:0;max-height:92dvh;box-shadow:0 28px 100px #000b;overflow:auto}
+dialog::backdrop{background:#05080fdc;backdrop-filter:blur(7px)}
+body:has(dialog[open]){overflow:hidden}
+.dialogHead{padding:19px 25px;position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--rule)}
+.dialogHead h3{font:24px var(--serif);letter-spacing:-.02em}
+#contents{padding:23px 25px}
+dialog.large{width:min(96vw,1610px);background:#080d13}
+.large .dialogHead{padding-block:12px;background:#080d13}
+.large .dialogHead h3{font:15px "Segoe UI",sans-serif}
+.large #contents{padding:0}
+.bigImage{height:min(73dvh,55vw);background:#06090c}
+.bigFooter{padding:13px 20px}
+.bigFooter p{font-size:13px;line-height:1.45;color:var(--soft)}
+.reference{font:12px var(--mono);color:var(--gold);white-space:nowrap;text-decoration:none}
+.reference:hover{text-decoration:underline}
+.bigFooter .row{flex:none}
+.voiceOptions{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0 24px}
+.voiceOptions button{font-size:13px;padding:8px 11px;border:1px solid #344656;border-radius:4px;color:var(--soft)}
+.voiceOptions [aria-pressed=true]{color:var(--gold);border-color:var(--accent);background:#42372c44}
+#artist h4{font:30px var(--serif);margin-bottom:4px}
+#artist .profile{margin-top:20px}
+#artist .profile p{margin-top:4px}
+audio{width:100%;margin-top:15px;height:44px}
+#notes{margin:10px 0 16px}
+.reviews>button{width:100%;border-bottom:1px solid var(--rule);display:grid;grid-template-columns:27px 1fr auto;padding:12px 0;text-align:left;gap:10px;font-size:14px}
+.reviews small{display:block;margin-top:5px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:13px 20px;border:1px solid #53616c;border-radius:7px;background:#1c2b38;color:var(--text);font-size:13px;box-shadow:0 5px 24px #0006;z-index:5}
+#error{padding:36px;line-height:1.65}
+@media(max-width:1200px){
+  :root{--edge:24px;--gap:24px}
+  .head{min-height:70px;gap:18px}
+  aside{display:none}
+  .mobileNav{display:flex;justify-content:space-between;padding:18px var(--edge) 0}
+  main{padding-top:21px;grid-template-columns:minmax(0,1fr) minmax(292px,32%)}
+}
+@media(max-width:850px){
+  .head{gap:14px;flex-wrap:wrap;padding-block:15px}
+  .brand{font-size:16px;gap:7px}
+  .mark{width:30px;height:34px}
+  h1{padding-left:15px;font-size:21px}
+  .utility span{display:none}
+  .utility{padding:7px}
+  .utility .ico{width:20px;height:20px}
+  :root{--gap:18px;--edge:18px}
+  .tabs{gap:17px}
+}
+@media(min-width:761px) and (max-width:850px){
+  .transport{gap:5px}
+  #planName{font-size:10px;letter-spacing:.08em}
+  #planTime{font-size:11px}
+}
+@media(max-width:760px){
+  main{display:block}
+  .inspector{padding-top:16px}
+  .tabs{gap:28px;margin-bottom:18px}
+  .tabs button{min-height:42px}
+  .panelScroll{max-height:unset}
+  .mobileNav{font-size:13px}
+  h1{font-size:19px}
+  #screen{margin-top:15px}
+  #sceneControls{margin-top:0}
+  .field{margin-bottom:17px}
+  .dialogHead,#contents{padding:16px}
+  footer>div{flex-wrap:wrap}
+  #keys{display:none}
+  .transport{padding:12px 0}
+}
+@media(max-width:620px){
+  .head{gap:10px 14px}
+  h1{flex:1;white-space:nowrap}
+  .switch{order:5;width:100%}
+  .switch button{flex:1}
+  .utility{padding:4px}
+  .brand span{display:none}
+  .mobileNav select{flex:1;min-width:0}
+  .mobileNav .label{font-size:9px;letter-spacing:.07em}
+  .transport{display:grid;grid-template-columns:1fr auto auto auto;gap:6px}
+  .transport #planName{grid-row:1;grid-column:1}
+  .transport #planTime{grid-row:2;grid-column:1;font-size:11px}
+  .transport button,.transport #position{grid-row:1/3}
+  .bigFooter{flex-wrap:wrap}
+}
+@media(max-width:355px){
+  .head{gap:10px 7px}
+  h1{font-size:17px;padding-left:8px}
+  .mark{width:24px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="head row">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 40 42" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+        <circle cx="20" cy="21" r="14.5"/><circle cx="20" cy="21" r="17.5" stroke-dasharray="1 4"/>
+        <path d="M20 1L23.5 17.5 38 21 23.5 24.5 20 41 16.5 24.5 2 21 16.5 17.5Z"/>
+        <path d="M20 10L22.5 21 20 32 17.5 21Z" fill="currentColor"/><path d="M8 9L14 15M26 27L32 33M8 33L14 27M26 15L32 9"/>
+      </svg>
+      <span>EXZEL</span>
+    </div>
+    <h1>Quando eu acordar</h1>
+    <div class="switch row" role="group" aria-label="Protagonista">
+      <button data-hero="anahi" aria-pressed="true">Anahí</button><button data-hero="kaya" aria-pressed="false">Kaya</button>
+    </div>
+    <button class="utility" id="voices" title="Elenco e vozes" aria-label="Elenco e vozes"><span>Elenco e vozes</span></button>
+    <button class="utility" id="review" title="Revisão local" aria-label="Revisão local"><span>Revisão</span></button>
+  </div>
+</header>
+<div id="error" hidden>Não foi possível abrir o roteiro. Mantenha a apresentação ao lado do arquivo <b>dados.js</b> e das pastas de imagens e vozes.</div>
+<div class="mobileNav row" id="mobile"><select id="sceneSelect" aria-label="Selecionar cena"></select><span class="label dim" id="mobileCount"></span></div>
+<main>
+  <aside>
+    <div class="row between"><h3 class="label dim">Cenas</h3><span class="mono gold">03:25</span></div>
+    <nav class="scenes" id="nav" aria-label="Cenas do curta"></nav>
+    <div class="summary">
+      <div class="row between"><span>Revisão local</span><b id="count"></b></div>
+      <div class="progress"><i id="done"></i></div>
+      <p id="summaryText"></p>
+    </div>
+  </aside>
+  <article>
+    <div class="titleline row"><span class="label" id="chapter"></span><i class="line"></i><time id="range"></time></div>
+    <h2 id="title"></h2>
+    <p id="intent"></p>
+    <figure>
+      <button id="screen" title="Ampliar referência" aria-label="Ampliar referência"><img alt="" id="picture"><span class="enlarge" id="zoom"></span></button>
+      <figcaption class="transport row">
+        <b class="label" id="planName"></b><time id="planTime"></time>
+        <button class="circle" id="back" title="Plano anterior" aria-label="Plano anterior"></button><span class="mono" id="position"></span><button class="circle" id="forward" title="Próximo plano" aria-label="Próximo plano"></button>
+      </figcaption>
+    </figure>
+    <div id="strip" aria-label="Referências dos planos"></div>
+    <div class="row between" id="sceneControls">
+      <button id="prevScene">Cena anterior</button><button id="nextScene">Próxima cena</button>
+    </div>
+  </article>
+  <section class="inspector" id="inspector" aria-label="Direção e falas">
+    <div class="tabs" role="group" aria-label="Informações">
+      <button data-tab="shot">Direção</button><button data-tab="lines">Falas</button><button data-tab="brief">Kling</button>
+    </div>
+    <div id="panel"></div>
+    <div class="inspectorActions">
+      <button class="ghost" id="annotate">Anotar</button>
+      <button class="primary" id="approve"></button>
+    </div>
+    <p id="localMsg">A aprovação fica neste navegador. Nenhuma ação envia dados ao Kling, gera mídia ou gasta créditos.</p>
+  </section>
+</main>
+<footer><div class="row between wrap"><span>EXZEL &nbsp;·&nbsp; Pré-produção &nbsp; / &nbsp; 16:9 &nbsp;·&nbsp; 24 fps &nbsp;·&nbsp; PT-BR</span><span class="row"><a href="visao-geral.html" id="overview">Visão geral</a> · <a href="Roteiro.md" target="_blank" rel="noopener">Roteiro</a> · <a href="VOZES.md" target="_blank" rel="noopener">Guia de vozes</a></span><span id="keys">← → &nbsp; Planos &nbsp; · &nbsp; ↑ ↓ &nbsp; Cenas &nbsp; · &nbsp; F &nbsp; Ampliar</span></div></footer>
+<dialog id="modal" aria-labelledby="dialogTitle">
+  <div class="dialogHead row between"><h3 id="dialogTitle"></h3><button class="circle" id="close" aria-label="Fechar"></button></div>
+  <div id="contents"></div>
+</dialog>
+<div id="toast" hidden role="status"></div>
+<script src="dados.js"></script>
+<script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const data = window.CURTA;
+  if (!data?.cenas?.length) {
+    $('error').hidden = false;
+    document.querySelector('main').hidden = $('mobile').hidden = true;
+    $('voices').disabled = $('review').disabled = true;
+    return;
+  }
+  const {cenas:scenes, falas:lines, elenco:cast} = data;
+  const shots = scenes.map(scene => scene.blocos.flatMap(block => block.planos.map(shot => ({...shot, block}))));
+  const heroNames = {anahi:'Anahí', kaya:'Kaya'};
+  let hero = 'anahi', scene = 0, shot = 0, tab = 'shot', modalMode = '', toastTimer;
+  const current = () => shots[scene][shot];
+  const value = (item, key, version=hero) => (version === 'kaya' ? item[key+'Kaya'] : '') || item[key] || '';
+  const escape = text => String(text ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  const pad = n => String(n).padStart(2,'0');
+  function stamp(seconds,frames) {
+    const ticks = Math.round(seconds * 24);
+    return pad(Math.floor(ticks/1440))+':'+pad(Math.floor(ticks/24)%60)+(frames || ticks%24 ? ':'+pad(ticks%24) : '');
+  }
+  const range = item => {
+    const frames = Boolean(item.block || item.pessoa || item.inicio%1 || item.fim%1);
+    return stamp(item.inicio,frames)+' – '+stamp(item.fim,frames);
+  };
+  const icon = name => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="'+({
+    left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',close:'M6 6l12 12 M6 18 18 6',
+    check:'M4 13l5 5L20 6',expand:'M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6',
+    voice:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1m-7 8v3M9 22h6',
+    notes:'M14 4H4v17h16V10M8 16l4-1L22 5l-3-3L9 12Z',
+    review:'M7 5H4v16h16V5h-3M8 3h8v4H8ZM8 14l3 3 5-6',
+    camera:'M3 6h12v12H3zm12 4 6-3v10l-6-3',
+    action:'M3 10h18v10H3ZM3 10 2 6l18-4 1 4ZM7 5l3 3m3-4 3 3',
+    sound:'M3 11v2m4-6v10m5-15v20m5-15v10m4-6v2',
+    copy:'M8 8h12v13H8ZM4 16V3h12',save:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6'
+  })[name]+'"/></svg>';
+  const notify = message => {
+    $('toast').textContent = message;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').hidden = true, 3200);
+  };
+
+  // Only decisions and notes are stored. Both cuts have separate review states.
+  const storeKey = 'exzel.quando.eu.acordar.205.review.v1';
+  let reviews = {}, persistent = true;
+  try {
+    reviews = JSON.parse(localStorage.getItem(storeKey)) || {};
+    localStorage.setItem(storeKey,JSON.stringify(reviews));
+  } catch { persistent = false; }
+  function review(index=scene, version=hero) {
+    const key = version+'-'+scenes[index].id;
+    return reviews[key] ||= {approved:false,note:''};
+  }
+  function save() {
+    if (persistent) {
+      try { localStorage.setItem(storeKey,JSON.stringify(reviews)); }
+      catch { persistent = false; }
+    }
+    renderReview();
+  }
+  function renderReview() {
+    let total = 0;
+    for (const button of $('nav').children) {
+      const item = review(+button.dataset.scene);
+      const mark = button.lastElementChild;
+      mark.className = item.approved ? 'tick' : item.note.trim() ? 'noteDot' : '';
+      mark.innerHTML = item.approved ? icon('check') : '';
+      mark.title = item.approved ? 'Aprovada localmente' : item.note.trim() ? 'Com anotação' : '';
+      if (item.approved) total++;
+    }
+    $('count').textContent = total+' / '+scenes.length;
+    $('done').style.width = (100*total/scenes.length)+'%';
+    $('summaryText').textContent = persistent ? 'Cada protagonista tem sua própria revisão.' : 'Notas temporárias. Exporte a revisão antes de fechar.';
+    $('mobileCount').textContent = 'Revisão '+$('count').textContent;
+    const item = review(), approved = item.approved;
+    $('approve').innerHTML = icon('check')+(approved ? 'Cena aprovada' : 'Aprovar cena');
+    $('approve').classList.toggle('checked',approved);
+    $('approve').setAttribute('aria-pressed',approved);
+    $('approve').title = approved ? 'Desfazer aprovação local' : 'Marcar como aprovada localmente';
+    $('annotate').innerHTML = icon('notes')+(item.note.trim() ? 'Ver nota' : 'Anotar');
+    $('localMsg').textContent = (persistent ? 'A aprovação fica neste navegador.' : 'A revisão só dura até fechar a página. Exporte suas notas.')+' Nenhuma ação envia dados ao Kling, gera mídia ou gasta créditos.';
+  }
+  function renderNavigation() {
+    $('nav').innerHTML = scenes.map((s,i) =>
+      '<button class="navItem" data-scene="'+i+'"><span class="mono">'+pad(s.id)+'</span><span><strong>'+escape(value(s,'titulo'))+'</strong><time>'+range(s)+'</time></span><span></span></button>'
+    ).join('');
+    $('sceneSelect').innerHTML = scenes.map((s,i) => '<option value="'+i+'">'+pad(s.id)+' · '+escape(value(s,'titulo'))+'</option>').join('');
+  }
+  function renderScene() {
+    $('overview').href = 'visao-geral.html#'+hero;
+    const s = scenes[scene];
+    for (const b of $('nav').children) b.setAttribute('aria-current',+b.dataset.scene===scene);
+    $('sceneSelect').value = scene;
+    $('chapter').textContent = 'Cena '+pad(s.id)+' / '+pad(scenes.length);
+    $('range').textContent = range(s);
+    $('title').textContent = value(s,'titulo');
+    $('intent').textContent = value(s,'intencao');
+    $('prevScene').disabled = scene===0;
+    $('nextScene').disabled = scene===scenes.length-1;
+    $('strip').innerHTML = shots[scene].map((p,i) =>
+      '<button data-shot="'+i+'" class="thumbnail" title="Plano '+escape(p.id)+' · '+range(p)+'" aria-label="Plano '+escape(p.id)+'"><img alt="" src="'+escape(value(p,'imagem'))+'"><span class="mono">'+escape(p.id)+'</span></button>'
+    ).join('');
+    $('strip').scrollLeft = 0;
+    renderReview();
+  }
+  function renderShot() {
+    const p = current(), strip = $('strip');
+    $('picture').src = value(p,'imagem');
+    $('picture').alt = 'Referência de '+p.id+' · '+value(p,'acao');
+    $('planName').textContent = p.id+' · Bloco '+p.block.id;
+    $('planTime').textContent = range(p);
+    $('planTime').title = 'Minutos, segundos e quadros a 24 fps';
+    $('position').textContent = (shot+1)+' / '+shots[scene].length;
+    $('back').disabled = scene===0 && shot===0;
+    $('forward').disabled = scene===scenes.length-1 && shot===shots[scene].length-1;
+    for (const b of strip.children) b.setAttribute('aria-current',+b.dataset.shot===shot);
+    const frame = strip.children[shot].getBoundingClientRect(), row = strip.getBoundingClientRect();
+    if (frame.left < row.left || frame.right > row.right) strip.scrollLeft += (frame.left+frame.right-row.left-row.right)/2;
+    renderPanel();
+    if (modalMode==='picture') enlarge();
+  }
+  function go(index, target=0) {
+    if (!shots[index]?.[target]) return;
+    const change = index!==scene;
+    scene = index;
+    shot = target;
+    if (change) renderScene();
+    renderShot();
+  }
+  function step(delta) {
+    if (shots[scene][shot+delta]) go(scene,shot+delta);
+    else if (shots[scene+delta]) go(scene+delta,delta<0 ? shots[scene-1].length-1 : 0);
+  }
+  function field(label,text,type) {
+    return text ? '<div class="field"><h3 class="label">'+icon(type)+label+'</h3><p>'+escape(text)+'</p></div>' : '';
+  }
+  const overlaps = (line,p) => line.inicio < p.fim && line.fim > p.inicio;
+  function speech(line,all=false) {
+    const voice = value(line,'voz'), person = escape(value(line,'pessoa'));
+    const target = shots[scene].findIndex(p => overlaps(line,p));
+    const linked = cast.some(c => c.id===voice);
+    const button = linked ? '<button data-actor="'+escape(voice)+'" title="Direção de voz">'+icon('voice')+person+'</button>' : '<span class="label gold">'+person+'</span>';
+    return '<div class="talk speaker'+(all && overlaps(line,current()) ? ' current' : '')+'">'+
+      '<div class="row between">'+button+'<time>'+range(line)+'</time></div>'+
+      '<blockquote>“'+escape(line[hero])+'”</blockquote><p>'+escape(value(line,'emocao'))+'</p>'+
+      (all && target>=0 ? '<button class="jump" data-jump="'+target+'">Ver plano '+escape(shots[scene][target].id)+icon('right')+'</button>' : '')+'</div>';
+  }
+  function renderPanel() {
+    const p = current(), s = scenes[scene], panel = $('panel');
+    const spoken = lines.filter(line => Number(line.cena)===Number(s.id) && line[hero]?.trim());
+    for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed',b.dataset.tab===tab);
+    if (tab==='shot') {
+      panel.innerHTML = field('Câmera',value(p,'camera'),'camera')+
+        field('Ação e expressão',value(p,'acao'),'action')+field('Som e corte',value(p,'som'),'sound')+
+        field('Ajuste da referência',value(p,'ajuste'),'notes')+
+        (spoken.filter(line=>overlaps(line,p)).map(line=>speech(line)).join('') || '<p class="hint">Plano sem fala.</p>');
+    } else if (tab==='lines') {
+      panel.innerHTML = '<div class="panelScroll"><h3 class="label gold">Falas da cena · '+heroNames[hero]+'</h3>'+
+        (spoken.map(line=>speech(line,true)).join('') || '<p class="hint">Cena sem falas.</p>')+'</div>';
+      const active = panel.querySelector('.current');
+      if (active) panel.firstElementChild.scrollTop = Math.max(0,active.getBoundingClientRect().top-panel.firstElementChild.getBoundingClientRect().top-38);
+    } else {
+      panel.innerHTML = '<div class="row between wrap"><label for="block" class="label gold">Bloco · '+heroNames[hero]+'</label><select id="block">'+
+        s.blocos.map((block,i)=>'<option value="'+i+'"'+(block===p.block ? ' selected' : '')+'>'+escape(block.id)+' · '+range(block)+'</option>').join('')+
+        '</select></div><textarea id="prompt" aria-label="Instruções do bloco para Kling" readonly spellcheck="false"></textarea>'+
+        '<button class="ghost" id="copy">'+icon('copy')+'Copiar instruções</button><p class="hint" style="margin-top:12px">Texto para revisão. A cópia inclui todos os planos do bloco selecionado.</p>';
+      $('prompt').value = value(p.block,'prompt');
+      $('block').onchange = event => go(scene,shots[scene].findIndex(q=>q.block===s.blocos[event.target.value]));
+      $('copy').onclick = copyPrompt;
+    }
+  }
+  async function copyPrompt() {
+    const input = $('prompt');
+    try { await navigator.clipboard.writeText(input.value); }
+    catch {
+      input.focus();
+      input.select();
+      try { if (!document.execCommand('copy')) throw new Error(); }
+      catch { notify('Texto selecionado. Use Ctrl+C para copiar.'); return; }
+    }
+    notify('Instruções do bloco copiadas.');
+  }
+  const modal = $('modal');
+  function show(mode,title,html) {
+    modalMode = mode;
+    modal.classList.toggle('large',mode==='picture');
+    $('dialogTitle').textContent = title;
+    $('contents').innerHTML = html;
+    if (!modal.open) modal.showModal();
+    modal.scrollTop = 0;
+  }
+  function enlarge() {
+    const p = current();
+    show('picture',heroNames[hero]+' · '+value(scenes[scene],'titulo')+' · '+p.id+'  /  '+range(p),
+      '<img class="bigImage" src="'+escape(value(p,'imagem'))+'" alt="'+escape($('picture').alt)+'">'+
+      '<div class="bigFooter row between"><p>'+escape(value(p,'acao'))+'</p><div class="row">'+
+      '<a class="reference" href="'+escape(value(p,'imagem'))+'" target="_blank" rel="noopener" title="Abrir referência original">Ref. '+escape(p.ref)+' ↗</a>'+
+      '<button class="circle" data-step="-1" aria-label="Plano anterior" '+($('back').disabled?'disabled':'')+'>'+icon('left')+'</button>'+
+      '<button class="circle" data-step="1" aria-label="Próximo plano" '+($('forward').disabled?'disabled':'')+'>'+icon('right')+'</button></div></div>');
+  }
+  function voices(id) {
+    const actor = cast.find(entry=>entry.id===id) || cast[0];
+    if (modalMode!=='voices') {
+      show('voices','Elenco e vozes',
+        '<p class="hint">As amostras vêm da montagem anterior e servem para avaliar o timbre. Nenhuma gravação está aprovada para este corte.</p>'+
+        '<div class="voiceOptions">'+cast.map(c=>'<button data-actor="'+escape(c.id)+'">'+escape(c.nome)+'</button>').join('')+
+        '</div><div id="artist"></div>');
+    }
+    for (const b of modal.querySelectorAll('[data-actor]')) b.setAttribute('aria-pressed',b.dataset.actor===actor.id);
+    const profile = (label,text) => '<div class="profile"><span class="label gold">'+label+'</span><p>'+escape(text)+'</p></div>';
+    $('artist').innerHTML = '<h4>'+escape(actor.nome)+'</h4><p class="hint">'+escape(actor.papel)+'</p>'+
+      (actor.audio ? '<audio controls preload="none" aria-label="Amostra de '+escape(actor.nome)+'" src="'+escape(actor.audio)+'"></audio>' :
+        '<p class="hint" style="margin-top:12px">Sem amostra de áudio.</p>')+
+      profile('Voz',actor.voz)+profile('Expressão',actor.expressao)+profile('Interpretação',actor.direcao);
+  }
+  function annotate() {
+    const s = scenes[scene];
+    show('notes','Cena '+pad(s.id)+' · '+value(s,'titulo'),
+      '<label for="notes" class="label gold">Anotação · '+heroNames[hero]+'</label>'+
+      '<textarea id="notes" rows="7" placeholder="Quero segurar o olhar de Lira por mais dois quadros."></textarea>'+
+      '<div class="row between wrap"><span id="saveState" class="hint"></span><button class="primary" id="finish">Concluir</button></div>');
+    const input = $('notes');
+    const update = () => $('saveState').textContent = persistent ? 'Salvamento automático neste navegador.' : 'Nota temporária. Exporte a revisão antes de sair.';
+    input.value = review().note;
+    input.oninput = () => { review().note = input.value; save(); update(); };
+    update();
+    $('finish').onclick = () => modal.close();
+    input.focus();
+  }
+  function openReview() {
+    show('review','Revisão local · '+heroNames[hero],
+      '<p class="hint">Escolha uma cena para anotar. A aprovação é apenas uma marcação pessoal. Nenhuma ação gera mídia ou consome créditos.</p>'+
+      '<div class="reviews">'+scenes.map((s,i)=>{
+        const item = review(i);
+        return '<button data-edit="'+i+'"><span class="mono dim">'+pad(s.id)+'</span><span>'+escape(value(s,'titulo'))+
+          (item.note.trim()?'<small>'+escape(item.note.trim())+'</small>':'')+'</span>'+
+          (item.approved ? '<span class="tick">'+icon('check')+' Aprovada</span>':'<span class="dim">Pendente</span>')+'</button>';
+      }).join('')+'</div><div class="row between wrap" style="margin-top:20px"><p class="hint">A exportação reúne as duas versões.</p>'+
+      '<button id="download" class="ghost">'+icon('save')+'Exportar revisão (.txt)</button></div>');
+    $('download').onclick = exportReview;
+  }
+  function exportReview() {
+    const out = ['EXZEL · Quando eu acordar','Revisão local de roteiro · sem autorização para geração ou cobrança'];
+    for (const [version,name] of Object.entries(heroNames)) {
+      out.push('',name.toUpperCase());
+      scenes.forEach((s,i)=>{
+        const item = review(i,version);
+        out.push('',pad(s.id)+' · '+value(s,'titulo',version)+' · '+range(s)+' · '+(item.approved ? 'Aprovada localmente' : 'Pendente'));
+        if (item.note.trim()) out.push(item.note.trim());
+      });
+    }
+    const blob = new Blob(['\uFEFF',out.join('\r\n')],{type:'text/plain;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'Exzel-Quando-eu-acordar-revisao.txt';
+    $('contents').appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 30000);
+  }
+
+  $('zoom').innerHTML = icon('expand');
+  $('back').innerHTML = icon('left');
+  $('forward').innerHTML = icon('right');
+  $('close').innerHTML = icon('close');
+  $('prevScene').insertAdjacentHTML('afterbegin',icon('left'));
+  $('nextScene').insertAdjacentHTML('beforeend',icon('right'));
+  $('voices').insertAdjacentHTML('afterbegin',icon('voice'));
+  $('review').insertAdjacentHTML('afterbegin',icon('review'));
+  $('screen').onclick = enlarge;
+  $('close').onclick = () => modal.close();
+  modal.addEventListener('close',()=>{
+    modalMode='';
+    $('contents').replaceChildren();
+  });
+  $('voices').onclick = () => voices();
+  $('review').onclick = openReview;
+  $('annotate').onclick = annotate;
+  $('approve').onclick = () => {
+    const item = review();
+    item.approved = !item.approved;
+    save();
+    notify((item.approved ? 'Cena aprovada localmente' : 'Aprovação local desfeita')+' · '+heroNames[hero]);
+  };
+  $('sceneSelect').onchange = event => go(+event.target.value);
+  $('back').onclick = () => step(-1);
+  $('forward').onclick = () => step(1);
+  $('prevScene').onclick = () => go(scene-1);
+  $('nextScene').onclick = () => go(scene+1);
+  document.addEventListener('click',event=>{
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    const d = button.dataset;
+    if (d.hero && d.hero!==hero) {
+      hero = d.hero;
+      for (const b of document.querySelectorAll('[data-hero]')) b.setAttribute('aria-pressed',b.dataset.hero===hero);
+      renderNavigation();
+      renderScene();
+      renderShot();
+    } else if (d.scene!==undefined) go(+d.scene);
+    else if (d.shot!==undefined) go(scene,+d.shot);
+    else if (d.tab) { tab = d.tab; renderPanel(); }
+    else if (d.jump!==undefined) { tab = 'shot'; go(scene,+d.jump); }
+    else if (d.actor) voices(d.actor);
+    else if (d.step) step(+d.step);
+    else if (d.edit!==undefined) { go(+d.edit); annotate(); }
+  });
+  document.addEventListener('keydown',event=>{
+    if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest('input,textarea,select,audio,[contenteditable]')) return;
+    if (modal.open && modalMode!=='picture') return;
+    const action = {
+      ArrowLeft:()=>step(-1),ArrowRight:()=>step(1),ArrowUp:()=>go(scene-1),ArrowDown:()=>go(scene+1),
+      f:()=>modal.open?modal.close():enlarge(), F:()=>modal.open?modal.close():enlarge()
+    }[event.key];
+    if (action) { event.preventDefault(); action(); }
+  });
+  const target = location.hash.match(/^#(anahi|kaya)-([1-9])$/);
+  if (target) {
+    hero = target[1];
+    scene = Number(target[2])-1;
+    for (const b of document.querySelectorAll('[data-hero]')) b.setAttribute('aria-pressed',b.dataset.hero===hero);
+  }
+  renderNavigation();
+  renderScene();
+  renderShot();
+})();
+</script>
+</body>
+</html>

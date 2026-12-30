@@ -13,7 +13,7 @@ namespace Zeldexile.Tests
     internal static class HeroRunway
     {
         /// <summary>The hero in the game, and the first, test version, whose code still ships with it.</summary>
-        internal const string Kaya = KayaBody.Model, Meshy = "heroi_meshy";
+        internal const string Kaya = KayaBody.Model, Meshy = "heroi_meshy", Anahi = "anahi";
 
         /// <summary>
         /// The hero's style with another skinned model. The tests of what only the old body has (HeroAnatomy, HeroInk,
@@ -109,6 +109,7 @@ namespace Zeldexile.Tests
             presenter.Combat = combat;
             presenter.Animator = animator;
             presenter.Sprinting = () => motor.Sprinting;
+            combat.StaffInHand = () => presenter.StaffReach >= 1f;
             return motor;
         }
     }
@@ -144,7 +145,7 @@ namespace Zeldexile.Tests
             Assert.That(controller.isGrounded && motor.IsGrounded, Is.True);
             Assert.That(motor.Velocity.z, Is.EqualTo(pace).Within(0.15f));
             Assert.That(motor.Sprinting, Is.EqualTo(sprint));
-            Assert.That(rig.Direct.Weight, Is.EqualTo(sprint ? 1f : 0f).Within(0.01f));
+            Assert.That(rig.Direct.Weight, Is.EqualTo(pace > 2f ? 1f : 0f).Within(0.01f), "The jog and the sprint are clips; Kaya's walk is not.");
             Assert.That(rig.Glider.gameObject.activeInHierarchy, Is.False);
 
             var landings = 0;
@@ -232,7 +233,7 @@ namespace Zeldexile.Tests
             Assert.That(motor.Velocity.z, Is.EqualTo(pace).Within(0.15f));
             Assert.That(motor.Sprinting, Is.EqualTo(sprint));
             if (sprint) Assert.That(rig.Direct.Current, Is.SameAs(rig.Sprint));
-            Assert.That(rig.Direct.Weight, Is.EqualTo(sprint ? 1f : 0f).Within(0.01f));
+            Assert.That(rig.Direct.Weight, Is.EqualTo(pace > 2f ? 1f : 0f).Within(0.01f), "The jog and the sprint are clips; Kaya's walk is not.");
         }
     }
 }

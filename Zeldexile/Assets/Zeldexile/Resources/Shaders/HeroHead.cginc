@@ -33,14 +33,16 @@ float3 ZxFaceNormal(float3 p, float3 n, float calm)
     return normalize(lerp(n, oval, ZxFaceFront(p) * under * calm));
 }
 
-// How far the front of the face draws back when it casts its shadow: the nose ends behind the cheeks it would stain, and the
-// chin still shades the neck.
+// How far the front of the face draws back when it casts its shadow: the nose and the lips end behind the cheeks they would
+// stain, and the chin still shades the neck. The chin stays whole, from the fold under the lower lip down (0.78 of the way from
+// the eyes to its tip; the lips end at 0.70): when it drew back with the lips, all but its very tip, the shadow of the jaw on the
+// neck was cut down to a thin wedge, and what the map kept of it was a loose blot in the middle of the neck.
 float3 ZxFaceShadowPull(float3 world)
 {
     if (_ZxHeadAt.w < 0.5) return 0.0;
     float3 p = ZxInHead(world);
     float chin = _ZxHeadUp.w;
-    float front = smoothstep(-0.84 * _ZxHeadRight.w, -0.30 * _ZxHeadRight.w, p.z) * smoothstep(-0.98 * chin, -0.62 * chin, p.y);
+    float front = smoothstep(-0.84 * _ZxHeadRight.w, -0.30 * _ZxHeadRight.w, p.z) * smoothstep(-0.78 * chin, -0.56 * chin, p.y);
     return _ZxHeadAhead.xyz * (-0.8 * _ZxHeadAhead.w * front);
 }
 

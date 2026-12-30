@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quando eu acordar · Estúdio de dublagem</title>
+<style>
+:root{color-scheme:dark;--bg:#0a141b;--surface:#10222d;--text:#f8f2e6;--quiet:#b0c6ca;--gold:#f3c686;--green:#96dfc9;--line:#29414b;--active:#1b3842;--red:#ff9c89}
+*{box-sizing:border-box}
+body{background:radial-gradient(ellipse at 60% 0,#183a42 0,transparent 60%),var(--bg);font:16px/1.4 "Segoe UI",sans-serif;color:var(--text);margin:0;min-height:100vh}
+.shell{max-width:1280px;margin:auto;padding:12px 4% 20px}
+header,.row,nav,.bar,.take,.ops,footer,.meta{display:flex;align-items:center;gap:12px}header,nav,footer,.meta{justify-content:space-between}
+header{min-height:98px}#sky{width:min(34vw,310px);height:94px}
+small,.eyebrow{font:bold 11px/1.4 "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.16em;color:var(--gold)}
+h1,h2,blockquote,p{margin:0}h1{font:normal clamp(26px,3.3vw,38px)/1.2 Georgia,serif;letter-spacing:-.02em}
+h2{font-size:20px;font-weight:600}
+button,select,.action{font:600 14px/1.2 "Segoe UI",sans-serif;border:1px solid #39525c;background:#142a34;border-radius:8px;padding:11px 14px;color:var(--text);cursor:pointer;min-height:41px;text-decoration:none}
+select{max-width:100%;padding:9px 12px}
+button:enabled:hover,.action:hover,select:enabled:hover{border-color:var(--gold);filter:brightness(1.12)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+:disabled{cursor:default;opacity:.48}
+aside,article{background:var(--surface);border:1px solid var(--line);border-radius:15px;overflow:hidden}
+main{display:grid;grid-template-columns:285px 1fr;gap:16px;align-items:start}
+aside{padding:16px 12px 10px}
+aside select{width:100%;margin:9px 0 0}aside small{margin:0 3px}
+#queue{display:grid;max-height:clamp(290px,52vh,635px);overflow:auto;gap:4px;margin-top:15px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#queue button{display:grid;grid-template-columns:32px minmax(0,1fr) 16px;text-align:left;align-items:center;gap:9px;padding:8px;border-color:transparent;background:transparent;line-height:1.4}
+#queue button[aria-current=true]{border-color:#658a8d;background:var(--active)}
+#queue span,#queue em{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#queue em{font:400 13px/1.5 "Segoe UI";color:var(--quiet)}#queue b,.number{font:13px Consolas,monospace;color:var(--gold)}
+#queue i{font:700 13px "Segoe UI";color:var(--green)}
+article{min-width:0}
+nav,.sheet,.studio{padding:17px clamp(16px,2.1vw,28px)}
+nav{border-bottom:1px solid var(--line);background:#0f202b}
+nav button{padding:7px 12px;min-height:34px}
+.meta,.muted,#status,footer,details,.listen{font-size:14px;color:var(--quiet)}
+.meta{flex-wrap:wrap;gap:6px}
+#duration{color:var(--gold);font-weight:700}
+#role{margin:15px 0 7px;color:var(--green)}
+blockquote{font:normal clamp(24px,2.7vw,37px)/1.25 Georgia,serif;text-wrap:pretty;margin-bottom:19px}
+.act{border-left:2px solid var(--gold);padding-left:14px;color:#d8e2e0;font-size:16px}
+#emotion{color:var(--gold)}
+#lead{margin-top:13px;font-size:14px;color:var(--quiet)}
+.studio{border-top:1px solid var(--line);background:#0d1c26}
+.bar{justify-content:space-between}
+#clock{font:600 21px Consolas,monospace;font-variant-numeric:tabular-nums}
+#progress,#meter{overflow:hidden;background:#253944;border-radius:20px;height:7px}
+#progress{margin:10px 0 15px}
+#meter{width:85px}
+#time,#signal{display:block;width:0;height:100%;background:var(--green)}
+#record,.action{color:#152427;background:var(--gold);border-color:transparent}
+#record{min-width:142px;font-size:16px}
+#record.live{background:var(--red)}
+input{accent-color:var(--gold);width:17px;height:17px;vertical-align:middle}
+.ops,.take,footer{flex-wrap:wrap}
+#status{margin-top:11px}
+#takes{border-top:1px solid var(--line);margin-top:15px;padding-top:13px}
+audio{display:block;height:41px;width:170px;flex:auto;max-width:100%}
+#summary{font-size:13px;color:var(--green);margin-top:7px}
+#takes select{width:auto}
+#download{background:var(--green)}
+details{margin-top:12px}summary{cursor:pointer;color:var(--green)}
+details p{margin-top:6px}
+code{color:var(--gold);overflow-wrap:anywhere}
+footer{margin-top:12px;font-size:13px;gap:6px}
+[hidden]{display:none!important}
+@media(max-width:800px){
+.shell{padding:8px 12px 20px}main{grid-template-columns:1fr;gap:9px}
+header{min-height:72px}#sky{display:none}header .row{gap:2px;flex-direction:column;align-items:start}
+aside{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:7px}
+aside small{display:none}aside select{margin:0}
+#queue{display:flex;max-height:80px;grid-column:1/-1;margin-top:0}
+#queue button{min-width:180px}.sheet,.studio,nav{padding:13px}
+}
+@media(max-width:470px){.eyebrow{font-size:9px}#meter{display:none}#scene{font-size:12px}h1{font-size:23px}.meta,.bar{font-size:13px}.row{gap:5px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<header>
+<div><div class="eyebrow">Exzel · Estúdio de dublagem</div><h1>Quando eu acordar</h1></div>
+<svg viewBox="0 0 320 96" id="sky" aria-hidden="true">
+<defs><linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffdfa7"/><stop offset="1" stop-color="#d29563"/></linearGradient></defs>
+<g fill="#cbdcd6"><circle cx="62" cy="24" r="1.5"/><circle cx="103" cy="22" r="1"/><circle cx="129" cy="6" r="1"/><circle cx="254" cy="33" r="1"/><circle cx="237" cy="12" r="1.4"/><path d="M276 10l1 5 5 1-5 1-1 5-1-5-5-1 5-1zM100 35l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/></g>
+<circle cx="176" cy="44" r="30" fill="url(#sun)"/>
+<path d="M19 68L55 52l42 11 37-13 12 2 37-13 28 9 28-7 68 27z" fill="#31555a"/>
+<path d="M3 68L40 61l38 2 25-4 35 4 21-7 20 3 15-8 44 7 25-3 53 13z" fill="#0a1921"/>
+<g fill="#101e25"><path d="M210 60h14l-3-26h-8zM210 32h14l-7-6z"/><path stroke="#142633" stroke-width="2" d="M211 35h12"/></g>
+<path fill="#ffda99" d="M214 32h6v3h-6zm-3 1-97-7 96 9z"/>
+<path fill="none" stroke="#84aca8" stroke-width="1" d="M36 72h226M122 77h90M59 80h33m144-3h38m-130 6h54m-40 5h24"/>
+</svg>
+<label class="row"><small>Versão</small><select id="version"><option value="anahi">Anahí</option><option value="kaya">Kaya</option></select></label>
+</header>
+<main>
+<aside>
+<small>Fila de gravação</small>
+<select id="filter" aria-label="Seleção de falas">
+<option value="missing">9 falas pendentes</option>
+<option value="specific">9 próprias da versão</option>
+<option value="all">Todas as 64 falas</option>
+</select>
+<select id="actor" aria-label="Filtrar por personagem"><option value="">Todos os personagens</option></select>
+<div id="queue" aria-label="Falas"></div>
+</aside>
+<article>
+<nav>
+<div><div id="scene" class="eyebrow"></div><div id="index" class="muted"></div></div>
+<div class="row"><button type="button" id="prev" aria-label="Fala anterior">←</button><button type="button" id="next" aria-label="Próxima fala">→</button></div>
+</nav>
+<div class="sheet">
+<div class="meta"><span id="range"></span><span id="duration"></span></div>
+<h2 id="role"></h2>
+<blockquote id="line"></blockquote>
+<p class="act"><strong id="emotion"></strong> <span id="direction"></span></p>
+<p id="lead"></p>
+</div>
+<div class="studio">
+<div class="bar"><b id="state" role="status">Pronto</b><div class="row"><div id="meter" aria-hidden="true"><span id="signal"></span></div><span id="clock">0,00 s</span></div></div>
+<div id="progress"><span id="time"></span></div>
+<div class="ops">
+<button type="button" id="record">● Gravar</button>
+<label class="muted"><input id="auto" type="checkbox"> Parar no tempo da fala</label>
+</div>
+<p id="status" role="status"></p>
+<section id="takes" hidden>
+<div class="take">
+<select id="history" aria-label="Escolher tomada"></select>
+<audio id="player" controls preload="metadata" aria-label="Ouvir tomada"></audio>
+<a id="download" class="action">Baixar WAV</a>
+</div>
+<p id="summary"></p>
+</section>
+</div>
+</article>
+</main>
+<footer><span>Salvar em &nbsp;<code id="path"></code></span><span>WAV mono · PCM 16 bits · 48 kHz</span></footer>
+<p id="reuse" class="muted"></p>
+<details><summary>Como gravar e guardar as tomadas</summary>
+<p>Abra este arquivo no Chrome ou Edge para computador. Escolha a versão e a fala. Permita o microfone ao clicar em Gravar. Espere a contagem de três segundos e diga apenas a frase em destaque. O medidor indica o volume de entrada.</p>
+<p>Clique em Parar no fim da frase. A opção de parada automática encerra no tempo exato da fala. Para proteger sua privacidade, a sessão também termina após 60 segundos ou quando a aba perde a visibilidade.</p>
+<p>Ouça e baixe a melhor tomada de cada fala. Salve em <code>Art/Filme/retakes/anahi/NNN.wav</code> ou <code>Art/Filme/retakes/kaya/NNN.wav</code>. Crie a pasta se necessário. Substitua NNN pelos três algarismos da fala e retire sufixos como (1) de arquivos repetidos.</p>
+<p>Das 9 pendências de Anahí, a montagem de Kaya também usa as falas <strong>002, 003, 005, 038, 048, 058 e 060</strong> salvas em <code>anahi</code>. Um WAV com o mesmo número em <code>kaya</code> tem prioridade na versão dele. As falas 039 e 041 são próprias de cada criança.</p>
+<p>A fila de Kaya reúne as 7 falas compartilhadas e as 9 próprias. As listas mostram as pendências do corte de teste e permanecem iguais depois do download. A página não lê as pastas do computador.</p>
+<p>As tomadas ficam apenas na memória desta aba. Baixe as que quiser preservar antes de fechar ou atualizar a página. Nada é enviado pela internet. O visto indica que há uma tomada na aba.</p>
+</details>
+</div>
+<script>
+'use strict';
+const cenas=["A mão acordada","O nome no livro","O pedido do rei","As chaves","Um lugar à mesa","O barco sem lanterna","A Noite da Rapyta","A promessa","A régua da porta","A mesma altura","Amigos seus","A quinta noite","A travessia","O lugar guardado"];
+const falas=[
+[1,1,8,10.75,"Metuktire","Cumplicidade. Falar rente ao lençol, com um sorriso que esconde a vigília.","Eu sabia que você tava acordada.",""],
+[2,1,11.75,13.25,"Lira","Travessura cansada. Sussurrar num único sopro, fingindo dormir até a última sílaba.","Só a mão.",""],
+[3,1,22.5,30.5,"Lira","Medo de ficar só. Inspirar depois de “Papai”, deixar o ar falhar um pouco em “aqui” e terminar olhando o pai.","Papai… quando eu fechar os olhos, você ainda vai estar aqui quando eu acordar?",""],
+[4,1,31.5,32.5,"Metuktire","Certeza emprestada. Responder baixo, com todo o ar de uma vez.","Vou.",""],
+[5,1,33.75,34.75,"Lira","Desconfiança de criança. Subir um tom no fim, sem esforço de choro.","Promete?",""],
+[6,1,36,37.25,"Metuktire","Compromisso. Firmar a primeira sílaba e soltar a última bem perto da filha.","Prometo.",""],
+[7,2,78,80.25,"Metuktire","Esperança súbita. A voz sai rouca de tanto silêncio, ganha alcance no nome.","Mande chamar Maren.",""],
+[8,3,84,88.5,"Maren","Intimidade antiga. Entrar já no passo, segurar o riso até “doze anos”.","Mandei consertar essa tábua quando a gente tinha doze anos.",""],
+[9,3,89,93.75,"Metuktire","Afeto tímido. Pausa curta no ponto. Baixar o volume para admitir a saudade.","Eu mandei soltar de novo. Assim eu sei quando você vem.",""],
+[10,3,99.5,103.25,"Maren","Surpresa terna. Prender o ar ao reconhecer a menina. Deixar “assobiar” sair com um sorriso curto.","Foi nesse dia que eu ensinei a Lira a assobiar.",""],
+[11,3,104,108.25,"Metuktire","Deslumbramento. Respirar entre as frases, com o cuidado de não espantar a imagem.","Achei a manhã inteira. Tava guardada no Astrolábio.",""],
+[12,3,110,117.25,"Metuktire","Convicção. Isolar o nome do rito, explicar num só fôlego e amaciar a voz em “A Lira”.","Rapyta. Hoje, à meia-noite, vou gravar na lua tudo o que vive no reino. A Lira vai junto.",""],
+[13,3,120.5,129.75,"Metuktire","Persuasão. Contar as noites sem pressa. Olhar Maren ao dizer o nome dela e apelar à mãe, quase pedindo licença.","A cada cinco noites, a lua devolve quem morreu. Pensa, Maren. Nenhuma mãe vai precisar enterrar um filho outra vez.",""],
+[14,3,130.25,132.5,"Maren","Alerta. Inspirar pelo nariz e cortar a intimidade. A pergunta vem seca.","Pra que você me chamou aqui?",""],
+[15,3,133,140.5,"Metuktire","Pedido arriscado. Segurar um tempo depois de “partem”. Descer a voz no pedido de silêncio.","Se os sinos tocarem, os mortos partem. Preciso que a sua Ordem deixe passar uma aurora em silêncio.",""],
+[16,3,142.25,146,"Maren","Dúvida dolorosa. Segurar o fôlego na volta da menina e endurecer a pergunta no final.","E se ela voltar e não souber mais quem você é?",""],
+[17,3,146.25,148,"Metuktire","Negação. Entrar depressa, como se já tivesse ensaiado a resposta a sós.","Então eu ensino de novo.",""],
+[18,3,148.75,151,"Maren","Decisão triste. Um único arco até “sino”. Falar o nome dele com carinho.","Eu vou tocar o sino, Metuktire.",""],
+[19,4,158,161.5,"Maren","Espanto. Soltar o nome antes de recuperar o fôlego. Ainda espera uma explicação.","Dalva. Você ouviu o que ele me pediu?",""],
+[20,4,164,167.5,"Dalva","Saudade. Preparar a voz em silêncio. Dar peso a “voz”, encolher em “menino”.","Você lembra da voz do meu menino?",""],
+[21,4,168.25,169,"Maren","Cuidado. Soltar a palavra devagar, sem desviar o olhar.","Lembro.",""],
+[22,4,170.75,173,"Dalva","Vergonha. Deixar escapar um fio de ar antes de “já”. Guardar o choro para depois.","Eu já não lembro.",""],
+[23,5,185.25,188.5,"Maren","Pressentimento. Começar prática. Perder o resto da frase ao olhar a manta.","Se um dia vier por essa estrada…",""],
+[24,5,189.5,193,"Justino","Acolhimento. Dar licença para ela ir e, depois de uma inspiração calma, assumir o compromisso.","Pode ir, Maren. Eu guardo o lugar.",""],
+[25,6,204,205.75,"Maren","Alívio. Uma pequena risada soprada acompanha a descoberta.","Você ainda lembra.",""],
+[26,6,206.25,212,"Bastiao","Afeto de avô. Embalar as palavras no ritmo dos braços. Sorrir em “pingo de gente”.","Quantas noites eu passei andando com esse pingo de gente enquanto você tocava o sino?",""],
+[27,6,214.5,223.75,"Maren","Urgência em segredo. Separar destino, limite e prazo com duas respirações baixas. Marcar “antes”.","Leva pra Ilha da Aurora. O mapa do rei termina antes de chegar lá. Vocês precisam passar do horizonte antes da meia-noite.",""],
+[28,6,224,226,"Bastiao","Segurança de marinheiro. Medir o vento na primeira frase, convidar na segunda.","O vento dá. Entra.",""],
+[29,6,228.5,234,"Bastiao","Preocupação. Usar o apelido de infância. Puxar ar em “rio” e baixar a voz para falar do medo.","Menina, eu te ensinei a nadar nesse rio. Sei quando você tá com medo.",""],
+[30,6,234.5,237.5,"Maren","Coragem por um fio. Apoiar as palavras no esforço das mãos, soltar o ar só em “barco”.","Então me ajuda a soltar esse barco.",""],
+[31,6,239,241.5,"Bastiao","Receio. Perguntar em voz baixa, tomando cuidado para não acordar a criança.","E quando perguntar por você?",""],
+[32,6,242,248.5,"Maren","Despedida. Dar tempo ao nome, recuperar o ar em “estrelas” e terminar como quem põe a criança para dormir.","Diz pra Anahí que eu amo ela mais que todas as estrelas que a gente contou.","Diz pro Kaya que eu amo ele mais que todas as estrelas que a gente contou."],
+[33,6,249,251,"Bastiao","Última tentativa. Inspirar curto. Oferecer o banco sem elevar o tom.","Ainda dá tempo de vir.",""],
+[34,6,251.5,253.5,"Maren","Aceitação. Deixar o cansaço aparecer na primeira palavra. Terminar firme e soltar a amarra.","Ainda resta um sino.",""],
+[35,7,278,281.75,"Maren","Alívio ofegante. Puxar ar depois de “água” no último degrau. A criança já está a salvo.","Bastião já está na água. A menina vai com ele.","Bastião já está na água. O menino vai com ele."],
+[36,7,282,285.25,"Guardia","Pânico. Chamar para o alto da escada, recuperar um gole de ar e projetar a ordem.","Maren, desça! O rei mandou calar os sinos!",""],
+[37,7,286.5,289,"Maren","Determinação. Firmar os pés, encher o peito e sustentar “mais uma vez” sobre o esforço.","Então este toca mais uma vez.",""],
+[38,8,316,317.5,"Lira","Alegria sonolenta. Reconhecer o pai de pronto. O sorriso cabe num sopro.","Você ficou.",""],
+[39,9,328.5,331.25,"Crianca","Insegurança. Tirar o rosto da manta na metade, deixar a pergunta subir.","Ela sabe onde a gente tá?",""],
+[40,9,332,333,"Bastiao","Proteção. Responder macio, no balanço do passo.","Sabe.",""],
+[41,9,333.75,336.25,"Crianca","Lógica de criança. Pedir com simplicidade. Alongar um pouco a luz acesa.","Então deixa a luz acesa.",""],
+[42,9,338,340,"Bastiao","Ternura. Olhar a torre primeiro. Falar sorrindo, com o ar que sobrou.","Isso eu sei fazer.",""],
+[43,9,343.5,346,"Bastiao","Espanto brincado. Encher o peito como se fosse anunciar uma grande proeza.","Cinco anos e já desse tamanho?",""],
+[44,9,347.5,349.25,"Bastiao","Malícia afetuosa. Descobrir os calcanhares e reclamar segurando o riso.","Ah, assim até eu.",""],
+[45,9,371,373.5,"Bastiao","Provocação. Projetar a pergunta morro abaixo, com as mãos em concha.","Pra onde foi que você olhou?",""],
+[46,9,374,375.25,"Jovem","Vergonha divertida. Responder de longe em uma expiração brusca depois do tombo.","Pro chão!",""],
+[47,9,375.75,376.75,"Bastiao","Vitória bem-humorada. Devolver o chamado curto e deixar a lição no ar.","Pois é!",""],
+[48,10,396.5,399,"Lira","Curiosidade cortês. Falar com a confiança de quem pede ajuda a um desconhecido.","O senhor conhece o meu pai?",""],
+[49,10,400.75,404,"Metuktire","Dor disfarçada. Engolir em seco antes de responder, respirar depois de “Conheço” e oferecer uma brincadeira.","Conheço. Ele assobia assim, ó.",""],
+[50,11,410,414,"Bastiao","Humor cansado. Provocar pela última vez, deixando o riso escapar só depois de “calça”.","Se continuar, vai acabar costurando a asa na calça.",""],
+[51,11,420,427,"Bastiao","Despedida prática. Respirar entre as três frases. Sustentar a última palavra para que se entenda o combinado.","Isso era da sua mãe. A carta é minha. Só abre do outro lado do mar.",""],
+[52,11,428,431.75,"Jovem","Mágoa contida. Repetir as palavras antigas dele como quem ainda espera explicação.","O senhor dizia que o continente não tava pronto.",""],
+[53,11,433,434.25,"Bastiao","Confissão. Soltar o ar preso, sem pedir desculpas em voz alta.","Era eu.",""],
+[54,11,436.75,439.75,"Jovem","Promessa. Inspirar pela boca, falar com firmeza até “mãe” e deixar o nome do velho tremer.","Eu vou buscar minha mãe, Bastião.",""],
+[55,11,440.5,447.5,"Bastiao","Amparo. Reservar ar para três frases curtas. Sublinhar “seus” de leve, já com um sorriso.","Eu sei. Sobe a estrada até o primeiro pouso. Tem uns amigos seus esperando lá.",""],
+[56,11,448,450.25,"Jovem","Carinho incrédulo. Erguer a voz só no primeiro termo, depois poupar o doente.","Seus, o senhor quer dizer.",""],
+[57,11,451,453.25,"Bastiao","Certeza serena. Sorrir de canto. Gastar o último fôlego devagar, sem apagar a dicção.","Eu sei o que eu disse.",""],
+[58,14,524,525.25,"Cosme","Expectativa. Anunciar a certeza do dia sem nem tirar o pirulito da boca.","É hoje.",""],
+[59,14,525.75,528.5,"Carmem","Deboche carinhoso. Abrir o sorriso em “todo dia” e soprar o nome por cima do leque.","Você fala isso todo dia, Cosme.",""],
+[60,14,529,530.75,"Cosme","Teimosia alegre. Responder na lata e respirar só depois de vencer a discussão.","Um dia eu acerto.",""],
+[61,14,537,539.5,"Carmem","Convite. Projetar a primeira metade até a bifurcação. Trazer a voz para perto em “meu bem”.","É com você mesmo, meu bem.",""],
+[62,14,551,553.25,"Jovem","Hesitação. Vencer o cansaço com um pequeno fôlego e pedir licença para sentar.","Esse lugar tá ocupado?",""],
+[63,14,554,555.5,"Justino","Calma. Preservar a mesma cadência da primeira noite. Deixar a frase parecer completa.","Tá guardado.",""],
+[64,14,557.25,558.75,"Justino","Reconhecimento. Sorrir ao empurrar a caneca. Entregar as duas palavras sem pressa.","Pra você.",""]
+].map(([id,cena,inicio,fim,pessoa,emocao,anahi,kaya])=>({id,cena,inicio,fim,pessoa,emocao,anahi,kaya:kaya||anahi}));
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0'), num=n=>String(n).padStart(3,'0');
+const sec=s=>s.toFixed(2).replace('.',',')+' s';
+const tag=s=>pad(Math.floor(s/60))+':'+pad(Math.floor(s%60))+','+pad(Math.round(100*(s%1)));
+const heroi=()=>$('version').value==='anahi'?'Anahí':'Kaya';
+const papel=p=>({Bastiao:'Bastião',Justino:'Pai Justino',Guardia:'Guardiã',Crianca:heroi()+' criança',Jovem:heroi()+' jovem'})[p]||p;
+const comuns=[2,3,5,38,48,58,60], especiais=[32,35,39,41,46,52,54,56,62];
+const pendencias={anahi:[...comuns,39,41],kaya:[...comuns,...especiais]};
+const tomadas=new Map();
+let fila=[], atual=falas[1], gravacao=null;
+const chave=f=>$('version').value+'/'+f.id;
+const texto=f=>f[$('version').value];
+const duracao=()=>atual.fim-atual.inicio;
+const arquivo=()=>num(atual.id)+'.wav';
+function filtrar(){
+  const id=$('filter').value, ator=$('actor').value;
+  const pendentes=pendencias[$('version').value];
+  $('filter').options[0].textContent=pendentes.length+' falas pendentes';
+  const lista=falas.filter(f=>id==='all'||(id==='missing'?pendentes:especiais).includes(f.id));
+  const pessoas=new Set(lista.map(f=>f.pessoa));
+  $('actor').replaceChildren(new Option('Todos os personagens',''));
+  pessoas.forEach(p=>$('actor').add(new Option(papel(p),p)));
+  if(pessoas.has(ator)) $('actor').value=ator;
+  fila=lista.filter(f=>!$('actor').value||f.pessoa===$('actor').value);
+  mostrar(fila.includes(atual)?atual:fila[0]);
+}
+function desenharFila(){
+  $('queue').replaceChildren();
+  for(const f of fila){
+    const b=document.createElement('button');
+    b.innerHTML='<b></b><span><span></span><em></em></span><i></i>';
+    b.querySelector('b').textContent=num(f.id);
+    b.querySelector('span span').textContent=papel(f.pessoa);
+    b.querySelector('em').textContent=texto(f);
+    b.querySelector('i').textContent=tomadas.has(chave(f))?'✓':'';
+    b.setAttribute('aria-current',String(f===atual));
+    b.title=texto(f);b.onclick=()=>mostrar(f);
+    $('queue').appendChild(b);
+  }
+  $('queue').querySelector('[aria-current=true]').scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function bloquear(sim){
+  document.querySelectorAll('select, #auto, #queue button').forEach(b=>b.disabled=sim);
+  $('prev').disabled=sim||atual===fila[0];
+  $('next').disabled=sim||atual===fila.at(-1);
+  $('record').classList.toggle('live',sim);
+}
+function mostrar(f){
+  if(gravacao||!f) return;
+  atual=f;
+  desenharFila();
+  $('scene').textContent='Cena '+pad(f.cena)+' · '+cenas[f.cena-1];
+  $('index').textContent='Fala '+num(f.id)+' · '+(fila.indexOf(f)+1)+' de '+fila.length+' na fila';
+  $('range').textContent=tag(f.inicio)+' — '+tag(f.fim);
+  $('duration').textContent=sec(duracao())+' para falar';
+  $('role').textContent=papel(f.pessoa)+(f.pessoa==='Crianca'?' · 5 anos':f.pessoa==='Jovem'?(f.id===46?' · 15 anos':' · 19 anos'):'');
+  $('line').textContent=texto(f);
+  const ponto=f.emocao.indexOf('.')+1;
+  $('emotion').textContent=f.emocao.slice(0,ponto);$('direction').textContent=f.emocao.slice(ponto).trim();
+  const a=falas[f.id-2];
+  $('lead').textContent=a&&a.cena===f.cena?'Antes, '+papel(a.pessoa)+' diz “'+texto(a)+'”':'Primeira fala desta cena.';
+  $('path').textContent='Art/Filme/retakes/'+$('version').value+'/'+arquivo();
+  $('reuse').textContent=especiais.includes(f.id)
+    ? 'Grave esta fala separadamente para cada protagonista.'
+    : 'Se a tomada estiver em anahi, Kaya também a usará. Um arquivo em kaya substitui a voz só na versão dele.';
+  $('clock').textContent=sec(0);
+  $('time').style.width='0%';
+  $('status').textContent='Clique em Gravar e espere a contagem de 3 segundos. O áudio fica nesta aba.';
+  $('state').textContent='Pronto';
+  atualizarTomadas();bloquear(false);
+}
+function atualizarTomadas(){
+  const lista=tomadas.get(chave(atual))||[];
+  const audio=$('player');
+  audio.pause();audio.removeAttribute('src');audio.load();
+  $('takes').hidden=!lista.length;
+  $('record').textContent=lista.length?'● Gravar de novo':'● Gravar';
+  if(!lista.length)return;
+  $('history').replaceChildren();
+  lista.forEach((t,i)=>$('history').add(new Option('Tomada '+(i+1),i)));
+  $('history').value=lista.length-1;
+  ouvir();
+}
+function ouvir(){
+  const t=tomadas.get(chave(atual))[Number($('history').value)];
+  $('player').src=t.url;
+  $('download').href=t.url;$('download').download=arquivo();
+  $('download').textContent='Baixar '+arquivo();
+  const aviso=t.pico<.002?' · Confira a entrada do microfone':t.pico>=.997?' · Pico alto, confira a distorção':'';
+  const delta=t.tempo-duracao();
+  $('summary').textContent=sec(t.tempo)+(delta>.02?' · '+sec(delta)+' além do previsto':' · Dentro do tempo')+aviso;
+}
+$('history').onchange=ouvir;
+$('prev').onclick=()=>mostrar(fila[fila.indexOf(atual)-1]);
+$('next').onclick=()=>mostrar(fila[fila.indexOf(atual)+1]);
+$('actor').onchange=filtrar;
+for(const id of ['version','filter']) $(id).onchange=()=>{$('actor').value='';filtrar()};
+function wav(partes,n,taxa){
+  const buffer=new ArrayBuffer(n*2+44), dados=new DataView(buffer);
+  const nome=(offset,s)=>{for(let k=0;k<s.length;k++)dados.setUint8(offset+k,s.charCodeAt(k))};
+  const i16=(p,v)=>dados.setUint16(p,v,true),i32=(p,v)=>dados.setUint32(p,v,true);
+  nome(0,'RIFF');i32(4,n*2+36);nome(8,'WAVE');nome(12,'fmt ');i32(16,16);i16(20,1);i16(22,1);
+  i32(24,taxa);i32(28,taxa*2);i16(32,2);i16(34,16);nome(36,'data');i32(40,n*2);
+  let p=44;
+  for(const trecho of partes)for(let v of trecho){
+    v=Math.max(-1,Math.min(1,v));
+    dados.setInt16(p,Math.round(v*(v<0?32768:32767)),true);p+=2;
+  }
+  return new Blob([buffer],{type:'audio/wav'});
+}
+function desligar(g){
+  g.stream?.getTracks().forEach(t=>t.stop());
+  if(g.no){g.no.onaudioprocess=null;g.no.disconnect()}
+  g.fonte?.disconnect();
+  if(g.ctx&&g.ctx.state!=='closed')g.ctx.close().catch(()=>{});
+}
+function encerrar(mensagem){
+  const g=gravacao;
+  if(!g)return;
+  gravacao=null;
+  desligar(g);
+  const salvou=g.n>0;
+  if(salvou){
+    const url=URL.createObjectURL(wav(g.partes,g.n,g.taxa));
+    const lista=tomadas.get(chave(atual))||[];
+    lista.push({url,tempo:g.n/g.taxa,pico:g.pico});
+    tomadas.set(chave(atual),lista);
+  }
+  $('state').textContent=salvou?'Tomada pronta':'Pausa';
+  $('signal').style.width='0%';
+  $('clock').textContent=sec(salvou?g.n/g.taxa:0);
+  if(!salvou)$('time').style.width='0%';
+  $('status').textContent=mensagem||(salvou?'Ouça antes de baixar. A tomada fica na memória até você fechar esta aba.':'Gravação cancelada.');
+  desenharFila();atualizarTomadas();bloquear(false);
+}
+async function gravar(){
+  if(gravacao){encerrar();return}
+  if(!navigator.mediaDevices?.getUserMedia || !window.AudioContext){
+    $('status').textContent='Abra este arquivo local diretamente no Chrome ou Edge para computador.';return
+  }
+  $('player').pause();$('takes').hidden=true;bloquear(true);
+  $('record').textContent='Cancelar';$('state').textContent='Aguardando permissão';
+  $('clock').textContent=sec(0);
+  $('status').textContent='Permita o microfone no navegador para começar a contagem.';
+  $('time').style.width='0%';$('time').style.background='var(--green)';
+  const g={partes:[],pico:0,n:0};
+  gravacao=g;
+  try{
+    g.ctx=new AudioContext({sampleRate:48000});
+    await g.ctx.resume();
+    if(gravacao!==g)return;
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+    if(gravacao!==g){stream.getTracks().forEach(t=>t.stop());return}
+    g.stream=stream;
+    stream.getAudioTracks()[0].onended=()=>{if(gravacao===g)encerrar('O microfone foi desconectado.')};
+    g.taxa=g.ctx.sampleRate;g.fonte=g.ctx.createMediaStreamSource(stream);
+    // Captura PCM mono sem transmitir ou reproduzir o áudio do microfone.
+    g.no=g.ctx.createScriptProcessor(1024,1,1);
+    let espera=3*g.taxa;
+    const auto=$('auto').checked, max=Math.round(g.taxa*(auto?duracao():60));
+    $('status').textContent='Prepare-se. A gravação começa depois da contagem.';
+    g.no.onaudioprocess=e=>{
+      if(gravacao!==g)return;
+      const entrada=e.inputBuffer.getChannelData(0);
+      e.outputBuffer.getChannelData(0).fill(0);
+      let pico=0;
+      for(const v of entrada)pico=Math.max(pico,Math.abs(v));
+      $('signal').style.width=Math.min(100,Math.sqrt(pico)*110)+'%';
+      $('signal').style.background=pico>=.997?'var(--red)':'var(--green)';
+      const p=Math.min(entrada.length,espera);
+      espera-=p;
+      if(espera>0){
+        $('state').textContent='Prepare-se';
+        $('clock').textContent=Math.ceil(espera/g.taxa);
+        return;
+      }
+      if(!g.n){
+        $('state').textContent='Gravando';
+        $('record').textContent='■ Parar';
+        $('status').textContent=auto?'Parada automática ao fim do tempo.':'Clique em Parar ao terminar a frase.';
+      }
+      const trecho=entrada.slice(p,p+Math.min(entrada.length-p,max-g.n));
+      g.partes.push(trecho);g.n+=trecho.length;g.pico=Math.max(g.pico,pico);
+      const tempo=g.n/g.taxa;
+      $('clock').textContent=sec(tempo);
+      $('time').style.width=Math.min(100,tempo/duracao()*100)+'%';
+      if(tempo>duracao()){
+        $('state').textContent='Gravando além do tempo';
+        $('time').style.background='var(--red)';
+      }
+      if(g.n>=max)encerrar();
+    };
+    g.fonte.connect(g.no);g.no.connect(g.ctx.destination);
+  }catch(e){
+    if(gravacao!==g)return;
+    encerrar(e.name==='NotAllowedError'?'O navegador bloqueou o acesso. Libere o microfone para este arquivo e tente de novo.':'Confira se o microfone está conectado e disponível no navegador. Tente novamente.');
+  }
+}
+$('record').onclick=gravar;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)encerrar('Gravação interrompida porque a aba saiu de vista.')});
+window.addEventListener('pagehide',()=>encerrar());
+filtrar();
+</script>
+</body>
+</html>

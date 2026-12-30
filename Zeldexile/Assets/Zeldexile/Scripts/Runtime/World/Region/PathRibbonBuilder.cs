@@ -70,7 +70,7 @@ namespace Zeldexile.World.Region
         /// <summary>Starts on the roads. The field must be complete, and nobody may change it until Build has taken the result.</summary>
         internal static Task<Survey> Begin(RegionTerrain terrain, HeightField field) => Task.Run(() => Plan(terrain, field));
 
-        private static Survey Plan(RegionTerrain terrain, HeightField field)
+        internal static Survey Plan(RegionTerrain terrain, HeightField field)
         {
             var survey = new Survey();
             // Roads do not depend on each other until they meet in the shared drawing: work them out on every core.
@@ -158,7 +158,8 @@ namespace Zeldexile.World.Region
             {
                 material = RegionAssets.Own(root, new Material(shader) { name = "Terra batida" });
                 var fire = TrailWear.Hearth(field);
-                material.SetVector("_Hearth", new Vector4(fire.u + data.originX, fire.v + data.originZ, 0f, 0f));
+                // Only the valley has the camp of the entrance.
+                material.SetVector("_Hearth", data.id == "vale_inicial" ? new Vector4(fire.u + data.originX, fire.v + data.originZ, 0f, 0f) : new Vector4(1e6f, 1e6f, 0f, 0f));
                 material.SetTexture("_Roads", drawing);
                 material.SetVector("_RoadsFrame", survey.Map.Frame(data));
             }
@@ -184,7 +185,8 @@ namespace Zeldexile.World.Region
             RoadGround.Prepare(beds.ConvertAll(bed => bed.shape));
             foreach (var (host, shape) in beds) host.AddComponent<MeshCollider>().sharedMesh = shape;
             var ground = new GroundColors(field);
-            Draw("Clareira da fogueira", CampGround(field, ground));
+            if (field.Data.id == "vale_inicial") Draw("Clareira da fogueira", CampGround(field, ground));
+            if (field.Data.id == "vale_inicial") Draw("Chão do curral", CorralGround(field, ground));
             Draw("Encontros das trilhas", Corners(terrain, field, ground, survey.Map));
             return root;
 
@@ -322,6 +324,11 @@ namespace Zeldexile.World.Region
                 if (line.Nearest(span.A, out var a) < 0.25f && line.Nearest(span.B, out var b) < 0.25f)
                     crossings.Add(new Crossing(span, a, b));
 
+            // Where the road goes on in the region beside this one, both strips end on the shared line in the same section.
+            var meets = !data.meets ? float.NaN : AtTheEdge(line.At(0f, out _)) ? 0f : line.Length;
+            bool AtTheEdge(P2 p) => p.u < 0.05f || p.v < 0.05f || p.u > field.Data.sizeU - 0.05f || p.v > field.Data.sizeV - 0.05f;
+            var common = new RoadProfile(data, line.Length, 4021);
+
             for (var row = 0; row * step < line.Length - 0.01f; row++)
             {
                 var s = row * step;
@@ -364,6 +371,7 @@ namespace Zeldexile.World.Region
             }
             // Meet the very first row again, including width, edge noise and tangent.
             if (line.Closed && open) Row(0f, default, float.PositiveInfinity, false);
+            if (meets > 0f && open) Row(line.Length, default, float.PositiveInfinity, false);
             survey.Open = open;
 
             // kind: 0 a row of the survey; 1 one more of a tight bend; 2 one between two of the survey, only for the relief.
@@ -387,6 +395,14 @@ namespace Zeldexile.World.Region
                     return;
                 }
 
+                var meet = float.IsNaN(meets) ? 0f : 1f - RegionMath.SmoothStep(0f, 9f, Mathf.Abs(s - meets));
+                if (meet > 0f)
+                {
+                    // Square to the border, so the last row lies along it.
+                    var square = p.v < 20f || p.v > field.Data.sizeV - 20f ? new P2(0f, Mathf.Sign(dir.v)) : new P2(Mathf.Sign(dir.u), 0f);
+                    dir = P2.Lerp(dir, square, meet * meet).Normalized;
+                }
+
                 var seam = line.Closed ? RegionMath.SmoothStep(line.Length - 5f, line.Length, s) : 0f;
                 var half = terrain.PathHalfWidth(index, s);
                 if (seam > 0f) half = Mathf.Lerp(half, terrain.PathHalfWidth(index, 0f), seam);
@@ -401,9 +417,22 @@ namespace Zeldexile.World.Region
                     negative = Mathf.Lerp(negative, Wander(0f, -1f), seam);
                 }
 
+                if (meet > 0f)
+                {
+                    half = Mathf.Lerp(half, data.width * 0.5f, meet);
+                    positive *= 1f - meet;
+                    negative *= 1f - meet;
+                }
+
                 var grade = (terrain.PathHeight(index, s + 2f) - terrain.PathHeight(index, s - 2f)) * 0.25f;
                 var free = RegionMath.SmoothStep(0f, Approach, distance);
                 var section = profile.Straighten(profile.At(s, half, grade), free);
+                if (meet > 0f)
+                {
+                    section = RoadProfile.Section.Lerp(section, common.At(0f, half, 0f), meet);
+                    section.S = s;
+                }
+
                 // The earth reaches past the wheels, however ragged its edge.
                 var bare = half * 1.05f;
                 var leftWidth = Mathf.Max(bare + positive, profile.Reach(section, true) + 0.14f);
@@ -412,6 +441,7 @@ namespace Zeldexile.World.Region
                 // No relief on a bridge's doorstep, and it dies away where a road ends in the open.
                 var settle = RegionMath.SmoothStep(0.4f, 4.5f, distance);
                 var tail = line.Closed ? 1f : RegionMath.SmoothStep(0f, 3.2f, Mathf.Min(s, line.Length - s));
+                if (meet > 0f) tail = RegionMath.SmoothStep(0f, 3.2f, meets > 0f ? s : line.Length - s);
                 var closing = line.Closed && s < previous - step;
                 var told = closing ? line.Length : s;
                 var left = dir.Left;
@@ -763,21 +793,22 @@ namespace Zeldexile.World.Region
 
         private static Mesh CampGround(HeightField field, GroundColors ground)
         {
-            const int side = 49;
+            const float step = 1f / 3f;
+            int side = Mathf.CeilToInt((TrailWear.CampEast - TrailWear.CampWest) / step) + 1, rows = Mathf.CeilToInt((TrailWear.CampNorth - TrailWear.CampSouth) / step) + 1;
             var hearth = TrailWear.Hearth(field);
             var strip = new RoadStrip("Clareira da fogueira");
             var marks = strip.Marks;
-            for (var j = 0; j < side; j++)
+            for (var j = 0; j < rows; j++)
             for (var i = 0; i < side; i++)
             {
-                var p = hearth + new P2(i / 3f - 8.5f, j / 3f - 7.5f);
+                var p = hearth + new P2(TrailWear.CampWest + i * step, TrailWear.CampSouth + j * step);
                 var edge = TrailWear.CampEdge(field, p);
                 strip.Vertices.Add(new Vector3(p.u, field.Bare(p.u, p.v) + Lift * 0.23f, p.v));
                 strip.Normals.Add(Normal(field, p.u, p.v));
                 var soil = ground.At(p.u, p.v);
                 soil.a *= TrailWear.CampShade(p - hearth);
                 strip.Colors.Add(soil);
-                marks.Add(new Vector4(0f, P2.Distance(p, hearth), edge, -1f));
+                marks.Add(new Vector4(Corral.Mud(p), P2.Distance(p, hearth), edge, -1f));
                 strip.Relief.Add(Vector4.zero);
                 if (i == 0 || j == 0) continue;
                 var at = j * side + i;
@@ -789,6 +820,40 @@ namespace Zeldexile.World.Region
 
             strip.Drape(field);
             return strip.Pieces()[0].ToMesh("Terra junto ao fogo");
+        }
+
+        /// <summary>The trodden earth and the mud of the corral, on the same grid as the ground of the camp and only where that one
+        /// does not reach, so the two meet without a seam. The first number of each mark is how much mud there is (Trail.shader).</summary>
+        private static Mesh CorralGround(HeightField field, GroundColors ground)
+        {
+            const float step = 1f / 3f;
+            var corner = TrailWear.Hearth(field) + new P2(TrailWear.CampWest, TrailWear.CampSouth);
+            int campSide = Mathf.CeilToInt((TrailWear.CampEast - TrailWear.CampWest) / step), campRows = Mathf.CeilToInt((TrailWear.CampNorth - TrailWear.CampSouth) / step);
+            int west = Mathf.FloorToInt((Corral.U + Corral.West - corner.u) / step), south = Mathf.FloorToInt((Corral.V + Corral.South - corner.v) / step);
+            int side = Mathf.CeilToInt((Corral.East - Corral.West) / step) + 2, rows = Mathf.CeilToInt((Corral.North - Corral.South) / step) + 2;
+            var strip = new RoadStrip("Chão do curral");
+            var marks = strip.Marks;
+            for (var j = 0; j < rows; j++)
+            for (var i = 0; i < side; i++)
+            {
+                var p = corner + new P2((west + i) * step, (south + j) * step);
+                var edge = TrailWear.CampEdge(field, p);
+                strip.Vertices.Add(new Vector3(p.u, field.Bare(p.u, p.v) + Lift * 0.23f, p.v));
+                strip.Normals.Add(Normal(field, p.u, p.v));
+                strip.Colors.Add(ground.At(p.u, p.v));
+                marks.Add(new Vector4(Corral.Mud(p), 0f, edge, -1f));
+                strip.Relief.Add(Vector4.zero);
+                if (i == 0 || j == 0) continue;
+                // This square belongs to the camp.
+                if (west + i > 0 && west + i <= campSide && south + j > 0 && south + j <= campRows) continue;
+                var at = j * side + i;
+                if (edge > 1.12f && marks[at - 1].z > 1.12f && marks[at - side].z > 1.12f && marks[at - side - 1].z > 1.12f) continue;
+                strip.Add(at, at - side, at - side - 1, 0);
+                strip.Add(at, at - side - 1, at - 1, 0);
+            }
+
+            strip.Drape(field);
+            return strip.Pieces()[0].ToMesh("Terra do curral");
         }
 
         // Sample the same triangle and vertex colours as the surrounding terrain. A nearest

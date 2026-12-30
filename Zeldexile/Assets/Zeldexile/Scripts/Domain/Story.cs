@@ -20,7 +20,7 @@ namespace Zeldexile.Domain
     {
         public const string Title = "Encontre Maren";
 
-        /// <summary>A journey begun at the title: its bracelet is still in the bundle. Older journeys never had one, and keep their runes.</summary>
+        /// <summary>A journey begun at the title: the letter is still in the bundle. Older journeys never had one.</summary>
         public const string Began = "historia_comeco";
         public const string Letter = "historia_carta", Jurema = "historia_jurema", Observatory = "historia_observatorio", Maren = "historia_maren";
 
@@ -31,9 +31,6 @@ namespace Zeldexile.Domain
             foreach (var fact in Facts) if (fact == sight) return true;
             return false;
         }
-
-        /// <summary>The runes sleep until the bracelet leaves the bundle.</summary>
-        public static bool RunesSealed(Func<string, bool> knows) => knows(Began) && !knows(Letter);
 
         /// <summary>What to look for now, in one line.</summary>
         public static string Lead(Func<string, bool> knows)
@@ -83,7 +80,7 @@ namespace Zeldexile.Domain
         {
             "{nome}, se você abriu este embrulho, já atravessou o mar, e eu não fui junto. Não me procure na volta. Na nossa ilha, quem morre fica morto. Aí não é assim. Um dia você vai entender que isso é um presente.",
             "Sua mãe se chama Maren. Na noite em que a lua ficou vermelha, ela pôs você no meu barco e voltou para tocar o último sino. Eu nunca contei porque você iria atrás dela. Agora vá.",
-            "O bracelete é dela. Brasa, geada, faísca e lufada: as quatro estações do céu. Comece pela vila e pergunte a quem ainda tiver memória. Depois olhe para o norte. Onde a pedra segura o sol, foi lá que a vi pela última vez. — Bastião"
+            "O bracelete é dela. Leve com você. Comece pela vila e pergunte a quem ainda tiver memória. Depois olhe para o norte. Onde a pedra segura o sol, foi lá que a vi pela última vez. — Bastião"
         };
 
         public const string EchoTitle = "Sino da vigília";
@@ -129,8 +126,26 @@ namespace Zeldexile.Domain
             ["tico"] = "Eu não conheci, eu nasci depois. Mas a Vó tem uma tira com esse nome! É a que ela lê mais devagar.",
             ["damiao"] = "Não conheço. Mas de noite, com a lua vermelha, tem uma luz lá em cima, na Mesa Norte. Uma luz só. Eu não subo para ver.",
             ["bento"] = "Está no meu caderno, de quando os sinos ainda tocavam: “levei azeite para a Guardiã Maren, Mesa Norte”. A letra é minha. A lembrança, não.",
-            ["raimundo"] = "Naquela noite passou um barco pequeno, sem lanterna, rio abaixo. Um velho nos remos e uma criança dormindo. Na margem, uma mulher ficou olhando até sumir. Se era Maren, eu não sei. Era mãe."
+            ["raimundo"] = "Naquela noite passou um barco pequeno, sem lanterna, rio abaixo. Um velho nos remos e uma criança dormindo. Na margem, uma mulher ficou olhando até sumir. Se era Maren, eu não sei. Era mãe.",
+            ["justino"] = "Conheci. Ela subia a estrada cantando baixo, para não acordar a noite. Uma vez parou aqui, bebeu do meu café e disse que ia ter {um filho|uma filha}. Senta, {meu filho|minha filha}. Você tem o jeito dela de escutar. Pergunta na vila, pela Vó Jurema. Memória guardada por dois não se perde.",
+            ["matinta"] = "Maren pediu uma coisa que eu não sei fazer: uma poção contra o esquecimento. Eu disse que não existe. Ela disse: “Então eu mesma vou lembrar por todo mundo.” Procure a velha Jurema, na vila a oeste.",
+            ["carmem"] = "Nome bonito. Nunca passou pela minha balança. Mas segredo antigo quem guarda é a Jurema, na vila, e ela não vende. Eu já tentei comprar.",
+            ["jorge"] = "Consertei a corrente de um sino para uma Maren. Mão firme. Não regateou. Foi para o norte e não voltou para buscar o troco. Está guardado.",
+            ["cosme"] = "Maren? Não sei! Mas o Pai Justino canta uma cantiga com esse nome quando acha que eu já dormi. Eu finjo que durmo. É bonita. Pergunta para a Vó Jurema, ela sabe tudo que é cantiga!",
+            ["chiquinha"] = "Maren? O nome não me diz nada, mas a mão diz. Uma vez eu trancei uma mulher que pediu nove voltas, uma para cada sino, e amarrou a ponta com uma tira de pano escrita. A trança se desfez, como todas. A tira ela levou para a Vó Jurema, na vila.",
+            ["rosalino"] = "Maren? Cruzei com uma Guardiã na subida do norte, faz muita lua. Abriu a porteira para a minha boiada passar e fechou depois. Quem fecha porteira é gente de confiança. O nome eu não perguntei. A Vó Jurema, na vila, deve saber."
         };
+
+        /// <summary>What Pai Justino would do next, told as he tells things.</summary>
+        public static string CounselOf(Func<string, bool> knows)
+        {
+            if (knows(Maren)) return "Você viu quem procurava. Agora vem a parte mais dura, que é deixar ir. O Sino da Aurora fica além do vale. Prepare o corpo primeiro: a alma já está pronta.";
+            if (knows(Observatory)) return "Quem mora na lua vermelha só aparece com ela. Tenha paciência até a noite certa e volte ao alto da Mesa Norte. Leve comida e leve silêncio.";
+            if (knows(Began) && !knows(Letter)) return "Tem um embrulho seu ao lado do fogo, {meu filho|minha filha}. Quem amarrou aquele nó gostava de você. Abra. Palavra guardada pesa mais que ouro.";
+            if (!knows(Jurema)) return "Siga a estrada para o oeste e procure a Vó Jurema, na vila. Ela esquece, mas amarra tudo o que importa numa tira de pano. Pergunte com calma.";
+            if (!knows(QuestCatalog.Bell)) return "Nas ruínas do morro, a oeste, tem um sino no chão. Sino caído também fala. Toque uma vez só e espere a resposta.";
+            return "O caminho agora é o norte, no alto da Mesa. Subida se vence descansando no meio. E de noite não ande {sozinho|sozinha}: ande com o fogo aceso na mão.";
+        }
 
         /// <summary>What a villager answers about Maren, or null for who has nothing to tell.</summary>
         public static string AnswerOf(string villager) => Answers.TryGetValue(villager, out var words) ? words : null;

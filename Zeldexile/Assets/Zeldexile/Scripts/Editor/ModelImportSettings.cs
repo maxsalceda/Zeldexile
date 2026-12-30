@@ -1,6 +1,7 @@
 using UnityEditor;
 using UnityEngine;
 using Zeldexile.Characters;
+using Zeldexile.Domain;
 
 namespace Zeldexile.EditorTools
 {
@@ -31,11 +32,25 @@ namespace Zeldexile.EditorTools
             return false;
         }
 
+        /// <summary>The two bodies every human is made on (Tools/CorpoBase), and whatever is made to be hung on them.</summary>
+        internal static bool OfBase(string path, out bool body)
+        {
+            body = false;
+            foreach (var file in new[] { VillagerLook.Woman, VillagerLook.Man })
+            {
+                if (path == VillagersFolder + "/" + file + ".fbx") return body = true;
+                if (path.StartsWith(VillagersFolder + "/" + file + "_")) return true;
+            }
+
+            return false;
+        }
+
         private void OnPreprocessModel()
         {
             if (!assetPath.StartsWith(ModelsFolder)) return;
             var importer = (ModelImporter)assetImporter;
-            if (assetPath.StartsWith(VillagersFolder))
+            var based = OfBase(assetPath, out var body);
+            if (assetPath.StartsWith(VillagersFolder) && (!based || body))
             {
                 importer.globalScale = 1f;
                 importer.useFileScale = true;
@@ -51,10 +66,12 @@ namespace Zeldexile.EditorTools
                 importer.importVisibility = false;
                 // The only shape is the jaw of the speaker.
                 importer.importBlendShapes = assetPath != VillagerClips;
+                // Faces keep the smooth light they were given: normals read from the shapes come out broken, in blotches that show with each mood.
                 importer.importBlendShapeNormals = ModelImporterNormals.None;
                 importer.importNormals = ModelImporterNormals.Import;
                 importer.importTangents = ModelImporterTangents.None;
-                importer.isReadable = false;
+                // The skin under the clothes of a base is left out triangle by triangle, and the bones of its small muscles are thinner than a millimetre.
+                importer.isReadable = body;
                 importer.addCollider = false;
                 return;
             }
@@ -75,7 +92,7 @@ namespace Zeldexile.EditorTools
                 // Only the heroes and their armour bring shapes: how clothes lie with an arm or a thigh up
                 // (Tools/Kaya/k52d_corretivos.py, vq_exporta.py) and the expressions of a modelled face. Their normals
                 // come from the file: worked out again here, they would open the seams between the meshes.
-                importer.importBlendShapes = OfHero(assetPath);
+                importer.importBlendShapes = OfHero(assetPath) || based;
                 importer.importBlendShapeNormals = ModelImporterNormals.Import;
                 importer.importVisibility = false;
                 importer.importNormals = ModelImporterNormals.Import;

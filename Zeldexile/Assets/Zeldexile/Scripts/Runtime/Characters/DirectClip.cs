@@ -367,13 +367,142 @@ namespace Zeldexile.Characters
             if (_cut == null)
             {
                 SampleSource(time, loop, rotations, out hips);
+                Mended(loop ? Mathf.Repeat(time, Duration) : time, rotations);
+                Flattened(rotations);
                 Refine?.Invoke(rotations);
                 return;
             }
 
             time = Mathf.Clamp(time, 0f, Duration);
-            SampleSource(_cut.Source(time), false, rotations, out hips);
+            var at = _cut.Source(time);
+            SampleEdited(at, rotations, out hips);
             hips -= PathAt(time);
+            if (_struck == null || at <= _cut.Return.x || at >= _cut.Return.y) return;
+            var way = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(_cut.Return.x, _cut.Return.y, at));
+            foreach (var name in SwordArm)
+            {
+                var bone = _hero.IndexOf(name);
+                if (bone >= 0) rotations[bone] = Quaternion.Slerp(_struck[bone], _guard[bone], way);
+            }
+        }
+
+        private static readonly string[] SwordArm = { "RightShoulder", "RightArm", "RightForeArm", "RightHand" };
+        private Quaternion[] _struck, _guard, _rest;
+
+        private void SampleEdited(float at, Quaternion[] rotations, out Vector3 hips)
+        {
+            SampleSource(at, false, rotations, out hips);
+            rotations[_hero.Hips] = (_turn * rotations[_hero.Hips]).normalized;
+            hips = _turn * hips;
+            if (!_cut.ArmAt(at, out var shoulder, out var wrist, out var collar)) return;
+            var clavicle = _hero.IndexOf("RightShoulder");
+            if (clavicle >= 0) rotations[clavicle] = Quaternion.Slerp(rotations[clavicle], _rest[clavicle], collar);
+            Turn(rotations, _hero.IndexOf("RightArm"), shoulder);
+            Turn(rotations, _hero.IndexOf("RightHand"), wrist);
+        }
+
+        /// <summary>Turns a bone, and all it carries, in the hero's own space.</summary>
+        private void Turn(Quaternion[] rotations, int bone, Quaternion by)
+        {
+            if (bone < 0) return;
+            var under = Quaternion.identity;
+            for (var i = _hero.Parents[bone]; i >= 0; i = _hero.Parents[i]) under = rotations[i] * under;
+            rotations[bone] = (Quaternion.Inverse(under) * by * under * rotations[bone]).normalized;
+        }
+
+        /// <summary>
+        /// Carries the bones whose name starts with <paramref name="limb"/> evenly from one moment of the clip to another,
+        /// where the recording stumbles.
+        /// </summary>
+        internal void Mend(float from, float to, params string[] limb)
+        {
+            _mend = new Vector2(from, to);
+            _mendFrom = new Quaternion[_hero.Names.Count];
+            _mendTo = new Quaternion[_hero.Names.Count];
+            SampleSource(from, false, _mendFrom, out _);
+            SampleSource(to, false, _mendTo, out _);
+            _mended.Clear();
+            for (var i = 0; i < _links.Length; i++)
+                if (_links[i].Source != null && System.Array.Exists(limb, _hero.Names[i].StartsWith)) _mended.Add(i);
+        }
+
+        private Vector2 _mend;
+        private Quaternion[] _mendFrom, _mendTo;
+        private readonly List<int> _mended = new List<int>();
+
+        private void Mended(float time, Quaternion[] rotations)
+        {
+            if (_mended.Count == 0 || time <= _mend.x || time >= _mend.y) return;
+            foreach (var bone in _mended)
+                rotations[bone] = Quaternion.Slerp(_mendFrom[bone], _mendTo[bone], Mathf.InverseLerp(_mend.x, _mend.y, time));
+        }
+
+        private struct Sole
+        {
+            public int Ankle, Toes;
+            /// <summary>From the ankle to the ball, and the axis the foot tips about: both in the ankle's own space.</summary>
+            public Vector3 Way, Axis;
+        }
+
+        private readonly List<Sole> _soles = new List<Sole>();
+
+        /// <summary>Degrees the clip's feet stood on their toes, taken out of it: it was recorded in heels.</summary>
+        internal float Tiptoe { get; private set; }
+
+        /// <summary>
+        /// A walk recorded in high heels, given back to flat soles: what the foot that carries falls past a flat one comes out of the
+        /// ankle all through the step, and the toes lie as they lay. Shoes with a heel put theirs back (<see cref="HeelLift"/>).
+        /// </summary>
+        internal void FlatSoles()
+        {
+            _soles.Clear();
+            Tiptoe = 0f;
+            var rest = _hero.Rest;
+            var stood = rest.Absolute();
+            var flat = 0f;
+            foreach (var side in new[] { "Left", "Right" })
+            {
+                string ankle = side + "Foot", toes = side + "ToeBase";
+                if (!stood.ContainsKey(ankle) || _hero.IndexOf(ankle) < 0 || _hero.IndexOf(toes) < 0) return;
+                var way = rest.Offset(toes).normalized;
+                var ahead = stood[ankle] * way;
+                flat += Fall(ahead) * 0.5f;
+                _soles.Add(new Sole { Ankle = _hero.IndexOf(ankle), Toes = _hero.IndexOf(toes), Way = way, Axis = Quaternion.Inverse(stood[ankle]) * Vector3.Cross(ahead, Vector3.down).normalized });
+            }
+
+            // One foot or the other carries most of the time, so the middle of all the falls is that of a foot that carries.
+            const int samples = 60;
+            var falls = new List<float>();
+            var pose = Rested();
+            for (var s = 0; s < samples; s++)
+            {
+                SampleSource(Duration * s / samples, true, pose, out _);
+                foreach (var sole in _soles) falls.Add(Fall(Under(pose, sole.Ankle) * pose[sole.Ankle] * sole.Way));
+            }
+
+            falls.Sort();
+            Tiptoe = Mathf.Max(0f, falls[falls.Count / 2] - flat);
+        }
+
+        private static float Fall(Vector3 way) => Mathf.Asin(Mathf.Clamp(-way.normalized.y, -1f, 1f)) * Mathf.Rad2Deg;
+
+        /// <summary>The turn of all that carries this bone, in the hero's own space.</summary>
+        private Quaternion Under(Quaternion[] rotations, int bone)
+        {
+            var under = Quaternion.identity;
+            for (var i = _hero.Parents[bone]; i >= 0; i = _hero.Parents[i]) under = rotations[i] * under;
+            return under;
+        }
+
+        private void Flattened(Quaternion[] rotations)
+        {
+            if (Tiptoe <= 0f) return;
+            foreach (var sole in _soles)
+            {
+                var back = Quaternion.AngleAxis(-Tiptoe, sole.Axis);
+                rotations[sole.Ankle] = (rotations[sole.Ankle] * back).normalized;
+                rotations[sole.Toes] = (Quaternion.Inverse(back) * rotations[sole.Toes]).normalized;
+            }
         }
 
         /// <summary>What the body that plays the clip needs changed in it, a function of the pose alone.</summary>
@@ -381,6 +510,14 @@ namespace Zeldexile.Characters
 
         private ClipCut _cut;
         private Vector3[] _path;
+        private Quaternion _turn = Quaternion.identity;
+
+        /// <summary>The clip's steps are the hero's: whoever plays it moves him by <see cref="Travel"/>.</summary>
+        public bool Steps => _cut != null;
+        /// <summary>It stays on the spot, but its feet are not where he stands: he steps into it and out of it.</summary>
+        internal bool PlacesFeet;
+        /// <summary>Both feet are off the ground at <paramref name="time"/>.</summary>
+        public bool Aloft(float time) => _cut != null && time > _cut.Aloft.x && time < _cut.Aloft.y;
 
         private void Edit(ClipCut cut)
         {
@@ -395,6 +532,27 @@ namespace Zeldexile.Characters
                 Evaluate(cut.Source(Mathf.Min(Duration, i * TrackStep)), false);
                 _path[i] = Vector3.ProjectOnPlane(hips.localPosition - start, Vector3.up) * _scale;
             }
+
+            if (cut.Straighten > 0f)
+            {
+                var way = _path[_path.Length - 1] - _path[0];
+                _turn = Quaternion.AngleAxis(-Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg * cut.Straighten, Vector3.up);
+                for (var i = 0; i < _path.Length; i++) _path[i] = _turn * _path[i];
+            }
+
+            _rest = Rested();
+            if (cut.Return.y <= cut.Return.x) return;
+            _struck = Rested();
+            _guard = Rested();
+            SampleEdited(cut.Return.x, _struck, out _);
+            SampleEdited(cut.Return.y, _guard, out _);
+        }
+
+        private Quaternion[] Rested()
+        {
+            var pose = new Quaternion[_hero.Bones.Count];
+            for (var i = 0; i < pose.Length; i++) pose[i] = _hero.Bones[i].localRotation;
+            return pose;
         }
 
         private Vector3 PathAt(float time)
@@ -461,7 +619,18 @@ namespace Zeldexile.Characters
             }
 
             RightHandTrack = track;
-            FindStrikes(track);
+            if (_cut?.Strikes == null)
+            {
+                FindStrikes(track);
+                return;
+            }
+
+            foreach (var strike in _cut.Strikes)
+            {
+                var at = 0f;
+                while (at < Duration && _cut.Source(at) < strike) at += 1f / 240f;
+                Strikes.Add(Mathf.Min(at, Duration));
+            }
         }
 
         /// <summary>A bone's position in the hero model's space for a set of local rotations (rest offsets).</summary>

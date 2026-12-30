@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EXZEL · Quando eu acordar — As nove cenas</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#0d131b;color:#faf3e8;font-family:"Segoe UI",Arial,sans-serif}main{max-width:1550px;margin:auto;padding:clamp(18px,3.2vw,54px)}
+header,footer,nav,section,.cap{display:flex;align-items:center;justify-content:space-between;gap:1em}nav,footer{color:#acbbcb;font-size:13px;flex-wrap:wrap}header{border-bottom:1px solid #31404e;padding-bottom:18px}
+b,small,time,i{font:500 12px Consolas,monospace;letter-spacing:.09em;color:#edcb8f}b{font:18px Georgia;letter-spacing:.26em}a{color:inherit;text-decoration:none}header nav span{color:#edcb8f}
+button{color:#bccbd8;background:transparent;border:1px solid #304151;padding:7px 14px;border-radius:4px;cursor:pointer}button[aria-pressed=true]{background:#233443;color:white;border-color:#47637a}
+h1{font:italic normal clamp(32px,4vw,56px)/1.1 Georgia,serif;margin:0;font-kerning:normal;letter-spacing:-.025em}section{padding:22px 0 25px}section p{font:16px/1.5 "Segoe UI",sans-serif;color:#cdd7dd;margin:0;max-width:490px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(10px,1.1vw,20px)}
+article{isolation:isolate;position:relative;aspect-ratio:16/9;background:#131f2b;overflow:hidden;box-shadow:inset 0 0 0 1px #ffffff20;border-radius:3px}
+img,article a{position:absolute;inset:0;width:100%;height:100%}img{z-index:-2;object-fit:contain}
+article a{display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(12px,1.3vw,21px);background:linear-gradient(0deg,#05080bef 0%,#05090f89 18%,transparent 42%)}
+h2{font:normal clamp(18px,1.8vw,28px)/1.14 Georgia,serif;margin:0;letter-spacing:-.02em;text-shadow:0 2px 4px #000}i{font-size:14px;margin-right:.75em}time{color:white;white-space:nowrap;text-shadow:1px 1px 3px #000;font-size:11px;letter-spacing:0}.cap{gap:8px}
+article:hover a,article a:focus-visible{outline:2px solid #edcb8f;outline-offset:-2px}footer{margin-top:22px}footer a{color:#edcb8f}footer a:hover{text-decoration:underline}
+@media(max-width:970px){#grid{grid-template-columns:repeat(2,1fr)}section{align-items:flex-start;flex-direction:column}section p{max-width:100%;font-size:15px}header,footer{flex-wrap:wrap}nav{gap:.6em}}
+@media(max-width:630px){#grid{grid-template-columns:1fr}nav span,header small{display:none}header{gap:8px}button{padding:6px 10px}h2{font-size:23px}header nav{margin-left:auto}footer{line-height:1.6}}
+</style></head><body><main>
+<header><b>EXZEL</b><small>ABERTURA DO JOGO &nbsp; / &nbsp; 03:25 &nbsp; / &nbsp; PT-BR</small>
+<nav><span>Jornada</span><button id="anahi" aria-pressed="true">Anahí</button><button id="kaya" aria-pressed="false">Kaya</button></nav></header>
+<section><h1>Quando eu acordar</h1><p id="pitch"></p></section>
+<div id="grid"></div>
+<footer><span>Escolha uma cena para ver os planos, ouvir o elenco e revisar a direção.</span><a href="apresentacao.html" id="start">Abrir a apresentação completa &nbsp; →</a></footer>
+</main><script src="dados.js"></script><script>
+const refs=['0106','0304','0509','0709','0905','1006','1107','1304','1505'];
+const pad=n=>String(n).padStart(2,'0'),time=t=>pad(Math.floor(t/60))+':'+pad(t%60);
+function paint(k){
+const v=k?'kaya':'anahi', root='apresentacao.html#'+v+'-';
+document.querySelector('#anahi').setAttribute('aria-pressed',!k);
+document.querySelector('#kaya').setAttribute('aria-pressed',k);
+document.getElementById('pitch').textContent='O rei quer trazer a filha de volta. Para salvar '+(k?'o filho, Maren precisa deixá-lo partir.':'a própria filha, Maren precisa deixá-la partir.');
+document.getElementById('start').href=root+'1';
+document.getElementById('grid').innerHTML=window.CURTA.cenas.map((s,i)=>{
+const p=s.blocos.flatMap(b=>b.planos).find(p=>p.ref===refs[i]);
+return '<article><img src="'+(k?p.imagemKaya:p.imagem)+'" alt=""><a href="'+root+s.id+'"><div class="cap"><h2><i>'+pad(s.id)+'</i>'+s.titulo+'</h2><time>'+time(s.inicio)+' – '+time(s.fim)+'</time></div></a></article>';
+}).join('');
+}
+document.getElementById('anahi').onclick=()=>paint(false);
+document.getElementById('kaya').onclick=()=>paint(true);
+paint(location.hash==='#kaya');
+</script></body></html>

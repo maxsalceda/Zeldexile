@@ -43,11 +43,15 @@ Shader "Zeldexile/SunShafts"
         {
             float2 span = _ZxShaftSource.xy-i.uv;
             float2 r = span * _ZxShaftSource.zw;
-            float dist = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture,i.uv));
+            // Most of the screen is far from the sun: nothing to add there.
+            half near = 1.0 - smoothstep(0.021,0.42,dot(r,r));
+            UNITY_BRANCH
+            if (near <= 0.0) return 0;
+            float dist = LinearEyeDepth(SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture,float4(i.uv,0,0)));
             half sum = 0;
             [unroll] for (int j=0;j<6;j++)
-                sum += tex2D(_MainTex,i.uv + span*((j+0.5)*0.086)).r;
-            half gain = smoothstep(0.9,6.5,dist) * (1.0 - smoothstep(0.021,0.42,dot(r,r)));
+                sum += tex2Dlod(_MainTex,float4(i.uv + span*((j+0.5)*0.086),0,0)).r;
+            half gain = smoothstep(0.9,6.5,dist) * near;
             return half4(_ZxShaftTint.rgb * (sum * gain/6),0);
         }
         ENDCG

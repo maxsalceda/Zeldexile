@@ -12,6 +12,8 @@ namespace Zeldexile.World.Region
             public Vector3 Top, Crown, Radii, Bend;
             public float Turn;
             public readonly List<Lobe> Lobes = new List<Lobe>();
+            /// <summary>The trunk as it was built, for what grows on it.</summary>
+            public Timber Stem;
             /// <summary>Lobes before this index are the main masses; the rest are the shelves of the ring.</summary>
             public int Large;
         }
@@ -82,6 +84,32 @@ namespace Zeldexile.World.Region
                 });
             }
 
+            if (spec.BloomShare > 0f)
+            {
+                var pick = new System.Random(spec.Seed + 911);
+                foreach (var lobe in lobes)
+                {
+                    // The masses in the light flower first; the low ones keep their leaves longer.
+                    var high = Mathf.InverseLerp(-0.5f, 0.5f, (lobe.Center.y - crown.y) / crownHeight);
+                    lobe.Bloom = pick.NextDouble() < spec.BloomShare * Mathf.Lerp(0.55f, 1.45f, high);
+                }
+            }
+
+            if (spec.Weep > 0f)
+            {
+                for (var i = 1; i <= ring; i++)
+                {
+                    var host = lobes[i];
+                    var outwards = Vector3.ProjectOnPlane(host.Center - crown, Vector3.up).normalized;
+                    var fall = Mathf.Min(crownRadius * spec.Weep * Range(rng, 0.8f, 1.05f), host.Center.y - 0.5f);
+                    lobes.Add(new Lobe
+                    {
+                        Center = host.Center + outwards * host.Radii.x * 0.45f - Vector3.up * fall * 0.5f,
+                        Radii = new Vector3(host.Radii.x * 0.66f, fall * 0.6f, host.Radii.z * 0.66f), Drape = true
+                    });
+                }
+            }
+
             plan.Bend = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)) * spec.TrunkRadius * 0.6f;
             foreach (var lobe in lobes) Surface(lobe);
             return plan;
@@ -104,14 +132,18 @@ namespace Zeldexile.World.Region
 
         private static Mesh Crowned(CrownSpec spec, Level level, string name)
         {
-            var plan = spec.Stand > 0f ? HeadPlan(spec) : Plan(spec);
+            var plan = Plan(spec);
             var b = new Builder();
             if (spec.Trunk) Skeleton(b, plan, level);
+            if (spec.Bare) return Finish(b, name);
+            if (spec.Berries > 0 && level <= Level.Near) Berries(b, plan, level);
             if (level <= Level.Mid)
             {
                 Core(b, plan, level);
                 Tufts(b, plan, level);
+                if (spec.Weep > 0f) Curtains(b, plan, level);
             }
+            else if (spec.Blobs) Blobs(b, plan, level);
             else Hull(b, plan, level);
             if (spec.Fruit != null && level != Level.Horizon)
                 AddFruit(b, new System.Random(spec.Seed + 77), plan, level);
@@ -122,17 +154,21 @@ namespace Zeldexile.World.Region
         private static void Skeleton(Builder b, Layout plan, Level level)
         {
             var spec = plan.Spec;
-            var low = NaturePalette.Slot("barkdark");
-            var high = NaturePalette.Slot("bark");
+            var low = spec.BarkLow ?? NaturePalette.Slot("barkdark");
+            var high = spec.BarkHigh ?? NaturePalette.Slot("bark");
             float h = spec.TrunkHeight, r = spec.TrunkRadius, height = plan.Radii.y;
             var top = plan.Top;
+            // A crooked trunk leaves its line to one side and comes back from the other.
+            var kink = new Vector3(Mathf.Cos(plan.Turn + 1.3f), 0f, Mathf.Sin(plan.Turn + 1.3f)) * spec.Crook;
             if (level >= Level.Far)
             {
                 var far = new Timber { Sides = level == Level.Far ? 5 : 3, Rings = level == Level.Far ? 3 : 1, Knots = 0f }
-                    .Through(Vector3.down * 0.3f, r * 1.45f).Through(top * 0.5f + plan.Bend, r * 0.9f).Through(top + Vector3.up * height * 0.3f, r * 0.5f);
+                    .Through(Vector3.down * 0.3f, r * 1.45f).Through(top * 0.5f + plan.Bend + kink * 0.5f, r * 0.9f)
+                    // Bare wood shows all of its height; under leaves the end is hidden anyway.
+                    .Through(spec.Bare ? plan.Crown + Vector3.up * height * 0.35f : top + Vector3.up * height * 0.3f, r * (spec.Bare ? 0.2f : 0.5f));
                 Wood(b, far, low, high);
                 if (level == Level.Horizon || !spec.Limbs) return;
-                for (var i = 1; i <= spec.Ring; i += 2)
+                for (var i = 1; i <= spec.Ring; i += spec.Bare ? 1 : 2)
                     Wood(b, new Timber { Sides = 3, Rings = 1, Knots = 0f }
                         .Through(top * 0.82f, r * 0.45f).Through(plan.Lobes[i].Center, r * 0.16f), high, high);
                 return;
@@ -141,13 +177,14 @@ namespace Zeldexile.World.Region
             var near = level <= Level.Near;
             var trunk = new Timber
             {
-                Sides = near ? 20 : 8, Rings = near ? 16 : 7, Flare = spec.Flare - 0.75f, FlareHeight = Mathf.Min(h * 0.5f, r * 3.2f),
-                Toes = r > 0.35f ? 6 : 4, Turn = plan.Turn, SwayTo = 0.35f, ShadeTo = 0.55f
+                Sides = level == Level.Close ? 20 : near ? 14 : 8, Rings = near ? 16 : 7, Flare = spec.Flare - 0.75f, FlareHeight = Mathf.Min(h * 0.5f, r * 3.2f),
+                Toes = spec.Toes > 0 ? spec.Toes : r > 0.35f ? 6 : 4, Turn = plan.Turn, SwayTo = 0.35f, ShadeTo = spec.Bare ? 1f : 0.55f
             };
+            plan.Stem = trunk;
             trunk.Through(Vector3.down * Mathf.Max(0.3f, r * 0.9f), r * 1.12f)
                 .Through(plan.Bend * 0.25f + Vector3.up * h * 0.14f, r * 1.04f)
-                .Through(top * 0.45f + plan.Bend, r * 0.90f)
-                .Through(top * 0.78f + plan.Bend * 0.35f, r * 0.80f)
+                .Through(top * 0.45f + plan.Bend + kink, r * 0.90f)
+                .Through(top * 0.78f + plan.Bend * 0.35f - kink * 0.6f, r * 0.80f)
                 .Through(top - plan.Bend * 0.3f + Vector3.up * height * 0.10f, r * 0.58f)
                 .Through(Vector3.Lerp(top, plan.Crown, 0.75f) + plan.Bend * 0.5f, r * 0.34f)
                 .Through(plan.Crown + Vector3.up * height * 0.35f, r * 0.10f);
@@ -161,7 +198,7 @@ namespace Zeldexile.World.Region
                 var end = lobe.Center;
                 // Lower masses are carried by lower limbs.
                 var rise = Mathf.InverseLerp(-0.4f, 0.3f, (end.y - plan.Crown.y) / height);
-                var leave = Mathf.Lerp(0.47f, 0.66f, Mathf.Clamp01(rise * 0.8f + Range(rng, -0.05f, 0.2f)));
+                var leave = Mathf.Lerp(spec.LimbFrom, spec.LimbTo, Mathf.Clamp01(rise * 0.8f + Range(rng, -0.05f, 0.2f)));
                 var start = Along(trunk.Points, leave);
                 var flat = Vector3.ProjectOnPlane(end - start, Vector3.up);
                 var span = (end - start).magnitude;
@@ -171,7 +208,7 @@ namespace Zeldexile.World.Region
                 var wrist = start + flat * 0.68f + Vector3.up * ((end.y - start.y) * 0.62f) - side * 0.6f;
                 var tip = end + Vector3.up * lobe.Radii.y * 0.25f;
                 var thick = r * Range(rng, 0.40f, 0.54f);
-                var limb = new Timber { Sides = near ? 9 : 5, Rings = near ? 11 : 4, Knots = 0.08f, Turn = i * 1.7f, SwayFrom = 0.15f, SwayTo = 0.7f, ShadeTo = 0.5f }
+                var limb = new Timber { Sides = level == Level.Close ? 9 : near ? 7 : 5, Rings = near ? 11 : 4, Knots = 0.08f, Turn = i * 1.7f, SwayFrom = 0.15f, SwayTo = 0.7f, ShadeTo = 0.5f }
                     .Through(start - flat.normalized * r * 0.25f - Vector3.up * r * 0.5f, thick * 1.35f)
                     .Through(Vector3.Lerp(start, elbow, 0.45f), thick)
                     .Through(elbow, thick * 0.86f).Through(wrist, thick * 0.55f).Through(tip, thick * 0.14f);
@@ -192,6 +229,21 @@ namespace Zeldexile.World.Region
                     Wood(b, new Timber { Sides = 5, Rings = 4, Knots = 0f, SwayFrom = 0.5f, SwayTo = 0.9f, ShadeTo = 0.6f }
                         .Through(from, thick * 0.30f).Through(Vector3.Lerp(from, to, 0.5f) - Vector3.up * span * 0.04f, thick * 0.20f)
                         .Through(to, thick * 0.05f), high * 0.9f, high);
+                }
+
+                if (!spec.Bare) continue;
+                // A dead tree is its twigs: with no leaf to hide them, each limb ends in a broom of them.
+                var brush = new System.Random(spec.Seed + 977 + i * 13);
+                for (var j = 0; j < 5; j++)
+                {
+                    var from = Along(limb.Points, 0.42f + j * 0.11f);
+                    var a = Mathf.Atan2(flat.z, flat.x) + (j % 2 == 0 ? -1f : 1f) * Range(brush, 0.5f, 1.3f);
+                    var reach = span * Range(brush, 0.22f, 0.38f);
+                    var to = from + new Vector3(Mathf.Cos(a), Range(brush, 0.25f, 0.9f), Mathf.Sin(a)).normalized * reach;
+                    if (level != Level.Close && j > 1) continue;
+                    Wood(b, new Timber { Sides = level == Level.Close ? 5 : 3, Rings = 3, Knots = 0f, SwayFrom = 0.5f, SwayTo = 0.9f }
+                        .Through(from, thick * 0.22f).Through(Vector3.Lerp(from, to, 0.5f) + Vector3.up * reach * 0.06f, thick * 0.13f)
+                        .Through(to, thick * 0.03f), high * 0.9f, high);
                 }
             }
         }
@@ -217,16 +269,20 @@ namespace Zeldexile.World.Region
             var inside = new uint[sphere.Vertices.Count];
             foreach (var lobe in lobes)
             {
+                if (lobe.Drape) continue;
+                var dark = lobe.Bloom ? plan.Spec.BloomDark : plan.Spec.Dark;
+                var mid = lobe.Bloom ? plan.Spec.BloomMid : plan.Spec.Mid;
+                var heart = lobe.Bloom ? new Vector4(center.x, center.y, center.z, OwnColour) : center;
                 for (var k = 0; k < sphere.Vertices.Count; k++)
                 {
                     var p = Vector3.Lerp(lobe.Center, lobe.Surface[k], sphere.Vertices[k].y < 0f ? 0.58f : 0.70f);
                     inside[k] = 0;
                     for (var i = 0; i < lobes.Count && i < 32; i++)
-                        if (lobes[i] != lobe && RadiusSquared(p, lobes[i]) < 0.42f) inside[k] |= 1u << i;
+                        if (lobes[i] != lobe && !lobes[i].Drape && RadiusSquared(p, lobes[i]) < 0.42f) inside[k] |= 1u << i;
                     var own = Gradient(sphere.Vertices[k], lobe.Radii);
                     var light = Mathf.Clamp01(Exposure(plan, lobe, p, own, out var whole) * 0.62f - 0.12f);
-                    var c = Shade(plan.Spec.Dark * 0.85f, Color.Lerp(plan.Spec.Dark, plan.Spec.Mid, 0.22f), plan.Spec.Mid, light);
-                    index[k] = b.Add(p, Vector3.Lerp(own, whole, 0.5f).normalized, c, center, new Vector2(light, -1f), new Vector4(0.62f * plan.Spec.HeartScale / plan.Spec.TuftSize, 0f, 0f, -2f));
+                    var c = Shade(dark * 0.85f, Color.Lerp(dark, mid, 0.22f), mid, light);
+                    index[k] = b.Add(p, Vector3.Lerp(own, whole, 0.5f).normalized, c, heart, new Vector2(light, -1f), new Vector4(0.62f * plan.Spec.HeartScale / plan.Spec.TuftSize, 0f, 0f, -2f));
                 }
 
                 for (var t = 0; t < sphere.Triangles.Count; t += 3)
@@ -246,7 +302,11 @@ namespace Zeldexile.World.Region
         {
             public Vector3 At, Facing, Grow, Normal;
             public float Size, Light, Roll, Order;
+            public bool Bloom;
         }
+
+        /// <summary>In TEXCOORD1.w: this part keeps its own colour, whatever the tint of the grove (flowers).</summary>
+        internal const float OwnColour = 2f;
 
         /// <summary>
         /// Painted sprays over every mass: they lie like shingles, tips lifted and crossing each other, so no single
@@ -270,6 +330,7 @@ namespace Zeldexile.World.Region
             for (var l = 0; l < plan.Lobes.Count; l++)
             {
                 var lobe = plan.Lobes[l];
+                if (lobe.Drape) continue;
                 var rng = new System.Random(spec.Seed * 31 + l + salt);
                 var e = lobe.Radii;
                 const float q = 1.6f;
@@ -292,13 +353,13 @@ namespace Zeldexile.World.Region
                     if (along.sqrMagnitude < 0.01f) along = Vector3.ProjectOnPlane(Vector3.right, own);
                     along.Normalize();
                     // Tips stand off the mass, some almost upright: they fray the outline with real leaves.
-                    var grow = (along + own * (i % 6 == 5 ? Range(rng, 0.6f, 1.1f) : Range(rng, 0.05f, 0.42f) + spec.Stand)).normalized;
+                    var grow = (along + own * (i % 6 == 5 ? Range(rng, 0.6f, 1.1f) : Range(rng, 0.05f, 0.42f))).normalized;
                     var facing = Vector3.ProjectOnPlane(own + jitter * 0.30f, grow).normalized;
                     sprays.Add(new Spray
                     {
                         At = p, Facing = facing, Grow = grow, Normal = (Vector3.Lerp(own, whole, 0.45f) + jitter * 0.04f).normalized,
                         Size = size * Range(rng, 0.80f, 1.2f), Light = light, Roll = (float)rng.NextDouble(),
-                        Order = (p + grow * size * 0.3f - plan.Crown).sqrMagnitude
+                        Order = (p + grow * size * 0.3f - plan.Crown).sqrMagnitude, Bloom = lobe.Bloom
                     });
                 }
             }
@@ -310,7 +371,7 @@ namespace Zeldexile.World.Region
             fold = 0f;
             foreach (var other in all)
             {
-                if (other == self) continue;
+                if (other == self || other.Drape) continue;
                 var d = RadiusSquared(p, other);
                 if (d < 0.74f) return true;
                 fold = Mathf.Max(fold, 1f - Mathf.InverseLerp(0.74f, 1.5f, d));
@@ -323,10 +384,14 @@ namespace Zeldexile.World.Region
             var spec = plan.Spec;
             // Mirrored or not, one of two paintings: four different sprays for every species.
             var across = Vector3.Cross(s.Facing, s.Grow) * (s.Roll > 0.5f ? 1f : -1f);
-            var painting = Mathf.Repeat(s.Roll * 4f, 1f) > 0.5f ? 1f : 0f;
+            var painting = spec.Paintings > 1 && Mathf.Repeat(s.Roll * 4f, 1f) > 0.5f ? 1f : 0f;
             var rows = near ? 2 : 1;
             const float margin = 0.015f;
-            var center = new Vector4(s.At.x, s.At.y, s.At.z, 0f);
+            var center = new Vector4(s.At.x, s.At.y, s.At.z, s.Bloom ? OwnColour : 0f);
+            var cell = s.Bloom ? spec.BloomTuft : spec.Tuft;
+            Color dark = s.Bloom ? spec.BloomDark : spec.Dark, mid = s.Bloom ? spec.BloomMid : spec.Mid, bright = s.Bloom ? spec.BloomLight : spec.Light;
+            // 1 + roll for leaves, 2 + roll for flowers: the shader lights petals in their own hue.
+            var kind = (s.Bloom ? 2f : 1f) + s.Roll * 0.99f;
             var start = b.Vertices.Count;
             for (var j = 0; j <= rows; j++)
             for (var i = 0; i < 2; i++)
@@ -336,9 +401,9 @@ namespace Zeldexile.World.Region
                 var bulge = near ? (j == 1 ? 0.07f : j == 2 ? -0.06f : -0.04f) : 0f;
                 var offset = (across * (u - 0.5f) + s.Grow * (v - 0.42f) + s.Facing * bulge) * s.Size;
                 var exposure = Mathf.Clamp01(s.Light + (v - 0.5f) * 0.26f);
-                b.Add(s.At + offset, (s.Normal + offset / s.Size * 0.18f).normalized, Shade(spec.Dark, spec.Mid, spec.Light, exposure), center,
-                    new Vector2(exposure, -1f), new Vector4((spec.Tuft.x * 2f + painting + Mathf.Lerp(margin, 1f - margin, u)) * spec.Cells.x,
-                        (spec.Tuft.y + Mathf.Lerp(margin, 1f - margin, v)) * spec.Cells.y, 0.25f + 0.75f * v, 1f + s.Roll * 0.99f));
+                b.Add(s.At + offset, (s.Normal + offset / s.Size * 0.18f).normalized, Shade(dark, mid, bright, exposure), center,
+                    new Vector2(exposure, -1f), new Vector4((cell.x * 2f + painting + Mathf.Lerp(margin, 1f - margin, u)) * spec.Cells.x,
+                        (cell.y + Mathf.Lerp(margin, 1f - margin, v)) * spec.Cells.y, 0.25f + 0.75f * v, kind));
             }
 
             for (var j = 0; j < rows; j++)
@@ -401,7 +466,8 @@ namespace Zeldexile.World.Region
                 var own = Gradient(new Vector3(local.x / lobe.Radii.x, local.y / lobe.Radii.y, local.z / lobe.Radii.z), lobe.Radii);
                 // Stronger steps than up close, where the gaps between tufts draw the shade.
                 var light = Mathf.Clamp01((Exposure(plan, lobe, points[k], own, out var whole) - 0.5f) * 1.3f + 0.5f);
-                b.Add(points[k], Vector3.Lerp(own, whole, 0.5f).normalized, Shade(spec.Dark, spec.Mid, spec.Light, light) * sunlit, center, new Vector2(light, -1f));
+                var tone = lobe.Bloom ? Shade(spec.BloomDark, spec.BloomMid, spec.BloomLight, light) : Shade(spec.Dark, spec.Mid, spec.Light, light) * sunlit;
+                b.Add(points[k], Vector3.Lerp(own, whole, 0.5f).normalized, tone, lobe.Bloom ? new Vector4(center.x, center.y, center.z, OwnColour) : center, new Vector2(light, -1f));
             }
 
             var last = start + points.Count - 1;

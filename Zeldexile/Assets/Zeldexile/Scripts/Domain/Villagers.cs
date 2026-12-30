@@ -7,7 +7,13 @@ namespace Zeldexile.Domain
     /// <summary>What a villager does at a post.</summary>
     public enum Duty
     {
-        Stand, Chat, Sit, Drink, Stir, Sweep, Pick, Weed, Play, Sleep
+        Stand, Chat, Sit, Drink, Stir, Sweep, Pick, Weed, Play, Sleep,
+        /// <summary>The people of the first camp: a pipe, a fan, the anvil, a lollipop, the cauldron.</summary>
+        Smoke, Fan, Smith, Lick, Brew,
+        /// <summary>By night, already dressed for bed: thoughtful on its edge, or on top of it with the legs crossed.</summary>
+        Muse, Cross,
+        /// <summary>Plaits the hair that hangs from a head of wood, humming.</summary>
+        Braid
     }
 
     /// <summary>
@@ -26,14 +32,18 @@ namespace Zeldexile.Domain
         public readonly float Seat;
         /// <summary>Which fruit tree around (U, V), counting from the nearest; -1 when it is not a tree.</summary>
         public readonly int Tree;
+        /// <summary>In a tent or under a roof that is not a building.</summary>
+        public readonly bool Roof;
+        /// <summary>Colour of the quilt (red, green, blue) when the post is a bed outside the houses, or null.</summary>
+        public readonly float[] Quilt;
 
-        private Post(Duty duty, string house, string perch, float u, float v, float yaw, float seat, int tree)
+        private Post(Duty duty, string house, string perch, float u, float v, float yaw, float seat, int tree, bool roof = false, float[] quilt = null)
         {
-            Duty = duty; House = house; Perch = perch; U = u; V = v; Yaw = yaw; Seat = seat; Tree = tree;
+            Duty = duty; House = house; Perch = perch; U = u; V = v; Yaw = yaw; Seat = seat; Tree = tree; Roof = roof; Quilt = quilt;
         }
 
         /// <summary>Under a roof: rain does not send anybody away from it.</summary>
-        public bool Covered => House != null && Perch != "banco_fora" && Perch != "porta" && Perch != "terreiro" && Perch != "prosa";
+        public bool Covered => Roof || House != null && Perch != "banco_fora" && Perch != "porta" && Perch != "terreiro" && Perch != "prosa";
         /// <summary>How long the duty goes on before the next post of the same stretch (hours of the game; one is a minute).</summary>
         public float Turn => Duty == Duty.Play ? 0.28f : Duty == Duty.Sweep ? 0.7f : 0.85f;
         /// <summary>Two people never share a key at the same hour.</summary>
@@ -54,6 +64,16 @@ namespace Zeldexile.Domain
 
             throw new ArgumentException("Lugar desconhecido: " + kind);
         }
+
+        /// <summary>Metres to the right and front of a piece of the first camp.</summary>
+        public static Post Camp(Encampment.Piece piece, float right, float front, float yaw, Duty duty, float seat = 0f, bool roof = false, float[] quilt = null)
+        {
+            var (u, v, turn) = piece.At(right, front, yaw);
+            return new Post(duty, null, null, u, v, turn, seat, -1, roof, quilt);
+        }
+
+        /// <summary>A spot of the valley by its own metres, on open ground: where a body is tried on (BaseTrial).</summary>
+        public static Post Here(float u, float v, float yaw, Duty duty, float seat = 0f) => new Post(duty, null, null, u, v, yaw, seat, -1, true);
 
         public static Post OfTree(float u, float v, int tree) => new Post(Duty.Pick, null, null, u, v, 0f, 0f, tree);
     }
@@ -82,13 +102,17 @@ namespace Zeldexile.Domain
         public readonly bool Counted;
         /// <summary>Where to wait when it rains and the work is outdoors.</summary>
         public readonly Post Shelter;
+        /// <summary>Where this one changes for the night and for the day, behind a curtain; null for whoever sleeps dressed.</summary>
+        public readonly Post Nook;
+        /// <summary>What a person on one of the two base bodies is made of; null for the ones sculpted in one piece, before 30/12/2026.</summary>
+        public readonly VillagerLook Look;
         /// <summary>Sorted by hour; the last one runs over midnight.</summary>
         public readonly DayStop[] Day;
 
         public VillagerDefinition(string id, string name, string role, string body, float cheer, float[] dye, float voice, float pace,
-            Post shelter, DayStop[] day, bool counted = true)
+            Post shelter, DayStop[] day, bool counted = true, Post nook = null, VillagerLook look = null)
         {
-            Id = id; Name = name; Role = role; Body = body; Cheer = cheer; Dye = dye; Voice = voice; Pace = pace; Shelter = shelter; Day = day; Counted = counted;
+            Id = id; Name = name; Role = role; Body = body; Cheer = cheer; Dye = dye; Voice = voice; Pace = pace; Shelter = shelter; Day = day; Counted = counted; Nook = nook; Look = look;
         }
 
         public DayStop At(float hour)
@@ -130,6 +154,15 @@ namespace Zeldexile.Domain
         private static Post Pier(float x, float z, float yaw, Duty duty) => Post.By(ValleySiteKind.Pier, x, z, yaw, duty);
         private static Post Harvest(float x, float z, float yaw, Duty duty) => Post.By(ValleySiteKind.Harvest, x, z, yaw, duty);
         private static Post Tree(float u, float v, int tree) => Post.OfTree(u, v, tree);
+        private static Post Camp(Encampment.Piece piece, float x, float z, float yaw, Duty duty, float seat = 0f) => Post.Camp(piece, x, z, yaw, duty, seat);
+        private static Post Roofed(Encampment.Piece piece, float x, float z, float yaw, Duty duty, float seat = 0f) => Post.Camp(piece, x, z, yaw, duty, seat, true);
+        private static Post Bed(Encampment.Piece piece, float x, float z, float yaw, float sunk, params float[] quilt) => Post.Camp(piece, x, z, yaw, Duty.Sleep, 0.575f - sunk, true, quilt);
+
+        /// <summary>Metres to the east and to the north of the middle of the corral.</summary>
+        private static Post Yard(float x, float z, float yaw, Duty duty, float seat = 0f) => Post.By(ValleySiteKind.Corral, x, z, yaw, duty, seat);
+
+        /// <summary>The same bed, before sleep.</summary>
+        private static Post Upon(Duty duty, Encampment.Piece piece, float x, float z, float yaw, float sunk, params float[] quilt) => Post.Camp(piece, x, z, yaw, duty, 0.575f - sunk, true, quilt);
 
         public static readonly IReadOnlyList<VillagerDefinition> All = new[]
         {
@@ -296,6 +329,65 @@ namespace Zeldexile.Domain
                 From(17.5f, In(Paiol, "terreiro", Duty.Sweep)),
                 From(19f, In(Fazenda, "mesa_1", Duty.Drink)),
                 From(21f, In(Fazenda, "cama_1", Duty.Sleep))
+            }),
+
+            // ------------------------------------------------------------ the camp of the first fire
+            new VillagerDefinition("matinta", "Matinta", "feiticeira das poções", "matinta", 0.05f, null, 1.10f, 1.15f, Roofed(Encampment.Witch, 0f, -0.76f, 0f, Duty.Brew), new[]
+            {
+                // She keeps the hours of the owl.
+                From(1.5f, Bed(Encampment.Witch, 2.02f, -0.28f, 176f, 0.12f, 0.36f, 0.16f, 0.55f)),
+                From(7.5f, Roofed(Encampment.Witch, 0f, -0.76f, 0f, Duty.Brew)),
+                From(12f, Roofed(Encampment.Witch, -0.45f, -1.95f, 176f, Duty.Stand)),
+                From(12.8f, Roofed(Encampment.Witch, 0f, -0.76f, 0f, Duty.Brew))
+            }),
+            new VillagerDefinition("justino", "Pai Justino", "guardião das histórias", "justino", 0.35f, null, 0.74f, 0.80f, Roofed(Encampment.Family, -0.34f, -0.30f, 90f, Duty.Smoke, 0.45f), new[]
+            {
+                From(5.5f, Camp(Encampment.Stump, 0f, 0.03f, 0f, Duty.Smoke, 0.45f)),
+                From(21.5f, Bed(Encampment.Family, -0.80f, -0.42f, 0f, 0.14f, 0.86f, 0.84f, 0.78f))
+            }),
+            new VillagerDefinition("carmem", "Carmem", "negociante de preciosidades", "carmem", 0.55f, null, 1.16f, 1.25f, Roofed(Encampment.Solo, 0.04f, -0.25f, 90f, Duty.Fan, 0.45f), new[]
+            {
+                From(8f, Camp(Encampment.Wagon, -0.72f, 2.14f, 10f, Duty.Fan), Camp(Encampment.Wagon, 0.30f, 1.95f, -8f, Duty.Fan)),
+                From(23f, Bed(Encampment.Solo, -0.42f, -0.42f, 0f, 0.14f, 0.52f, 0.08f, 0.12f))
+            }),
+            new VillagerDefinition("jorge", "Jorge", "ferreiro e guerreiro", "jorge", -0.35f, null, 0.70f, 1.40f, Roofed(Encampment.Forge, 0.30f, 0.48f, 0f, Duty.Smith), new[]
+            {
+                From(6.5f, Roofed(Encampment.Forge, 0.30f, 0.48f, 0f, Duty.Smith)),
+                From(12f, Camp(Encampment.Forge, 1.30f, 2.95f, 6f, Duty.Stand)),
+                From(13f, Roofed(Encampment.Forge, 0.30f, 0.48f, 0f, Duty.Smith)),
+                From(19f, Camp(Encampment.Forge, 1.30f, 2.95f, 6f, Duty.Stand)),
+                From(20.5f, Upon(Duty.Muse, Encampment.Forge, 1.66f, -1.66f, 90f, 0.10f, 0.24f, 0.44f, 0.62f)),
+                From(23f, Bed(Encampment.Forge, 1.66f, -1.66f, 90f, 0.10f, 0.24f, 0.44f, 0.62f))
+            }, nook: Roofed(Encampment.Forge, 2.17f, -0.74f, -90f, Duty.Stand)),
+            new VillagerDefinition("cosme", "Cosme", "o menino das frutas", "cosme", 0.95f, null, 1.60f, 1.05f, Roofed(Encampment.Family, 0.34f, -0.30f, -90f, Duty.Lick, 0.45f), new[]
+            {
+                From(7f, Camp(Encampment.Fruit, 1.55f, 0.35f, -6f, Duty.Lick), Camp(Encampment.Fruit, 0.05f, 1.35f, 8f, Duty.Lick)),
+                From(17.5f, Camp(Encampment.Stump, -0.95f, 1.05f, 135f, Duty.Lick)),
+                From(20f, Upon(Duty.Cross, Encampment.Family, 0.80f, -0.42f, 0f, 0.14f, 0.86f, 0.26f, 0.16f)),
+                From(22f, Bed(Encampment.Family, 0.80f, -0.42f, 0f, 0.14f, 0.86f, 0.26f, 0.16f))
+            }, nook: Roofed(Encampment.Family, 0.30f, 1.08f, 0f, Duty.Stand)),
+
+            new VillagerDefinition("chiquinha", "Chiquinha", "trançadeira", "chiquinha", 0.70f, null, 1.02f, 1.20f, Roofed(Encampment.Braider, Encampment.Braiding.right, Encampment.Braiding.front, Encampment.BraidTurn, Duty.Braid), new[]
+            {
+                From(6f, Camp(Encampment.Braider, -0.45f, 2.05f, 14f, Duty.Stand)),
+                From(7.2f, Roofed(Encampment.Braider, Encampment.Braiding.right, Encampment.Braiding.front, Encampment.BraidTurn, Duty.Braid)),
+                From(12f, Roofed(Encampment.Braider, Encampment.BraidStool.right, Encampment.BraidStool.front, 0f, Duty.Drink, 0.48f)),
+                From(13f, Roofed(Encampment.Braider, Encampment.Braiding.right, Encampment.Braiding.front, Encampment.BraidTurn, Duty.Braid)),
+                // The story of the evening is told by the fire, and she listens to it on her feet.
+                From(18.2f, Camp(Encampment.Stump, 1.15f, 1.30f, 216f, Duty.Stand)),
+                From(20f, Roofed(Encampment.Braider, Encampment.BraidStool.right, Encampment.BraidStool.front, 0f, Duty.Drink, 0.48f)),
+                From(21.8f, Bed(Encampment.Braider, -0.76f, -0.22f, 0f, 0.14f, 0.86f, 0.60f, 0.18f))
+            }),
+
+            // ------------------------------------------------------------ the pasture beside the tent of the hero
+            new VillagerDefinition("rosalino", "Rosalino", "boiadeiro", "boiadeiro", 0.40f, null, 0.84f, 1.10f, Roofed(Corral.FromFire(Corral.Tent), 0.04f, -0.25f, 90f, Duty.Drink, 0.45f), new[]
+            {
+                From(5.5f, Yard(-2.75f, 8.25f, -86f, Duty.Stand)),
+                From(8f, Yard(2.55f, 7.05f, 196f, Duty.Stand), Yard(-2.75f, 8.25f, -86f, Duty.Stand), Yard(-3.4f, 6.75f, 172f, Duty.Stand)),
+                From(12f, Yard(Corral.Bench.x, Corral.Bench.z, Corral.Bench.yaw, Duty.Drink, Bench)),
+                From(13.5f, Yard(-3.4f, 6.75f, 172f, Duty.Stand), Yard(2.55f, 7.05f, 196f, Duty.Stand), Yard(-2.75f, 8.25f, -86f, Duty.Stand)),
+                From(18f, Yard(Corral.Bench.x, Corral.Bench.z, Corral.Bench.yaw, Duty.Drink, Bench)),
+                From(21f, Bed(Corral.FromFire(Corral.Tent), -0.42f, -0.42f, 0f, 0.14f, 0.24f, 0.40f, 0.36f))
             })
         };
 

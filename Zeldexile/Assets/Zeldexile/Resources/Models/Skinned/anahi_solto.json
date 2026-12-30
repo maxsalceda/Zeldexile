@@ -1,0 +1,1052 @@
+{
+ "pecas": [
+  {
+   "malha": "Anahi_SoCabelo",
+   "cobre": [],
+   "guardada": true,
+   "sola": 0.0,
+   "id": "cabelo_solto",
+   "lugar": "cabelo",
+   "materiais": [
+    "anahi_solto_cor"
+   ]
+  },
+  {
+   "malha": "Anahi_SoVqCabelo",
+   "cobre": [],
+   "guardada": true,
+   "sola": 0.0,
+   "id": "vaqueiro_cabelo_solto",
+   "lugar": "cabelo",
+   "materiais": [
+    "anahi_solto_cor"
+   ],
+   "versao_de": "cabelo_solto",
+   "com": "vaqueiro_chapeu"
+  },
+  {
+   "malha": "Anahi_SoArCabelo",
+   "cobre": [],
+   "guardada": true,
+   "sola": 0.0,
+   "id": "araraazul_cabelo_solto",
+   "lugar": "cabelo",
+   "materiais": [
+    "anahi_solto_cor"
+   ],
+   "versao_de": "cabelo_solto",
+   "com": "araraazul_jaqueta"
+  },
+  {
+   "malha": "Anahi_SoArCabeloChapeu",
+   "cobre": [],
+   "guardada": true,
+   "sola": 0.0,
+   "id": "araraazul_cabelo_solto_vaqueiro_chapeu",
+   "lugar": "cabelo",
+   "materiais": [
+    "anahi_solto_cor"
+   ],
+   "versao_de": "cabelo_solto",
+   "com": "araraazul_jaqueta+vaqueiro_chapeu"
+  },
+  {
+   "malha": "Anahi_SoDiadema",
+   "cobre": [],
+   "guardada": true,
+   "sola": 0.0,
+   "id": "corticeira_diadema_solto",
+   "lugar": "cabeca",
+   "materiais": [
+    "anahi_co_diadema_cor"
+   ],
+   "versao_de": "corticeira_diadema",
+   "com": "cabelo_solto"
+  },
+  {
+   "malha": "Anahi_SoChapeu",
+   "cobre": [],
+   "guardada": true,
+   "sola": 0.0,
+   "id": "jacaranda_chapeu_solto",
+   "lugar": "cabeca",
+   "materiais": [
+    "anahi_so_chapeu_cor"
+   ],
+   "versao_de": "jacaranda_chapeu",
+   "com": "cabelo_solto"
+  }
+ ],
+ "cadeias": [
+  {
+   "nome": "SoltoCostasD4",
+   "lugar": "costas",
+   "ossos": [
+    "SoltoCostasD4_1",
+    "SoltoCostasD4_2",
+    "SoltoCostasD4_3",
+    "SoltoCostasD4_4",
+    "SoltoCostasD4_5",
+    "SoltoCostasD4_6",
+    "SoltoCostasD4_7",
+    "SoltoCostasD4_8",
+    "SoltoCostasD4_9",
+    "SoltoCostasD4_10",
+    "SoltoCostasD4_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    0.08179,
+    0.9902,
+    -0.11773
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasD3"
+   ]
+  },
+  {
+   "nome": "SoltoCostasD3",
+   "lugar": "costas",
+   "ossos": [
+    "SoltoCostasD3_1",
+    "SoltoCostasD3_2",
+    "SoltoCostasD3_3",
+    "SoltoCostasD3_4",
+    "SoltoCostasD3_5",
+    "SoltoCostasD3_6",
+    "SoltoCostasD3_7",
+    "SoltoCostasD3_8",
+    "SoltoCostasD3_9",
+    "SoltoCostasD3_10",
+    "SoltoCostasD3_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    0.08013,
+    0.99628,
+    -0.12167
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasD4",
+    "SoltoCostasD2"
+   ]
+  },
+  {
+   "nome": "SoltoCostasD2",
+   "lugar": "costas",
+   "ossos": [
+    "SoltoCostasD2_1",
+    "SoltoCostasD2_2",
+    "SoltoCostasD2_3",
+    "SoltoCostasD2_4",
+    "SoltoCostasD2_5",
+    "SoltoCostasD2_6",
+    "SoltoCostasD2_7",
+    "SoltoCostasD2_8",
+    "SoltoCostasD2_9",
+    "SoltoCostasD2_10",
+    "SoltoCostasD2_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    0.01849,
+    0.96279,
+    -0.11836
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasD3",
+    "SoltoCostasD1"
+   ]
+  },
+  {
+   "nome": "SoltoCostasD1",
+   "lugar": "nuca",
+   "ossos": [
+    "SoltoCostasD1_1",
+    "SoltoCostasD1_2",
+    "SoltoCostasD1_3",
+    "SoltoCostasD1_4",
+    "SoltoCostasD1_5",
+    "SoltoCostasD1_6",
+    "SoltoCostasD1_7",
+    "SoltoCostasD1_8",
+    "SoltoCostasD1_9",
+    "SoltoCostasD1_10",
+    "SoltoCostasD1_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    0.01792,
+    0.96284,
+    -0.11992
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasD2",
+    "SoltoCostasM"
+   ]
+  },
+  {
+   "nome": "SoltoCostasM",
+   "lugar": "nuca",
+   "ossos": [
+    "SoltoCostasM_1",
+    "SoltoCostasM_2",
+    "SoltoCostasM_3",
+    "SoltoCostasM_4",
+    "SoltoCostasM_5",
+    "SoltoCostasM_6",
+    "SoltoCostasM_7",
+    "SoltoCostasM_8",
+    "SoltoCostasM_9",
+    "SoltoCostasM_10",
+    "SoltoCostasM_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    0.0048,
+    1.00376,
+    -0.1324
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasD1",
+    "SoltoCostasE1"
+   ]
+  },
+  {
+   "nome": "SoltoCostasE1",
+   "lugar": "nuca",
+   "ossos": [
+    "SoltoCostasE1_1",
+    "SoltoCostasE1_2",
+    "SoltoCostasE1_3",
+    "SoltoCostasE1_4",
+    "SoltoCostasE1_5",
+    "SoltoCostasE1_6",
+    "SoltoCostasE1_7",
+    "SoltoCostasE1_8",
+    "SoltoCostasE1_9",
+    "SoltoCostasE1_10",
+    "SoltoCostasE1_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    -0.01697,
+    1.01509,
+    -0.14952
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasM",
+    "SoltoCostasE2"
+   ]
+  },
+  {
+   "nome": "SoltoCostasE2",
+   "lugar": "costas",
+   "ossos": [
+    "SoltoCostasE2_1",
+    "SoltoCostasE2_2",
+    "SoltoCostasE2_3",
+    "SoltoCostasE2_4",
+    "SoltoCostasE2_5",
+    "SoltoCostasE2_6",
+    "SoltoCostasE2_7",
+    "SoltoCostasE2_8",
+    "SoltoCostasE2_9",
+    "SoltoCostasE2_10",
+    "SoltoCostasE2_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    -0.05386,
+    0.99238,
+    -0.12362
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasE1",
+    "SoltoCostasE3"
+   ]
+  },
+  {
+   "nome": "SoltoCostasE3",
+   "lugar": "costas",
+   "ossos": [
+    "SoltoCostasE3_1",
+    "SoltoCostasE3_2",
+    "SoltoCostasE3_3",
+    "SoltoCostasE3_4",
+    "SoltoCostasE3_5",
+    "SoltoCostasE3_6",
+    "SoltoCostasE3_7",
+    "SoltoCostasE3_8",
+    "SoltoCostasE3_9",
+    "SoltoCostasE3_10",
+    "SoltoCostasE3_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    -0.05473,
+    0.97929,
+    -0.1226
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasE2",
+    "SoltoCostasE4"
+   ]
+  },
+  {
+   "nome": "SoltoCostasE4",
+   "lugar": "costas",
+   "ossos": [
+    "SoltoCostasE4_1",
+    "SoltoCostasE4_2",
+    "SoltoCostasE4_3",
+    "SoltoCostasE4_4",
+    "SoltoCostasE4_5",
+    "SoltoCostasE4_6",
+    "SoltoCostasE4_7",
+    "SoltoCostasE4_8",
+    "SoltoCostasE4_9",
+    "SoltoCostasE4_10",
+    "SoltoCostasE4_11"
+   ],
+   "raios": [
+    0.014,
+    0.0133,
+    0.0125,
+    0.0118,
+    0.0111,
+    0.0104,
+    0.0096,
+    0.0089,
+    0.0082,
+    0.0075,
+    0.0067,
+    0.006
+   ],
+   "ponta": [
+    -0.09429,
+    0.99368,
+    -0.1072
+   ],
+   "rigidez": 0.3,
+   "rigidez_ponta": 0.11,
+   "vizinhas": [
+    "SoltoCostasE3"
+   ]
+  },
+  {
+   "nome": "SoltoFrenteE",
+   "lugar": "mecha",
+   "ossos": [
+    "SoltoFrenteE_1",
+    "SoltoFrenteE_2",
+    "SoltoFrenteE_3",
+    "SoltoFrenteE_4",
+    "SoltoFrenteE_5",
+    "SoltoFrenteE_6",
+    "SoltoFrenteE_7"
+   ],
+   "raios": [
+    0.007,
+    0.012,
+    0.017,
+    0.015,
+    0.0056,
+    0.0052,
+    0.0049,
+    0.0045
+   ],
+   "ponta": [
+    -0.08331,
+    1.14607,
+    0.1734
+   ],
+   "rigidez": 0.21,
+   "rigidez_ponta": 0.0,
+   "vizinhas": [
+    "SoltoFioE"
+   ]
+  },
+  {
+   "nome": "SoltoFrenteD",
+   "lugar": "mecha",
+   "ossos": [
+    "SoltoFrenteD_1",
+    "SoltoFrenteD_2",
+    "SoltoFrenteD_3",
+    "SoltoFrenteD_4",
+    "SoltoFrenteD_5",
+    "SoltoFrenteD_6",
+    "SoltoFrenteD_7"
+   ],
+   "raios": [
+    0.007,
+    0.012,
+    0.017,
+    0.015,
+    0.0056,
+    0.0052,
+    0.0049,
+    0.0045
+   ],
+   "ponta": [
+    0.0743,
+    1.14637,
+    0.16039
+   ],
+   "rigidez": 0.21,
+   "rigidez_ponta": 0.0,
+   "vizinhas": [
+    "SoltoFioD"
+   ]
+  },
+  {
+   "nome": "SoltoFioE",
+   "lugar": "mecha",
+   "ossos": [
+    "SoltoFioE_1",
+    "SoltoFioE_2",
+    "SoltoFioE_3",
+    "SoltoFioE_4",
+    "SoltoFioE_5",
+    "SoltoFioE_6"
+   ],
+   "raios": [
+    0.0045,
+    0.0042,
+    0.004,
+    0.0037,
+    0.0035,
+    0.0032,
+    0.003
+   ],
+   "ponta": [
+    -0.06662,
+    1.30901,
+    0.18039
+   ],
+   "rigidez": 0.15,
+   "rigidez_ponta": 0.0,
+   "vizinhas": [
+    "SoltoFrenteE"
+   ]
+  },
+  {
+   "nome": "SoltoFioD",
+   "lugar": "mecha",
+   "ossos": [
+    "SoltoFioD_1",
+    "SoltoFioD_2",
+    "SoltoFioD_3",
+    "SoltoFioD_4",
+    "SoltoFioD_5",
+    "SoltoFioD_6"
+   ],
+   "raios": [
+    0.0045,
+    0.0042,
+    0.004,
+    0.0037,
+    0.0035,
+    0.0032,
+    0.003
+   ],
+   "ponta": [
+    0.06914,
+    1.30892,
+    0.17261
+   ],
+   "rigidez": 0.15,
+   "rigidez_ponta": 0.0,
+   "vizinhas": [
+    "SoltoFrenteD"
+   ]
+  },
+  {
+   "nome": "SoltoFranja1",
+   "lugar": "franja",
+   "ossos": [
+    "SoltoFranja1_1",
+    "SoltoFranja1_2"
+   ],
+   "raios": [
+    0.004,
+    0.004,
+    0.004
+   ],
+   "ponta": [
+    0.06489,
+    1.5697,
+    0.09451
+   ],
+   "rigidez": 0.74,
+   "rigidez_ponta": 0.46,
+   "vizinhas": [
+    "SoltoFranja2"
+   ]
+  },
+  {
+   "nome": "SoltoFranja2",
+   "lugar": "franja",
+   "ossos": [
+    "SoltoFranja2_1",
+    "SoltoFranja2_2"
+   ],
+   "raios": [
+    0.004,
+    0.004,
+    0.004
+   ],
+   "ponta": [
+    0.00961,
+    1.59542,
+    0.12076
+   ],
+   "rigidez": 0.74,
+   "rigidez_ponta": 0.46,
+   "vizinhas": [
+    "SoltoFranja1",
+    "SoltoFranja3"
+   ]
+  },
+  {
+   "nome": "SoltoFranja3",
+   "lugar": "franja",
+   "ossos": [
+    "SoltoFranja3_1",
+    "SoltoFranja3_2"
+   ],
+   "raios": [
+    0.004,
+    0.004,
+    0.004
+   ],
+   "ponta": [
+    -0.01084,
+    1.58541,
+    0.11482
+   ],
+   "rigidez": 0.74,
+   "rigidez_ponta": 0.46,
+   "vizinhas": [
+    "SoltoFranja2",
+    "SoltoFranja4"
+   ]
+  },
+  {
+   "nome": "SoltoFranja4",
+   "lugar": "franja",
+   "ossos": [
+    "SoltoFranja4_1",
+    "SoltoFranja4_2"
+   ],
+   "raios": [
+    0.004,
+    0.004,
+    0.004
+   ],
+   "ponta": [
+    -0.02669,
+    1.60104,
+    0.12061
+   ],
+   "rigidez": 0.74,
+   "rigidez_ponta": 0.46,
+   "vizinhas": [
+    "SoltoFranja3",
+    "SoltoFranja5"
+   ]
+  },
+  {
+   "nome": "SoltoFranja5",
+   "lugar": "franja",
+   "ossos": [
+    "SoltoFranja5_1",
+    "SoltoFranja5_2"
+   ],
+   "raios": [
+    0.004,
+    0.004,
+    0.004
+   ],
+   "ponta": [
+    -0.06957,
+    1.57142,
+    0.10011
+   ],
+   "rigidez": 0.74,
+   "rigidez_ponta": 0.46,
+   "vizinhas": [
+    "SoltoFranja4"
+   ]
+  },
+  {
+   "nome": "SoltoLateralE",
+   "lugar": "lateral",
+   "ossos": [
+    "SoltoLateralE_1",
+    "SoltoLateralE_2",
+    "SoltoLateralE_3"
+   ],
+   "raios": [
+    0.005,
+    0.005,
+    0.005,
+    0.005
+   ],
+   "ponta": [
+    -0.0622,
+    1.54336,
+    0.09336
+   ],
+   "rigidez": 0.5,
+   "rigidez_ponta": 0.26,
+   "vizinhas": []
+  },
+  {
+   "nome": "SoltoLateralD",
+   "lugar": "lateral",
+   "ossos": [
+    "SoltoLateralD_1",
+    "SoltoLateralD_2",
+    "SoltoLateralD_3"
+   ],
+   "raios": [
+    0.005,
+    0.005,
+    0.005,
+    0.005
+   ],
+   "ponta": [
+    0.06023,
+    1.53819,
+    0.09396
+   ],
+   "rigidez": 0.5,
+   "rigidez_ponta": 0.26,
+   "vizinhas": []
+  }
+ ],
+ "colisores": [
+  {
+   "osso": "Spine2",
+   "a": [
+    0.01383,
+    1.363,
+    0.00059
+   ],
+   "b": [
+    -0.01383,
+    1.363,
+    0.00059
+   ],
+   "raio_a": 0.1,
+   "raio_b": 0.1
+  },
+  {
+   "osso": "Spine2",
+   "a": [
+    0.01,
+    1.298,
+    0.02894
+   ],
+   "b": [
+    -0.01,
+    1.298,
+    0.02894
+   ],
+   "raio_a": 0.1305,
+   "raio_b": 0.1305
+  },
+  {
+   "osso": "Spine1",
+   "a": [
+    0.01,
+    1.228,
+    0.03417
+   ],
+   "b": [
+    -0.01,
+    1.228,
+    0.03417
+   ],
+   "raio_a": 0.1257,
+   "raio_b": 0.1257
+  },
+  {
+   "osso": "Spine1",
+   "a": [
+    0.01277,
+    1.158,
+    0.03134
+   ],
+   "b": [
+    -0.01277,
+    1.158,
+    0.03134
+   ],
+   "raio_a": 0.1028,
+   "raio_b": 0.1028
+  },
+  {
+   "osso": "Spine",
+   "a": [
+    0.03593,
+    1.088,
+    0.03153
+   ],
+   "b": [
+    -0.03593,
+    1.088,
+    0.03153
+   ],
+   "raio_a": 0.0933,
+   "raio_b": 0.0933
+  },
+  {
+   "osso": "Hips",
+   "a": [
+    0.04793,
+    1.008,
+    0.02004
+   ],
+   "b": [
+    -0.04793,
+    1.008,
+    0.02004
+   ],
+   "raio_a": 0.1152,
+   "raio_b": 0.1152
+  },
+  {
+   "osso": "Hips",
+   "a": [
+    0.05741,
+    0.938,
+    0.00337
+   ],
+   "b": [
+    -0.05741,
+    0.938,
+    0.00337
+   ],
+   "raio_a": 0.1225,
+   "raio_b": 0.1225
+  },
+  {
+   "osso": "Head",
+   "a": [
+    0.0,
+    1.628,
+    0.03
+   ],
+   "b": [
+    0.0,
+    1.628,
+    -0.012
+   ],
+   "raio_a": 0.083,
+   "raio_b": 0.083
+  },
+  {
+   "osso": "Head",
+   "a": [
+    0.0,
+    1.523,
+    0.075
+   ],
+   "b": [
+    0.0,
+    1.548,
+    0.02
+   ],
+   "raio_a": 0.038,
+   "raio_b": 0.055
+  },
+  {
+   "osso": "Neck",
+   "a": [
+    -0.0,
+    1.41398,
+    -0.02989
+   ],
+   "b": [
+    -0.0,
+    1.50196,
+    -0.02642
+   ],
+   "raio_a": 0.052,
+   "raio_b": 0.05
+  },
+  {
+   "osso": "LeftShoulder",
+   "a": [
+    -0.04065,
+    1.40067,
+    -0.02651
+   ],
+   "b": [
+    -0.12703,
+    1.35216,
+    -0.01442
+   ],
+   "raio_a": 0.045,
+   "raio_b": 0.052
+  },
+  {
+   "osso": "LeftArm",
+   "a": [
+    -0.12703,
+    1.35216,
+    -0.01442
+   ],
+   "b": [
+    -0.23852,
+    1.14631,
+    -0.0361
+   ],
+   "raio_a": 0.052,
+   "raio_b": 0.04
+  },
+  {
+   "osso": "LeftForeArm",
+   "a": [
+    -0.23852,
+    1.14631,
+    -0.0361
+   ],
+   "b": [
+    -0.35504,
+    0.9584,
+    -0.01431
+   ],
+   "raio_a": 0.038,
+   "raio_b": 0.028
+  },
+  {
+   "osso": "LeftHand",
+   "a": [
+    -0.35504,
+    0.9584,
+    -0.01431
+   ],
+   "b": [
+    -0.40618,
+    0.88145,
+    -0.00284
+   ],
+   "raio_a": 0.03,
+   "raio_b": 0.034
+  },
+  {
+   "osso": "LeftUpLeg",
+   "a": [
+    -0.0915,
+    0.87791,
+    -0.0045
+   ],
+   "b": [
+    -0.0915,
+    0.51,
+    0.0079
+   ],
+   "raio_a": 0.0957,
+   "raio_b": 0.0571
+  },
+  {
+   "osso": "RightShoulder",
+   "a": [
+    0.04065,
+    1.40067,
+    -0.02651
+   ],
+   "b": [
+    0.12539,
+    1.35519,
+    -0.0146
+   ],
+   "raio_a": 0.045,
+   "raio_b": 0.052
+  },
+  {
+   "osso": "RightArm",
+   "a": [
+    0.12539,
+    1.35519,
+    -0.0146
+   ],
+   "b": [
+    0.24411,
+    1.13758,
+    -0.03638
+   ],
+   "raio_a": 0.052,
+   "raio_b": 0.04
+  },
+  {
+   "osso": "RightForeArm",
+   "a": [
+    0.24411,
+    1.13758,
+    -0.03638
+   ],
+   "b": [
+    0.35883,
+    0.95121,
+    -0.0143
+   ],
+   "raio_a": 0.038,
+   "raio_b": 0.028
+  },
+  {
+   "osso": "RightHand",
+   "a": [
+    0.35883,
+    0.95121,
+    -0.0143
+   ],
+   "b": [
+    0.40997,
+    0.87426,
+    -0.00283
+   ],
+   "raio_a": 0.03,
+   "raio_b": 0.034
+  },
+  {
+   "osso": "RightUpLeg",
+   "a": [
+    0.0915,
+    0.87791,
+    -0.0045
+   ],
+   "b": [
+    0.0915,
+    0.51,
+    0.0079
+   ],
+   "raio_a": 0.0957,
+   "raio_b": 0.0571
+  }
+ ]
+}

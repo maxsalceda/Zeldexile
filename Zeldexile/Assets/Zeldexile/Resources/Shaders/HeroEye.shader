@@ -1,7 +1,7 @@
 // An eyeball of a modelled face (Anahi_Olhos). The first UV is the ball seen from the front: the pupil in the middle of the
 // square, one unit a diameter; the second UV's x tells the left eye (0) from the right (1). The iris lies under the cornea
-// and slides as it is seen from the side, the pupil opens in the dark, the reflection stays with the camera and the light
-// while the ball turns under it, and the upper lid shades the top (its edge comes from ModelledFace.cs).
+// and slides as it is seen from the side, the pupil opens in the dark, the reflection goes with the iris, a little behind it
+// (the side it lies on comes from the light), and the upper lid shades the top (its edge comes from ModelledFace.cs).
 Shader "Zeldexile/HeroEye"
 {
     Properties
@@ -116,9 +116,12 @@ Shader "Zeldexile/HeroEye"
             // One window of light on the side the sun or the moon comes from, the same in both eyes, and its echo across.
             float side = dot(_ZxSunDir.xyz, UNITY_MATRIX_V[0].xyz) * (2.0 * _ZxSunDir.w - 1.0);
             side = abs(side) < 1e-4 ? -1.0 : clamp(5.0 * side, -1.0, 1.0);
-            float over = lerp(0.30, 1.0, 1.0 - smoothstep(iris * 0.86, iris * 1.04, r));
-            float spot = EyeSpot(n, view + UNITY_MATRIX_V[1].xyz * 0.19 + UNITY_MATRIX_V[0].xyz * (0.17 * side), 0.115);
-            float echo = EyeSpot(n, view - UNITY_MATRIX_V[1].xyz * 0.21 - UNITY_MATRIX_V[0].xyz * (0.15 * side), 0.055) * 0.55;
+            // It is drawn on the iris and goes where she looks. Fixed before the camera, it stayed in the middle of the eye while
+            // the iris went to a corner: a pale blot on the white, and an iris without its light.
+            float3 gaze = normalize(lerp(view, out_, 0.8));
+            float over = lerp(0.15, 1.0, 1.0 - smoothstep(iris * 0.86, iris * 1.04, r));
+            float spot = EyeSpot(n, gaze + UNITY_MATRIX_V[1].xyz * 0.19 + UNITY_MATRIX_V[0].xyz * (0.17 * side), 0.115);
+            float echo = EyeSpot(n, gaze - UNITY_MATRIX_V[1].xyz * 0.21 - UNITY_MATRIX_V[0].xyz * (0.15 * side), 0.055) * 0.55;
             float glint = saturate(spot + echo) * over * _Glint * (1.0 - 0.30 * shade);
             c = lerp(c, 1.0, glint);
 

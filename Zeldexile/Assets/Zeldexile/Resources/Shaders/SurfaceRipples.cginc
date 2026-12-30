@@ -10,7 +10,8 @@ float ZxRipples(float3 p, inout float3 normal)
     float2 slope = float2(ZxNoise(drift), ZxNoise(drift.yx * 1.7 + t * 0.47)) - 0.5;
     float pixel = clamp(length(fwidth(p.xz)), 0.001, 1.0);
     float close = 1.0 - smoothstep(0.09, 0.65, pixel);
-    float2 perturb = slope * (0.17 + 0.15 * _ZxWind.z) * (0.31 + 0.69 * close);
+    // A gust ruffles the water where it touches it, and leaves it smooth behind (cat's paws).
+    float2 perturb = slope * (0.135 + 0.07 * ZxGust(p.xz) + 0.15 * _ZxWind.z) * (0.31 + 0.69 * close);
     float contact = 0;
     // A hand entering the water should not erase the previous crescent. Reject
     // the rest of the valley before evaluating the six most recent contacts.

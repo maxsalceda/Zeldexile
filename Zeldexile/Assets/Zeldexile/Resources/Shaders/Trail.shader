@@ -155,6 +155,8 @@ Shader "Zeldexile/Trail"
                 float mottling = (clay - 0.5) * 0.79 + stroke * 0.21 + grit * 0.24;
                 float camp = 1.0 - step(-0.5, road.w);
                 float traffic = saturate(road.w);
+                // In the camps the first number is no longer "across the road": it is how much mud the cattle made (Corral.Mud).
+                float mud = saturate(road.x) * camp;
                 float crossroad = lerp(road.x, 2.0, camp);
                 // Every strip reads its edge from the same drawing, so where two of them overlap they paint the same earth.
                 float2 net = tex2Dlod(_Roads, float4((w.xz - _RoadsFrame.xy) * _RoadsFrame.zw, 0, 0)).rg;
@@ -163,6 +165,8 @@ Shader "Zeldexile/Trail"
                 float merge = max(0.0, 0.9 - abs(apart - yard)) / 0.9;
                 float width = min(apart, yard) - merge * merge * 0.225;
                 float cut = width + mottling * 0.40 + (brush - 0.5) * close * 0.22;
+                // In a camp the painted meadow of the apron ends where the earth does, on a ragged line: beyond it the ground shows its own blades.
+                clip(camp > 0.5 ? 1.27 - cut : 1.0);
                 float foot = 1.0 - smoothstep(0.77, 1.26, cut);
                 float border = smoothstep(0.53, 1.08, cut);
                 float sod = smoothstep(0.58, 0.92, cut + grit * 0.34) * (1.0 - smoothstep(0.89, 1.30, cut));
@@ -201,6 +205,18 @@ Shader "Zeldexile/Trail"
                 sprout *= 1.0 - bed;
                 float3 crownTurf = lerp(meadow * float3(0.80, 0.86, 0.78), float3(0.36, 0.43, 0.17) * patch, 0.36) * (0.70 + 0.52 * tussock + 0.30 * grit);
                 float2 slope = relief.xy * shape - crumb * lerp(0.95, 0.14, worn) * (1.0 - 0.6 * sprout) * foot;
+                float mire = 0.0, sunk = 0.0;
+                UNITY_BRANCH
+                if (mud > 0.004)
+                {
+                    // Hoof prints one over the other: hollows a hand wide with a raised lip, softer from afar.
+                    float2 hoof = w.xz * 3.3 + mottling * 0.5;
+                    float deep = ClayNoise(hoof);
+                    float2 lip = (float2(ClayNoise(hoof + float2(0.16, 0)), ClayNoise(hoof + float2(0, 0.16))) - deep) * shape;
+                    mire = smoothstep(0.10, 0.62, mud + mottling * 0.34) * foot;
+                    sunk = smoothstep(0.50, 0.24, deep) * shape;
+                    slope = lerp(slope, -lip * 2.3 - crumb * 0.8, mire * 0.85);
+                }
                 zxSlope = float3(slope.x, 0.0, slope.y);
 
                 // Small dry fissures and chips collect off the polished beds. All narrow
@@ -218,6 +234,11 @@ Shader "Zeldexile/Trail"
                 }
                 soil = lerp(soil, crownTurf, sprout * 0.88);
 
+                // Mud: dark, darker still where the water stands in the prints.
+                float3 sludge = lerp(float3(0.245, 0.170, 0.118), float3(0.415, 0.295, 0.200), saturate(0.52 + mottling * 0.62 + stroke * 0.22 + grit * 0.55 - sunk * 0.62));
+                soil = lerp(soil, sludge, mire);
+                wet = max(wet, mire * 0.62);
+
                 // Singed soil under the hearth, going back to the shared road colour
                 // where the short footpath rejoins the worn cart track.
                 if (road.z < -0.5)
@@ -231,6 +252,7 @@ Shader "Zeldexile/Trail"
                 }
                 // Rain runs down the beds and stays in their pits; the crown is the first to dry.
                 pond = lerp(smoothstep(0.52, 0.86, clay - 0.18 * stroke), smoothstep(0.47, 0.92, bed * 0.46 + pit * 0.62 + (clay - 0.5) * 0.66), carts) * foot;
+                pond = lerp(pond, sunk * smoothstep(0.55, 0.95, mud), mire);
                 soil *= lerp(1.0, patch, 0.72) * IN.color.a;
                 soil *= lerp(1.0, 0.75, pond * wet);
                 float3 straw = lerp(float3(0.51, 0.48, 0.24), float3(0.66, 0.66, 0.31),

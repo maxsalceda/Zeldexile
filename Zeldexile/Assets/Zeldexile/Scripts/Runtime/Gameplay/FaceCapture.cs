@@ -206,17 +206,28 @@ namespace Zeldexile.Gameplay
             private Vector3 Middle => _rig.Head.position + Vector3.up * 0.075f;
             private Vector3 Near => _rig.Head.position + Vector3.up * 0.050f;
 
+            /// <summary>Which way the face is turned, in degrees. The heavy blow of the acting leaves her turned: the night is shot from the same sides as the day.</summary>
+            private float Faced
+            {
+                get
+                {
+                    var front = Vector3.ProjectOnPlane(_rig.Head.rotation * Vector3.forward, Vector3.up);
+                    return front.sqrMagnitude > 0.01f ? Quaternion.LookRotation(front).eulerAngles.y : 0f;
+                }
+            }
+
             private IEnumerator Portraits(string when)
             {
                 _expression.HeldFace = new FaceHold();
                 yield return Settle(4);
+                var faced = Faced;
                 using (var sheet = new Sheet(this, 3, 2, 640, 640))
                 {
                     var turns = new[] { 0f, 38f, 90f };
                     for (var i = 0; i < 3; i++)
                     {
-                        sheet.Shot(i, 0, Middle, Yaw(turns[i], 2f), 0.44f);
-                        sheet.Shot(i, 1, Near, Yaw(-turns[i] * 0.6f, i == 2 ? 24f : 0f), 0.24f);
+                        sheet.Shot(i, 0, Middle, Yaw(faced + turns[i], 2f), 0.44f);
+                        sheet.Shot(i, 1, Near, Yaw(faced - turns[i] * 0.6f, i == 2 ? 24f : 0f), 0.24f);
                     }
 
                     sheet.Save("retrato-" + when);
@@ -246,13 +257,16 @@ namespace Zeldexile.Gameplay
             private IEnumerator Faces(string when)
             {
                 var faces = Expressions();
+                _expression.HeldFace = new FaceHold();
+                yield return Settle(4);
+                var faced = Faced;
                 using (var sheet = new Sheet(this, 5, 2, 560, 560))
                 {
                     for (var i = 0; i < faces.Length; i++)
                     {
                         _expression.HeldFace = faces[i].face;
                         yield return Settle(2);
-                        sheet.Shot(i % 5, i / 5, Near, Yaw(-14f, 0f), 0.27f);
+                        sheet.Shot(i % 5, i / 5, Near, Yaw(faced - 14f, 0f), 0.27f);
                     }
 
                     sheet.Save("expressoes-" + when);

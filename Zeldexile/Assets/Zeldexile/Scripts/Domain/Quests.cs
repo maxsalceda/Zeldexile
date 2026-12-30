@@ -54,7 +54,7 @@ namespace Zeldexile.Domain
                 if (Solares > 0) parts.Add($"{Solares} solares");
                 if (Arrows > 0) parts.Add($"{Arrows} flechas");
                 if (Guizos > 0) parts.Add(Guizos == 1 ? "1 guizo" : $"{Guizos} guizos");
-                if (RewardSet != null) parts.Add(RewardSet.PieceNames[(int)RewardSlot]);
+                if (RewardSet != null) parts.Add(RewardSet.NameOf(RewardSlot));
                 return string.Join(" e ", parts);
             }
         }
@@ -248,10 +248,10 @@ namespace Zeldexile.Domain
                 "Chegou a pé? Então viu. A estrada está tomada de goblin do mato. Minha tropa não passa, e sem tropa não tem sal, não tem pano, não tem notícia. Derrube cinco e eu lhe devo uma.",
                 "Qualquer bando serve. Tem acampamento deles no bosque e perto das ruínas. De noite dormem, se a lua deixar.",
                 "Cinco goblins. Não importa quais. Eles também não se lembram uns dos outros.",
-                "Cinco! Já dá pra ouvir a estrada respirar. Este capuz veio da serra e me salvou de muita chuva. Agora é seu.",
+                "Cinco! Já dá pra ouvir a estrada respirar. Estas botas vieram da serra e já me tiraram de muito atoleiro. Agora são suas.",
                 "Eles vão voltar, claro. Na lua vermelha volta tudo. Mas uma semana de estrada é uma semana de estrada.",
                 "Bento pediu para derrotar cinco Goblins do Mato, de qualquer bando, para a tropa voltar a passar.",
-                40, rewardSet: ArmorCatalog.Basic, rewardSlot: ArmorSlot.Head),
+                40, rewardSet: ArmorCatalog.Basic, rewardSlot: ArmorSlot.Feet),
             new QuestDefinition("barca_do_fundo", "A barca do fundo", "raimundo", QuestGoal.Witness, new[] { (Wreck, 1) },
                 "O lago guarda tudo o que a gente esquece. O meu batelão, por exemplo. Afundou carregado, defronte do trapiche, a nordeste. Eu queria saber se ainda está inteiro. Meu fôlego já não desce tanto.",
                 "Nade do trapiche para nordeste, até a água ficar escura, e mergulhe. Leve o fôlego cheio. E não brigue com o pirarucu: ele só quer passar.",
@@ -267,7 +267,47 @@ namespace Zeldexile.Domain
                 "Oito! E nem estão machucadas. Aqui elas nunca passam do ponto, já reparou? Minha avó dizia que laranja que não apodrece também não vira árvore.",
                 "A feira agradeceu. Eu ainda quero ver uma laranja estragar. Uma só.",
                 "Halina prometeu laranjas para a feira. Ela perdeu uma carroça na estrada do leste; servem oito laranjas de qualquer lugar.",
-                50, arrows: 5)
+                50, arrows: 5),
+            new QuestDefinition("caldo_da_lua_mansa", "Caldo da lua mansa", "matinta", QuestGoal.Bring, new[] { ("gota_de_geleca", 3), ("ourico_castanha", 2) },
+                "Você tem cheiro de sal e de caminho. Serve. O meu caldo está sem corpo e sem espinho. Traga três gotas de geleca e dois ouriços de castanha, e eu lhe devo um favor. Favor de feiticeira vale mais que ouro.",
+                "Geleca aparece de dia, na beira d'água. O ouriço vem com os goblins do mato, que usam aquilo na ponta da arma. Mexa com cuidado.",
+                "Três gotas de geleca e dois ouriços de castanha. A panela espera. Eu, nem tanto.",
+                "Agora sim, ele borbulha do jeito certo. Cheire. Não, não cheire. Tome: é o que uma viagem merece no começo.",
+                "O caldo da lua mansa segura o sonho de quem dorme. Repare: neste pouso ninguém acorda gritando.",
+                "Matinta quer três gotas de geleca, que aparecem de dia na beira d'água, e dois ouriços de castanha, dos goblins do mato.",
+                45, arrows: 5),
+            new QuestDefinition("lenha_da_noite", "Lenha da noite", "justino", QuestGoal.Bring, new[] { ("lenha", 5) },
+                "A noite aqui é longa, {meu filho|minha filha}, e fogo que apaga deixa história pela metade. Os meus joelhos já carregaram o que tinham de carregar. Você me traz cinco paus de lenha?",
+                "Tem galho caído perto de qualquer árvore. Pegue só o que a árvore soltou. O que ela ainda segura é dela.",
+                "Cinco paus de lenha, sem pressa. Quem corre com lenha tropeça.",
+                "Boa lenha. Seca, leve. O meu avô dizia que quem alimenta o fogo dos outros nunca passa frio. Tome, foi o que juntei. E senta: esta noite a história vai até o fim.",
+                "O fogo está bem servido. Enquanto ele arder, os meus mais velhos têm onde sentar.",
+                "Pai Justino pediu cinco paus de lenha para o fogo do acampamento atravessar a noite.",
+                30, arrows: 5),
+            new QuestDefinition("penas_do_leque", "Penas para o leque", "carmem", QuestGoal.Bring, new[] { ("pena_de_flamirubu", 4) },
+                "Olhe para este leque. Lindo, não é? Pois eu quero outro, de pena cor-de-rosa. Quatro penas de flamirubu. O bicho é feio de cara, mas se veste melhor que muita gente.",
+                "Eles andam em bando nas margens, só de dia. Bicam sem pedir licença. Eu, no seu lugar, pediria menos ainda.",
+                "Quatro penas de flamirubu, meu bem. Inteiras. Eu reparo.",
+                "Ah, que cor! Você tem olho bom, sabia? Pago o combinado e mais um sorriso. O sorriso é de graça. Hoje.",
+                "O leque novo está quase pronto. Vou abanar o vale inteiro.",
+                "Carmem quer quatro penas de flamirubu para um leque novo. As aves ficam nas margens, só de dia.",
+                70),
+            new QuestDefinition("ferro_que_lembra", "Ferro que lembra", "jorge", QuestGoal.Bring, new[] { ("lasca_ferrugem", 2), ("lenha", 3) },
+                "Você bate torto, mas bate com vontade. Isso se conserta. Preciso de ferrugem lunar, duas lascas, e de três paus de lenha para o carvão. Ferro que a lua mordeu fica mais duro, se a mão não tremer.",
+                "Goblin forte carrega lasca no corpo. Procure os maiores do bando. E não vá sem descansar antes.",
+                "Duas lascas de ferrugem lunar e três de lenha. A forja não espera. Eu espero.",
+                "Bom material. Ouça o som. Limpo. Estas luvas são suas. Quem luta com a mão protegida segura a espada até o fim.",
+                "A lasca virou fio. A espada em que ela mora já tem nome. Um dia eu conto.",
+                "Jorge precisa de duas lascas de ferrugem lunar, que os goblins mais fortes carregam, e de três paus de lenha.",
+                30, rewardSet: ArmorCatalog.Basic, rewardSlot: ArmorSlot.Hands),
+            new QuestDefinition("cesta_do_cosme", "A cesta do Cosme", "cosme", QuestGoal.Bring, new[] { ("laranja_vale", 3), ("pera_dourada", 3) },
+                "Oi! Eu estava contando as frutas e comi a conta! Agora falta laranja e falta pera. Três de cada! Se o Pai Justino perguntar, foi um passarinho.",
+                "Eba! A laranja mora perto da vila, e a pera mora do lado da feira. Eu ia junto, mas estou vigiando.",
+                "Três laranjas e três peras! Eu não comi mais nenhuma. Só uma. Duas.",
+                "Ficou cheinha! Toma, eu achei isso no rio, é brilhante. E toma este sininho também: o Tico, lá da vila, deixou cair, e disse que podia ficar com quem ajuda!",
+                "A cesta está cheia. Eu só olho. Olhar não gasta!",
+                "Cosme comeu parte das frutas que devia vigiar. Quer três laranjas do vale e três peras douradas para completar a cesta.",
+                20, guizos: 1)
         };
 
         public static QuestDefinition Of(string villager)

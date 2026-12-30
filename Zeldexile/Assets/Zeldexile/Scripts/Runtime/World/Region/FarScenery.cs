@@ -7,17 +7,38 @@ namespace Zeldexile.World.Region
     /// <summary>
     /// Horizon around a region: a coarse, non-walkable ring of land that continues the region's edges and rises
     /// into distant hills and mountains, plus scattered low-detail trees near the edges. Purely visual and kept apart
-    /// from the playable ground ("Cenário distante"): delete or replace it when a neighbor region is built.
-    /// It is not part of the region's area.
+    /// from the playable ground ("Cenário distante"). It is not part of the region's area.
+    /// It opens for every guest region: nothing is drawn over their land. Beside a guest with a sea the range runs on to
+    /// both sides and dies in the water as capes; the sea itself is SeaHorizon.
     /// </summary>
     public static class FarScenery
     {
         public const float Reach = 1700f;
-        private const float Cell = 25f;
+        internal const float Cell = 25f;
+        /// <summary>Beside a guest with a sea, how far out SeaHorizon draws the foot of the range finely, and how far north to south.</summary>
+        internal const float ShoulderReach = 300f, ShoulderDepth = 350f;
 
-        public static GameObject Build(Transform parent, HeightField field, InstancedNature nature, InstancedNature.Kind[] trees)
+        /// <summary>The ground of the ring as it was built, for whoever joins something to it.</summary>
+        internal sealed class Ring : MonoBehaviour
+        {
+            internal float[,] Heights;
+            internal Vector3 Origin;
+            internal InstancedNature Nature;
+            internal InstancedNature.Kind[] Trees;
+
+            /// <summary>World height of its triangles at a world point.</summary>
+            internal float Y(float x, float z, out float slope) => Origin.y + SurfaceHeight(Heights, x - Origin.x, z - Origin.z, out slope);
+        }
+
+        /// <param name="guests">Regions that share a border with this one and draw their own land.</param>
+        public static GameObject Build(Transform parent, HeightField field, InstancedNature nature, InstancedNature.Kind[] trees, IReadOnlyList<RegionData> guests = null)
         {
             var data = field.Data;
+            RegionData coast = null;
+            if (guests != null)
+                foreach (var guest in guests)
+                    if (guest.lake != null && guest.lake.sea) coast = guest;
+            var sea = coast != null ? coast.lakeLevel - data.lakeLevel : float.NegativeInfinity;
             var root = new GameObject("Cenário distante");
             root.transform.SetParent(parent, false);
             root.transform.position = new Vector3(data.originX, data.lakeLevel, data.originZ);
@@ -32,7 +53,10 @@ namespace Zeldexile.World.Region
             System.Threading.Tasks.Parallel.For(0, n + 1, i =>
             {
                 for (var j = 0; j <= m; j++)
-                    heights[i, j] = Height(field, -Reach + i * Cell, -Reach + j * Cell);
+                {
+                    float u = -Reach + i * Cell, v = -Reach + j * Cell;
+                    heights[i, j] = coast == null ? Height(field, u, v) : Coastland(field, u, v, sea, Height(field, u, v));
+                }
             });
 
             // Shared corners with smooth normals: ranges read as big soft masses with crisp ridges.
@@ -48,7 +72,8 @@ namespace Zeldexile.World.Region
                 var dz = (north - south) / (2f * Cell);
                 var relief = (p.y - 0.25f * (east + west + north + south)) / Cell;
                 vertices.Add(p);
-                colors.Add(Tint(p, new Vector3(-dx, 1f, -dz).normalized.y, relief));
+                var tint = Tint(p, new Vector3(-dx, 1f, -dz).normalized.y, relief);
+                colors.Add(p.z < 0f && p.y < sea + 16f ? Washed(tint, p, sea) : tint);
             }
 
             for (var i = 0; i < n; i++)
@@ -58,6 +83,7 @@ namespace Zeldexile.World.Region
                 var v = -Reach + j * Cell;
                 // Leave the region itself (its own terrain is there), with a one-cell tuck under its edge.
                 if (u >= Cell && v >= Cell && u + Cell <= data.sizeU - Cell && v + Cell <= data.sizeV - Cell) continue;
+                if (Taken(u, v)) continue;
                 var a = j * (n + 1) + i;
                 var b = (j + 1) * (n + 1) + i;
                 var c = (j + 1) * (n + 1) + i + 1;
@@ -72,6 +98,25 @@ namespace Zeldexile.World.Region
                     triangles.Add(a); triangles.Add(b); triangles.Add(d);
                     triangles.Add(b); triangles.Add(c); triangles.Add(d);
                 }
+            }
+
+            // The land of a guest, the foot of the range that SeaHorizon draws, and what lies deep under the sea.
+            bool Taken(float u, float v)
+            {
+                if (guests == null) return false;
+                foreach (var guest in guests)
+                {
+                    float u0 = guest.originX - data.originX, v0 = guest.originZ - data.originZ;
+                    var inside = v >= v0 && v + Cell <= v0 + guest.sizeV;
+                    if (inside && u >= u0 && u + Cell <= u0 + guest.sizeU) return true;
+                }
+
+                if (coast == null) return false;
+                // The row along the border goes on under the foot: the two weave into each other there (SeaHorizon.Outskirts).
+                if (v < 0f && v >= -ShoulderDepth && (u < 0f && u >= -ShoulderReach || u >= data.sizeU && u < data.sizeU + ShoulderReach))
+                    return v < -Cell || u >= -Cell && u <= data.sizeU;
+                int i = Mathf.RoundToInt((u + Reach) / Cell), j = Mathf.RoundToInt((v + Reach) / Cell);
+                return Mathf.Max(Mathf.Max(heights[i, j], heights[i + 1, j]), Mathf.Max(heights[i, j + 1], heights[i + 1, j + 1])) < sea - 5.5f;
             }
 
             var mesh = RegionAssets.Own(root, new Mesh { name = "Horizonte" });
@@ -89,13 +134,23 @@ namespace Zeldexile.World.Region
             {
                 var material = RegionAssets.Own(root, new Material(shader) { name = "Cordilheiras" });
                 material.SetFloat("_LakeLevel", data.lakeLevel);
+                material.SetFloat("_Coast", coast != null ? 1f : 0f);
                 r.sharedMaterial = material;
             }
             else r.sharedMaterial = Palette.Solid(Color.white);
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             if (trees != null && trees.Length > 0 && nature != null)
-                Groves(field, heights, nature, trees, root, r.sharedMaterial);
+                Groves(field, heights, nature, trees, root, r.sharedMaterial, coast != null, sea);
+
+            if (coast != null)
+            {
+                var ring = root.AddComponent<Ring>();
+                ring.Heights = heights;
+                ring.Origin = root.transform.position;
+                ring.Nature = nature;
+                ring.Trees = trees;
+            }
 
             return root;
         }
@@ -103,7 +158,7 @@ namespace Zeldexile.World.Region
         // Beyond the shadow cascade a single trunk is smaller than a pixel. Use
         // stands of related trees and bake their shared ground shade onto the hills.
         private static void Groves(HeightField field, float[,] heights, InstancedNature nature,
-            InstancedNature.Kind[] trees, GameObject root, Material material)
+            InstancedNature.Kind[] trees, GameObject root, Material material, bool coast, float sea)
         {
             var origin = root.transform.position;
             const int resolution = 1024;
@@ -118,10 +173,23 @@ namespace Zeldexile.World.Region
                 var v = -272f + RegionMath.Hash01(data.seed, 77, k, 2) * (data.sizeV + 544f);
                 var outside = Mathf.Max(Mathf.Max(-u, u - data.sizeU), Mathf.Max(-v, v - data.sizeV));
                 if (outside < 21f) continue;
+                if (coast && v < 0f && u > -ShoulderReach && u < data.sizeU + ShoulderReach) continue;
+                Grove(k, u, v, outside);
+            }
+
+            // The capes carry woods too, down to where the salt lets them.
+            for (var k = 455; coast && k < 1050; k++)
+            {
+                var aside = ShoulderReach + 10f + 900f * RegionMath.Hash01(data.seed, 77, k, 1);
+                Grove(k, k % 2 == 0 ? -aside : data.sizeU + aside, -330f * RegionMath.Hash01(data.seed, 77, k, 2), 60f);
+            }
+
+            void Grove(int k, float u, float v, float outside)
+            {
                 var forest = RegionMath.Fbm(u / 157f, v / 157f, data.seed + 5, 2);
-                if (forest < -0.14f + outside / 1250f) continue;
+                if (forest < -0.14f + outside / 1250f) return;
                 var center = SurfaceHeight(heights, u, v, out var grade);
-                if (grade > 0.46f || center > 111f) continue;
+                if (grade > (k < 455 ? 0.46f : 0.85f) || center > 111f || v < 0f && center < sea + 5f) return;
 
                 var conifers = trees.Length == 3 &&
                     RegionMath.Hash01(data.seed, 77, k, 3) < Mathf.Lerp(0.14f, 0.78f, Mathf.InverseLerp(38f, 107f, center));
@@ -135,7 +203,7 @@ namespace Zeldexile.World.Region
                     var x = u + radius * Mathf.Cos(angle);
                     var z = v + radius * Mathf.Sin(angle);
                     var y = SurfaceHeight(heights, x, z, out var slope);
-                    if (slope > 0.56f) continue;
+                    if (slope > (k < 455 ? 0.56f : 0.95f) || z < 0f && y < sea + 4f) continue;
                     var kind = conifers ? trees[2] : trees[(k + j) % Mathf.Min(2, trees.Length)];
                     var s = size * (1.18f - 0.042f * j + 0.26f * RegionMath.Hash01(data.seed, k, j, 7));
                     var position = origin + new Vector3(x, y - s * (0.48f + 0.5f * slope), z);
@@ -246,6 +314,51 @@ namespace Zeldexile.World.Region
             var alpine = 54f + profile * height + 35f * roll;
             return Mathf.Lerp(foothills, RegionMath.SmoothMax(foothills, alpine, 36f),
                 RegionMath.SmoothStep(415f, 850f, outside));
+        }
+
+        /// <summary>
+        /// South of the region the land beside a guest is the end of the country: the range goes on to both sides, lower and
+        /// lower, cut by bays, and beyond it there is only sea. Heights from the region's own water, like Height.
+        /// </summary>
+        private static float Coastland(HeightField field, float u, float v, float sea, float land)
+        {
+            var data = field.Data;
+            if (v >= 400f) return land;
+            var aside = Mathf.Max(-u, u - data.sizeU);
+            if (aside <= 0f) return v >= 0f ? land : sea - 12f;
+            var seed = data.seed + (u < 0f ? 911 : 977);
+            if (v < 60f)
+            {
+                var line = -104f + 46f * RegionMath.Noise(aside / 235f, 0.5f, seed) * RegionMath.SmoothStep(0f, 260f, aside);
+                var tall = 86f * RegionMath.Clamp(1f + 0.75f * RegionMath.Fbm(aside / 170f, 2.5f, seed + 3, 2), 0.55f, 1.6f);
+                var foot = 118f + 34f * RegionMath.Noise(aside / 140f, 7.5f, seed + 5);
+                var t = RegionMath.Clamp01(1f - (Mathf.Abs(v - line) + 19f * RegionMath.Noise(u / 61f, v / 61f, seed + 7)) / foot);
+                var ribs = 1f - Mathf.Abs(RegionMath.Noise(u / 74f, v / 74f, seed + 9));
+                var ridge = 4f + (tall + 26f * ribs * ribs) * t * t * (3f - 2f * t);
+                land = Mathf.Lerp(RegionMath.SmoothMax(land, ridge, 22f), land, RegionMath.SmoothStep(-40f, 60f, v));
+            }
+
+            // Bays and capes: where the land ends, by how far out it is. Far out the shore turns back to the north, behind the peaks.
+            var shore = -252f - 92f * RegionMath.Noise(aside / 225f, 1.5f, seed + 11) * RegionMath.SmoothStep(120f, 330f, aside)
+                - 34f * RegionMath.Noise(aside / 88f, 4.5f, seed + 13) * RegionMath.SmoothStep(120f, 330f, aside)
+                + 720f * RegionMath.SmoothStep(1240f, 1680f, aside);
+            var inland = v - shore + 9f * RegionMath.Noise(u / 47f, v / 47f, seed + 15);
+            var reach = 58f + 0.62f * Mathf.Max(0f, land - sea);
+            var carved = inland <= 0f
+                ? sea - 0.8f - 11f * RegionMath.SmoothStep(0f, 85f, -inland)
+                : sea - 0.8f + (land - sea + 0.8f) * Mathf.Pow(RegionMath.SmoothStep(-0.35f * reach, reach, inland), 1.7f) * RegionMath.SmoothStep(0f, 9f, inland);
+            return Mathf.Lerp(carved, land, RegionMath.SmoothStep(60f, 400f, v));
+        }
+
+        /// <summary>Where the waves reach the rock is bare and pale, with a dark foot.</summary>
+        private static Color32 Washed(Color32 tint, Vector3 p, float sea)
+        {
+            var ragged = 4f * RegionMath.Noise(p.x / 39f, p.z / 39f, 5);
+            var bare = 1f - RegionMath.SmoothStep(3f, 13f, p.y - sea + ragged);
+            Color washed = Color.Lerp(tint, new Color(0.60f, 0.58f, 0.52f), bare * 0.85f);
+            washed = Color.Lerp(washed, new Color(0.23f, 0.28f, 0.27f), 1f - RegionMath.SmoothStep(-1f, 2.5f, p.y - sea));
+            washed.a = tint.a / 255f;
+            return washed;
         }
 
         // Signed curvature in alpha distinguishes sheltered gullies from exposed ribs.

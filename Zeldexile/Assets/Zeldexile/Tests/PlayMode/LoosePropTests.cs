@@ -64,13 +64,30 @@ namespace Zeldexile.Tests
             for (var i = 0; i < 40; i++)
             {
                 var at = barrel.Solid.ClosestPoint(barrel.Body.worldCenterOfMass - Vector3.forward);
-                barrel.Shove(at, Vector3.forward, 5f, 0f);
+                barrel.Shove(at, Vector3.forward, Vector3.forward * 5f, 5f, 0f);
                 yield return new WaitForFixedUpdate();
             }
             yield return new WaitForSeconds(1f);
             Assert.That(Vector3.Angle(barrel.transform.up, Vector3.up), Is.GreaterThan(45f), "It did not tip over.");
             Assert.That(barrel.Spent, "It kept the water lying down.");
             Assert.That(Vector3.Distance(start, barrel.transform.position), Is.InRange(0.4f, 40f));
+        }
+
+        [UnityTest]
+        public IEnumerator AJarTakenAtARunLiesDownAndRollsWithoutBreaking()
+        {
+            var jar = Outdoors(LooseKind.Jar, false);
+            var start = jar.transform.position;
+            var turned = 0f;
+            for (var i = 0; i < 90; i++)
+            {
+                if (i < 12) jar.Shove(jar.Solid.ClosestPoint(jar.Body.worldCenterOfMass - Vector3.forward), Vector3.forward, Vector3.forward * 5f, 5f, 0f);
+                yield return new WaitForFixedUpdate();
+                Assert.That(jar != null, "The fall alone broke it.");
+                if (Mathf.Abs(jar.transform.up.y) < 0.7f) turned += Mathf.Abs(Vector3.Dot(jar.Body.angularVelocity, jar.transform.up)) * Time.fixedDeltaTime * Mathf.Rad2Deg;
+            }
+            Assert.That(turned, Is.GreaterThan(90f), "It did not roll.");
+            Assert.That(Vector3.Distance(start, jar.transform.position), Is.InRange(0.4f, 15f));
         }
 
         [UnityTest]

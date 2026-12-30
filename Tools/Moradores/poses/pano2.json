@@ -1,0 +1,119 @@
+{
+ "n": 4,
+ "px": 800,
+ "amostras": 12,
+ "fotos": [
+  {
+   "leg": "barra frente",
+   "pose": "repouso",
+   "dir": [
+    0,
+    0
+   ],
+   "alvo": [
+    0.13,
+    -0.1,
+    1.03
+   ],
+   "larg": 0.3
+  },
+  {
+   "leg": "barra costas",
+   "pose": "repouso",
+   "dir": [
+    180,
+    0
+   ],
+   "alvo": [
+    0.1,
+    0.1,
+    1.03
+   ],
+   "larg": 0.3
+  },
+  {
+   "leg": "pano lado",
+   "pose": "repouso",
+   "dir": [
+    80,
+    0
+   ],
+   "alvo": [
+    0.13,
+    0.0,
+    1.22
+   ],
+   "larg": 0.55
+  },
+  {
+   "leg": "pano 3/4",
+   "pose": "repouso",
+   "dir": [
+    40,
+    10
+   ],
+   "alvo": [
+    0.13,
+    0.0,
+    1.25
+   ],
+   "larg": 0.5
+  },
+  {
+   "leg": "sentado",
+   "pose": "captura",
+   "dir": [
+    35,
+    5
+   ],
+   "alvo": [
+    0.13,
+    -0.05,
+    1.1
+   ],
+   "larg": 0.6
+  },
+  {
+   "leg": "sentado lado",
+   "pose": "captura",
+   "dir": [
+    90,
+    5
+   ],
+   "alvo": [
+    0.13,
+    0.0,
+    1.15
+   ],
+   "larg": 0.7
+  },
+  {
+   "leg": "frente costas",
+   "pose": "frente",
+   "dir": [
+    140,
+    10
+   ],
+   "alvo": [
+    0.13,
+    0.0,
+    1.2
+   ],
+   "larg": 0.6
+  },
+  {
+   "leg": "ombro alto",
+   "pose": "ergue60",
+   "dir": [
+    40,
+    25
+   ],
+   "alvo": [
+    0.15,
+    0,
+    1.38
+   ],
+   "larg": 0.4
+  }
+ ]
+}

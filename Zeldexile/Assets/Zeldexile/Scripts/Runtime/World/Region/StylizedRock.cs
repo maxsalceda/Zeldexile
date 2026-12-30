@@ -37,6 +37,30 @@ namespace Zeldexile.World.Region
                 B(0, 0.6f, 0, 1.3f, 1.9f, 1.1f, "stone", 0.8f, 0.5f), B(0.9f, 0.35f, 0.2f, 1.1f, 1.1f, 1.0f, "stonelight", 0.6f),
                 B(-0.8f, 0.2f, -0.3f, 1.0f, 0.7f, 0.9f, "stonedark", 0.5f), B(0.2f, 0.08f, 0.85f, 0.6f, 0.4f, 0.5f, "stone", 0.5f)
             },
+            // The rocks of the broken ground. A tall split stone with its fallen half beside it.
+            new[]
+            {
+                B(0, 0.95f, 0, 1.15f, 2.7f, 1.0f, "stone", 0.86f, 0.6f), B(0.72f, 0.5f, 0.3f, 0.95f, 1.6f, 0.9f, "stonelight", 0.75f, 0.6f),
+                B(-0.75f, 0.12f, 0.35f, 1.2f, 0.7f, 0.8f, "stonedark", 0.5f)
+            },
+            // Slabs piled by the weather, each a little out of line.
+            new[]
+            {
+                B(0, 0.15f, 0, 2.1f, 0.85f, 1.7f, "stone", 0.55f), B(0.16f, 0.72f, -0.08f, 1.75f, 0.7f, 1.4f, "stonelight", 0.55f),
+                B(-0.14f, 1.2f, 0.06f, 1.4f, 0.65f, 1.2f, "stone", 0.55f), B(0.1f, 1.6f, 0f, 0.95f, 0.5f, 0.85f, "stonelight", 0.5f)
+            },
+            // A long whale's back.
+            new[]
+            {
+                B(0, 0.3f, 0, 2.7f, 1.35f, 1.4f, "stone", 0.62f), B(1.15f, 0.12f, 0.3f, 1.1f, 0.8f, 1.0f, "stonedark", 0.55f),
+                B(-1.1f, 0.25f, -0.25f, 1.2f, 1.0f, 1.1f, "stonelight", 0.6f)
+            },
+            // A cluster of blocks of three heights.
+            new[]
+            {
+                B(0, 0.6f, 0, 1.25f, 1.9f, 1.15f, "stone", 0.7f, 0.6f), B(0.95f, 0.35f, -0.35f, 1.1f, 1.25f, 1.1f, "stone", 0.62f, 0.6f),
+                B(-0.35f, 0.25f, 0.95f, 1.1f, 0.95f, 0.95f, "stonelight", 0.6f), B(-0.95f, 0.1f, -0.2f, 0.8f, 0.6f, 0.8f, "stonedark", 0.5f)
+            },
         };
 
         private static readonly Block[][] Rocks =
@@ -44,6 +68,12 @@ namespace Zeldexile.World.Region
             new[] { B(0, 0.3f, 0, 1.5f, 1.0f, 1.2f, "stone", 0.55f) },
             new[] { B(0, 0.35f, 0, 1.3f, 1.1f, 1.1f, "stone", 0.7f, 0.6f), B(0.6f, 0.12f, 0.35f, 0.6f, 0.5f, 0.5f, "stonedark", 0.55f) },
             new[] { B(0, 0.15f, 0, 1.8f, 0.6f, 1.1f, "stone", 0.35f), B(0.3f, 0.42f, -0.05f, 1.0f, 0.55f, 0.8f, "stonelight", 0.4f) },
+            // The one that holds the sword (StoneSword): narrow in front of the blade, for whoever pulls it to reach the hilt.
+            new[]
+            {
+                B(0, 0.12f, -0.12f, 1.25f, 1.05f, 1.0f, "stone", 0.72f), B(0.68f, 0.08f, -0.42f, 0.95f, 0.8f, 0.85f, "stonedark", 0.6f, 0.7f),
+                B(-0.62f, 0.05f, -0.36f, 0.9f, 0.62f, 0.9f, "stonelight", 0.55f), B(0.08f, 0.2f, -0.78f, 1.1f, 0.95f, 0.6f, "stone", 0.85f)
+            },
         };
 
         /// <summary>The mesh for rocha_grande_N, rocha_N or seixo_N (with "_lod" for the far one), or null.</summary>
@@ -55,8 +85,8 @@ namespace Zeldexile.World.Region
             if (cut < 0 || !int.TryParse(bare.Substring(cut + 1), out var variant)) return null;
             switch (bare.Substring(0, cut + 1))
             {
-                case "rocha_grande_": return Build(Boulders[Mathf.Clamp(variant, 0, 2)], 300 + variant * 10, far ? 2 : 3, true, name);
-                case "rocha_": return Build(Rocks[Mathf.Clamp(variant, 0, 2)], 1 + variant * 2, far ? 1 : 3, true, name);
+                case "rocha_grande_": return Build(Boulders[Mathf.Clamp(variant, 0, Boulders.Length - 1)], 300 + variant * 10, far ? 2 : 3, true, name);
+                case "rocha_": return Build(Rocks[Mathf.Clamp(variant, 0, Rocks.Length - 1)], 1 + variant * 2, far ? 1 : 3, true, name);
                 case "seixo_": return Build(Pebbles(variant), 600 + variant, 2, false, name);
                 default: return null;
             }

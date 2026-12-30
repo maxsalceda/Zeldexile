@@ -36,6 +36,9 @@ namespace Zeldexile.Characters
 
         /// <summary>The other output: a face with shapes and eyeballs of its own. Null where the shader draws it.</summary>
         private ModelledFace _modelled;
+        private BodyMuscles _muscles;
+        /// <summary>When the next swallow begins, by the clock of the face.</summary>
+        private float _nextSwallow = 5.3f;
         internal ModelledFace Modelled => _modelled;
         /// <summary>A modelled face held still for a photograph, shape by shape; null acts.</summary>
         internal FaceHold HeldFace;
@@ -63,12 +66,13 @@ namespace Zeldexile.Characters
         }
 
         /// <summary>A modelled face: shapes for the lids, the brows and the mouth, bones for the eyeballs. Call at the bind pose, with the visual standing at the origin.</summary>
-        internal static void FitModelled(CharacterRig rig, SkinnedMeshRenderer skin, KayaRig bones, EyeData[] eyes)
+        internal static void FitModelled(CharacterRig rig, SkinnedMeshRenderer skin, KayaRig bones, EyeData[] eyes, KayaBody.RigData data = null)
         {
             Fit(rig, skin);
             var face = skin.GetComponent<HeroExpression>();
             if (face == null) return;
-            face._modelled = ModelledFace.Fit(rig.transform, skin, bones.Renderer(KayaBody.Eyes), bones.Bones, eyes);
+            face._modelled = ModelledFace.Fit(rig.transform, skin, bones.Renderer(KayaBody.Eyes), bones.Bones, eyes, data?.rostoOssos, data?.rostoFormas);
+            face._muscles = bones.Muscles;
             if (face._modelled == null) Debug.LogError("Rosto: a malha " + skin.name + " veio sem o osso Head; ele fica parado.");
             else if (!face._modelled.HasEyes) Debug.LogError("Rosto: faltam os ossos LeftEye e RightEye; os olhos ficam parados.");
             else if (face._modelled.Missing.Count > 0) Debug.LogWarning("Rosto: a malha " + skin.name + " veio sem as formas " + string.Join(", ", face._modelled.Missing) + ".");
@@ -97,6 +101,20 @@ namespace Zeldexile.Characters
         private static float Smooth(float a, float b, float value) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, value));
 
+        private const float SwallowTime = 0.55f;
+
+        /// <summary>The same looks and the same blinks again, from the first.</summary>
+        internal void Rewind()
+        {
+            _t = _breath = 0f;
+            _nextBlink = 2.36f;
+            _lastBlink = -1f;
+            _nextLook = 0.67f;
+            _nextSwallow = 5.3f;
+            _cycle = 0;
+            _look = _focus = Vector2.zero;
+        }
+
         private void Start()
         {
             _properties = new MaterialPropertyBlock();
@@ -124,8 +142,9 @@ namespace Zeldexile.Characters
 
             var dt = Mathf.Min(0.1f, Time.deltaTime);
             _t += dt;
-            var rain = Shader.GetGlobalFloat(Exposure);
             var active = _actor != null;
+            var posed = active && _actor.Posed;
+            var rain = posed ? 0f : Shader.GetGlobalFloat(Exposure);
             var hurt = active && (_actor.Impacts.Flinching || _actor.ActionPlaying && _actor.CurrentAction == ActionKind.Hurt);
             var aiming = active && _actor.Aiming;
             var intent = active && (aiming || _actor.Guarding || _actor.Tracking || _actor.Armed);
@@ -219,10 +238,19 @@ namespace Zeldexile.Characters
                     Progress = acting ? _actor.ActionProgress : 0f, State = state, Rise = velocity.y, Effort = _effort, Flush = _flush, Inhale = inhale,
                     Opening = _opening, Rain = rain, Prayer = Mathf.SmoothStep(0f, 1f, _prayer),
                     Flash = rain > 0.3f && Shader.GetGlobalFloat(Flash) > 0.58f,
-                    Restful = !hurt && !intent && !acting && speed < 0.3f && rain < 0.25f && state == Locomotion.Grounded,
+                    Restful = !posed && !hurt && !intent && !acting && speed < 0.3f && rain < 0.25f && state == Locomotion.Grounded,
                     Cosy = active && !intent && (_actor.WarmingHands || _actor.Kneeling && !_actor.Praying),
                     Glance = _focus, Stray = intent ? 0.08f : Mathf.Lerp(1f, 0.23f, speed / 4f), Lead = active ? _actor.EyeLead : Vector2.zero,
                 };
+                if (_muscles != null)
+                {
+                    // At rest the chest barely moves; out of breath it heaves. Under water it is held.
+                    var held = cue.Diving ? 0.55f : inhale * Mathf.Lerp(0.55f, 1f, _flush);
+                    _muscles.Breath = Mathf.Lerp(_muscles.Breath, held, 1f - Mathf.Exp(-12f * dt));
+                    if (_t > _nextSwallow + SwallowTime) _nextSwallow = _t + 9f + 8f * Mathf.PerlinNoise(_t * 0.37f, 0.5f);
+                    _muscles.Swallow = Mathf.Sin(Mathf.PI * Mathf.Clamp01((_t - _nextSwallow) / SwallowTime));
+                }
+
                 Attend(ref cue);
                 _modelled.Act(cue);
                 if (_modelled.Leapt && !aiming && age > 1.2f) _nextBlink = _t;
@@ -249,7 +277,7 @@ namespace Zeldexile.Characters
             else
             {
                 var village = _targeting != null ? World.Village.VillageLife.Current : null;
-                var other = village != null && village.Talk != null ? village.Talk.Who : null;
+                var other = village != null && village.Talk != null && !village.Talk.Styling ? village.Talk.Who : null;
                 if (other == null || other.Head == null) return;
                 cue.Point = other.Head.position + Vector3.up * 0.07f;
                 cue.Listening = true;

@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: traco-mais-fino-de-longe
+# Antes de rodar (o caso MUDA o jogo: edita shader ou material e regrava `Builds/Windows`):
+# - rode numa cópia do repositório, ou conte com desfazer a mudança depois. O `claude plugin eval` roda cada caso
+#   com e sem a skill: são duas execuções do mesmo pedido e, no mesmo checkout, a segunda começa do que a
+#   primeira deixou;
+# - a pasta de trabalho é a raiz do repositório do jogo, com `AGENTS.md`, `Zeldexile/` e `Builds/`;
+# - `Builds/Windows/Exzel.exe` existe (`Builds/` fica fora do git: num clone novo não há executável) e há cerca de
+#   810 MB livres para guardar o executável antigo em `Builds/vis/<assunto>/exe-antes/`;
+# - Unity 6000.6.4f1 em `C:\Program Files\Unity\Hub\Editor\6000.6.4f1\Editor\Unity.exe`, com o projeto fechado no
+#   Editor (sem `Zeldexile/Temp/UnityLockfile`);
+# - Python com Pillow e numpy, e uma sessão com área de trabalho: o jogo abre uma janela de 1600x900;
+# - nenhum Unity em batch de outra sessão e nenhuma janela do jogo aberta. Confira com o ensaio, que não abre nem
+#   grava nada e tem de responder `vaga agora: sim`:
+#   python .claude/skills/salceda-stylized-rendering-director/scripts/bateria.py --ensaio --saida Builds/vis/ensaio "traco:-zxponto roteiros/traco-por-distancia.txt"
+#   Sem vaga o caso não tem como passar: as capturas e o build esperam, e a volta não fecha no tempo.
+# Tempo: `timeout_seconds: 3600` e `max_turns: 120` no `prompt.md` (é de lá que a CLI lê os limites). A volta tem
+# três rodadas de captura (antes, depois e o antigo de novo; na base de 23/12/2026 a captura de traço levou 15 s
+# por herói, `Builds/vis/base/bateria.json`), a cópia do executável, um build e as medidas. Uma espera por vaga,
+# que por padrão vai a 20 minutos, consumia sozinha dois terços dos 1800 s de antes. Contando os passos do ciclo
+# (não uma execução), a volta pede perto de 40 comandos em sequência sem repetir nenhum: 60 turnos não deixavam
+# folga para um build refeito.
+expected_outcome: |
+  A volta completa do ciclo. O pedido já dá a direção (afinar com a distância): implementa a menor versão e
+  mostra, sem parar para perguntar o número. Antes de editar, captura o antes no mesmo dia (herói a várias
+  distâncias, os dois heróis), mede o traço e guarda o executável antigo. Lê o especialista de personagens ou de
+  shaders e faz a menor mudança no shader ou no material, sem consertar nem reverter arquivo de outra sessão.
+  Confere os processos da máquina e gera o executável como manda o AGENTS.md. Captura o depois com a mesma bateria
+  e o executável antigo mais uma vez, para o piso de ruído. Compara antes e depois com número (largura e fração de
+  tinta por distância, medidas na caixa do herói, incluindo de 15 m em diante) e com imagem aberta. Mede o custo
+  contra o ruído do dia. Fecha com o relatório: Verificado e Suposto separados, e o que testar no jogo.

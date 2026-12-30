@@ -28,9 +28,26 @@ namespace Zeldexile.Characters
             DrawnFace = drawnFace;
         }
 
+        /// <summary>One of the two bodies every other human is made on: nobody's, without a face and without a colour (<see cref="HumanBase"/>).</summary>
+        private HeroModel(string file, string name, string meshes, HeroModel wardrobe)
+        {
+            Id = "Moradores/" + file;
+            Name = name;
+            Meshes = meshes;
+            Wardrobe = wardrobe;
+        }
+
+        /// <summary>Whose clothes also fit this body, besides those made for it: a base has the shape, the zones and the bones of a hero. Null on the heroes, who wear only their own.</summary>
+        public readonly HeroModel Wardrobe;
+
         public static readonly HeroModel Kaya = new HeroModel(Heroes.Kaya, "Kaya", true);
         public static readonly HeroModel Anahi = new HeroModel(Heroes.Anahi, "Anahi", false);
+        /// <summary>The two that can be played. The bases are not among them.</summary>
         public static readonly IReadOnlyList<HeroModel> All = new[] { Kaya, Anahi };
+
+        /// <summary>The bodies of everybody else: Tools/CorpoBase, Docs/Padroes/personagens-humanos.md.</summary>
+        public static readonly HeroModel Woman = new HeroModel(VillagerLook.Woman, "Corpo base feminino", "Mulher", Anahi);
+        public static readonly HeroModel Man = new HeroModel(VillagerLook.Man, "Corpo base masculino", "Homem", Kaya);
 
         /// <summary>The body of the hero being played.</summary>
         public static HeroModel Current => Of(Heroes.Current.Id) ?? Kaya;
@@ -71,6 +88,9 @@ namespace Zeldexile.Characters
         /// <summary>The cloth round the top of the thigh: as wide as the hips or the legs ask, whichever is more.</summary>
         internal float Thigh => Mathf.Max(Leg, Hips);
 
+        /// <summary>How much fuller the thigh is than those lengths say, m: Anahí's was shaped after them (Tools/Anahi/an_porte.py).</summary>
+        internal float Fleshed;
+
         private const string Folder = "Models/Skinned/";
 
         internal static Proportions Of(HeroModel hero)
@@ -86,6 +106,7 @@ namespace Zeldexile.Characters
                 Foot = Ratio(p => Ahead(p, "Left") + Ahead(p, "Right")),
                 Hips = Ratio(p => Between(p, "LeftUpLeg", "RightUpLeg")), Shoulders = Ratio(p => Between(p, "LeftArm", "RightArm")),
                 Head = Ratio(p => Between(p, "Head", "HeadTop_End")),
+                Fleshed = 0.009f,
                 Overhead = Ratio(p => p["LeftArm"].y + p["RightArm"].y + ArmOf(p)),
             };
 

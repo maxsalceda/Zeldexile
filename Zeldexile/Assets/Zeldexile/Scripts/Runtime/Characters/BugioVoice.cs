@@ -10,10 +10,10 @@ namespace Zeldexile.Characters
     /// </summary>
     internal sealed class BugioVoice : IDisposable
     {
-        internal enum Line { Howl, Attack, Hurt, Death }
+        internal enum Line { Howl, Attack, Hurt, Death, Swing, Knock, Clack }
 
         private const int Rate = 22050;
-        private static readonly AudioClip[] Samples = new AudioClip[4];
+        private static readonly AudioClip[] Samples = new AudioClip[7];
         private readonly AudioSource _source;
         private readonly float _pitch;
         private Line _pending;
@@ -38,6 +38,56 @@ namespace Zeldexile.Characters
             _pending = line;
             _at = Time.time + delay;
             if (delay <= 0f) Tick();
+        }
+
+        /// <summary>The staff: heard over the voice, never instead of it.</summary>
+        internal void Noise(Line line, float volume)
+        {
+            if (_source == null) return;
+            var i = (int)line;
+            if (Samples[i] == null) Samples[i] = Wood(line);
+            _source.PlayOneShot(Samples[i], volume);
+        }
+
+        /// <summary>A pole through the air, its end on the earth, and wood against wood.</summary>
+        private static AudioClip Wood(Line line)
+        {
+            var seconds = line switch { Line.Swing => 0.30f, Line.Knock => 0.40f, _ => 0.16f };
+            var data = new float[(int)(Rate * seconds)];
+            Formant body = default, ring = default;
+            float peak = 0.0001f, phase = 0f;
+            uint noise = 9173u + (uint)line * 311u;
+            for (var i = 0; i < data.Length; i++)
+            {
+                var t = i / (float)data.Length;
+                var s = i / (float)Rate;
+                noise = unchecked(noise * 1664525u + 1013904223u);
+                var hiss = (noise >> 8) / 8388608f - 1f;
+                float y;
+                if (line == Line.Swing)
+                {
+                    // Air that rises to the contact and drops: the narrow pitch is the thinness of the pole.
+                    var swell = Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.8f)), 2f);
+                    y = body.Run(hiss, Mathf.Lerp(420f, 1050f, swell), 260f) * swell;
+                }
+                else
+                {
+                    var knock = line == Line.Knock;
+                    phase += (knock ? Mathf.Lerp(120f, 58f, Mathf.Clamp01(s * 9f)) : 0f) / Rate;
+                    var crack = hiss * Mathf.Exp(-s * (knock ? 150f : 210f));
+                    y = body.Run(crack, knock ? 430f : 880f, knock ? 60f : 55f) * 2.6f + ring.Run(crack, knock ? 960f : 1720f, 75f) * 1.3f;
+                    if (knock) y += Mathf.Sin(phase * 2f * Mathf.PI) * Mathf.Exp(-s * 15f) * 0.32f + hiss * Mathf.Exp(-s * 20f) * 0.05f;
+                }
+
+                y *= Mathf.Min(1f, (1f - t) * 12f);
+                data[i] = y;
+                peak = Mathf.Max(peak, Mathf.Abs(y));
+            }
+
+            for (var i = 0; i < data.Length; i++) data[i] = data[i] / peak * 0.8f;
+            var clip = AudioClip.Create("Vara " + line, data.Length, 1, Rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         internal void Tick()

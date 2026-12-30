@@ -1,6 +1,8 @@
 """a55: escolhe as esferas que ficam por dentro da camisa e seguram o cabelo ("panos" em anahi_rig.json, lidas por HairCloth.cs).
 A camisa acompanha vários ossos e as formas corretivas a movem centímetros quando os braços sobem: nenhuma cápsula presa a um osso fica sob ela.
-Cada esfera encosta por dentro em um vértice da camisa e anda com ele. Aqui se escolhem os vértices e os raios, sobre poses tiradas do próprio jogo.
+Cada esfera encosta por dentro em um vértice da camisa e anda com ele. Aqui se escolhem os vértices e os raios, sobre poses tiradas do próprio jogo:
+primeiro as da frente e dos ombros, onde as mechas pousam, depois as postas à mão, as das costas, onde o cabelo solto cai rente, e por fim as da barra de
+trás, onde as pontas dele pousam.
 
   python Tools/Anahi/a55_panos.py          escolhe e compara com Tools/Anahi/panos.json
   python Tools/Anahi/a55_panos.py grava    escolhe e grava panos.json; depois: bash Tools/Anahi/refaz.sh exporta
@@ -58,13 +60,17 @@ for v in C:
         boas.append((v, R, K)); cob.append(folga(K, R, BU) < .0055)
 cob = np.array(cob); diz('candidatas', len(boas))
 # ================= o que as cápsulas dos ossos já seguram
-rig = json.load(open(os.environ.get('ANAHI_JOGO', RAIZ + '/Zeldexile/Assets/Zeldexile/Resources/Models/Skinned') + '/anahi_rig.json', encoding='utf-8-sig')); melhor = np.full((poses, len(U)), 9.)
-for c in rig['colisores']:
-    if c['osso'] == 'Head': continue
-    b = N.index(c['osso']); volta = np.linalg.inv(Pr[b]); a_, b_ = [np.einsum('pij,j->pi', P[:, b, :3, :], volta @ np.r_[c[z], 1]) for z in 'ab']
-    s = b_ - a_; r = BU - a_[:, None]; t = np.clip((r * s[:, None]).sum(2) / np.maximum((s * s).sum(1), 1e-9)[:, None], 0, 1)
-    g = np.linalg.norm(r - t[..., None] * s[:, None], axis=2) - (c['raio_a'] + (c['raio_b'] - c['raio_a']) * t); melhor = np.minimum(melhor, np.where(g > -.03, g, 9.))
-feito = melhor < .0055
+rig = json.load(open(os.environ.get('ANAHI_JOGO', RAIZ + '/Zeldexile/Assets/Zeldexile/Resources/Models/Skinned') + '/anahi_rig.json', encoding='utf-8-sig'))
+def capsulas(V):
+    """Quanto cada ponto do pano fica por fora das cápsulas dos ossos, em cada pose."""
+    m = np.full(V.shape[:2], 9.)
+    for c in rig['colisores']:
+        if c['osso'] == 'Head': continue
+        b = N.index(c['osso']); volta = np.linalg.inv(Pr[b]); a_, b_ = [np.einsum('pij,j->pi', P[:, b, :3, :], volta @ np.r_[c[z], 1]) for z in 'ab']
+        s = b_ - a_; r = V - a_[:, None]; t = np.clip((r * s[:, None]).sum(2) / np.maximum((s * s).sum(1), 1e-9)[:, None], 0, 1)
+        g = np.linalg.norm(r - t[..., None] * s[:, None], axis=2) - (c['raio_a'] + (c['raio_b'] - c['raio_a']) * t); m = np.minimum(m, np.where(g > -.03, g, 9.))
+    return m
+melhor = capsulas(BU); feito = melhor < .0055
 # ================= escolha: a cada vez, a que mais cobre do que falta. Vale mais a frente, onde as mechas pousam, e o voo
 u = Br[U]; axila = (abs(u[:, 0]) > .105) & (abs(u[:, 2]) < .07) & (u[:, 1] < 1.33); ombro = (u[:, 2] > 0) & (u[:, 1] > 1.2) & (abs(u[:, 0]) > .05); axila &= ~ombro
 vale = np.where((u[:, 2] > .03) & (u[:, 1] > 1.1) & (abs(u[:, 0]) > .03), 3., 1.); vale = np.where(axila, .1, np.where(ombro, 3., vale)); vale = np.where(u[:, 1] > 1.415, .1, vale)
@@ -72,20 +78,65 @@ alto = lambda n: P[:, N.index(n), 1, 3]; voo = (alto('LeftForeArm') > alto('Left
 for _ in range(48):
     j = ((cob & ~feito) * vale * pesa).sum((1, 2)).argmax(); v, R, K = boas[j]; feito |= cob[j]; melhor = np.minimum(melhor, folga(K, R, BU)); sai.append((v, R))
 # à mão, onde as fotos do voo ainda mostravam a mecha sumindo na frente do ombro: a maior esfera que couber junto de cada ponto
+# Os pontos foram marcados numa camisa mais folgada. Com ela ajustada ao corpo o pano fica até 18 mm para dentro deles: valem os vértices em volta do mais próximo
+def junto(w): d_ = np.linalg.norm(Br - w, axis=1); return np.where(d_ < max(.013, d_.min() + .006))[0]
 for w in ((.107, 1.332, .061), (.098, 1.3, .087), (.095, 1.358, .052), (-.1, 1.297, .089), (-.092, 1.355, .052)):
     perto = [(-R, np.linalg.norm(Br[v] - w), v) for v, R, _ in boas if R <= .045 and np.linalg.norm(Br[v] - w) < .017]
     if perto and not any(np.linalg.norm(Br[o] - Br[min(perto)[2]]) < .008 for o, _ in sai): sai.append((min(perto)[2], -min(perto)[0]))
 for w in ((.12, 1.272, .094), (.136, 1.236, .099), (.133, 1.206, .115), (.119, 1.169, .10), (.116, 1.291, .073), (-.124, 1.27, .09), (-.143, 1.22, .097), (-.137, 1.207, .117), (-.134, 1.188, .105), (-.119, 1.2, .147), (-.123, 1.327, .057), (.145, 1.354, .04)):
     op = []
-    for v in np.where(np.linalg.norm(Br - w, axis=1) < .013)[0]:
+    for v in junto(w):
         n = fora(v)
         for R in (.012, .016, .02, .03):
             s = folga(B[:, v] - n * R, R, BT).min(1); p4 = np.percentile(s, 4)
             if p4 > -.0045 and s.min() > -.010: op.append((R, p4, v))
     if op: sai.append((max(op)[2], max(op)[0]))
     else: diz('nada cabe em', w)
+# sob a axila e na barra da manga esquerda: ao sacar a segunda espada o braço cruza o peito, volta, e a mecha da frente cai ali. Do lado direito as
+# mesmas esferas puseram a mecha dentro do corpo num golpe (18,6 mm, -zxcabelo), por isso não estão
+for w in ((-.134, 1.171, .0), (-.140, 1.179, .034), (-.142, 1.184, .05), (-.140, 1.205, .042), (-.153, 1.213, .045), (-.174, 1.225, .046), (-.187, 1.228, .042), (-.163, 1.231, .049), (-.171, 1.262, .047), (-.197, 1.182, .035), (-.163, 1.17, .02), (-.178, 1.176, .034), (-.194, 1.221, .04)):
+    op = []
+    for v in junto(w):
+        n = fora(v)
+        for R in (.012, .016, .02, .03, .045):
+            s = folga(B[:, v] - n * R, R, BT).min(1); p4 = np.percentile(s, 4)
+            if p4 > -.0045 and s.min() > -.010: op.append((R, p4, v))
+    if op and not any(np.linalg.norm(Br[o] - Br[max(op)[2]]) < .008 for o, _ in sai): sai.append((max(op)[2], max(op)[0]))
+    elif not op: diz('nada cabe em', w)
+# ================= as costas. O cabelo cai rente a elas, e é ali que ele pousa quando o tronco torce (a aterrissagem do pulo, o fim do golpe pesado). As cápsulas
+# do tronco são quase esferas e deixavam o pano até 2 cm por fora delas na lombar e nos flancos: a mecha afundava na camisa (17 mm, -zxcabelo). Só entram esferas
+# que olham para trás, porque as cadeias das costas não encostam nas outras (HairSim.Meets). Antes, a conta do que as esferas postas à mão já seguram.
+for v, R in sai: melhor = np.minimum(melhor, folga(B[:, v] - fora(v) * R, R, BU))
+feito = melhor < .0055; lombar = (u[:, 2] < -.02) & (u[:, 1] > 1.04) & (u[:, 1] < 1.345) & (abs(u[:, 0]) < .135); pode = np.array([Nr[v][2] < -.55 for v, _, _ in boas]); tras = 0
+while tras < 20:
+    ganho = np.where(pode, ((cob & ~feito) * lombar).sum((1, 2)), -1); j = int(ganho.argmax())
+    if ganho[j] <= 0: break
+    v, R, K = boas[j]; pode[j] = False
+    if any(np.linalg.norm(Br[o] - Br[v]) < .008 for o, _ in sai): continue
+    feito |= cob[j]; melhor = np.minimum(melhor, folga(K, R, BU)); sai.append((v, R)); tras += 1
+# ================= a barra de trás. Ela é fofa sobre o cós e fica 6 a 8 mm para fora das cápsulas do quadril; as pontas do cabelo pousam ali ao andar e sumiam
+# atrás dela (uma faixa de pano cruzando as pontas, vista de costas). Abaixo de 1,02 de altura nenhuma das passadas acima olha: esta tem alvos e candidatas próprios.
+barra = np.where((Br[:, 2] < -.02) & (Br[:, 1] < 1.045) & (abs(Br[:, 0]) < .14))[0]; BB = B[:, fps(barra, min(220, len(barra)))]; mb = capsulas(BB); cand = []; nb = 0
+for v, R in sai: mb = np.minimum(mb, folga(B[:, v] - fora(v) * R, R, BB))
+antes_b = np.percentile(mb, [99, 100]) * 1e3; olha_tras = barra[Nr[barra][:, 2] < -.55]
+for v in fps(olha_tras, min(160, len(olha_tras))):
+    n = fora(v)
+    for R in (.012, .016, .02, .03, .045):
+        if np.linalg.norm(Br[todos] - (Br[v] - Nr[v] * R), axis=1).min() < R - .004: continue
+        K = B[:, v] - n * R; s = folga(K, R, BT).min(1)
+        if np.percentile(s, 4) < -.007 or s.min() < -.014 or s[0] < -.004: continue
+        cand.append((v, R, folga(K, R, BB)))
+while nb < 8 and cand:
+    falta = mb > .0025; ganho = [(falta & (f < .0025)).sum() for _, _, f in cand]; j = int(np.argmax(ganho)); v, R, f = cand.pop(j)
+    if ganho[j] < .002 * falta.size: break
+    if any(np.linalg.norm(Br[o] - Br[v]) < .008 for o, _ in sai): continue
+    mb = np.minimum(mb, f); sai.append((v, R)); nb += 1
 panos = [dict(v=[round(float(x), 5) for x in Br[v]], raio=round(float(R), 4)) for v, R in sai]
-diz(len(panos), 'esferas; camisa além delas, na frente: p90 %.0f mm, p99 %.0f mm' % tuple(np.percentile(melhor[:, u[:, 2] > .03], [90, 99]) * 1e3))
+# postas à mão para a parada de 29/12/2026, que levanta o ombro esquerdo: entre 1,29 e 1,36 m a camisa sobrava 12 mm além de tudo e a mecha da frente sumia nela.
+# A pose não está nos pano*.bin. Hoje a escolha acima dá outras esferas que as de panos.json (a camisa mudou depois): estas três foram só somadas ao arquivo
+panos += [dict(v=v, raio=r) for v, r in (([-.10794, 1.35119, .04368], .02), ([-.08905, 1.33961, .05539], .03), ([-.09036, 1.32574, .06068], .02))]
+diz(len(panos), 'esferas (%d nas costas, %d na barra); camisa além delas, na frente: p90 %.0f mm, p99 %.0f mm; nas costas: p90 %.0f mm, p99 %.0f mm, o pior %.0f mm' % ((tras, nb) + tuple(np.percentile(melhor[:, u[:, 2] > .03], [90, 99]) * 1e3) + tuple(np.percentile(melhor[:, lombar], [90, 99, 100]) * 1e3)))
+diz('barra de trás: o pano ficava até %.0f mm além das cápsulas (p99 %.0f mm); com as esferas, %.0f mm (p99 %.0f mm)' % (antes_b[1], antes_b[0], *np.percentile(mb, [100, 99]) * 1e3))
 try: antes = json.load(open(AQUI, encoding='utf-8'))['panos']
 except FileNotFoundError: antes = []
 iguais = len(antes) == len(panos) and all(a['raio'] == b['raio'] and np.allclose(a['v'], b['v'], atol=2e-4) for a, b in zip(antes, panos)); diz('igual a panos.json' if iguais else 'DIFERENTE de panos.json (%d esferas lá)' % len(antes))

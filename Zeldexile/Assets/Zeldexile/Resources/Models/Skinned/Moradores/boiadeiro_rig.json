@@ -1,0 +1,413 @@
+{
+"meias": [
+{
+"osso": "zx_ombro_E",
+"pai": "LeftShoulder",
+"filho": "LeftArm"
+},
+{
+"osso": "zx_cotovelo_E",
+"pai": "LeftArm",
+"filho": "LeftForeArm"
+},
+{
+"osso": "zx_punho_E",
+"pai": "LeftForeArm",
+"filho": "LeftHand"
+},
+{
+"osso": "zx_quadril_E",
+"pai": "Hips",
+"filho": "LeftUpLeg"
+},
+{
+"osso": "zx_joelho_E",
+"pai": "LeftUpLeg",
+"filho": "LeftLeg"
+},
+{
+"osso": "zx_tornozelo_E",
+"pai": "LeftLeg",
+"filho": "LeftFoot"
+},
+{
+"osso": "zx_ombro_D",
+"pai": "RightShoulder",
+"filho": "RightArm"
+},
+{
+"osso": "zx_cotovelo_D",
+"pai": "RightArm",
+"filho": "RightForeArm"
+},
+{
+"osso": "zx_punho_D",
+"pai": "RightForeArm",
+"filho": "RightHand"
+},
+{
+"osso": "zx_quadril_D",
+"pai": "Hips",
+"filho": "RightUpLeg"
+},
+{
+"osso": "zx_joelho_D",
+"pai": "RightUpLeg",
+"filho": "RightLeg"
+},
+{
+"osso": "zx_tornozelo_D",
+"pai": "RightLeg",
+"filho": "RightFoot"
+}
+],
+"torcoes": [
+{
+"osso": "zx_braco0_E",
+"base": "LeftArm",
+"f": 0.0,
+"tipo": "braco"
+},
+{
+"osso": "zx_braco1_E",
+"base": "LeftArm",
+"f": 0.5,
+"tipo": "braco"
+},
+{
+"osso": "zx_braco2_E",
+"base": "LeftArm",
+"f": 1.0,
+"tipo": "braco"
+},
+{
+"osso": "zx_ante0_E",
+"base": "LeftForeArm",
+"f": 0.0,
+"tipo": "ante"
+},
+{
+"osso": "zx_ante1_E",
+"base": "LeftForeArm",
+"f": 0.45,
+"tipo": "ante"
+},
+{
+"osso": "zx_ante2_E",
+"base": "LeftForeArm",
+"f": 0.9,
+"tipo": "ante"
+},
+{
+"osso": "zx_braco0_D",
+"base": "RightArm",
+"f": 0.0,
+"tipo": "braco"
+},
+{
+"osso": "zx_braco1_D",
+"base": "RightArm",
+"f": 0.5,
+"tipo": "braco"
+},
+{
+"osso": "zx_braco2_D",
+"base": "RightArm",
+"f": 1.0,
+"tipo": "braco"
+},
+{
+"osso": "zx_ante0_D",
+"base": "RightForeArm",
+"f": 0.0,
+"tipo": "ante"
+},
+{
+"osso": "zx_ante1_D",
+"base": "RightForeArm",
+"f": 0.45,
+"tipo": "ante"
+},
+{
+"osso": "zx_ante2_D",
+"base": "RightForeArm",
+"f": 0.9,
+"tipo": "ante"
+}
+],
+"maos": [
+{
+"lado": "E",
+"frente": [
+-0.57376,
+-0.81448,
+0.08618
+],
+"palma": [
+0.81802,
+-0.56468,
+0.10945
+],
+"polegarPara": [
+-0.04048,
+0.1333,
+0.99025
+],
+"grosso": 0.0125,
+"dedos": [
+{
+"ossos": [
+"zx_dedo00_E",
+"zx_dedo01_E",
+"zx_dedo02_E"
+],
+"pontos": [
+-0.53965,
+0.95512,
+-0.07549,
+-0.55446,
+0.91764,
+-0.07418,
+-0.56488,
+0.89541,
+-0.07354,
+-0.57946,
+0.87923,
+-0.07368
+]
+},
+{
+"ossos": [
+"zx_dedo10_E",
+"zx_dedo11_E",
+"zx_dedo12_E"
+],
+"pontos": [
+-0.54016,
+0.94974,
+-0.0514,
+-0.56992,
+0.90782,
+-0.04683,
+-0.58848,
+0.88211,
+-0.04404,
+-0.60505,
+0.8592,
+-0.04156
+]
+},
+{
+"ossos": [
+"zx_dedo20_E",
+"zx_dedo21_E",
+"zx_dedo22_E"
+],
+"pontos": [
+-0.54579,
+0.96167,
+-0.02069,
+-0.57469,
+0.9097,
+-0.01617,
+-0.59385,
+0.87858,
+-0.01356,
+-0.61294,
+0.85219,
+-0.01149
+]
+},
+{
+"ossos": [
+"zx_dedo30_E",
+"zx_dedo31_E",
+"zx_dedo32_E"
+],
+"pontos": [
+-0.54175,
+0.95872,
+0.00933,
+-0.56858,
+0.91203,
+0.0155,
+-0.58652,
+0.88421,
+0.01913,
+-0.60416,
+0.86052,
+0.02214
+]
+}
+],
+"polegar": {
+"ossos": [
+"zx_polegar0_E",
+"zx_polegar1_E",
+"zx_polegar2_E"
+],
+"pontos": [
+-0.50006,
+0.98028,
+0.01268,
+-0.50501,
+0.96363,
+0.03604,
+-0.51042,
+0.94546,
+0.06152,
+-0.51514,
+0.92957,
+0.08382
+]
+},
+"polegarEixo": [
+-0.98497,
+0.07388,
+-0.15616
+]
+},
+{
+"lado": "D",
+"frente": [
+0.55178,
+-0.81153,
+0.19225
+],
+"palma": [
+-0.8339,
+-0.5402,
+0.11312
+],
+"polegarPara": [
+-0.01205,
+0.22273,
+0.97481
+],
+"grosso": 0.0125,
+"dedos": [
+{
+"ossos": [
+"zx_dedo00_D",
+"zx_dedo01_D",
+"zx_dedo02_D"
+],
+"pontos": [
+0.55228,
+0.95637,
+-0.07008,
+0.56485,
+0.91805,
+-0.06413,
+0.57413,
+0.89542,
+-0.06067,
+0.5892,
+0.87962,
+-0.0585
+]
+},
+{
+"ossos": [
+"zx_dedo10_D",
+"zx_dedo11_D",
+"zx_dedo12_D"
+],
+"pontos": [
+0.55237,
+0.9531,
+-0.04505,
+0.57955,
+0.9105,
+-0.03531,
+0.59664,
+0.88445,
+-0.02936,
+0.61234,
+0.86151,
+-0.0241
+]
+},
+{
+"ossos": [
+"zx_dedo20_D",
+"zx_dedo21_D",
+"zx_dedo22_D"
+],
+"pontos": [
+0.55424,
+0.96649,
+-0.01447,
+0.58219,
+0.9148,
+-0.00417,
+0.60052,
+0.88363,
+0.00203,
+0.6187,
+0.85701,
+0.00732
+]
+},
+{
+"ossos": [
+"zx_dedo30_D",
+"zx_dedo31_D",
+"zx_dedo32_D"
+],
+"pontos": [
+0.54995,
+0.96714,
+0.01314,
+0.57477,
+0.91986,
+0.02594,
+0.59177,
+0.89179,
+0.0336,
+0.60899,
+0.8681,
+0.04015
+]
+}
+],
+"polegar": {
+"ossos": [
+"zx_polegar0_D",
+"zx_polegar1_D",
+"zx_polegar2_D"
+],
+"pontos": [
+0.50794,
+0.9966,
+0.01589,
+0.5113,
+0.97829,
+0.03959,
+0.51496,
+0.95832,
+0.06545,
+0.51817,
+0.94084,
+0.08808
+]
+},
+"polegarEixo": [
+-0.99349,
+-0.04961,
+0.10253
+]
+}
+],
+"cadeias": [],
+"panturrilhas": [
+0.1192,
+0.0608,
+0.0952,
+0.0709,
+0.1199,
+0.0603,
+0.0919,
+0.0729
+]
+}

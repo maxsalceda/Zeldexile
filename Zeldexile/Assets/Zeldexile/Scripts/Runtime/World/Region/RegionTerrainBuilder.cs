@@ -57,38 +57,93 @@ namespace Zeldexile.World.Region
             }
         }
 
-        public static Transform Build(Transform parent, HeightField field, WorldGrid grid, Material material)
+        /// <param name="rim">The look of the corners shared with a region that is already drawn; null for all the others.</param>
+        /// <param name="shed">The closed rock of the ranges: its triangles go into a collider of their own, where nobody holds or
+        /// stands. Null leaves one collider per sector.</param>
+        public static Transform Build(Transform parent, HeightField field, WorldGrid grid, Material material, System.Func<int, int, (Vector3 normal, Color colour)?> rim = null, ShedField shed = null)
         {
             var root = new GameObject("Terreno").transform;
             root.SetParent(parent, false);
             var data = field.Data;
             var cellsPerSector = Mathf.RoundToInt(grid.SectorSize / field.Cell);
-            var sectorsU = Mathf.CeilToInt(data.sizeU / grid.SectorSize);
-            var sectorsV = Mathf.CeilToInt(data.sizeV / grid.SectorSize);
+            // A region may start in the middle of a sector: its first pieces are then only the part inside it.
+            var leadU = Mathf.RoundToInt((data.originX - Mathf.Floor(data.originX / grid.SectorSize) * grid.SectorSize) / field.Cell);
+            var leadV = Mathf.RoundToInt((data.originZ - Mathf.Floor(data.originZ / grid.SectorSize) * grid.SectorSize) / field.Cell);
+            var sectorsU = Mathf.CeilToInt((data.sizeU + leadU * field.Cell) / grid.SectorSize);
+            var sectorsV = Mathf.CeilToInt((data.sizeV + leadV * field.Cell) / grid.SectorSize);
             for (var sv = 0; sv < sectorsV; sv++)
             for (var su = 0; su < sectorsU; su++)
             {
-                var coord = grid.SectorAt(data.originX + (su + 0.5f) * grid.SectorSize, data.originZ + (sv + 0.5f) * grid.SectorSize);
-                var i0 = su * cellsPerSector;
-                var j0 = sv * cellsPerSector;
-                var countI = Mathf.Min(cellsPerSector, field.CountU - 1 - i0);
-                var countJ = Mathf.Min(cellsPerSector, field.CountV - 1 - j0);
+                var i0 = Mathf.Max(0, su * cellsPerSector - leadU);
+                var j0 = Mathf.Max(0, sv * cellsPerSector - leadV);
+                var countI = Mathf.Min((su + 1) * cellsPerSector - leadU, field.CountU - 1) - i0;
+                var countJ = Mathf.Min((sv + 1) * cellsPerSector - leadV, field.CountV - 1) - j0;
+                var coord = grid.SectorAt(data.originX + (i0 + 0.5f) * field.Cell, data.originZ + (j0 + 0.5f) * field.Cell);
                 if (countI <= 0 || countJ <= 0) continue;
-                var mesh = BuildSector(field, i0, j0, countI, countJ, coord);
+                var mesh = BuildSector(field, i0, j0, countI, countJ, coord, rim);
                 var go = new GameObject($"Setor {coord.Id}");
                 go.transform.SetParent(root, false);
                 go.transform.position = new Vector3(data.originX, data.lakeLevel, data.originZ);
                 go.AddComponent<MeshFilter>().sharedMesh = RegionAssets.Own(root.gameObject, mesh);
                 var renderer = go.AddComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
-                go.AddComponent<MeshCollider>().sharedMesh = mesh;
+                if (shed == null || !Shed(root, go, mesh, field, shed)) go.AddComponent<MeshCollider>().sharedMesh = mesh;
                 go.isStatic = true;
             }
 
             return root;
         }
 
-        private static Mesh BuildSector(HeightField field, int i0, int j0, int countI, int countJ, SectorCoord coord)
+        /// <summary>Parts the ground of a sector into what is walked on and the closed rock. False when it has none of the latter.</summary>
+        private static bool Shed(Transform root, GameObject sector, Mesh mesh, HeightField field, ShedField shed)
+        {
+            var vertices = mesh.vertices;
+            var corners = mesh.triangles;
+            var firm = new List<int>(corners.Length);
+            var smooth = new List<int>();
+            bool Closed(int k) => shed.Sheds(Mathf.RoundToInt(vertices[k].x / field.Cell), Mathf.RoundToInt(vertices[k].z / field.Cell));
+            for (var t = 0; t < corners.Length; t += 3)
+            {
+                var part = Closed(corners[t]) && Closed(corners[t + 1]) && Closed(corners[t + 2]) ? smooth : firm;
+                part.Add(corners[t]);
+                part.Add(corners[t + 1]);
+                part.Add(corners[t + 2]);
+            }
+
+            if (smooth.Count == 0) return false;
+            if (firm.Count > 0) sector.AddComponent<MeshCollider>().sharedMesh = Solid(firm, mesh.name + " (chão)");
+            var rock = new GameObject(sector.name + " (escarpa)");
+            rock.transform.SetParent(sector.transform, false);
+            rock.AddComponent<MeshCollider>().sharedMesh = Solid(smooth, mesh.name + " (escarpa)");
+            rock.isStatic = true;
+            Slippery.Mark(rock, shed, sector.transform.position, true);
+            return true;
+
+            Mesh Solid(List<int> triangles, string name)
+            {
+                var used = new Dictionary<int, int>();
+                var points = new List<Vector3>();
+                var own = new int[triangles.Count];
+                for (var t = 0; t < own.Length; t++)
+                {
+                    if (!used.TryGetValue(triangles[t], out var k))
+                    {
+                        used[triangles[t]] = k = points.Count;
+                        points.Add(vertices[triangles[t]]);
+                    }
+
+                    own[t] = k;
+                }
+
+                var solid = RegionAssets.Own(root.gameObject, new Mesh { name = name });
+                if (points.Count > 65000) solid.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                solid.SetVertices(points);
+                solid.SetTriangles(own, 0);
+                return solid;
+            }
+        }
+
+        private static Mesh BuildSector(HeightField field, int i0, int j0, int countI, int countJ, SectorCoord coord, System.Func<int, int, (Vector3 normal, Color colour)?> rim)
         {
             var rowLength = countI + 1;
             var shared = (countI + 1) * (countJ + 1);
@@ -100,12 +155,10 @@ namespace Zeldexile.World.Region
             for (var j = j0; j <= j0 + countJ; j++)
             for (var i = i0; i <= i0 + countI; i++)
             {
-                var p = Corner(field, i, j);
-                var n = SmoothNormal(field, i, j);
-                var hash = Mathf.Abs(Mathf.Sin(p.x * 12.9898f + p.z * 78.233f) * 43758.5453f) % 1f;
-                vertices.Add(p);
+                var (n, colour) = rim?.Invoke(i, j) ?? Dressed(field, i, j);
+                vertices.Add(Corner(field, i, j));
                 normals.Add(n);
-                colors.Add(NaturePalette.Ground(field.At(i, j), p.y, n.y, hash));
+                colors.Add(colour);
             }
 
             int Index(int i, int j) => (j - j0) * rowLength + (i - i0);
@@ -147,6 +200,15 @@ namespace Zeldexile.World.Region
             mesh.RecalculateBounds();
             mesh.UploadMeshData(false); // stays readable: the collider and the seam checks read it back
             return mesh;
+        }
+
+        /// <summary>Normal and colour of a corner as this region draws it.</summary>
+        internal static (Vector3 normal, Color colour) Dressed(HeightField field, int i, int j)
+        {
+            var p = Corner(field, i, j);
+            var n = SmoothNormal(field, i, j);
+            var hash = Mathf.Abs(Mathf.Sin(p.x * 12.9898f + p.z * 78.233f) * 43758.5453f) % 1f;
+            return (n, NaturePalette.Ground(field.At(i, j), p.y, n.y, hash));
         }
 
         /// <summary>A spot where something stands on the ground: region position, reach (m) and darkening (0..1).</summary>
@@ -201,10 +263,13 @@ namespace Zeldexile.World.Region
         }
 
         /// <summary>Soil triangles reuse the shared corners; rocky ones get a facet of their own.</summary>
-        private static void Triangle(List<Vector3> vertices, List<Vector3> normals, List<Color> colors, List<int> triangles, int a, int b, int c)
+        internal static void Triangle(List<Vector3> vertices, List<Vector3> normals, List<Color> colors, List<int> triangles, int a, int b, int c)
         {
             var rock = (colors[a].a + colors[b].a + colors[c].a) / 3f;
-            if (rock < RockFacet)
+            var face = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).normalized;
+            // The foot of a wall stands on a grassy corner: without this the green of the field climbs the stone in wedges.
+            var wall = rock > 0.01f ? Mathf.InverseLerp(0.66f, 0.46f, face.y) : 0f;
+            if (rock < RockFacet && wall < 0.02f)
             {
                 triangles.Add(a);
                 triangles.Add(b);
@@ -212,7 +277,6 @@ namespace Zeldexile.World.Region
                 return;
             }
 
-            var face = Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).normalized;
             // Flat normals at the crest cast alternating triangles of full sun
             // and shade. Retain a little facet contrast on the wall, easing
             // back to the common normal and stone coverage at each grassy lip.
@@ -222,8 +286,21 @@ namespace Zeldexile.World.Region
                 triangles.Add(vertices.Count);
                 vertices.Add(vertices[k]);
                 var n = normals[k];
+                // That corner also leans like the floor and would light the foot of the wall as if it lay flat. It keeps
+                // its own heading, shared with its neighbours, and stands up with the wall.
+                if (wall > 0f && n.y > face.y + 0.08f)
+                {
+                    var y = Mathf.Lerp(n.y, face.y + 0.08f, wall);
+                    var heading = new Vector2(n.x, n.z);
+                    heading = heading.magnitude > 0.05f ? heading.normalized : new Vector2(face.x, face.z).normalized;
+                    heading *= Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
+                    n = new Vector3(heading.x, y, heading.y);
+                }
+
                 normals.Add(Vector3.Lerp(n, face, facet * Mathf.Clamp01((0.68f - n.y) * 2f)).normalized);
-                colors.Add(colors[k]);
+                var colour = colors[k];
+                colour.a = Mathf.Max(colour.a, wall * 0.9f);
+                colors.Add(colour);
             }
         }
 

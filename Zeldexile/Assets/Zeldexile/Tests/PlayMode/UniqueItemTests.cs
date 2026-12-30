@@ -12,7 +12,7 @@ using Zeldexile.Player;
 
 namespace Zeldexile.Tests
 {
-    /// <summary>The rule of each unique item, in the hands of the hero and against a creature.</summary>
+    /// <summary>The rule of each unique item, and of those that wait for a model (Docs/Lore.md, section 12), in the hands of the hero and against a creature.</summary>
     public sealed class UniqueItemTests
     {
         private Keyboard _keyboard, _previous;
@@ -23,14 +23,14 @@ namespace Zeldexile.Tests
 
         [UnityTest] public IEnumerator SwordOfFireBurns() => Run((hero, combat, enemy) =>
         {
-            Take(hero, "lingua_do_boitata");
+            Arm(hero, WeaponClass.OneHanded, (StatId.BurningBlows, 1f));
             combat.ResolveSwing(hero.Weapon, 1f, false);
             Assert.That(enemy.Health.IsBurning, Is.True);
         });
 
         [UnityTest] public IEnumerator HungryBladeGivesLifeAndTakesTheFlask() => Run((hero, combat, enemy) =>
         {
-            Take(hero, "fome_do_corpo_seco");
+            Arm(hero, WeaponClass.TwoHanded, (StatId.LifeOnHit, 3f), (StatId.FlaskLifePercent, -60f));
             hero.Health.TakeDamage(20f, Element.None, true);
             var life = hero.Health.Current;
             combat.ResolveSwing(hero.Weapon, 1f, false);
@@ -55,7 +55,7 @@ namespace Zeldexile.Tests
 
         [UnityTest] public IEnumerator ThreeSistersFlyForOneArrow() => Run((hero, combat, enemy) =>
         {
-            Take(hero, "tres_marias");
+            Arm(hero, WeaponClass.Bow, (StatId.ExtraArrows, 2f));
             var arrows = hero.Arrows;
             var before = UnityEngine.Object.FindObjectsByType<Projectile>(FindObjectsSortMode.None);
             combat.Shoot();
@@ -66,7 +66,7 @@ namespace Zeldexile.Tests
 
         [UnityTest] public IEnumerator ShellGivesTheBlowBack() => Run((hero, combat, enemy) =>
         {
-            Take(hero, "casco_do_canastra");
+            Arm(hero, WeaponClass.Shield, (StatId.BlockReturn, 60f));
         }, (hero, combat, enemy) =>
         {
             Assert.That(combat.Guarding, Is.True);
@@ -78,25 +78,25 @@ namespace Zeldexile.Tests
 
         [UnityTest] public IEnumerator ClothesChangeTheirRules() => Run((hero, combat, enemy) =>
         {
-            var life = hero.Health.Max;
-            Take(hero, "carapuca_do_saci");
-            Assert.That(hero.Health.Max, Is.EqualTo(life - 8f));
             foreach (var id in new[] { "gibao_do_misterioso", "perneira_da_mula", "rastro_do_curupira" }) Take(hero, id);
             Assert.That(hero.Health.Fireproof, Is.True);
             Assert.That(hero.Health.Loudness, Is.EqualTo(0.2f).Within(0.001f));
             Assert.That(hero.Stats.CostFactor(StatId.SprintCostReduction), Is.EqualTo(0.4f).Within(0.001f));
-            Assert.That(hero.Stats.CostFactor(StatId.RuneCooldownReduction), Is.EqualTo(0.6f).Within(0.001f));
             var calm = hero.AttackPercent(true);
             hero.Health.TakeDamage(Mathf.Floor(hero.Health.Max * 0.5f), Element.None, true);
             Assert.That(hero.AttackPercent(true), Is.EqualTo(calm + 30f).Within(2f));
-            Assert.That(hero.UniquesFound.Count, Is.EqualTo(4));
+            Assert.That(hero.UniquesFound.Count, Is.EqualTo(3));
         });
 
         private static void Take(PlayerCharacter hero, string id)
         {
-            var item = Uniques.Find(id).Forge();
-            if (item.Weapon != null) Assert.That(hero.GiveWeapon(item.Weapon, true), Is.True);
-            else hero.GiveArmor(item.Armor, true);
+            hero.GiveArmor(Uniques.Find(id).Forge().Armor, true);
+        }
+
+        private static void Arm(PlayerCharacter hero, WeaponClass cls, params (StatId stat, float value)[] rule)
+        {
+            var weapon = new WeaponInstance(WeaponCatalog.ForTier(cls, 3)) { Traits = new ItemTraits(ItemRarity.Rare, "", rule.Select(r => new StatModifier(r.stat, r.value))) };
+            Assert.That(hero.GiveWeapon(weapon, true), Is.True);
         }
 
         private IEnumerator Run(Action<PlayerCharacter, PlayerCombat, EnemyBrain> act, Action<PlayerCharacter, PlayerCombat, EnemyBrain> guarding = null)

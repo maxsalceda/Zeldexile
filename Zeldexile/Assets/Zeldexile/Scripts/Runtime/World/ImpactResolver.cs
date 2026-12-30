@@ -23,6 +23,10 @@ namespace Zeldexile.World
         public float SneakMultiplier;
         /// <summary>Lightning, fire and falls ignore armor.</summary>
         public bool FixedDamage;
+        /// <summary>The weapon that was thrown, or null: a blade cuts what a stick only knocks.</summary>
+        public WeaponDefinition Weapon;
+        /// <summary>Whoever caused it draws it: no common flash.</summary>
+        public bool OwnLook;
     }
 
     /// <summary>Creatures that can be caught unaware (sneak attacks).</summary>
@@ -38,7 +42,7 @@ namespace Zeldexile.World
 
     /// <summary>
     /// Applies one impact to everything it touches: creatures take damage, surfaces react.
-    /// This is the single path for rune, arrow and weather effects, so a rule in combat is always
+    /// This is the single path for arrow, blow and weather effects, so a rule in combat is always
     /// the same rule in the world.
     /// </summary>
     public static class ImpactResolver
@@ -65,26 +69,6 @@ namespace Zeldexile.World
             ApplyArea(impact, hitHealth, hitSurfaces);
             if (impact.Element == Element.Lightning && impact.Chains > 0)
                 Chain(impact, hitHealth, hitSurfaces);
-            Resolved?.Invoke(impact);
-        }
-
-        /// <summary>Cone in front of the caster (wind gust).</summary>
-        public static void ResolveCone(ElementalImpact impact, float range, float halfAngle)
-        {
-            var hitHealth = new HashSet<Health>();
-            var hitSurfaces = new HashSet<ElementalSurface>();
-            var count = Physics.OverlapSphereNonAlloc(impact.Position, range, Buffer, Physics.AllLayers,
-                QueryTriggerInteraction.Collide);
-            for (var i = 0; i < count; i++)
-            {
-                var col = Buffer[i];
-                if (IsOwner(col, impact.Owner)) continue;
-                var to = col.bounds.center - impact.Position;
-                to.y = 0f;
-                if (to.sqrMagnitude > 0.01f && Vector3.Angle(impact.Direction, to) > halfAngle) continue;
-                ApplyTo(col, impact, hitHealth, hitSurfaces);
-            }
-
             Resolved?.Invoke(impact);
         }
 
@@ -129,6 +113,9 @@ namespace Zeldexile.World
             }
 
             if (!impact.SkipSurfaces && col.attachedRigidbody != null && col.attachedRigidbody.TryGetComponent<Region.LooseProp>(out var loose)) loose.Blast(impact);
+            else if (!impact.SkipSurfaces && col.TryGetComponent<Region.Scarecrow>(out var scarecrow)) scarecrow.Blast(impact);
+            else if (!impact.SkipSurfaces && col.TryGetComponent<Region.Dormideira>(out var plant)) plant.Blast(impact);
+            else if (!impact.SkipSurfaces && (col.TryGetComponent<Region.FruitLadder>(out var ladder) || col.attachedRigidbody != null && col.attachedRigidbody.TryGetComponent<Region.LadderFrame>(out var frame) && (ladder = frame.Ladder) != null)) ladder.Blast(impact);
             if (impact.SkipSurfaces || impact.Element == Element.None) return hitCreature;
             var surface = col.GetComponentInParent<ElementalSurface>();
             if (surface != null && hitSurfaces.Add(surface))

@@ -35,15 +35,6 @@ namespace Zeldexile.Tests
             Assert.That(ElementalReactions.React(SurfaceKind.BurningGrass, Element.Ice).NewSurface, Is.EqualTo(SurfaceKind.Grass));
             Assert.That(ElementalReactions.React(SurfaceKind.Ice, Element.Fire).NewSurface, Is.EqualTo(SurfaceKind.Water));
         }
-
-        [Test]
-        public void RunesAreFixedToolsWithChainingLightning()
-        {
-            Assert.That(RuneCatalog.Actives.Count, Is.EqualTo(4));
-            var spark = SkillBuilder.Build(RuneCatalog.Faisca, null);
-            Assert.That(spark.Chains, Is.EqualTo(3), "Lightning jumps through nearby metal on its own.");
-            Assert.That(spark.SneakMultiplier, Is.EqualTo(DamageRules.SneakMultiplier));
-        }
     }
 
     public sealed class HeartTests
@@ -136,7 +127,7 @@ namespace Zeldexile.Tests
             Assert.That(sword.Attack, Is.EqualTo(18));
             Assert.That(claymore.Attack, Is.EqualTo(27));
             Assert.That(spear.Attack, Is.EqualTo(13));
-            for (var tier = 1; tier <= 5; tier++)
+            for (var tier = 1; tier <= 4; tier++)
                 Assert.That(WeaponCatalog.ForTier(WeaponClass.OneHanded, tier).Attack,
                     Is.GreaterThan(WeaponCatalog.ForTier(WeaponClass.OneHanded, tier - 1).Attack));
         }
@@ -169,7 +160,7 @@ namespace Zeldexile.Tests
         [Test]
         public void AnchorWeaponsRestInsteadOfBreaking()
         {
-            var sword = new WeaponInstance(WeaponCatalog.LegendarySword);
+            var sword = new WeaponInstance(new WeaponDefinition("ancora", "Âncora", WeaponClass.OneHanded, 4, 28, 40, WeaponMaterial.Metal, anchor: true));
             for (var i = 0; i < 40; i++) sword.Strike();
             Assert.That(sword.IsBroken, Is.False);
             Assert.That(sword.IsResting, Is.True);
@@ -283,7 +274,7 @@ namespace Zeldexile.Tests
             var band = System.Linq.Enumerable.First(BugioSites.Of("vale_inicial"), b => b.Id == "vigias_do_acampamento");
             var du = camp.U - band.U;
             var dv = camp.V - band.V;
-            Assert.That(System.Math.Sqrt(du * du + dv * dv), Is.LessThan(BugioSites.Howl - 3f));
+            Assert.That(System.Math.Sqrt(du * du + dv * dv), Is.LessThan(band.Howl - 3f));
         }
 
         [Test]
@@ -399,7 +390,9 @@ namespace Zeldexile.Tests
         {
             Assert.That(Armor.DefenseFor(3, 0), Is.EqualTo(3));
             Assert.That(Armor.DefenseFor(3, 4), Is.EqualTo(20));
-            var set = ArmorCatalog.Cold;
+            // No set of the game keeps the cold out yet.
+            var set = new ArmorSetDefinition("teste", "Teste", 3, new StatModifier(StatId.ColdResistance, 1f), new StatModifier(StatId.Unfreezable, 1f),
+                new[] { "a", "b", "c", "d", "e" }, new int[5]);
             var head = new ArmorPiece(set, ArmorSlot.Head, 2);
             var body = new ArmorPiece(set, ArmorSlot.Body, 2);
             var legs = new ArmorPiece(set, ArmorSlot.Legs, 1);
@@ -417,14 +410,60 @@ namespace Zeldexile.Tests
         [Test]
         public void AnyThreePiecesOfASetGiveItsBonus()
         {
-            var set = ArmorCatalog.Cold;
+            var set = ArmorCatalog.CoralTree;
             ArmorPiece Of(ArmorSetDefinition from, ArmorSlot slot) => new ArmorPiece(from, slot, 2);
             Assert.That(Armor.Slots, Is.EquivalentTo(System.Enum.GetValues(typeof(ArmorSlot))));
             Assert.That(Armor.ActiveSet(Of(set, ArmorSlot.Body), Of(set, ArmorSlot.Hands), Of(set, ArmorSlot.Feet)), Is.SameAs(set));
-            Assert.That(Armor.ActiveSet(Of(set, ArmorSlot.Body), Of(set, ArmorSlot.Hands), Of(ArmorCatalog.Fire, ArmorSlot.Feet)), Is.Null);
+            Assert.That(Armor.ActiveSet(Of(set, ArmorSlot.Body), Of(set, ArmorSlot.Hands), Of(ArmorCatalog.Jacaranda, ArmorSlot.Feet)), Is.Null);
             Assert.That(Armor.ActiveSet(null, Of(set, ArmorSlot.Body), null, Of(set, ArmorSlot.Hands), null), Is.Null);
             foreach (var one in ArmorCatalog.All)
-                Assert.That(one.PieceNames.Distinct().Count(), Is.EqualTo(5), one.Id + " needs a name for each piece.");
+            {
+                Assert.That(ArmorCatalog.SlotsOf(one).Select(slot => one.PieceNames[(int)slot]), Is.Unique.And.Not.Empty, one.Id + " needs a name for each piece.");
+                foreach (var slot in Armor.Slots) Assert.That(ArmorCatalog.SlotsOf(one).Contains(slot), Is.EqualTo(one.Has(slot)), one.Id + slot);
+            }
+        }
+
+        [Test]
+        public void AJumpsuitIsOnePieceInTwoPlaces()
+        {
+            var macaw = ArmorCatalog.BlueMacaw;
+            var suit = new ArmorPiece(macaw, ArmorSlot.Legs, 2);
+            Assert.That((suit.IsJumpsuit, suit.Place, suit.KindName), Is.EqualTo((true, ArmorSlot.Body, "Macacão")));
+            Assert.That(suit.Covers(ArmorSlot.Body) && suit.Covers(ArmorSlot.Legs), Is.True);
+            Assert.That(suit.Covers(ArmorSlot.Feet), Is.False);
+            var marked = 0;
+            foreach (var set in ArmorCatalog.All)
+                foreach (var slot in Armor.Slots)
+                    if (new ArmorPiece(set, slot) is var piece && piece.IsJumpsuit) marked++;
+                    else Assert.That(piece.Place, Is.EqualTo(slot), piece.Name);
+            Assert.That(marked, Is.EqualTo(1));
+
+            // Defense, attribute and the count of the set: once.
+            ArmorPiece gloves = new ArmorPiece(macaw, ArmorSlot.Hands, 2), boots = new ArmorPiece(macaw, ArmorSlot.Feet, 2);
+            Assert.That(Armor.TotalDefense(null, suit, null, gloves, boots), Is.EqualTo(suit.Defense + gloves.Defense + boots.Defense));
+            Assert.That(Armor.ActiveSet(null, suit, null, gloves, null), Is.Null, "Two pieces, not three.");
+            Assert.That(Armor.ActiveSet(null, suit, null, gloves, boots), Is.SameAs(macaw));
+
+            // Another one needs only the mark, even with its model on the chest.
+            var made = new ArmorSetDefinition("teste", "Teste", 3, default, default, new[] { "a", "b", "c", "d", "e" }, new int[5], jumpsuit: ArmorSlot.Body);
+            var other = new ArmorPiece(made, ArmorSlot.Body);
+            Assert.That((other.IsJumpsuit, other.Place, other.Covers(ArmorSlot.Legs)), Is.EqualTo((true, ArmorSlot.Body, true)));
+            ArmorPiece Of(ArmorSlot slot) => new ArmorPiece(made, slot);
+            Assert.That(Armor.Whole(made, Of(ArmorSlot.Head), other, null, Of(ArmorSlot.Hands), Of(ArmorSlot.Feet)), Is.True);
+            Assert.That(Armor.Whole(made, Of(ArmorSlot.Head), other, null, null, Of(ArmorSlot.Feet)), Is.False);
+        }
+
+        [Test]
+        public void TheWaveAsksForTheWholeOutfitAndGrowsWithTheRun()
+        {
+            ArmorPiece[] Of(ArmorSetDefinition last) => Armor.Slots.Select(s => new ArmorPiece(s == ArmorSlot.Feet ? last : ArmorCatalog.Jacaranda, s)).ToArray();
+            Assert.That(Armor.Whole(ArmorCatalog.Jacaranda, Of(ArmorCatalog.Jacaranda)), Is.True);
+            Assert.That(Armor.Whole(ArmorCatalog.Jacaranda, Of(ArmorCatalog.Basic)), Is.False);
+            Assert.That(Armor.Whole(ArmorCatalog.Jacaranda, null, null, null, null, null), Is.False);
+            Assert.That(WaveRun.Breaks(0.1f), Is.False);
+            Assert.That(WaveRun.Breaks(1f), Is.True);
+            Assert.That(WaveRun.Damage(9f), Is.EqualTo(WaveRun.Damage(2f)).And.GreaterThan(WaveRun.Damage(0.5f)));
+            Assert.That(WaveRun.Radius, Is.EqualTo(3f));
         }
 
         [Test]
@@ -443,14 +482,14 @@ namespace Zeldexile.Tests
         }
     }
 
-    public sealed class VitalsAndSkillBarTests
+    public sealed class VitalsAndKeysTests
     {
         [Test]
         public void ManaPaysWholeCostsAndComesBack()
         {
             var mana = new ManaModel();
             Assert.That(mana.Spend(30f), Is.True);
-            Assert.That(mana.Spend(30f), Is.False, "A rune is never cast on credit.");
+            Assert.That(mana.Spend(30f), Is.False, "Nothing is paid on credit.");
             Assert.That(mana.Current, Is.EqualTo(10f));
             mana.Tick(5f);
             Assert.That(mana.Current, Is.EqualTo(20f));
@@ -478,42 +517,37 @@ namespace Zeldexile.Tests
         [Test]
         public void FlaskSpendsChargesAndEarnsThemBack()
         {
-            var flask = new FlaskModel(0.6f, 1.5f);
+            var flask = new FlaskItem(FlaskCatalog.Life);
+            Assert.That(flask.LifeShare, Is.EqualTo(0.6f).Within(0.001f));
             Assert.That(flask.Use(), Is.True);
             Assert.That(flask.Use(), Is.False, "One sip at a time.");
             var given = 0f;
             for (var i = 0; i < 20; i++) given += flask.Tick(0.1f);
-            Assert.That(given, Is.EqualTo(0.6f).Within(0.001f));
+            Assert.That(given, Is.EqualTo(1f).Within(0.001f), "The parts of a sip add up to one.");
             Assert.That(flask.Use() && flask.Tick(2f) > 0f && flask.Use(), Is.True);
             Assert.That(flask.Charges, Is.EqualTo(0));
             flask.Tick(2f);
             Assert.That(flask.Use(), Is.False);
-            flask.Gain(FlaskModel.KillCharge);
+            flask.Gain(flask.KillGain);
             Assert.That(flask.Charges, Is.EqualTo(0));
-            flask.Gain(FlaskModel.KillCharge);
+            flask.Gain(flask.KillGain);
             Assert.That(flask.Charges, Is.EqualTo(1));
             flask.Gain(10f);
-            Assert.That(flask.Charges, Is.EqualTo(FlaskModel.MaxCharges));
+            Assert.That(flask.Charges, Is.EqualTo(flask.Sips));
         }
 
         [Test]
-        public void SkillBarSwapsAndSurvivesSaving()
+        public void KeysChosenInTheTimeOfTheRunesStay()
         {
-            var bar = new SkillBar();
-            Assert.That(bar[0], Is.EqualTo(SkillCatalog.Heavy));
-            Assert.That(bar[1], Is.EqualTo(SkillCatalog.Strike));
-            Assert.That(bar[2].Rune, Is.EqualTo(0));
-            Assert.That(SkillCatalog.All.All(s => s.Kind != SkillKind.Rune || s.ManaCost > 0f), Is.True);
-
-            bar.Assign(0, bar[5]);
-            Assert.That(bar[0].Id, Is.EqualTo("lufada"));
-            Assert.That(bar[5], Is.EqualTo(SkillCatalog.Heavy), "A skill sits in one key only.");
-            bar.Assign(3, null);
-            var copy = new SkillBar();
-            copy.Load(bar.Save());
-            for (var i = 0; i < SkillBar.Slots; i++) Assert.That(copy[i], Is.EqualTo(bar[i]));
-            copy.Load("lixo");
-            Assert.That(copy[0].Id, Is.EqualTo("lufada"), "A damaged save changes nothing.");
+            Assert.That(KeyLayout.Read("-2,-1,31,18", null), Is.EqualTo(new[] { -2, -1, 31, 18 }));
+            const string Old = "-2,-1,41,42,43,44,31,18";
+            var usual = new[] { -2, -1, 31, 18 };
+            Assert.That(KeyLayout.Read(Old, null), Is.EqualTo(usual), "Two blows, four runes, two flasks.");
+            Assert.That(KeyLayout.Read(Old, "pesado,golpe,brasa,geada,faisca,lufada"), Is.EqualTo(usual));
+            Assert.That(KeyLayout.Read(Old, "lufada,golpe,brasa,geada,faisca,pesado"), Is.EqualTo(new[] { 44, -1, 31, 18 }), "The blow stays where the player had put it.");
+            foreach (var sat in new[] { "golpe,,brasa,geada,faisca,lufada", ",pesado,brasa,geada,faisca,lufada", ",,,,,", "lixo" })
+                Assert.That(KeyLayout.Read(Old, sat).Distinct().Count(), Is.EqualTo(4), sat + ": both blows need a key of their own.");
+            foreach (var damaged in new[] { null, "", "lixo", "1,2,3", "1,2,x,4" }) Assert.That(KeyLayout.Read(damaged, null), Is.Null);
         }
     }
 
@@ -579,7 +613,7 @@ namespace Zeldexile.Tests
             }
 
             Assert.That(names, Is.Unique);
-            Assert.That(names.Count, Is.EqualTo(Uniques.All.Count), "In the end each one comes, once.");
+            Assert.That(names, Is.EquivalentTo(Uniques.All.Where(u => !u.Placed).Select(u => u.Name)), "In the end each one comes, once; the sword of the stone never does.");
             Assert.That(count[0], Is.GreaterThan(count[1]));
             Assert.That(count[1], Is.GreaterThan(count[2]));
             Assert.That(count[2], Is.GreaterThan(count[3]));
@@ -622,20 +656,27 @@ namespace Zeldexile.Tests
         public void UniqueItemsAreFixedAndNeverChange()
         {
             Assert.That(Uniques.All.Select(u => u.Id), Is.Unique);
-            Assert.That(Uniques.All.Select(u => u.Place).Distinct().Count(), Is.EqualTo(ItemDropTable.Places), "One for each place at least.");
+            Assert.That(Uniques.All.Select(u => u.Place).Distinct(), Is.EquivalentTo(new[] { 1, 2, 3, 6, 7, ItemDropTable.FlaskPlace }), "The head and the other weapons wait for models.");
+            Assert.That(Uniques.All.Any(u => WeaponCatalog.All.Contains(u.Weapon)), Is.False, "A unique weapon needs a model of its own.");
             foreach (var one in Uniques.All)
             {
-                Assert.That(one.Gives.Count, Is.GreaterThan(1), one.Id);
-                Assert.That(one.Gives.Any(m => m.Value < 0f), Is.True, one.Id + " asks for nothing in return.");
+                // The owner of the game has not chosen yet what the sword of the stone gives.
+                if (one.Id != SwordInStone.Id)
+                {
+                    Assert.That(one.Gives.Count, Is.GreaterThan(1), one.Id);
+                    Assert.That(one.Gives.Any(m => m.Value < 0f), Is.True, one.Id + " asks for nothing in return.");
+                }
+
                 foreach (var m in one.Gives) Assert.That(StatBlock.Describe(m.Stat, m.Value), Does.Not.StartWith(m.Stat.ToString()));
                 var item = one.Forge();
                 Assert.That((item.Rarity, item.Name), Is.EqualTo((ItemRarity.Unique, one.Name)));
                 Assert.That(ItemCraft.Next(item.Rarity), Is.Null);
                 var dice = new System.Random(1);
-                Assert.That(item.Weapon != null ? ItemForge.Raise(item.Weapon, ItemRarity.Rare, dice, 3) : ItemForge.Raise(item.Armor, ItemRarity.Rare, dice, 3), Is.False);
+                Assert.That(item.Weapon != null ? ItemForge.Raise(item.Weapon, ItemRarity.Rare, dice, 3) : item.Flask != null
+                    ? ItemForge.Raise(item.Flask, ItemRarity.Rare, dice, 3) : ItemForge.Raise(item.Armor, ItemRarity.Rare, dice, 3), Is.False);
             }
 
-            var axe = Uniques.Find("fome_do_corpo_seco").Forge().Weapon;
+            var axe = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.TwoHanded, 3)) { Traits = ItemTraits.Of(Uniques.All[0]) };
             for (var i = 0; i < axe.MaxDurability; i++) axe.Strike();
             Assert.That((axe.IsBroken, axe.IsResting), Is.EqualTo((false, true)), "There is no second one: it rests instead of breaking.");
         }
@@ -667,10 +708,10 @@ namespace Zeldexile.Tests
         public void EvenPlainItemsGiveSomething()
         {
             foreach (WeaponClass cls in System.Enum.GetValues(typeof(WeaponClass)))
-                for (var tier = 0; tier < 6; tier++)
+                for (var tier = 0; tier < 5; tier++)
                     Assert.That(InherentTraits.Of(WeaponCatalog.ForTier(cls, tier)).Value, Is.GreaterThan(0f));
             foreach (var set in ArmorCatalog.All)
-                foreach (ArmorSlot slot in System.Enum.GetValues(typeof(ArmorSlot)))
+                foreach (var slot in ArmorCatalog.SlotsOf(set))
                     Assert.That(new ArmorPiece(set, slot).Inherent.Value, Is.GreaterThan(0f), set.Id);
         }
 

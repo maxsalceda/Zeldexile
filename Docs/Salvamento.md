@@ -16,13 +16,16 @@ O aviso "Jogo salvo" aparece uma vez, embaixo do relógio. O disco é escrito fo
 
 | Parte | O quê |
 |---|---|
-| Herói | Quem foi escolhido, Kaya ou Anahí (`hero.body`; sem o campo, é o Kaya), lugar e direção, vida, mana, frascos, solares, guizos, orbes, flechas, armas (desgaste, raridade e modificadores), os itens únicos que já apareceram (`uniques`), o que está em cada mão (`weapon`, `shield` ou `second`), roupas, materiais, comida, efeito ativo, criaturas derrotadas |
-| Mundo | Dia, hora, previsão do tempo, baús abertos, guizos achados, frutas e lenha colhidas, criaturas caídas, itens no chão |
-| Moradores | Quem já conheceu o herói, quem o esqueceu, missões aceitas e concluídas e o andamento de cada uma |
+| Herói | Quem foi escolhido, Kaya ou Anahí (`hero.body`; sem o campo, é o Kaya), o penteado (`hair`, id de `Hairstyles`: `rabo`, `solto`, `curto`; vazio ou desconhecido, é o de sempre), lugar e direção, vida, mana, frascos (`flasks`: tipo, nível, quanto resta, raridade e modificadores; `leftFlask` e `rightFlask` dizem quais estão em uso, −1 é lugar vazio), solares, guizos, orbes, flechas, armas (desgaste, raridade e modificadores), os itens únicos que já apareceram (`uniques`), o que está em cada mão (`weapon`, `shield` ou `second`), roupas, materiais, o espaço de cada coisa na mochila (`weaponCells`, `wardrobeCells`, `flaskCells` e `materialCells`, na ordem das listas, e `arrowsAt`, o das flechas; −1 é em uso; sem eles, tudo se alinha do primeiro espaço), comida, efeito ativo, criaturas derrotadas |
+| Mundo | Dia, hora, previsão do tempo, baús abertos, guizos achados, peças escondidas já achadas (`hidden`), o que já foi tirado de onde esperava (`drawn`: a Jura de Guaraci), frutas e lenha colhidas, criaturas caídas, itens no chão, espantalhos (qual está de pé, quando caiu, quando soltou ferrugem) |
+| Moradores | Quem já conheceu o herói, quem o esqueceu, missões aceitas e concluídas e o andamento de cada uma; o dia em que o Cosme deu a última fruta (`fruitDay`) |
 
-Não guarda portas abertas, recarga das runas nem uma luta em andamento. Teclas e habilidades já eram guardadas à parte.
+Não guarda portas abertas nem uma luta em andamento. As teclas ficam à parte, nas preferências do jogo (`zx.teclas`).
 
-**Lua de Sangue** (dia 5, 10, 15…, à meia-noite): criaturas, frutas e lenha voltam. Baús e guizos são de uma vez só.
+**Jornadas do tempo das runas** (até 28/12/2026) abrem normalmente: dano de runa em um item vira ataque, somado ao que ele já tinha, e as teclas
+escolhidas para os golpes e os frascos continuam as mesmas.
+
+**Lua de Sangue** (dia 5, 10, 15…, à meia-noite): criaturas, frutas e lenha voltam. Baús, guizos, peças escondidas e a espada da pedra são de uma vez só. Uma jornada de antes de 26/12/2026 encontra as cinco peças escondidas no lugar.
 
 ## Onde fica
 
@@ -46,7 +49,13 @@ Só sessões abertas pelo menu gravam; `-vale`, `-ilha` e as capturas não.
 - Campo novo pode entrar sem mudar `JourneyData.CurrentVersion`: jornadas antigas o recebem vazio (a segunda arma, `second`,
   entrou assim em 22/12/2026). Mude a versão só quando o
   sentido de um campo mudar, e converta as antigas. Jornada de versão mais nova que o jogo não é aberta nem apagada.
-- Item único é guardado só pelo id: os valores vêm de `Domain/Uniques.cs`. As raridades antigas (`Enchanted`, `Legendary` e `Common` com
+- `lifeFlask` e `manaFlask` são das jornadas de antes de 23/12/2026, quando os dois frascos eram fixos: hoje valem −1, e um valor
+  de 0 para cima devolve os dois frascos comuns com aquilo dentro.
+- O macacão continua guardado com `slot` = `Legs`, como sempre foi; onde ele é vestido quem diz é o jogo (`ArmorPiece.Place`: o peitoral).
+  Jornada de antes de 28/12/2026 com o macacão na calça abre com ele no peitoral, e a blusa ou a jaqueta que estava junto vai para a
+  mochila, sem mexer no espaço das outras coisas. A mochila tem 50 espaços; uma jornada antiga que traga mais abre com tudo, em linhas a mais que se veem rolando, e nada novo entra até caber. Teste: `InventoryFlowTests.AnOldJourneyOpensWithTheJumpsuitOnTheChest`.
+- Item único é guardado só pelo id: os valores vêm de `Domain/Uniques.cs`. O que saiu do jogo volta como a arma comum do mesmo modelo, e o id
+  sai de `uniques`, para poder ser achado quando voltar. As raridades antigas (`Enchanted`, `Legendary` e `Common` com
   um atributo) são convertidas ao abrir, em `SavedTraits.Back`.
 - Baús, criaturas e itens no chão são achados pelo lugar, em coordenadas do mapa ([Coordenadas](Coordenadas.md)).
 

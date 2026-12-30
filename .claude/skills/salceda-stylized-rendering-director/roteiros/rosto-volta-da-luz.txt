@@ -1,0 +1,53 @@
+# Volta da luz no rosto: o herói gira no lugar e a câmera fica sempre na frente do rosto (C3).
+# Roteiro pronto da skill salceda-stylized-rendering-director, gerado por "roteiro.py prontos".
+# Não edite à mão: mude scripts/roteiro.py e refaça. Para outro ponto, hora ou clima, gere um novo:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/roteiro.py rosto ... --saida Builds/vis/<assunto>/<nome>.txt
+# Hora 8: sol a 120 graus de azimute e 30 graus de altura. O sol fica parado; quem gira é o rosto.
+# No nome, o número é o ângulo entre a frente do rosto e o sol: 000 = sol de frente, 090 = de lado, 180 = por trás.
+# Olhe a linha entre luz e sombra: ela deve atravessar o rosto de forma limpa, sem serrilhar, sem ilhas
+# soltas no nariz e na boca, e sem pular de um quadro para o vizinho. Rode também com -zxheroi anahi.
+# Cor da luz e da sombra da pele:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/paleta.py --regiao rosto=0.43,0.30,0.57,0.70 <foto>
+# Antes e depois só do rosto:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/comparar.py --regiao 0.43,0.30,0.57,0.70 --antes <pasta antes> --depois <pasta depois> --saida <pasta>
+# (a caixa é uma só para os dois heróis e pega franja, mais na Anahí: ajuste olhando)
+# Folha de perto:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/folha.py --recorte 0.36,0.12,0.64,0.88 --colunas 8 --saida Builds/vis/<assunto>/folha-rosto.jpg <pasta das fotos>
+# As fotos rosto-* de Builds/vis/base (23/12/2026) são de um enquadramento anterior deste roteiro, com o
+# rosto maior e mais baixo no quadro: a caixa não vale nelas. As de Builds/vis/base-3 usam este.
+# Uma ordem por linha, separada por espaço, número com ponto. Gramática: references/bancada.md, seção 4.
+# O relógio do jogo anda durante a captura (1 minuto de jogo por segundo): a linha "tempo" antes de uma
+# foto faz o jogo reaplicar a hora do nome.
+# Os comandos citados rodam da raiz do repositório.
+
+heroi 503 ~0 116 120
+espera 0.5
+foto rosto-000 8 504.3 ~1.52 115.25 503 ~1.5 116 20
+heroi 503 ~0 116 165
+espera 0.5
+tempo Clear
+foto rosto-045 8 503.39 ~1.52 114.55 503 ~1.5 116 20
+heroi 503 ~0 116 210
+espera 0.5
+tempo Clear
+foto rosto-090 8 502.25 ~1.52 114.7 503 ~1.5 116 20
+heroi 503 ~0 116 255
+espera 0.5
+tempo Clear
+foto rosto-135 8 501.55 ~1.52 115.61 503 ~1.5 116 20
+heroi 503 ~0 116 300
+espera 0.5
+tempo Clear
+foto rosto-180 8 501.7 ~1.52 116.75 503 ~1.5 116 20
+heroi 503 ~0 116 345
+espera 0.5
+tempo Clear
+foto rosto-225 8 502.61 ~1.52 117.45 503 ~1.5 116 20
+heroi 503 ~0 116 30
+espera 0.5
+tempo Clear
+foto rosto-270 8 503.75 ~1.52 117.3 503 ~1.5 116 20
+heroi 503 ~0 116 75
+espera 0.5
+tempo Clear
+foto rosto-315 8 504.45 ~1.52 116.39 503 ~1.5 116 20

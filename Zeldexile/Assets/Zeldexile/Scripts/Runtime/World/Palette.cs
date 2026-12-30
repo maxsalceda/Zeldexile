@@ -79,6 +79,7 @@ namespace Zeldexile.World
             switch (cls)
             {
                 case WeaponClass.Bow: return Wood;
+                case WeaponClass.Staff: return new Color(0.24f, 0.36f, 0.78f);
                 case WeaponClass.Shield: return new Color(0.55f, 0.50f, 0.42f);
                 case WeaponClass.Spear: return new Color(0.62f, 0.52f, 0.36f);
                 case WeaponClass.TwoHanded: return new Color(0.60f, 0.62f, 0.68f);

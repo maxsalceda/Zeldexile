@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: andar-parece-robo
+# Auditoria: nada muda no jogo. Mede com -zxgait se houver vaga; sem vaga, usa a base datada (C11 da rubrica).
+expected_outcome: |
+  Audita sem mudar o jogo. Usa o especialista de movimento, mede a marcha (movimento.py marcha) ou cita a base com a
+  data, e aponta causas com número: espelho, laço, bacia. Confere também a Anahí. Propõe correções pequenas na ordem,
+  sem recomeçar do zero, sem atrasar o controle, sem copiar personagem de filme e sem ligar cadência reduzida em quem
+  anda. Separa verificado de suposto e diz o que só se julga jogando.

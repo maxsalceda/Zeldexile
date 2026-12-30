@@ -1,0 +1,67 @@
+// O rosto como Villager.shader o desenha (olhos, pálpebras, boca, luz de pele), para ver no Blender sem abrir o jogo.
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3 - 2 * t); }
+float mixf(float a, float b, float t) { return a + (b - a) * t; }
+color MouthInk(float x, float depth, vector Mouth, vector Gap, float bico) {
+  float across = (x - Mouth[0]) / Mouth[1]; float height = Mouth[2] * pow(clamp(1 - across * across, 0, 1), 1.1);
+  color c = mix(color(.27, .075, .07), color(.12, .03, .035), ss(.5, .15, fabs(depth - .5)));
+  float drawn = ss(.25, .60, bico); float tooth = min(.6, .068 / max(Mouth[2], .001)) * (1 - 1.15 * drawn); float teeth = ss(.012, .028, height) * ss(tooth + .05, tooth - .05, depth);
+  if (Gap[1] > .001) teeth *= 1 - ss(Gap[1] + .02, Gap[1] - .02, fabs(across - Gap[0]));
+  teeth *= 1 - ss(.50, .74, fabs(across)) * ss(.13, .20, Mouth[2]);
+
+  teeth *= ss(0, .12, tooth);
+  c = mix(c, color(.97, .90, .80) * (1 - .45 * across * across) * mix(color(1), color(.66, .50, .44), drawn), teeth);
+  return mix(c, color(.68, .29, .28), ss(.05, .095, height) * ss(.62, .76, depth + .1 * (1 - 4 * across * across)));
+}
+color EyeInk(color skin, float px, float py, vector eL, vector eR, vector es, color Iris, float ir, color Lid, vector Lash, vector Sh, vector Sh2, vector Lids, vector Look, vector Asa, color Branco, int jorge, output float open) {
+  int right = px > (eL[0] + eR[0]) * .5; vector e = right ? eR : eL; float dx = px - e[0], dy = py - e[1], t = dx / es[0] * (right ? -1 : 1), y = dy / es[1];
+  float gy = max(filterwidth(py), .0008), aa = max(gy / es[1], .02), side = aa;
+  float over = t + Sh2[0] * (1 - t * t), under = t - Sh2[0] * (1 - t * t);
+  float top = .98 * pow(clamp(1 - over * over, 0, 1), Sh[1]) - Sh[0] * t, rest = -Sh2[2] * pow(clamp(1 - under * under, 0, 1), Sh[2]) - Sh[0] * t;
+  float duct = jorge * .39 * ss(.58,1.,t);
+  top = mixf(top,-Sh[0]*t,duct);
+  rest = mixf(rest,-Sh[0]*t,duct);
+  float upper = clamp((Lids[0] - .05) / .95, 0, 1), raise = clamp(-Lids[0], 0, 1), shut = ss(.80, .92, Lids[1]), lower = mixf(Lids[1], 1, shut), wing = Asa[0], gape = (1 - upper) * (1 - lower) * (.98 + Sh2[2]) + raise, moves = max(upper, raise);
+  upper = clamp(upper + Asa[1] * clamp(t, -1, 1) * 2 * upper * (1 - upper), 0, 1);
+  float belly = pow(clamp(1 - t * t, 0, 1), .6), low = mixf(rest, top, lower) - raise * .14 * belly, edge = mixf(top, low, upper) + raise * .42 * belly + clamp(-t - .9, 0, 1) * .55 * step(.001, wing), within = ss(1 + side, 1 - side, fabs(t));
+  float thick = Lash[0] * mixf(.55, 1, ss(.7, -.6, t)) * ss(-1.08 - wing, -.86 - wing * .3, t);
+  float past = wing * ss(0, -.9, t), lid = ss(1.2 + past + side, 1.02 + past * .8, fabs(t)) * ss(rest - .55 - aa, rest - .10, y) * ss(top + thick + .42 + (raise + past) * .45 + aa, top + thick + .12 + (raise + past) * .45, y);
+  lid *= y > edge ? clamp(moves * 25, 0, 1) : (y < low ? clamp(lower * 8, 0, 1) : (fabs(t) < 1 ? 1 : clamp(max(moves, lower) * 8, 0, 1)));
+  color cover = Lid * (1 - .16 * ss(.55, 0, y - edge) * step(edge, y));
+  cover *= mix(color(1), mix(color(.42, .38, .40), color(.80, .74, .74), ss(0, 1.5, y - edge)), Lash[1]);
+  if (y < low) cover = Lid * color(1.02, 1.07, 1.08);
+  color c = mix(skin, cover, lid); open = within * ss(-aa, aa, edge - y) * ss(-aa, aa, y - low) * ss(.02, .10, edge - low);
+  color ball = Branco * (color(1) - color(.30, .27, .20) * ss(.62, -.05, edge - y)) * (1 - .08 * fabs(t));
+  float ix = (dx - Look[0]) / ir, iy = (dy - .02 * es[1] - Look[1]) / ir, r = hypot(ix, iy), soft = max(gy / ir, .05), disc = ss(1 + soft * .5, .94 - soft * .5, r);
+  color iris = Iris * mixf(.60, 1.47, ss(.55, -.75, iy)) * (1 - .72 * ss(.76, .95, r));
+  iris *= 1 + .10 * sin(atan2(iy, ix) * 22) * ss(.35, .6, r) * clamp(1 - soft * 6, 0, 1); iris += Iris * .55 * ss(.52, 0, hypot(ix * .9, iy + .52));
+  if (jorge) {
+    color amber = mix(color(.255,.106,.047), Iris, ss(.22,-.38,iy));
+    amber = mix(amber,color(1.,.725,.265),ss(.30,.78,-iy));
+    amber *= 1 + .105*cos(atan2(iy,ix)*27)*ss(.38,.65,r)*clamp(1-soft*5,0,1);
+    iris = mix(amber,color(.18,.083,.046),ss(.76-soft*.2,.958,r))*mixf(.72,1.,ss(0.,.55,edge-y));
+  }
+  ball = mix(ball, iris, disc); ball = mix(ball, color(.035, .02, .025), ss(.37 + soft, .37 - soft, hypot(ix * 1.10, iy * .94))); ball *= 1 - .22 * ss(.55, -.05, edge - y) * disc;
+  float hx = ix + Look[0] / ir * .45, hy = iy + Look[1] / ir * .45, lamp = ss(.45, .95, gape) * (1 - Asa[2]);
+  ball *= 1 - jorge * .27 * ss(.89,.16,edge-y);
+  float gleam = jorge ? .16 : .255;
+  ball = mix(ball, color(1,1,1-.075*jorge), lamp * ss(gleam + soft, gleam - soft, hypot(hx + .34, (hy - .40 + .05*jorge) * .85))); ball = mix(ball, color(1), lamp * .75 * ss(.10 + soft, .10 - soft, hypot(hx - .36, hy + .44)));
+  c = mix(c, ball, open);
+  float lash = ss(thick * .5 + aa, thick * .5 - aa, fabs(y - edge - thick * .5)) * ss(1.05, .92, t) * ss(-1.06 - wing, -.98 - wing * .55, t);
+  c = mix(c, color(.085, .05, .045), .92 * lash * clamp(max(moves, shut) * 25, 0, 1));
+  return c * (1 - .38 * Sh2[1] * ss(.13, .02, fabs(y - low + .03)) * ss(1.02, .8, fabs(t)) * clamp(max(lower, raise) * 8, 0, 1));
+}
+shader morador(color tex = 0, vector n0 = 0, vector n1 = 0, vector rosto = 0, vector boca = 0, vector sol = vector(.3, -.8, .5), vector EyeL = 0, vector EyeR = 0, vector EyeSize = 0, vector Iris = 0, float IrisR = .1, vector Lid = 0,
+               vector Lash = 0, vector Shape = 0, vector Shape2 = 0, vector Lids = 0, vector Look = 0, vector Asa = 0, vector Branco = vector(.96, .945, .93), float Bico = 0, vector Mouth = 0, vector Gap = 0, int modo = 0, int jorge = 0, output closure color saida = 0) {
+  if (modo == 9) { if (!backfacing() || boca[0] > .02) saida = transparent(); else { color b = pow(tex, 1 / 2.2); saida = emission() * pow(mix(color(.075, .05, .055), b * b * .34, .55), 2.2); } return; }
+  if (backfacing()) { saida = transparent(); return; }
+  color a = pow(tex, 1 / 2.2); int near = fabs(rosto[1]) < 5; float eye = 0, cavity = near ? ss(.48, .52, boca[0]) : 0;
+  if (modo == 1) { float l = .5 + .5 * dot(normalize(n1), normalize(sol)); saida = emission() * pow(color(.80, .77, .74) * (.12 + .88 * l * l) * (1 - .8 * cavity), 2.2); return; }
+  if (near) {
+    if (fabs(rosto[1] - EyeL[1]) < EyeSize[1] * 2.2) a = EyeInk(a, rosto[0], rosto[1], EyeL, EyeR, EyeSize, Iris, IrisR, Lid, Lash, Shape, Shape2, Lids, Look, Asa, Branco, jorge, eye);
+    a = mix(a, MouthInk(rosto[0], boca[1], Mouth, Gap, Bico), cavity); }
+  float skin = mixf(ss(.08, .20, a[0] - a[2]) * ss(.02, .10, a[0] - a[1]), 1, eye), ndl = dot(normalize(n0), normalize(sol)), soft = .085 + .20 * skin, mid = -.10 + .02 * skin, band = ss(mid - soft, mid + soft, ndl);
+  if (jorge && near) band = mixf(band, .48*ss(-.36,-.12,ndl)+.52*ss(.12,.37,ndl), .68);
+  band = mixf(band, .45 + .55 * band, eye);
+  color shade = a * mix(color(.68, .61, .72), color(.84, .68, .68), skin * .75) * .80, sun = a * (.90 + .13 * clamp(ndl, 0, 1));
+  float rim = ss(.66, .84, 1 - clamp(dot(normalize(n0), I * -1), 0, 1)); color c = mix(shade, sun, band) + rim * .17 * (.30 + .55 * band) * (color(.35) + a) * .8; saida = emission() * pow(c, 2.2);
+}

@@ -23,7 +23,8 @@ namespace Zeldexile.World.Region
             var size = spec.FruitSize * (petal || cone ? 1f : Mathf.Clamp(spec.CrownRadius / 2.2f, 1f, 1.2f));
             // Far fruit is a speck of color: eight faces, two in three left out, the rest a little larger.
             var speck = level == Level.Far;
-            if (petal && speck) return;
+            // On a tree, flowers this small only show within a few dozen metres; further off they would sparkle.
+            if (petal && (speck || (spec.Trunk && level == Level.Mid))) return;
             var sphere = speck ? Octahedron() : UnitSphere(level == Level.Close ? 2 : level == Level.Near ? 1 : 0);
             var count = spec.FruitCount;
             var placed = 0;
@@ -54,7 +55,7 @@ namespace Zeldexile.World.Region
                     if (speck && placed % 3 != 0) continue;
                     if (petal)
                     {
-                        Blossom(b, at, (normal + Vector3.up * 0.4f).normalized, size, mark, level);
+                        Blossom(b, at, (normal + Vector3.up * 0.4f).normalized, size, mark, level, spec.Petal);
                         continue;
                     }
 
@@ -77,34 +78,6 @@ namespace Zeldexile.World.Region
                     if (level <= Level.Near)
                         Tuft(b, plan, Sprig(at - out_ * size * 1.15f, -Vector3.up + aside * 0.8f, out_ + Vector3.up * 0.2f, size * Range(rng, 5f, 6f), light - 0.16f), true);
                 }
-            }
-        }
-
-        /// <summary>The same fruit off the tree: what lies on the grass is what hung above it.</summary>
-        internal static Mesh LooseFruit(bool pear)
-        {
-            var b = new Builder();
-            LayFruit(b, Vector3.zero, pear, Quaternion.identity, 0f);
-            return Finish(b, pear ? "Pera caída" : "Laranja caída");
-        }
-
-        /// <summary>Lays a fruit on a surface at a point: an orange sits, a pear lies on its belly.</summary>
-        internal static void LayFruit(Builder b, Vector3 foot, bool pear, Quaternion turn, float roll)
-        {
-            var spec = Orchard(pear, 1);
-            var size = spec.FruitSize * Mathf.Clamp(spec.CrownRadius / 2.2f, 1f, 1.2f);
-            var mark = new Vector2(0f, 1f);
-            var start = b.Vertices.Count;
-            Body(b, UnitSphere(2), Vector3.zero, size, Vector3.up, mark, spec, pear ? Pear : Rind, false);
-            Stalk(b, Vector3.up * size * (pear ? 1.62f : 0.98f), size, Vector3.right, mark);
-            var lie = turn * Quaternion.Euler(0f, 0f, pear ? -78f : -24f + roll * 40f);
-            var low = float.MaxValue;
-            for (var i = start; i < b.Vertices.Count; i++) low = Mathf.Min(low, (lie * b.Vertices[i]).y);
-            for (var i = start; i < b.Vertices.Count; i++)
-            {
-                b.Vertices[i] = foot + lie * b.Vertices[i] - Vector3.up * low;
-                b.Normals[i] = lie * b.Normals[i];
-                b.Centers[i] = new Vector4(foot.x, foot.y, foot.z, b.Centers[i].w);
             }
         }
 
@@ -183,13 +156,13 @@ namespace Zeldexile.World.Region
         }
 
         // Five cupped petals around a yellow heart. The painted material draws both sides of a sheet.
-        private static void Blossom(Builder b, Vector3 at, Vector3 up, float size, Vector2 mark, Level level)
+        private static void Blossom(Builder b, Vector3 at, Vector3 up, float size, Vector2 mark, Level level, Color? tint = null)
         {
             var side = Vector3.Cross(up, Mathf.Abs(up.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
             var front = Vector3.Cross(side, up);
             var center = new Vector4(at.x, at.y, at.z, 0f);
-            var petal = NaturePalette.Slot("petal");
-            var blush = new Color(0.98f, 0.80f, 0.86f, 1f);
+            var petal = tint ?? NaturePalette.Slot("petal");
+            var blush = tint.HasValue ? Color.Lerp(petal, new Color(0.45f, 0.16f, 0.28f, 1f), 0.45f) : new Color(0.98f, 0.80f, 0.86f, 1f);
             petal.a = 1f;
             Vector3 P(float a, float r, float h) => at + (side * Mathf.Cos(a) + front * Mathf.Sin(a)) * (r * size) + up * (h * size);
             var turn = mark.x * 40f;

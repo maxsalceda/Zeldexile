@@ -195,7 +195,87 @@ namespace Zeldexile.Domain
                 "Noite! A sopa é de abóbora. E de outras coisas.",
                 "Até! Se vir uma roda de carroça, é nossa.",
                 ("Sobre o paiol", "Lá em cima, atrás do feno, tem um baú que o antigo dono deixou. Ninguém nunca pediu de volta. Se servir para você, sobe lá."),
-                ("Sobre a carroça perdida", "Fui eu que carreguei demais. Não conta para a Halina. Ela sabe. Mas não conta."))
+                ("Sobre a carroça perdida", "Fui eu que carreguei demais. Não conta para a Halina. Ela sabe. Mas não conta.")),
+
+            // ---------------------------------------------------------------- the camp of the first fire
+            ["matinta"] = new DialogueDefinition(
+                "Não pise no círculo. Isso. Pode chegar. Eu sou Matinta, e você é quem o mar devolveu. O caldo avisou ontem à noite.",
+                "Não pise no círculo. Ah. Você já sabia do círculo. Então já nos vimos, e a lua levou. Ela me deve muitas noites, essa lua.",
+                "Bom dia, se é que é dia. Aqui dentro é sempre a hora do caldo.",
+                "O caldo engrossou. Bom sinal para mim. Para você, vamos ver.",
+                "Boa noite. Se ouvir um assobio lá fora, não responda. Sou eu passeando.",
+                "Vá. E não olhe para trás na encruzilhada. Superstição minha. Quase toda.",
+                ("O que tem no caldeirão?", "Aguapé, casca de jatobá, orvalho de noite sem lua e um segredo. O segredo é sal. Não conte. Quem bebe fica por um tempo com o que o bicho tem de melhor."),
+                ("É verdade que você vira pássaro?", "Quem lhe disse isso? Um homem que assobiou de volta, aposto. Digamos que, em certas noites, a tenda fica vazia e o telhado da vila fica ocupado."),
+                ("Sobre a lua", "Todo mundo aqui tem medo da vermelha. Eu tenho medo é da outra, a mansa, que conta a gente em silêncio. Por isso o pouso tem esse nome: para ela achar que é elogio.")),
+
+            ["justino"] = new DialogueDefinition(
+                "Chegue, {meu filho|minha filha}. Tem lugar junto do fogo e tem café. Me chamam de Pai Justino. Não precisa dizer nada agora. Quem atravessa água grande chega com o peito cheio.",
+                "Chegue, {meu filho|minha filha}. A lua levou o seu nome da minha cabeça, mas não levou o seu passo. Eu conheço quem já sentou no meu fogo.",
+                "Bom dia, {meu filho|minha filha}. O sol veio. Já é uma bênção, e ainda tem café.",
+                "Boa tarde. Escute o vento um pouco. Ele passou por muita gente antes de chegar aqui.",
+                "Boa noite. Traga o seu cansaço para perto do fogo, que ele amansa.",
+                "Vá em paz. E pise devagar: o chão também tem memória.",
+                ("Quem é o senhor?", "Sou neto de gente que veio de longe, trazida à força, no fundo de um navio. Nasci no cativeiro. Trabalhei terra que não era minha. Um dia não teve mais corrente que me segurasse, e fui andando. Estou aqui, sentado, porque quero. Isso é a liberdade: escolher onde sentar."),
+                ("Sobre o cachimbo", "Foi do meu pai, que ganhou do pai dele. É de barro da terra e de pau de lá. Quando eu acendo, não é o fumo que eu busco, {meu filho|minha filha}. É a conversa deles."),
+                ("Sobre os mais velhos", "Quem tirou o nosso nome queria que a gente esquecesse. Então a gente guardou no canto, na reza, na comida, no jeito de trançar o cabelo. Nome bem guardado, nem a lua apaga.")),
+
+            ["carmem"] = new DialogueDefinition(
+                "Ora, ora. Gente nova, e com poeira de estrada boa. Eu sou a Carmem. Pode olhar a carroça à vontade. Só não encoste no que não pode pagar, meu bem.",
+                "Ora, ora. Esse olhar eu conheço. Ou você já me deve dinheiro, ou eu já lhe devo um sorriso. Vamos começar de novo: Carmem.",
+                "Bom dia, meu bem. Cedo assim, só para negócio ou para elogio.",
+                "Boa tarde. Este calor pede sombra, leque e um bom negócio.",
+                "Boa noite. À luz da lanterna o ouro fica mais bonito. Eu também.",
+                "Volte com a bolsa cheia. Ou com uma boa história. Eu aceito as duas.",
+                ("O que você vende?", "Eu compro mais do que vendo. O que bicho larga e a terra cospe, eu pago melhor que qualquer balcão deste vale. As joias da carroça não têm preço. Têm dono, e um dia eles voltam."),
+                ("De onde vem a carroça?", "De toda parte. A minha avó dançava em cima dela, a minha mãe fugiu com ela, e eu ganhei as rodas numa aposta. Vermelho e preto, para ninguém dizer que não me viu chegar."),
+                ("E esse leque?", "Abano o calor, escondo o riso e afasto conversa fiada. Três ofícios. Você tem quantos?")),
+
+            ["jorge"] = new DialogueDefinition(
+                "Fique desse lado da bigorna. Jorge. Faço ferro e guardo este pouso. Se a sua lâmina cansar, eu dou jeito.",
+                "Fique desse lado da bigorna. Já disse isso para você, não disse? O braço lembra antes da cabeça. Jorge.",
+                "Bom dia. O fogo já pegou. Mostre a lâmina.",
+                "Boa tarde. Fale. O martelo não me atrapalha.",
+                "Boa noite. Eu fico de olho no escuro. Pode descansar.",
+                "Vá com firmeza. E volte com a espada inteira.",
+                ("Sobre a espada nas costas", "Pesa o que tem de pesar. Forjei em sete noites, uma para cada sino. Não uso escudo. Quem está atrás de mim é que precisa de proteção. Eu fico na frente."),
+                ("Sobre o ofício", "Ferro é sincero. Se você mente para ele, ele quebra na sua mão. Esquento, bato, espero. Quase tudo na vida é esperar o ferro ficar na cor certa."),
+                ("O que ameaça este pouso?", "Goblin, de vez em quando. Uma coisa maior, lá longe, que eu escuto e não vejo. Ninguém dorme tranquilo por acaso, {rapaz|moça}. Alguém está acordado.")),
+
+            ["cosme"] = new DialogueDefinition(
+                "Oi! Oi! Você chegou do mar? De barco? Tinha tubarão? Eu sou o Cosme! Quer ver a minha melancia? Ela é maior que a minha cabeça!",
+                "Oi! Você é {novo|nova}? Não, espera! Você é quem gosta da melancia! Ou fui eu? Eu sou o Cosme!",
+                "Bom dia! Eu já acordei faz tempo! Acordei até antes da melancia!",
+                "Oi! Este pirulito dura até a noite. Eu contei. Dá mil lambidas!",
+                "O Pai Justino vai contar história! Eu durmo no meio, mas é de propósito.",
+                "Tchau! Traz uma coisa legal! Uma pedra serve!",
+                ("Sobre as frutas", "A laranja é para trocar, a banana é para comer andando, e a melancia é da minha turma. O nome dela é Dona Redonda. Não pode comer a Dona Redonda!"),
+                ("Quem são os outros?", "O Pai Justino sabe tudo. O Jorge levanta uma pedra com uma mão só. A Matinta faz sopa que brilha, mas não pode provar. E a Carmem me deu o pirulito!"),
+                ("Você não tem medo?", "Do escuro não. De goblin, um pouquinho. Mas aí eu corro para trás do Jorge, e o Jorge não corre para trás de ninguém!")),
+
+            ["chiquinha"] = new DialogueDefinition(
+                "Chegou na hora boa! Eu sou a Chiquinha, trançadeira. O espelho está no lugar e o pente está na mão. Pode olhar, pode mexer nas fitas. Só não suma com o meu pente.",
+                "Chegou na hora boa! Chiquinha, trançadeira. Espere. Eu conheço essa cabeça de algum lugar. Rosto eu esqueço. Cabelo, nunca.",
+                "Bom dia! Acordei com três tranças desfeitas e nenhuma queixa. Vamos começar de novo.",
+                "Boa tarde. Puxe o banco. Eu trabalho, você conversa, e o dia passa bonito.",
+                "Boa noite. De noite eu tranço de cor. A mão enxerga mais do que o olho.",
+                "Vá com cuidado. E se ventar, segure o chapéu, não o cabelo.",
+                ("O que você faz aqui?", "Tranço, penteio, conto história e escuto as dos outros. Cabeça é a parte da gente que mais viaja. Quando quiser mudar a sua, é só pedir."),
+                ("Sobre a sua coroa de tranças", "É a minha placa. Quem vê de longe já sabe o que eu faço. Cada conta veio de uma pessoa que passou por aqui. A de madeira é da minha avó, que me ensinou com fita de saco, porque linha era cara."),
+                ("Por que as tranças se desfazem?", "Toda Lua de Sangue. Eu durmo com elas firmes e acordo com tudo solto: as minhas e as que eu fiz nos outros. Ninguém sabe dizer por quê. Então eu lavo o pente e recomeço. Trança é isso, {moço|moça}: uma volta depois da outra."),
+                ("Que música é essa?", "Eu estava cantarolando? Nem percebo. É uma marchinha que a minha madrinha tocava no piano, de janela aberta. Diziam que mulher não tocava aquilo na rua. Ela tocava mais alto.")),
+
+            ["rosalino"] = new DialogueDefinition(
+                "Ô de casa! Pode chegar, que o gado é manso. Rosalino, boiadeiro. A sua tenda é essa aí do lado? Então somos vizinhos.",
+                "Ô de casa! Rosalino, boiadeiro. Engraçado: as vacas já conhecem você. Quem não conhece sou eu. Boi não esquece, gente esquece.",
+                "Bom dia, {vizinho|vizinha}. Já soltei o gado no pasto. Quem dorme com vaca por perto acorda cedo.",
+                "Boa tarde. Sol alto, boi na sombra. Eu também queria.",
+                "Boa noite. Elas já se deitaram. Fale baixo, que vaca acordada acorda as outras.",
+                "Vá com calma. Quem anda no passo do boi chega inteiro.",
+                ("Sobre as vacas", "Aquela mais clara é a Fubá. A vermelha é a Moça. A escura é a Jabuticaba, que manda nas outras. E a novinha é a Prosa, porque não para quieta. Pode entrar, só não corra: vaca não gosta de pressa."),
+                ("Sobre o cavalo", "É o Sete-Estrelo. Andou comigo da serra até aqui sem tropeçar uma vez. Agora está descansando, e eu tirei a sela para o lombo respirar. Ninguém monta nele, só eu. Não é orgulho, é combinado."),
+                ("Por que tanta lama?", "Onde o boi bebe, a terra vira barro. Já calcei a porteira com pedra três vezes, e três vezes eles afundaram a pedra. Limpe a bota antes de entrar na sua tenda, {vizinho|vizinha}."),
+                ("De onde você vem?", "De longe. Eu levava boiada de um lado para o outro do vale. Depois que a lua mudou, a estrada ficou perigosa, e eu parei onde tinha pasto e gente boa. Anoto tudo num caderninho, para contar um dia."))
         };
 
         public static DialogueDefinition Of(string villager) => Lines.TryGetValue(villager, out var lines) ? lines : null;

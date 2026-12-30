@@ -19,6 +19,18 @@ namespace Zeldexile.EditorTools
             }
         }
 
+        private const string StampPath = "Assets/Zeldexile/Resources/" + Zeldexile.UI.TestBuildMark.Resource + ".txt";
+
+        /// <summary>"-zxbeta" marks the build as one for testers: a line in English at the foot of the screen, with version and date.</summary>
+        private static void Stamp()
+        {
+            AssetDatabase.DeleteAsset(StampPath);
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-zxbeta") < 0) return;
+            var day = System.DateTime.Now.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            System.IO.File.WriteAllText(StampPath, $"TEST BUILD  \u00b7  Version {PlayerSettings.bundleVersion}  \u00b7  {day}");
+            AssetDatabase.ImportAsset(StampPath, ImportAssetOptions.ForceSynchronousImport);
+        }
+
         [MenuItem("Exzel/Gerar build Windows")]
         public static void Build()
         {
@@ -49,12 +61,19 @@ namespace Zeldexile.EditorTools
             PlayerSettings.companyName = "Exzel";
             GameIcon.Apply();
             PlayerSettings.bundleVersion = "0.1.0";
-            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            // The game opens on the whole monitor at its own resolution; DisplaySettings keeps what the player chooses instead.
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
+            // Bodies are bent on the graphics card. Bent by the processor, 22 MB of vertices crossed to the card every frame
+            // and it read them from there in each pass: 6 of the 10 ms of a frame in the camp.
+            PlayerSettings.meshDeformation = MeshDeformation.GPUBatched;
             PlayerSettings.defaultScreenWidth = 1600;
             PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.resizableWindow = true;
-            PlayerSettings.runInBackground = false;
+            // Another window in front never freezes the journey (UI/WindowFocus.cs).
+            PlayerSettings.runInBackground = true;
 
+            Stamp();
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/Zeldexile/Scenes/Abertura.unity", RegionSceneBuilder.ScenePath, PrototypeSceneBuilder.ScenePath, PrototypeSceneBuilder.ShowcasePath },
@@ -63,9 +82,12 @@ namespace Zeldexile.EditorTools
                 options = BuildOptions.None
             });
 
+            AssetDatabase.DeleteAsset(StampPath);
+
             var summary = report.summary;
             Debug.Log($"Exzel build: {summary.result}, {summary.totalErrors} erro(s), {summary.totalSize / (1024 * 1024)} MB em {summary.outputPath}");
             if (Application.isBatchMode && summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+            if (summary.result == BuildResult.Succeeded) ItemCatalogue.Follow(summary.outputPath);
         }
     }
 }

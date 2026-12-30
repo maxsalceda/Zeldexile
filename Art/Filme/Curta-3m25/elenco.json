@@ -1,0 +1,137 @@
+[
+  {
+    "id": "metuktire",
+    "nome": "Metuktire",
+    "papel": "Rei de Tekoa e pai de Lira",
+    "voz": "Barítono quente, som bem próximo. Consoantes precisas, um grão de cansaço no fim das frases.",
+    "expressao": "Orelha na madeira. Apressa o sorriso quando Maren duvida. Diante da filha que o esqueceu, a mão para no ar.",
+    "direcao": "Diga “Prometo” numa só expiração. Venda a ideia à amiga como uma boa notícia. Em “Conheço”, baixe até a altura da menina. Entre os dedos só passa ar.",
+    "audio": "vozes/metuktire.mp3"
+  },
+  {
+    "id": "lira",
+    "nome": "Lira",
+    "papel": "Filha do rei · 9 anos",
+    "voz": "Clara, curiosa, com um pequeno escape de ar antes de rir. Nove anos em todas as aparições.",
+    "expressao": "Finge dormir. Ao perguntar pelo amanhã, perde o sorriso. Catorze anos depois, procura no rosto do estranho uma pista do pai.",
+    "direcao": "“Só a mão” cabe num sopro. Acorde contente em “Você ficou”. Pergunte pelo pai com educação e esperança. Reserve o choque para quem ouve.",
+    "audio": ""
+  },
+  {
+    "id": "maren",
+    "nome": "Maren",
+    "papel": "Guardiã-mor da Aurora e mãe da criança",
+    "voz": "Meio-grave límpido, final de frase firme. O ritmo muda antes do volume.",
+    "expressao": "Sustenta o olhar do amigo. No barco, uma mão agarra a chave enquanto a outra demora a soltar a proa.",
+    "direcao": "Respire antes do nome da criança. Conte as estrelas como ao pôr a criança na cama. Recupere o apoio dos pés para falar na torre. Guarde o esforço para a corda.",
+    "audio": "vozes/maren.mp3"
+  },
+  {
+    "id": "justino",
+    "nome": "Pai Justino",
+    "papel": "O homem da caneca · rosto revelado na chegada",
+    "voz": "Grave macio, redondo. Pausas confortáveis e vogais curtas. O sorriso só colore a última frase.",
+    "expressao": "No passado, só as mãos viram a lasca da caneca. Na chegada, ergue os olhos depois de servir.",
+    "direcao": "Apoie “guardo” e “guardado” com o mesmo pulso. Espere o meio passo para trás. Aproxime a caneca e diga “Pra você” como quem acaba de abrir espaço.",
+    "audio": "vozes/justino.mp3"
+  },
+  {
+    "id": "bastiao",
+    "nome": "Bastião",
+    "papel": "Faroleiro da Ilha da Aurora · criou a criança",
+    "voz": "Médio-grave áspero e solar. Humor seco. Com os anos, encurte o fôlego e preserve o timbre.",
+    "expressao": "Ajeita a manta no barco. Espia os calcanhares da criança. Na cama, baixa os olhos e solta a ponta do embrulho.",
+    "direcao": "No rio, fale perto para preservar o sono. Caminhe no ritmo de “Sabe”. Diga “Era eu” de uma vez. Deixe o velho sorrir em “seus”.",
+    "audio": "vozes/bastiao.mp3"
+  },
+  {
+    "id": "guardia",
+    "nome": "Guardiã",
+    "papel": "Voz na escada da torre",
+    "voz": "Médio-aguda, incisiva, com ar de corrida entre duas chamadas.",
+    "expressao": "Inclina o tronco para subir. Procura Maren acima, olhos abertos contra o vento.",
+    "direcao": "Projete “Maren, desça!” para o alto. Inspire curto. Na ordem do rei, bata o acento em “calar”. Pare a tempo de ouvir Maren responder.",
+    "audio": "vozes/guardia.mp3"
+  },
+  {
+    "id": "crianca",
+    "nome": "Anahí · 5 anos",
+    "papel": "Primeira madrugada no farol",
+    "voz": "Pequena e sonolenta, vogais abertas. O som clareia à medida que encontra uma solução.",
+    "expressao": "Olha a janela por cima da manta. O queixo sobe com a ideia de deixar a luz acesa.",
+    "direcao": "Pergunte num fio de voz. Espere o “Sabe” inteiro. Dê peso a “luz”. Quando Bastião imitar os pés, ria em dois impulsos.",
+    "audio": ""
+  },
+  {
+    "id": "jovem",
+    "nome": "Anahí · 19 anos",
+    "papel": "Partida da ilha e chegada ao pouso",
+    "voz": "Mezzo clara de centro firme e ataque direto. Um pouco de ar escapa só no nome de Bastião.",
+    "expressao": "Uma sobrancelha sobe na velha discussão. Depois da travessia, olha Justino nos olhos. Os ombros cedem no primeiro gole.",
+    "direcao": "Ataque “O senhor dizia” com intimidade. Guarde a quebra para o nome do faroleiro. No banco, deixe a pergunta sair à vontade, ainda com a respiração da estrada.",
+    "audio": "vozes/jovem.mp3"
+  },
+  {
+    "id": "carmem",
+    "nome": "Carmem",
+    "papel": "O convite na bifurcação",
+    "voz": "Mezzo encorpada, ritmo vivo. O sorriso se ouve ainda com os lábios fechados.",
+    "expressao": "Olha por cima do leque. Espera que a pessoa na encruzilhada olhe para trás e só então abre passagem.",
+    "direcao": "Sublinhe “você”. Guarde uma batida curta antes de “meu bem”. Fale para alguém a poucos passos, deixando o convite terminar no gesto.",
+    "audio": "vozes/carmem.mp3"
+  },
+  {
+    "id": "kaya-crianca",
+    "nome": "Kaya · 5 anos",
+    "papel": "Outra jornada · primeira madrugada no farol",
+    "voz": "Voz leve, redonda, ainda presa ao sono. Um começo cauteloso que ganha firmeza em “acesa”.",
+    "expressao": "Escuta o passo do faroleiro. Antes da segunda fala, aponta o nariz para a janela.",
+    "direcao": "Deixe um intervalo pequeno depois de “Ela”. A solução sai de uma vez. Guarde a risada até perceber Bastião na ponta dos pés.",
+    "audio": ""
+  },
+  {
+    "id": "kaya-jovem",
+    "nome": "Kaya · 19 anos",
+    "papel": "Outra jornada · partida da ilha e chegada ao pouso",
+    "voz": "Tenor de centro morno, um pouco de ar no ataque. Pensa antes de falar e pousa as palavras sem pressa.",
+    "expressao": "Observa os dedos de Bastião no embrulho. Ao chegar, confere o banco e só depois busca os olhos de Justino.",
+    "direcao": "Contenha a velha objeção em “dizia”. Inspire antes da decisão de buscar a mãe. No pouso, faça uma pergunta pequena, como quem pede licença.",
+    "audio": ""
+  },
+  {
+    "id": "dalva",
+    "nome": "Dalva",
+    "papel": "Guardiã da Aurora · a entrega das chaves",
+    "voz": "Sem fala. O toque do cavalinho nas chaves marca a decisão.",
+    "expressao": "O polegar demora no brinquedo do filho. Os dedos abrem um pouco depois do olhar.",
+    "direcao": "Suspenda o ar por um instante. Ao soltar o molho, deixe só o pulso cair. O resto do corpo permanece de pé.",
+    "audio": ""
+  },
+  {
+    "id": "hesna",
+    "nome": "Hesna",
+    "papel": "Capitã · recebe as chaves",
+    "voz": "Sem fala. Um som curto de metal na palma.",
+    "expressao": "Palma aberta, queixo imóvel. Os olhos percorrem as chaves à procura da que falta.",
+    "direcao": "Receba o peso antes de fechar os dedos. Só os olhos mudam de direção. Evite o sorriso de vitória.",
+    "audio": ""
+  },
+  {
+    "id": "jorge",
+    "nome": "Jorge",
+    "papel": "Ferreiro · recebe a asa",
+    "voz": "Sem fala. O martelo repousa e a lona se desloca sobre o ombro.",
+    "expressao": "Mede a costura frágil, oferece o ombro e flexiona os joelhos ao receber as hastes.",
+    "direcao": "Espere a pessoa soltar a carga. Solte o ar ao equilibrar o peso e leve a asa para a tenda.",
+    "audio": ""
+  },
+  {
+    "id": "cosme",
+    "nome": "Cosme",
+    "papel": "O menino do doce",
+    "voz": "Sem fala. Papel amassado entre os dedos.",
+    "expressao": "Olha o doce, depois o rosto de quem chegou. O pirulito muda de mão.",
+    "direcao": "Ofereça o doce com a mão inteira. Espere o presente sumir no bolso antes de voltar a saborear o pirulito.",
+    "audio": ""
+  }
+]

@@ -13,7 +13,7 @@ namespace Zeldexile.World.Region
 {
     /// <summary>
     /// The Lapa da Mãe-d'Água, the cave under the northeastern mesa: a painted gallery behind the mouth, a stair of
-    /// flowstone down to a hall with a lake and a well of daylight, a balcony over it, the den of some goblins and a
+    /// flowstone down to a hall with a lake and a well of daylight, a balcony over it, the den of two trolls and a
     /// treasure at the end. Rock, light and places come from Tools/Caverna (Resources/World/Lapa/lapa.bytes).
     /// </summary>
     internal sealed class CaveWorld : MonoBehaviour
@@ -22,7 +22,12 @@ namespace Zeldexile.World.Region
 
         /// <summary>Height of the pool, in the world.</summary>
         internal float WaterY => _world.Origin.y + _pool;
-        internal readonly List<EnemyBrain> Goblins = new List<EnemyBrain>();
+        /// <summary>The two Trolls da Lapa that keep the fire of the den.</summary>
+        internal readonly List<EnemyBrain> Trolls = new List<EnemyBrain>();
+        /// <summary>Who keeps their day: the watch at the way in, the fire, the places where they sleep.</summary>
+        internal TrollWatch DenWatch { get; private set; }
+        /// <summary>The fire of the den, on its floor (world); the trolls sit around it.</summary>
+        internal Vector3 DenFire { get; private set; }
         internal TrialChest Chest { get; private set; }
 
         /// <summary>A block of rock: drawn when it has normals, walked on when it has none.</summary>
@@ -50,13 +55,16 @@ namespace Zeldexile.World.Region
         private int _nx, _ny, _nz;
         private Vector3 _probeAt;
         private float _probeStep;
-        private Color32[] _probes;
+        private Color32[] _probes, _carried;
+        /// <summary>How many cells into the rock the light of the air is carried, and how far under the hill a cell has to lie to take it (metres).</summary>
+        private const int CarryRings = 2;
+        private const float CarryDepth = 3f;
 
         /// <summary>Reads the cave and opens its mouths in the ground. Before the terrain is built.</summary>
         internal static CaveWorld Open(RegionWorld world, Transform root)
         {
-            Current = null;
             if (world.Data.id != LapaSite.Region) return null;
+            Current = null;
             var data = Resources.Load<TextAsset>("World/Lapa/lapa");
             if (data == null)
             {
@@ -203,6 +211,110 @@ namespace Zeldexile.World.Region
             return LightAt(p).w > 0.42f;
         }
 
+        /// <summary>
+        /// How far under the rock the shaders take a world point to be: 0 under the sky, 1 where only the cave fills the
+        /// shade of whoever stands there (the same reading, cell by cell, that Atmosphere.cginc makes of the grid).
+        /// </summary>
+        internal float Shelter(Vector3 world)
+        {
+            if (_carried == null) return 0f;
+            var p = (world - _world.Origin - _probeAt) / _probeStep;
+            int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
+            var air = 0f;
+            for (var k = 0; k < 8; k++)
+            {
+                int dx = k & 1, dy = k >> 1 & 1, dz = k >> 2;
+                var cell = _carried[(Mathf.Clamp(x + dx, 0, _nx - 1) * _ny + Mathf.Clamp(y + dy, 0, _ny - 1)) * _nz + Mathf.Clamp(z + dz, 0, _nz - 1)];
+                air += cell.a / 255f * ((dx == 1 ? p.x - x : 1f - p.x + x) * (dy == 1 ? p.y - y : 1f - p.y + y) * (dz == 1 ? p.z - z : 1f - p.z + z));
+            }
+
+            var t = Mathf.Clamp01((air - 0.08f) / 0.47f);
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
+        /// The baked light of the air at a world point, each part on its own (x day, y fires, z crystals), as the shaders
+        /// read it for a body. Only meaningful where <see cref="Shelter"/> is above zero.
+        /// </summary>
+        internal Vector3 Baked(Vector3 world)
+        {
+            var p = (world - _world.Origin - _probeAt) / _probeStep;
+            int x = Mathf.FloorToInt(p.x), y = Mathf.FloorToInt(p.y), z = Mathf.FloorToInt(p.z);
+            var sum = Vector4.zero;
+            for (var k = 0; k < 8; k++)
+            {
+                int dx = k & 1, dy = k >> 1 & 1, dz = k >> 2;
+                var cell = _carried[(Mathf.Clamp(x + dx, 0, _nx - 1) * _ny + Mathf.Clamp(y + dy, 0, _ny - 1)) * _nz + Mathf.Clamp(z + dz, 0, _nz - 1)];
+                sum += (Vector4)(Color)cell * ((dx == 1 ? p.x - x : 1f - p.x + x) * (dy == 1 ? p.y - y : 1f - p.y + y) * (dz == 1 ? p.z - z : 1f - p.z + z));
+            }
+
+            var air = Mathf.Max(sum.w, 0.05f);
+            float day = sum.x / air, torch = sum.y / air, crystal = sum.z / air;
+            return new Vector3(day * day, torch * torch, crystal * crystal);
+        }
+
+        /// <summary>What the sky gives through the mouths and the well at this hour.</summary>
+        private static Vector3 Sky()
+        {
+            var ambient = Shader.GetGlobalVector(AmbientId);
+            var sky = (ambient.w > 0f ? new Vector3(ambient.x, ambient.y, ambient.z) : Vector3.one) * Mathf.Lerp(0.42f, 1f, Shader.GetGlobalVector(SunId).w);
+            return Vector3.Scale(sky, new Vector3(0.72f, 0.79f, 0.94f));
+        }
+
+        /// <summary>
+        /// The color of the light the cave gives a body at a world point, composed from the grid as Atmosphere.cginc does
+        /// (ZxCaveGlow, without the flicker of the flames). Only meaningful where <see cref="Shelter"/> is above zero.
+        /// </summary>
+        internal Color Glow(Vector3 world)
+        {
+            if (_carried == null) return Color.black;
+            var baked = Baked(world);
+            var light = Sky() * (baked.x * Mathf.Lerp(1.62f, 1f, baked.x)) + new Vector3(1.30f, 0.86f, 0.50f) * (baked.y * 2f * 0.93f)
+                + new Vector3(0.24f, 0.80f, 1.02f) * baked.z + new Vector3(0.034f, 0.041f, 0.055f);
+            light *= 1.12f;
+            return new Color(light.x, light.y, light.z, 1f);
+        }
+
+        /// <summary>How far to each side the light is compared to find where it falls from (m).</summary>
+        private const float LeanReach = 1.2f;
+
+        /// <summary>
+        /// Where the light falls from on a body at a world point: one way for the fires, another for the crystals, the
+        /// mouths and the well. The baked light has no direction of its own: it falls from where the air grows brighter,
+        /// and what is not fire also a little from above. The length says how much comes from that side: 0 when it comes
+        /// from all round, 1 when all of it does.
+        /// </summary>
+        internal void Lean(Vector3 world, out Vector3 fires, out Vector3 rest)
+        {
+            fires = rest = Vector3.zero;
+            if (_carried == null) return;
+            var sky = Vector3.Dot(Sky(), new Vector3(0.30f, 0.59f, 0.11f));
+            float burning = 0f, shining = 0f;
+            for (var axis = 0; axis < 3; axis++)
+            {
+                var step = Vector3.zero;
+                step[axis] = LeanReach;
+                Vector3 ahead = Baked(world + step), behind = Baked(world - step);
+                float cold = ahead.x * sky + ahead.z * 0.66f, back = behind.x * sky + behind.z * 0.66f;
+                fires[axis] = ahead.y - behind.y;
+                rest[axis] = cold - back;
+                burning += ahead.y + behind.y;
+                shining += cold + back;
+            }
+
+            fires = Sided(fires * (6f / Mathf.Max(burning, 0.006f)));
+            rest = Sided(rest * (6f / Mathf.Max(shining, 0.006f)) + Vector3.up * 0.22f);
+        }
+
+        /// <summary>Eight metres from a flame, or nearer, all its light comes from one side.</summary>
+        private static Vector3 Sided(Vector3 grows)
+        {
+            var much = grows.magnitude;
+            return much < 0.0001f ? Vector3.zero : grows * (Mathf.Clamp01(much / 0.7f) / much);
+        }
+
+        private static readonly int AmbientId = Shader.PropertyToID("_ZxAmbient");
+
         /// <summary>The floor under a world point of the cave.</summary>
         internal float FloorY(Vector3 world, float above = 2.2f)
         {
@@ -324,23 +436,23 @@ namespace Zeldexile.World.Region
         private void Lights()
         {
             // Cells over the hill or in front of the mouth belong to the open air.
+            var tops = new float[_nx * _nz];
             for (var x = 0; x < _nx; x++)
             for (var z = 0; z < _nz; z++)
             {
                 float u = _probeAt.x + x * _probeStep, v = _probeAt.z + z * _probeStep, top = _world.Field.Height(u, v);
+                tops[x * _nz + z] = v < LapaSite.MouthV + 3f ? float.MinValue : top;
                 for (var y = 0; y < _ny; y++)
                     if (_probeAt.y + y * _probeStep > top - 0.6f || v < LapaSite.MouthV + 3f) _probes[(x * _ny + y) * _nz + z] = default;
             }
 
-            var volume = RegionAssets.Own(gameObject, new Texture3D(_nx, _ny, _nz, TextureFormat.RGBA32, false) { name = "Luz da lapa", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear });
-            var texels = new Color32[_probes.Length];
-            for (var x = 0; x < _nx; x++)
-            for (var y = 0; y < _ny; y++)
-            for (var z = 0; z < _nz; z++)
-                texels[(z * _ny + y) * _nx + x] = _probes[(x * _ny + y) * _nz + z];
-            volume.SetPixels32(texels);
-            volume.Apply(false, true);
-            Shader.SetGlobalTexture("_ZxCaveLight", volume);
+            // The rock keeps the grid as it was baked: its light falls from where the air grows brighter.
+            Shader.SetGlobalTexture("_ZxCaveBare", Volume("Luz da lapa (só o ar)", _probes));
+            // Whoever stands in the cave reads it carried into the rock around. The empty cells of the rock used to pull a
+            // body by a wall, or its feet on the floor, half way out under the sky: shade filled by the night or by the
+            // noon in the middle of the hill, beside rock lit by the torches.
+            _carried = Carried(tops);
+            Shader.SetGlobalTexture("_ZxCaveLight", Volume("Luz da lapa", _carried));
             var corner = _world.Origin + _probeAt - Vector3.one * (_probeStep * 0.5f);
             Shader.SetGlobalVector("_ZxCaveMin", new Vector4(corner.x, corner.y, corner.z, 1f));
             Shader.SetGlobalVector("_ZxCaveSize", new Vector4(_nx, _ny, _nz, 0f) * _probeStep);
@@ -355,6 +467,63 @@ namespace Zeldexile.World.Region
         }
 
         private Indoors.Room _room;
+
+        private Texture3D Volume(string name, Color32[] cells)
+        {
+            var volume = RegionAssets.Own(gameObject, new Texture3D(_nx, _ny, _nz, TextureFormat.RGBA32, false) { name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear });
+            var texels = new Color32[cells.Length];
+            for (var x = 0; x < _nx; x++)
+            for (var y = 0; y < _ny; y++)
+            for (var z = 0; z < _nz; z++)
+                texels[(z * _ny + y) * _nx + x] = cells[(x * _ny + y) * _nz + z];
+            volume.SetPixels32(texels);
+            volume.Apply(false, true);
+            return volume;
+        }
+
+        /// <summary>
+        /// The grid with the light of the air carried into the rock beside it, ring by ring: each cell of rock takes what
+        /// the lit cells around it say. Only rock well under the hill takes it, so that nothing of the cave reaches the
+        /// ground above or the cliff in front of the mouth.
+        /// </summary>
+        private Color32[] Carried(float[] tops)
+        {
+            var cells = (Color32[])_probes.Clone();
+            for (var ring = 0; ring < CarryRings; ring++)
+            {
+                var from = (Color32[])cells.Clone();
+                for (var x = 0; x < _nx; x++)
+                for (var z = 0; z < _nz; z++)
+                {
+                    // The lowest ground over this column and the ones around it: a cell reaches as far as they do.
+                    var roof = float.MaxValue;
+                    for (var i = Mathf.Max(0, x - 1); i <= Mathf.Min(_nx - 1, x + 1); i++)
+                    for (var l = Mathf.Max(0, z - 1); l <= Mathf.Min(_nz - 1, z + 1); l++)
+                        roof = Mathf.Min(roof, tops[i * _nz + l]);
+                    for (var y = 0; y < _ny; y++)
+                    {
+                        var k = (x * _ny + y) * _nz + z;
+                        if (from[k].a != 0 || _probeAt.y + y * _probeStep > roof - CarryDepth) continue;
+                        int r = 0, g = 0, b = 0, lit = 0;
+                        for (var d = 0; d < 27; d++)
+                        {
+                            int i = x + d % 3 - 1, j = y + d / 3 % 3 - 1, l = z + d / 9 - 1;
+                            if (i < 0 || j < 0 || l < 0 || i >= _nx || j >= _ny || l >= _nz) continue;
+                            var near = from[(i * _ny + j) * _nz + l];
+                            if (near.a == 0) continue;
+                            r += near.r;
+                            g += near.g;
+                            b += near.b;
+                            lit++;
+                        }
+
+                        if (lit > 0) cells[k] = new Color32((byte)(r / lit), (byte)(g / lit), (byte)(b / lit), 255);
+                    }
+                }
+            }
+
+            return cells;
+        }
 
         private void Pool()
         {
@@ -511,26 +680,55 @@ namespace Zeldexile.World.Region
             var middle = fire.position;
             middle.y = FloorY(middle);
             fire.position = middle;
-            CampfireLook.Build(fire, null, null, p => FloorY(middle + new Vector3(p.x, 0f, p.z)) - middle.y);
+            // No daylight reaches the den: its fire is the only light there, at any hour.
+            CampfireLook.Build(fire, null, null, p => FloorY(middle + new Vector3(p.x, 0f, p.z)) - middle.y, true);
             var ring = fire.gameObject.AddComponent<CapsuleCollider>();
-            ring.radius = 0.55f;
+            ring.radius = TrollWatch.HearthStones;
             ring.height = 1.2f;
             ring.center = Vector3.up * 0.2f;
             foreach (var renderer in fire.GetComponentsInChildren<Renderer>()) _deep.Add(renderer);
+            DenFire = middle;
+            CaveBody.Light(middle);
+            CaveBody.Attach(_world.Player.GetComponentInChildren<CharacterRig>(true));
 
-            void Spawn(float angle, float radius, EnemyTier tier, int weapon, WeaponClass kind)
+            // Two trolls keep the den. The corridor opens at about 120 degrees from the fire (0 is north, clockwise).
+            // Every place below was measured in the rock of lapa.bytes for a body 0.85 m wide: level floor, headroom,
+            // the ways between them free, and nothing but floor where a body killed in its sleep falls back.
+            Vector3 Place(float angle, float radius)
             {
                 var a = angle * Mathf.Deg2Rad;
                 var at = middle + new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * radius;
-                at.y = FloorY(at) + 0.05f;
-                var goblin = GoblinCamp.Spawn(transform, at, angle + 180f, _world.Player.transform, _world.Player.World.Promote(tier), weapon, kind);
-                goblin.Group = 40;
-                Goblins.Add(goblin);
+                at.y = FloorY(at);
+                return at;
             }
 
-            Spawn(60f, 2.7f, EnemyTier.Red, 1, WeaponClass.OneHanded);
-            Spawn(170f, 2.6f, EnemyTier.Blue, 1, WeaponClass.OneHanded);
-            Spawn(-85f, 2.9f, EnemyTier.Red, 1, WeaponClass.Bow);
+            // By day one keeps watch where the corridor comes in, looking down it, and the other keeps the fire; they
+            // change places from time to time. North of the fire the floor climbs under a ceiling too low for them,
+            // and at 60 degrees a pillar stands 3 m away.
+            DenWatch = TrollWatch.Keep(transform, middle, Place(120f, 6.5f), Place(121f, 14f), p => FloorY(p));
+            void Spawn(float angle, float radius, float turned, int which, Vector3 byFire)
+            {
+                var at = Place(angle, radius) + Vector3.up * 0.05f;
+                var troll = TrollDen.Spawn(transform, at, angle + 180f + turned, _world.Player.transform, _world.Player.World.Promote(EnemyTier.Red), which);
+                if (troll == null) return;
+                troll.Group = 40;
+                Trolls.Add(troll);
+                DenWatch.Add(troll, byFire);
+            }
+
+            // They sleep sitting south and south-west of the fire, facing it: the first in profile to whoever comes in,
+            // the second (the left-handed one) turned a little towards the way in, so the fire lights both faces.
+            // By the fire each stands as far from it as its club is long, so that the point of it reaches the embers, on a
+            // side where no leg of the tripod is in the way and the floor is as low as the fire (north of it the floor is
+            // half a metre higher, and from there a club only reaches the pot). The second has its place a step from its bed.
+            Spawn(165f, 2.6f, 0f, 0, Place(150f, 2.25f));
+            Spawn(240f, 2.4f, 20f, 1, Place(240f, 2.16f));
+            var sparks = fire.Find("Fagulhas");
+            DenWatch.Embers = sparks != null ? sparks.GetComponent<ParticleSystem>() : null;
+            if (DenWatch.Embers == null) return;
+            // Room for the ones that fly when they stir it.
+            var most = DenWatch.Embers.main;
+            most.maxParticles = 80;
         }
 
         private void Treasure()
@@ -544,6 +742,9 @@ namespace Zeldexile.World.Region
         // ---------------------------------------------------------------- every frame
 
         private bool _awake = true;
+
+        /// <summary>Someone is near enough to see it.</summary>
+        internal bool IsAwake => _awake;
 
         private void Update()
         {
@@ -586,7 +787,9 @@ namespace Zeldexile.World.Region
 
         private void OnDestroy()
         {
-            if (Current == this) Current = null;
+            if (Current != this) return;
+            Current = null;
+            CaveBody.PutOut();
         }
     }
 

@@ -134,7 +134,7 @@ namespace Zeldexile.Tests
             _world.Player.GetComponent<PlayerCharacter>().TakeUpArms();
             yield return null;
             var seen = 0;
-            foreach (var clip in new[] { PlayerCombat.ClipAction.Attack1, PlayerCombat.ClipAction.Attack2, PlayerCombat.ClipAction.Attack1, PlayerCombat.ClipAction.Heavy })
+            foreach (var clip in new[] { PlayerCombat.ClipAction.Attack1, PlayerCombat.ClipAction.Attack2, PlayerCombat.ClipAction.Attack3, PlayerCombat.ClipAction.Heavy })
             {
                 if (clip == PlayerCombat.ClipAction.Heavy) PlayerInputReader.ScriptedHeavyPress = true;
                 else PlayerInputReader.ScriptedAttackPress = true;

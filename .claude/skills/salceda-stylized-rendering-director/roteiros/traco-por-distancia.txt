@@ -1,0 +1,41 @@
+# Traço por distância: o herói parado, a câmera recuando na frente dele (C2).
+# Roteiro pronto da skill salceda-stylized-rendering-director, gerado por "roteiro.py prontos".
+# Não edite à mão: mude scripts/roteiro.py e refaça. Para outro ponto, hora ou clima, gere um novo:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/roteiro.py traco ... --saida Builds/vis/<assunto>/<nome>.txt
+# Herói em u 503, v 116, rumo 0; hora 10; campo de visão 60 (o do jogo é 60).
+# Meça cada foto com contorno.py na caixa sugerida. O traço deve continuar legível de longe sem engrossar
+# a ponto de virar borrão; compare herói x herói e antes x depois, não leia o número como régua.
+# A mesma caixa serve ao antes e depois só do herói: a 15 m ou mais ele é pequeno demais para mover a
+# medida do quadro inteiro. O comando comparar.py de cada foto, abaixo, já traz a caixa.
+# Neste ponto há um poste de lampião atrás do herói. Ele entra na caixa de 8 m em diante (a 3 m, só a
+# ponta e a lanterna, ao lado da cabeça) e conta como traço. É igual no antes e no depois: compare a
+# diferença entre os dois, não o valor. Visto nas fotos de Builds/vis/base em 23/12/2026.
+# Se árvore, pedra ou poste tapar o herói ou entrar na caixa, gere outro roteiro com --u, --v ou --rumo.
+# A última ordem mede o custo do quadro na vista de 40 m (no log: "Custo traco-40m: X ms"). --sem-medir tira.
+# Uma ordem por linha, separada por espaço, número com ponto. Gramática: references/bancada.md, seção 4.
+# O relógio do jogo anda durante a captura (1 minuto de jogo por segundo): a linha "tempo" antes de uma
+# foto faz o jogo reaplicar a hora do nome.
+# Os comandos citados rodam da raiz do repositório.
+
+heroi 503 ~0 116 0
+espera 1
+# python .claude/skills/salceda-stylized-rendering-director/scripts/contorno.py --regiao heroi=0.432,0.258,0.568,0.800 <nome>-traco-03m.png
+# python .claude/skills/salceda-stylized-rendering-director/scripts/comparar.py --regiao 0.432,0.258,0.568,0.800 --filtro traco-03m --antes <antes> --depois <depois> --saida <pasta>
+foto traco-03m 10 503 ~1.49 119 503 ~1 116 60
+tempo Clear
+# python .claude/skills/salceda-stylized-rendering-director/scripts/contorno.py --regiao heroi=0.474,0.409,0.526,0.613 <nome>-traco-08m.png
+# python .claude/skills/salceda-stylized-rendering-director/scripts/comparar.py --regiao 0.474,0.409,0.526,0.613 --filtro traco-08m --antes <antes> --depois <depois> --saida <pasta>
+foto traco-08m 10 503 ~1.64 124 503 ~1 116 60
+tempo Clear
+# python .claude/skills/salceda-stylized-rendering-director/scripts/contorno.py --regiao heroi=0.486,0.452,0.514,0.560 <nome>-traco-15m.png
+# python .claude/skills/salceda-stylized-rendering-director/scripts/comparar.py --regiao 0.486,0.452,0.514,0.560 --filtro traco-15m --antes <antes> --depois <depois> --saida <pasta>
+foto traco-15m 10 503 ~1.85 131 503 ~1 116 60
+tempo Clear
+# python .claude/skills/salceda-stylized-rendering-director/scripts/contorno.py --regiao heroi=0.492,0.471,0.508,0.536 <nome>-traco-25m.png
+# python .claude/skills/salceda-stylized-rendering-director/scripts/comparar.py --regiao 0.492,0.471,0.508,0.536 --filtro traco-25m --antes <antes> --depois <depois> --saida <pasta>
+foto traco-25m 10 503 ~2.15 141 503 ~1 116 60
+tempo Clear
+# python .claude/skills/salceda-stylized-rendering-director/scripts/contorno.py --regiao heroi=0.495,0.482,0.505,0.523 <nome>-traco-40m.png
+# python .claude/skills/salceda-stylized-rendering-director/scripts/comparar.py --regiao 0.495,0.482,0.505,0.523 --filtro traco-40m --antes <antes> --depois <depois> --saida <pasta>
+foto traco-40m 10 503 ~2.6 156 503 ~1 116 60
+medir traco-40m

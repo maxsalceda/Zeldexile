@@ -17,17 +17,18 @@ namespace Zeldexile.World.Region
     /// </summary>
     internal static class Buildings
     {
-        private static Task<(HouseCraft house, Furnishing rooms)>[] _raising;
+        private static readonly Dictionary<string, Task<(HouseCraft house, Furnishing rooms)>[]> Raising = new Dictionary<string, Task<(HouseCraft house, Furnishing rooms)>[]>();
 
         /// <summary>Starts raising the walls. Call as early as possible.</summary>
         internal static void Begin(string region)
         {
             var sites = BuildingSites.Of(region);
-            _raising = new Task<(HouseCraft, Furnishing)>[sites.Count];
+            if (sites.Count > 0) FruitModels.ReadyHeaps();
+            var raising = Raising[region] = new Task<(HouseCraft, Furnishing)>[sites.Count];
             for (var i = 0; i < sites.Count; i++)
             {
                 var site = sites[i];
-                _raising[i] = Task.Run(() =>
+                raising[i] = Task.Run(() =>
                 {
                     var house = HouseCraft.Raise(site);
                     return (house, new Furnishing(site, house));
@@ -41,7 +42,8 @@ namespace Zeldexile.World.Region
             var sites = BuildingSites.Of(world.Data.id);
             var houses = new List<House>();
             if (sites.Count == 0) return houses;
-            if (_raising == null || _raising.Length != sites.Count) Begin(world.Data.id);
+            if (!Raising.ContainsKey(world.Data.id)) Begin(world.Data.id);
+            var raising = Raising[world.Data.id];
             var parent = new GameObject("Casas").transform;
             parent.SetParent(root, false);
             var owner = parent.gameObject;
@@ -52,7 +54,7 @@ namespace Zeldexile.World.Region
             var glass = RegionAssets.Own(owner, new Material(Shader.Find("Zeldexile/Glass")) { name = "Vidro antigo" });
             for (var i = 0; i < sites.Count; i++)
             {
-                var (craft, rooms) = _raising[i].Result;
+                var (craft, rooms) = raising[i].Result;
                 var go = new GameObject(sites[i].Name);
                 go.transform.SetParent(parent, false);
                 go.transform.SetPositionAndRotation(world.WorldAt(sites[i].U, sites[i].V), Quaternion.Euler(0f, sites[i].Yaw, 0f));
@@ -61,7 +63,7 @@ namespace Zeldexile.World.Region
                 houses.Add(house);
             }
 
-            _raising = null;
+            Raising.Remove(world.Data.id);
             return houses;
         }
     }
@@ -148,7 +150,7 @@ namespace Zeldexile.World.Region
             foreach (var at in rooms.Inside.Lamps) Lamp(at, new Color(1f, 0.72f, 0.38f), 7f, 0.95f, true);
             foreach (var at in rooms.Outside.Lamps) Lamp(at, new Color(1f, 0.70f, 0.33f), 7.5f, 1.65f, false);
             foreach (var (at, yaw) in rooms.Chests) Reward(at, yaw);
-            foreach (var flue in craft.Flues) _smoke = Smoke(flue);
+            foreach (var flue in craft.Flues) _smoke = FireLook.Chimney(transform, flue);
 
             foreach (var (at, reach) in rooms.Worn) Tread(at, reach, 0.62f);
             for (var k = 0; k < 4; k++) Tread(new Vector3(craft.Doors.Count > 0 ? craft.Doors[0].Hinge.x + 0.7f : 0f, 0f, site.Depth * 0.5f + 1.2f + k * 1.6f), 1.7f, 0.55f);
@@ -268,56 +270,6 @@ namespace Zeldexile.World.Region
             Chests.Add(TrialChest.Place(transform, transform.TransformPoint(at), Site.Yaw + yaw, Site.Name, kind, tier, material));
         }
 
-        private ParticleSystem Smoke(Vector3 at)
-        {
-            var go = new GameObject("Fumaça da chaminé");
-            go.transform.SetParent(transform, false);
-            go.transform.localPosition = at;
-            go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
-            var ps = go.AddComponent<ParticleSystem>();
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = ps.main;
-            main.loop = true;
-            main.prewarm = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(5.5f, 8.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.75f, 1.15f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.62f, 0.92f);
-            main.maxParticles = 84;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            var emission = ps.emission;
-            emission.rateOverTime = 9.5f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 7f;
-            shape.radius = 0.16f;
-            var size = ps.sizeOverLifetime;
-            size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.6f, 1f, 4.2f));
-            var colour = ps.colorOverLifetime;
-            colour.enabled = true;
-            var fade = new Gradient();
-            fade.SetKeys(new[] { new GradientColorKey(new Color(0.80f, 0.77f, 0.74f), 0f), new GradientColorKey(new Color(0.95f, 0.95f, 0.97f), 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.62f, 0.07f), new GradientAlphaKey(0.34f, 0.50f), new GradientAlphaKey(0f, 1f) });
-            colour.color = fade;
-            var drift = ps.velocityOverLifetime;
-            drift.enabled = true;
-            drift.space = ParticleSystemSimulationSpace.World;
-            var renderer = go.GetComponent<ParticleSystemRenderer>();
-            renderer.maxParticleSize = 1.5f;
-            FireLook.Smoke(ps, true);
-            // The column wavers on its own before the wind takes it.
-            var turbulence = ps.noise;
-            turbulence.enabled = true;
-            turbulence.strength = 0.22f;
-            turbulence.frequency = 0.34f;
-            turbulence.scrollSpeed = 0.25f;
-            turbulence.damping = true;
-            ps.Play();
-            return ps;
-        }
-
-        private static readonly int Wind = Shader.PropertyToID("_ZxWind");
-
         private void Update()
         {
             var cam = Camera.main;
@@ -369,10 +321,7 @@ namespace Zeldexile.World.Region
             }
 
             if (_smoke == null) return;
-            var wind = Shader.GetGlobalVector(Wind);
-            var drift = _smoke.velocityOverLifetime;
-            drift.x = wind.x * (0.35f + 0.75f * wind.z);
-            drift.z = wind.y * (0.35f + 0.75f * wind.z);
+            FireLook.Blow(_smoke);
         }
     }
 

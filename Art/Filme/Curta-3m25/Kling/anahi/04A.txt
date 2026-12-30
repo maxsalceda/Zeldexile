@@ -1,0 +1,22 @@
+EXZEL · 04A · 9 s · 16:9 · Anime 2D de fantasia brasileira. A última tentativa e o instante em que o reino muda.
+Preservar o traço, a silhueta, as cores e os rostos das referências. Animar a atuação com peso, respiração e reação dos tecidos. Manter a direção dos olhares. Sem zoom em ilustração parada, fusão entre rostos, legendas, interface ou texto gerado.
+A costa fica para trás antes da virada da lua. A corda do sino não revela o destino de Maren. Não mostrar corpo nem queda.
+
+PLANOS · tempos locais, cortes secos salvo indicação
+0–1,5 s · P41 · anahi/0706.jpg — Detalhe da mão na chave, no mesmo lugar dos dedos da proa. Acompanhar Maren até a porta. A chave vira. Maren sobe os últimos degraus com uma mão na parede. Passos próximos. A guardiã começa da escada, abaixo da câmera.
+Continuidade — O bracelete gravado ficou com Bastião. Tirar o bronze do pulso de Maren. Manter a chave.
+1,5–3 s · P42 · anahi/0701.jpg — Aberto da popa sobre o ombro de Bastião. A vela cresce e a costa sai do campo. A vela toma vento. O clarão frio do farol cruza a frente do barco. A lua ainda é branca. O grito da torre continua sobre o mar. Bastião não fala.
+3–4 s · P43 · anahi/0707.jpg — Da boca do campanário para o fundo da escada em perspectiva acentuada. A guardiã alcança a curva e ergue o rosto. Perde o ar no fim do aviso. Sincronizar só as últimas palavras da guardiã. O vento bate no vão.
+4–6,5 s · P44 · anahi/0708.jpg — Primeiro plano, ligeiramente abaixo dos olhos. Corda vertical no terço direito. Maren ergue os olhos e responde. Duas mãos fecham sobre a corda. Ela dobra os joelhos. A boca encerra a frase antes do esforço. Ouvir as fibras tensionarem.
+Continuidade — Pulso de Maren livre, sem o bracelete entregue no rio.
+6,5–7,5 s · P45 · anahi/0709.jpg — Contra-plongée aberto da base da torre. Ver ao mesmo tempo sino, corda e pés. O peso de Maren põe o sino em movimento. Os dois pés sobem. O bronze atrasa uma fração antes de bater. Um único ataque limpo em 01:31,25. O metal ainda vibra no corte.
+Continuidade — Pulso livre ao agarrar a corda. O último quadro visível ainda mostra a força do salto.
+7,5–9 s · P46 · anahi/lua.jpg — Plano longínquo do mar. Horizonte travado. Um reflexo vermelho entra até a metade da água. O aro trava. A lua fica vermelha num único impulso. Cortar para preto em 01:32 e manter 24 quadros de preto na edição. Interromper tudo em 01:32, inclusive a cauda do sino. Um segundo de silêncio absoluto.
+Continuidade — Plano de efeito. O disco já aparece vermelho na referência. Iniciar com a lua clara e cortar para preto às 01:32 na montagem.
+
+ÁUDIO · ambiente e efeitos no espaço da cena. Sem música, narração ou falas extras.
+Dublagem em português brasileiro natural. Articular apenas a boca do falante em quadro. Fora de campo, preservar a voz sobre a reação de quem escuta. Dizer uma única vez somente as frases entre aspas abaixo.
+Guardiã — Médio-aguda, incisiva, com ar de corrida entre duas chamadas.
+Maren — Meio-grave límpido, final de frase firme. O ritmo muda antes do volume.
+0,5–3,75 s · Guardiã (da escada, gritando contra o vento) — “Maren, desça! O rei mandou calar os sinos!”
+4–6,5 s · Maren (prende a corda nos punhos e firma os pés) — “Então este toca mais uma vez.”

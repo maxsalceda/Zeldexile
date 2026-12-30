@@ -24,8 +24,9 @@ namespace Zeldexile.World.Region
 
         // Each root starts inside the hill and meets the trunk. On a ledge, retract
         // it towards the trunk until it finds soil, without displacing the tree.
-        public static void Roots(RegionWorld world, Vector3 trunk, float radius, float yaw)
+        public static void Roots(RegionWorld world, Vector3 trunk, float radius, float yaw, string species = null)
         {
+            if (RainforestPlants.Buttresses(world, trunk, radius, yaw, species)) return;
             var kind = world.Kind("raiz");
             for (int j = 0; j < 6; j++)
             {
@@ -54,7 +55,10 @@ namespace Zeldexile.World.Region
         public static void UnderTree(RegionWorld world, ScatterInstance tree, bool orchard)
         {
             float Roll(int n) => RegionMath.Hash01(world.Data.seed + 263, tree.CellU, tree.CellV, n);
-            int count = orchard ? 3 : 7;
+            // Under the closed forest the great leaves and the litter are planted by their own layers.
+            var rainforest = !orchard && RainforestPlants.In(world);
+            if (rainforest) RainforestPlants.OnTree(world, tree);
+            int count = orchard ? 3 : rainforest ? 2 : 7;
             for (int j = 0; j < count; j++)
             {
                 var r = Roll(j * 4);

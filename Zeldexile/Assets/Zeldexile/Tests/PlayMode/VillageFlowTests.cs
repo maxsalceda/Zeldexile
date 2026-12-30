@@ -85,6 +85,38 @@ namespace Zeldexile.Tests
             }
         }
 
+        /// <summary>A journey opened at night: whoever is on a bed got there before the paths were ready, and still by the open side.</summary>
+        [UnityTest]
+        public IEnumerator ANightOpenedBeforeThePathsFindsThemOnTheRightSideOfTheBed()
+        {
+            foreach (var (id, hour) in new[] { ("jorge", 21f), ("cosme", 21f), ("justino", 3f), ("carmem", 3f), ("jorge", 3f), ("cosme", 3f), ("matinta", 3f) })
+            {
+                var who = _life.Find(id);
+                _sky.Set(hour, WeatherKind.Clear);
+                var post = who.Definition.PostAt(hour);
+                var spot = _life.SpotOf(post);
+                Watch(spot.At);
+                yield return Frames(20);
+                who.Put(post, spot);
+                yield return Frames(5);
+                Vector3 at = who.transform.position, edge = who.Edge;
+                var yaw = who.transform.eulerAngles.y;
+                try
+                {
+                    _life.Paths.Blind = true;
+                    who.Put(post, spot);
+                    yield return Frames(5);
+                    Assert.That(Vector3.Distance(at, who.transform.position), Is.LessThan(0.05f), $"{id} at {hour} h is in another place before the paths");
+                    Assert.That(Mathf.Abs(Mathf.DeltaAngle(yaw, who.transform.eulerAngles.y)), Is.LessThan(4f), $"{id} at {hour} h looks elsewhere before the paths");
+                    Assert.That(Vector3.Distance(edge, who.Edge), Is.LessThan(0.05f), $"{id} at {hour} h would leave the bed by the other side");
+                }
+                finally { _life.Paths.Blind = false; }
+                yield return Frames(5);
+                Assert.That(Vector3.Distance(at, who.transform.position), Is.LessThan(0.05f), $"{id} at {hour} h moved when the paths were ready");
+                Assert.That(Vector3.Distance(edge, who.Edge), Is.LessThan(0.05f));
+            }
+        }
+
         [UnityTest]
         public IEnumerator TheHourPutsThemAtTheirPostsAndRainSendsThemHome()
         {
@@ -138,9 +170,11 @@ namespace Zeldexile.Tests
                         eyes.Add(Mathf.RoundToInt(who.Face.Eyes.x) * 100 + Mathf.RoundToInt(who.Face.Eyes.y));
                     }
                     who.Speech = 0f;
+                    // One blink in six stops halfway, never two in a row: a whole one comes within two of the longest waits.
+                    for (var i = 480; i < 780 && shut <= 0.9f; i++) { yield return null; shut = Mathf.Max(shut, who.Face.Shut); }
                     Assert.That(most, Is.GreaterThan(0.25f), id + " speaks with the mouth shut");
                     Assert.That(least, Is.LessThan(0.12f), id + " never closes the mouth while speaking");
-                    Assert.That(shut, Is.GreaterThan(0.9f), id + " did not blink in eight seconds");
+                    Assert.That(shut, Is.GreaterThan(0.9f), id + " did not close the eyes in thirteen seconds");
                     Assert.That(eyes.Count, Is.GreaterThan(3), id + " stares");
                 }
             }
@@ -205,6 +239,84 @@ namespace Zeldexile.Tests
             Assert.That(_life.Quests.StateOf(quest), Is.EqualTo(QuestState.Done));
         }
 
+        private IEnumerator Visit(string id)
+        {
+            _life.Leave();
+            var who = _life.Find(id);
+            var spot = _life.SpotOf(who.Definition.PostAt(10.2f));
+            _world.Motor.StandAt(spot.At + Quaternion.Euler(0f, spot.Yaw, 0f) * Vector3.forward * 1.9f + Vector3.up * 0.05f, spot.Yaw + 180f);
+            yield return Frames(50);
+            who.Interact(_world.Player);
+            Assert.That(_life.Talk != null && _life.Talk.Who == who, Is.True, "No talk with " + id);
+        }
+
+        /// <summary>The five of the first camp: a potion, a rest, a better price, mended arms and a fruit a day.</summary>
+        [UnityTest]
+        public IEnumerator TheFirstCampServesWhoArrives()
+        {
+            var hero = _world.Player;
+            hero.AddSolares(400);
+
+            yield return Visit("matinta");
+            var coins = hero.Solares;
+            yield return Say("Quero um gole");
+            yield return Say("Caldo de onça");
+            Assert.That(hero.ActiveEffect, Is.EqualTo(FoodEffect.Mighty));
+            Assert.That(hero.Solares, Is.EqualTo(coins - Trade.PotionPrice));
+
+            yield return Visit("jorge");
+            hero.TakeUpArms();
+            var weapon = hero.Weapon;
+            Assert.That(weapon, Is.Not.Null);
+            for (var i = 0; i < 400 && weapon.DurabilityNormalized > 0.5f; i++) weapon.Strike();
+            yield return Visit("jorge");
+            coins = hero.Solares;
+            var price = Trade.MendPrice(weapon);
+            yield return Say("Conserte");
+            Assert.That(weapon.DurabilityNormalized, Is.EqualTo(1f));
+            Assert.That(hero.Solares, Is.LessThanOrEqualTo(coins - price));
+
+            yield return Visit("cosme");
+            int Fruits() { var n = 0; foreach (var id in new[] { "banana", "laranja_vale", "maca", "melancia" }) n += hero.Count(MaterialCatalog.Find(id)); return n; }
+            _life.FruitDay = -1;
+            var had = Fruits();
+            yield return Say("Posso pegar");
+            Assert.That(Fruits(), Is.EqualTo(had + 1));
+            yield return Say("Posso pegar");
+            Assert.That(Fruits(), Is.EqualTo(had + 1), "One a day.");
+
+            yield return Visit("carmem");
+            Assert.That(_life.Talk.Shop, Is.Not.Null);
+            hero.AddMaterial(MaterialCatalog.Find("pena_de_flamirubu"), 1);
+            coins = hero.Solares;
+            _life.Talk.Sell(MaterialCatalog.Find("pena_de_flamirubu"), 1);
+            Assert.That(hero.Solares - coins, Is.GreaterThan(MaterialCatalog.Find("pena_de_flamirubu").SellPrice));
+
+            yield return Visit("justino");
+            yield return Say("O senhor me dá");
+            yield return Say("Posso descansar");
+            yield return Say("Até o anoitecer");
+            yield return Frames(420);
+            Assert.That(_life.Sleeping, Is.False);
+            Assert.That(_sky.Clock.Hour, Is.GreaterThan(16f));
+        }
+
+        /// <summary>What they do with their hands is done where the thing is.</summary>
+        [UnityTest]
+        public IEnumerator TheHandsOfTheCampReachTheirWork()
+        {
+            foreach (var id in new[] { "matinta", "justino", "carmem", "jorge", "cosme", "chiquinha" })
+            {
+                var who = _life.Find(id);
+                var spot = _life.SpotOf(who.Definition.PostAt(10.2f));
+                _world.Motor.StandAt(spot.At + Quaternion.Euler(0f, spot.Yaw, 0f) * Vector3.forward * 3.2f + Vector3.up * 0.05f, spot.Yaw + 180f);
+                yield return Frames(60);
+                var worst = 0f;
+                for (var i = 0; i < 420; i++) { yield return null; worst = Mathf.Max(worst, who.Slack); }
+                Assert.That(worst, Is.LessThan(0.05f), id);
+            }
+        }
+
         private IEnumerator Say(string starts)
         {
             for (var i = 0; i < 900 && !_life.Talk.Complete; i++) yield return null;
@@ -212,6 +324,70 @@ namespace Zeldexile.Tests
             Assert.That(k, Is.GreaterThanOrEqualTo(0), "No answer starts with " + starts);
             _life.Talk.Choose(k);
             yield return null;
+        }
+
+        /// <summary>Two neighbours within reach at once: the key serves the one under the dot, and nobody when it is on neither.</summary>
+        [UnityTest]
+        public IEnumerator TheDotInTheMiddleOfTheViewPicksWhoTalks()
+        {
+            var use = _world.Motor.GetComponent<PlayerInteractor>();
+            var view = use.ViewCamera;
+            Assert.That(view, Is.Not.Null);
+            VillagerActor one = null, other = null;
+            foreach (var hour in new[] { 10.2f, 16f, 19.6f, 12.5f })
+            {
+                _sky.Set(hour, WeatherKind.Clear);
+                yield return Frames(10);
+                foreach (var a in _life.People)
+                    foreach (var b in _life.People)
+                    {
+                        if (one != null || a == b || a.IsSleeping || b.IsSleeping) continue;
+                        Vector3 p = _life.SpotOf(a.Definition.PostAt(hour)).At, q = _life.SpotOf(b.Definition.PostAt(hour)).At;
+                        var apart = Vector3.ProjectOnPlane(q - p, Vector3.up);
+                        if (Mathf.Abs(p.y - q.y) > 0.4f || apart.magnitude < 0.9f || apart.magnitude > 3f) continue;
+                        foreach (var side in new[] { 1f, -1f })
+                        {
+                            var stand = (p + q) * 0.5f + Vector3.Cross(Vector3.up, apart.normalized) * (side * 1.5f);
+                            if (one != null || !_life.Paths.Nearest(stand, out var free, 0.3f)) continue;
+                            if (Vector3.Distance(free, p) > 2.3f || Vector3.Distance(free, q) > 2.3f) continue;
+                            one = a;
+                            other = b;
+                            _world.Motor.StandAt(free + Vector3.up * 0.05f, Quaternion.LookRotation(Vector3.ProjectOnPlane((p + q) * 0.5f - free, Vector3.up)).eulerAngles.y);
+                        }
+                    }
+                if (one != null) break;
+            }
+            Assert.That(one, Is.Not.Null, "No two neighbours stand together.");
+            yield return Frames(60);
+            foreach (var who in new[] { one, other, one })
+            {
+                var name = who.Definition.Id;
+                Assert.That(Vector3.Distance(who.transform.position, _world.Motor.transform.position), Is.LessThan(who.Range), name + " is out of reach");
+                yield return Aim(view.transform, who);
+                Assert.That(use.Current, Is.SameAs(who), $"{one.Definition.Id} and {other.Definition.Id}: the dot is on {name}");
+                Assert.That(use.Prompt, Does.Contain(who.Definition.Name));
+                PlayerInputReader.ScriptedInteractPress = true;
+                yield return Frames(2);
+                Assert.That(_life.Talk != null && _life.Talk.Who == who, Is.True, "No talk with " + name);
+                _life.Leave();
+                yield return Frames(120);
+            }
+
+            // Turned aside: both still within reach, neither under the dot.
+            _world.Motor.CameraRig.Face(_world.Motor.CameraRig.Yaw + 90f);
+            yield return Frames(30);
+            Assert.That(use.Current == null || !use.Current.ByAim, Is.True, "Somebody is served without being aimed at.");
+        }
+
+        private IEnumerator Aim(Transform view, VillagerActor who)
+        {
+            for (var i = 0; i < 24; i++)
+            {
+                PlayerInputReader.ScriptedLook = VillagersCapture.Toward(view, who);
+                yield return null;
+                PlayerInputReader.ScriptedLook = Vector2.zero;
+                yield return null;
+            }
         }
 
         [UnityTest]

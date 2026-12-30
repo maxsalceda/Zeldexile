@@ -32,6 +32,29 @@ float4 ZxFire(float2 p, float phase, float calm, float time)
     return float4(color * thick + float3(1.0, 0.33, 0.05) * veil * (1.0 - cover), thick);
 }
 
+// The flame of a candle: one still drop of light around its wick, not a mass that breaks into licks. p: x -1..1 across,
+// y 0 a little under the tip of the wick to 1 at the point. air: 0 calm to 1, a gust on it. Returns premultiplied colour.
+float4 ZxCandle(float2 p, float air)
+{
+    float y = saturate(p.y);
+    // Widest low down, then drawn into a long point; the wind thins it.
+    float girth = 2.0 * sqrt(y) * pow(1.0 - y, 1.35) * lerp(0.92, 0.78, air);
+    float across = abs(p.x) / max(girth, 0.001);
+    float body = girth - abs(p.x);
+    float cover = smoothstep(0.0, 0.16, body) * smoothstep(0.0, 0.06, y);
+    float deep = 1.0 - smoothstep(0.18, 0.96, across);
+    float heat = deep * (1.0 - 0.55 * smoothstep(0.55, 1.0, y));
+    float3 color = lerp(float3(1.0, 0.42, 0.06), float3(1.0, 0.72, 0.24), smoothstep(0.05, 0.38, heat));
+    color = lerp(color, float3(1.0, 0.94, 0.66), smoothstep(0.42, 0.78, heat));
+    // Around the wick the wax has not caught yet: darker, one sees through it, and a cold rim holds the foot.
+    float raw = (1.0 - smoothstep(0.10, 0.34, y));
+    color = lerp(color, float3(0.86, 0.36, 0.07), raw * deep * 0.72);
+    color = lerp(color, float3(0.16, 0.30, 0.86), (1.0 - smoothstep(0.04, 0.20, y)) * smoothstep(0.35, 0.95, across) * 0.75);
+    float thick = cover * lerp(0.94, 0.46, raw);
+    float veil = smoothstep(-0.34, 0.05, body) * (1.0 - y) * smoothstep(0.0, 0.16, y) * (1.0 - smoothstep(0.70, 1.0, abs(p.x))) * 0.10;
+    return float4(color * thick + float3(1.0, 0.45, 0.10) * veil * (1.0 - cover), thick);
+}
+
 // How much of a thin thing shows beside what stands behind it, so that it never ends in a straight cut against it.
 // place: the clip position; reach: metres over which it dissolves.
 float ZxSoftMeeting(float4 place, float reach)

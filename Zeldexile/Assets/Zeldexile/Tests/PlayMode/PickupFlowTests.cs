@@ -71,6 +71,32 @@ namespace Zeldexile.Tests
             return pickup;
         }
 
+        /// <summary>Fruit floats with half of its flesh under water.</summary>
+        private static float Floats(MaterialDefinition fruit)
+        {
+            Assert.That(FruitModels.TryFind(fruit.Id, out var model), Is.True, fruit.Id);
+            return Mathf.Min(0.124f, model.Middle);
+        }
+
+        [Test]
+        public void EveryFruitHasAModelOfItsOwnSize()
+        {
+            foreach (var goods in MaterialCatalog.All)
+                if (goods.Category == MaterialCategory.Fruit)
+                {
+                    Assert.That(FruitModels.TryFind(goods.Id, out var model), Is.True, goods.Id);
+                    Assert.That(model.Mesh.bounds.min.y, Is.EqualTo(0f).Within(0.001f), goods.Id);
+                    Assert.That(model.Middle, Is.InRange(0.015f, model.Mesh.bounds.max.y), goods.Id);
+                }
+            var last = 0f;
+            foreach (var id in new[] { "maca", "fruta_raio", "banana", "abobora", "melancia" })
+            {
+                FruitModels.TryFind(id, out var model);
+                Assert.That(model.Spread, Is.GreaterThan(last), id);
+                last = model.Spread;
+            }
+        }
+
         private static bool Gone(Component pickup) => pickup == null || !pickup.gameObject.activeInHierarchy;
 
         private static BoxCollider Box(Transform floor, Vector3 position, Vector3 size, bool trigger)
@@ -161,6 +187,7 @@ namespace Zeldexile.Tests
             var end = Time.time + 1.2f;
             while (Time.time < end) yield return null;
             Assert.That(apple.transform.position.y, Is.EqualTo(surface - 0.124f).Within(0.002f));
+            Assert.That(apple.transform.GetChild(0).position.y, Is.EqualTo(surface - Floats(fruit)).Within(0.002f));
             var swimmer = new Vector3(apple.transform.position.x + 0.24f, surface - 1.4f, apple.transform.position.z);
             Assert.That(Vector3.Distance(swimmer, apple.transform.position), Is.LessThanOrEqualTo(1.3f));
             Assert.That(floating.transform.position.y, Is.EqualTo(surface).Within(0.08f));
@@ -269,8 +296,8 @@ namespace Zeldexile.Tests
             var hero = motor.Character;
             var fruit = MaterialCatalog.Find("maca");
             var before = hero.Count(fruit);
-            var walk = new KeyboardState(Key.W, Key.V);
-            var collect = new KeyboardState(Key.W, Key.V, PlayerInputReader.InteractKey);
+            var walk = new KeyboardState(Key.W);
+            var collect = new KeyboardState(Key.W, PlayerInputReader.InteractKey);
             InputSystem.QueueStateEvent(_keyboard, walk);
             for (int i = 0; i < 36; i++) yield return null;
             var start = motor.transform.position;
@@ -340,7 +367,7 @@ namespace Zeldexile.Tests
                 for (int i = 0; i < 10; i++)
                 {
                     yield return null;
-                    if (input.ManaFlaskPressed) drinks++;
+                    if (input.RightFlaskPressed) drinks++;
                 }
                 InputSystem.QueueStateEvent(_keyboard, default(KeyboardState));
                 for (int i = 0; i < 4; i++) yield return null;
@@ -349,8 +376,8 @@ namespace Zeldexile.Tests
             for (int i = 0; i < 12; i++) yield return null;
             Assert.That(interactor.Prompt, Is.EqualTo("Pegar " + fruit.Name));
             for (var step = Press(Key.E); step.MoveNext();) yield return null;
-            Assert.That(apple.Taken || hero.Count(fruit) != before, Is.False, "The mana flask key takes nothing.");
-            Assert.That(drinks, Is.EqualTo(1), "An item in reach does not get in the way of the mana flask.");
+            Assert.That(apple.Taken || hero.Count(fruit) != before, Is.False, "The key of the right flask takes nothing.");
+            Assert.That(drinks, Is.EqualTo(1), "An item in reach does not get in the way of the right flask.");
             for (var step = Press(PlayerInputReader.InteractKey); step.MoveNext();) yield return null;
             Assert.That(hero.Count(fruit), Is.EqualTo(before + 1));
             Assert.That(drinks, Is.EqualTo(1));

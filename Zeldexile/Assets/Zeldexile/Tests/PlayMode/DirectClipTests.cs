@@ -54,8 +54,10 @@ namespace Zeldexile.Tests
             // This measures the transfer from clip to bones. What Kaya then changes on purpose (his gaze and the room for
             // his fists, see SprintRefinement) comes after it.
             rig.Sprint.Refine = null;
-            var clips = new[] { rig.Sprint, rig.BasicAttack1, rig.BasicAttack2, rig.DrawSword, rig.SheatheSword };
-            var names = new[] { "correr_rapido", "ataque_basico_1", "ataque_basico_2", "sacar_espada", "guardar_espada" };
+            // The blows whole, as they came: what the game plays is an edit of them (ClipCut).
+            var style = RigStyle.Hero;
+            var names = new[] { "correr_rapido", style.BasicAttack1Clip, style.BasicAttack2Clip, style.BasicAttack3Clip, style.LeapAttackClip, "sacar_espada", "guardar_espada" };
+            var clips = new[] { rig.Sprint, rig.Direct.Load(names[1]), rig.Direct.Load(names[2]), rig.Direct.Load(names[3]), rig.Direct.Load(names[4]), rig.DrawSword, rig.SheatheSword };
             var worstDirection = 0f;
             var worstTurn = 0f;
             for (var c = 0; c < clips.Length; c++)

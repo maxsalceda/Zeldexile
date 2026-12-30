@@ -991,7 +991,6 @@ namespace Zeldexile.Gameplay
                                  ("escudo", n => CharacterRig.Classify(n) == GearPart.ShieldBack),
                                  ("bainha", n => n == "Bainha"),
                                  ("espada", n => n == "Arma equipada"),
-                                 ("arco", n => CharacterRig.Classify(n) == GearPart.BowBack),
                                  ("bolsa", n => n == "Bolsa")
                              })
                         // The first hero carried a satchel of his own; Kaya starts with no accessory.

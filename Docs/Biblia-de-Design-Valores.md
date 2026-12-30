@@ -55,17 +55,16 @@ O jogador começa com 3 corações e 1 roda e termina, no máximo, com 20 coraç
 | Escalada | 70/s | \~14 s |
 | Salto na escalada | 150 fixo | 6 saltos |
 | Escalada na chuva | 70/s + escorrega a cada 3 passos | — |
-| Nado | 60/s | \~17 s |
-| Dash na água | 200 fixo | 5 dashes |
+| Nado (devagar / toque / segurando) | 12 / 24 / 48/s | \~83 / 42 / 21 s |
 | Paraglider | 25/s | 40 s |
 | Ataque carregado 1 mão (giro) | 150 fixo por giro | — |
 | Ataque carregado 2 mãos (segurar) | 80/s | \~12 s |
 | Câmera lenta com arco no ar | 250/s | 4 s |
 | Esporear cavalo | 1 esporada (gauge do cavalo, não do jogador) | — |
 
-Stamina zerada: escalando, cai; nadando, afoga (perde 1 coração, volta à margem); planando, fecha e cai; no chão, só caminha (como com V) até a roda encher. Comparativo com BotW: valores escolhidos para reproduzir as mesmas durações percebidas (corrida \~8 a 9 s, planar \~40 s).
+Stamina zerada: escalando, cai; nadando, boia até a roda encher, sem dano (regra do dono, 29/12/2026); planando, fecha e cai; no chão, só caminha até a roda encher. Comparativo com BotW: valores escolhidos para reproduzir as mesmas durações percebidas (corrida \~8 a 9 s, planar \~40 s).
 
-No protótipo atual (ilha de 180 m, Mesa Alta de 26 m), o código usa escalada 114/s a 2 m/s e nado 156/s a 2,4 m/s (custos 20 % maiores desde 19/12/2026: salto de escalada 180, dash 240, planador 30/s, mira aérea 300/s), para que a mesa e o lago continuem fora do alcance de uma roda; os valores de 70/s e 60/s acima são o alvo para o mapa final, quando o terreno for redimensionado.
+No protótipo atual (ilha de 180 m, Mesa Alta de 26 m), o código usa escalada 114/s a 2 m/s (custos 20 % maiores desde 19/12/2026: salto de escalada 180, planador 30/s, mira aérea 300/s), para que a mesa continue fora do alcance de uma roda; o valor de 70/s acima é o alvo para o mapa final, quando o terreno for redimensionado.
 
 **Fórmula de dano recebido**
 

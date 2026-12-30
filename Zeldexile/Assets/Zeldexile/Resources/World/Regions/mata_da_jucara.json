@@ -1,0 +1,344 @@
+{
+  "id": "mata_da_jucara",
+  "name": "Mata da Juçara",
+  "biome": "Mata e praias",
+  "seed": 9241,
+  "originX": 0,
+  "originZ": -1500,
+  "sizeU": 1000,
+  "sizeV": 1500,
+  "lakeLevel": 6,
+  "cellSize": 2.5,
+  "relief": {"baseHeight": 9, "rollAmplitude": 5, "rollWavelength": 230, "undulationAmplitude": 1.7, "undulationWavelength": 62, "detailAmplitude": 0.32, "detailWavelength": 9, "maxHeight": 110, "edgeBand": 14, "terraceStep": 13, "terraceRiser": 0.08, "terraceFlat": 0.08, "terraceWarp": 5, "terraceStart": 4, "terraceClearance": 18, "knollHeight": 6, "knollWavelength": 50, "knollFrom": 0.16, "hollowDepth": 2.8},
+  "hills": [
+    {"id": "morro_do_miolo", "u": 470, "v": 985, "radius": 150, "height": 40, "stretch": 1.35, "angle": 70, "sharpness": 1.0, "warp": 0.2},
+    {"id": "ombro_do_miolo", "u": 520, "v": 905, "radius": 95, "height": 16, "stretch": 1.2, "angle": 20, "sharpness": 1, "warp": 0.2},
+    {"id": "morro_do_nascente", "u": 812, "v": 1010, "radius": 125, "height": 34, "stretch": 1.4, "angle": 95, "sharpness": 1.05, "warp": 0.2},
+    {"id": "lombada_da_barra", "u": 790, "v": 560, "radius": 95, "height": 17, "stretch": 1.5, "angle": 60, "sharpness": 1, "warp": 0.2},
+    {"id": "morro_do_poente", "u": 225, "v": 1120, "radius": 95, "height": 20, "stretch": 1.3, "angle": 100, "sharpness": 1, "warp": 0.2},
+    {"id": "lombada_do_sul", "u": 430, "v": 560, "radius": 110, "height": 22, "stretch": 1.5, "angle": 120, "sharpness": 0.95, "warp": 0.2},
+    {"id": "morro_da_ponta", "u": 560, "v": 262, "radius": 72, "height": 24, "stretch": 1.2, "angle": 100, "sharpness": 0.9, "warp": 0.2},
+    {"id": "lombada_da_tropa", "u": 250, "v": 790, "radius": 95, "height": 19, "stretch": 1.6, "angle": 75, "sharpness": 1, "warp": 0.2},
+    {"id": "outeiro_leste", "u": 690, "v": 470, "radius": 80, "height": 14, "stretch": 1.2, "angle": 30, "sharpness": 1, "warp": 0.2},
+    {"id": "sambaqui", "u": 168, "v": 900, "radius": 30, "height": 9, "stretch": 1.2, "angle": 60, "sharpness": 0.8, "warp": 0.2}
+  ],
+  "plateaus": [
+    {"id": "pedra_da_mata", "u": 475, "v": 1000, "ru": 30, "rv": 21, "angle": 65, "top": 62, "falloff": 6, "warp": 5, "ledges": 2},
+    {"id": "pedra_do_nascente", "u": 828, "v": 1030, "ru": 22, "rv": 15, "angle": 100, "top": 52, "falloff": 5, "warp": 4, "ledges": 1},
+    {"id": "cabeco_do_sul", "u": 402, "v": 600, "ru": 16, "rv": 11, "angle": 140, "top": 37, "falloff": 5, "warp": 3, "ledges": 1}
+  ],
+  "landforms": [
+    {
+      "id": "espinhaco_da_tropa", "kind": "crista", "height": 12, "crest": 2.8, "foot": 18, "ledges": 2,
+      "points": [
+        {"u": 545, "v": 1230}, {"u": 560, "v": 1180}, {"u": 545, "v": 1130}, {"u": 566, "v": 1085}
+      ]
+    },
+    {
+      "id": "serrote_do_poente", "kind": "crista", "height": 13, "crest": 3, "foot": 19, "ledges": 2,
+      "points": [
+        {"u": 150, "v": 1190}, {"u": 168, "v": 1140}, {"u": 150, "v": 1085}, {"u": 176, "v": 1040}
+      ]
+    },
+    {
+      "id": "lajedo_do_miolo", "kind": "crista", "height": 11, "crest": 2.6, "foot": 17, "ledges": 2,
+      "points": [
+        {"u": 585, "v": 960}, {"u": 612, "v": 915}, {"u": 596, "v": 868}, {"u": 620, "v": 830}
+      ]
+    },
+    {
+      "id": "serrote_da_restinga", "kind": "crista", "height": 10, "crest": 2.5, "foot": 16, "ledges": 2,
+      "points": [
+        {"u": 196, "v": 640}, {"u": 222, "v": 596}, {"u": 210, "v": 548}, {"u": 240, "v": 510}
+      ]
+    },
+    {
+      "id": "costela_do_nascente", "kind": "crista", "height": 12, "crest": 2.8, "foot": 18, "ledges": 2,
+      "points": [
+        {"u": 770, "v": 900}, {"u": 806, "v": 872}, {"u": 826, "v": 830}, {"u": 812, "v": 786}
+      ]
+    },
+    {
+      "id": "costela_do_sul", "kind": "crista", "height": 10, "crest": 2.4, "foot": 15, "ledges": 2,
+      "points": [
+        {"u": 590, "v": 420}, {"u": 622, "v": 440}, {"u": 660, "v": 424}, {"u": 700, "v": 404}
+      ]
+    },
+    {
+      "id": "lajedo_do_sul", "kind": "crista", "height": 9, "crest": 2.4, "foot": 15, "ledges": 2,
+      "points": [
+        {"u": 318, "v": 470}, {"u": 352, "v": 498}, {"u": 392, "v": 488}, {"u": 420, "v": 462}
+      ]
+    },
+    {
+      "id": "grota_do_miolo", "kind": "grota", "height": 7, "crest": 2, "foot": 15, "ledges": 1,
+      "points": [
+        {"u": 545, "v": 1050}, {"u": 560, "v": 1005}, {"u": 622, "v": 1010}, {"u": 684, "v": 1022}
+      ]
+    },
+    {
+      "id": "grota_do_poente", "kind": "grota", "height": 6, "crest": 2, "foot": 14, "ledges": 1,
+      "points": [
+        {"u": 330, "v": 1130}, {"u": 290, "v": 1090}, {"u": 262, "v": 1040}, {"u": 214, "v": 1010}
+      ]
+    },
+    {
+      "id": "grota_do_sul", "kind": "grota", "height": 6, "crest": 2, "foot": 14, "ledges": 1,
+      "points": [
+        {"u": 500, "v": 640}, {"u": 556, "v": 622}, {"u": 640, "v": 612}, {"u": 700, "v": 640}
+      ]
+    },
+    {
+      "id": "grota_da_lombada", "kind": "grota", "height": 6, "crest": 2, "foot": 13, "ledges": 1,
+      "points": [
+        {"u": 300, "v": 860}, {"u": 262, "v": 846}, {"u": 214, "v": 850}, {"u": 170, "v": 830}
+      ]
+    }
+  ],
+  "ranges": [
+    {
+      "id": "serra_da_quebra_cangalha", "name": "Serra da Quebra-Cangalha", "height": 84, "footNorth": 92, "footSouth": 104, "levelNorth": 24,
+      "points": [
+        {"u": -60, "v": 1402}, {"u": 60, "v": 1396}, {"u": 190, "v": 1406}, {"u": 330, "v": 1392}, {"u": 470, "v": 1404}, {"u": 610, "v": 1390},
+        {"u": 750, "v": 1404}, {"u": 890, "v": 1394}, {"u": 1060, "v": 1402}
+      ],
+      "clefts": [
+        {"id": "garganta_da_tropa", "name": "Garganta da Tropa", "floor": 7.5, "flare": 9, "wall": 17, "points": [{"u": 470, "v": 1500}, {"u": 463, "v": 1466}, {"u": 480, "v": 1432}, {"u": 486, "v": 1398}, {"u": 464, "v": 1364}, {"u": 458, "v": 1330}, {"u": 476, "v": 1298}, {"u": 482, "v": 1262}]},
+        {"id": "grota_do_caipora", "name": "Grota do Caipora", "floor": 6, "flare": 6, "wall": 15, "points": [{"u": 176, "v": 1500}, {"u": 184, "v": 1470}, {"u": 164, "v": 1438}, {"u": 160, "v": 1404}, {"u": 188, "v": 1374}, {"u": 210, "v": 1344}, {"u": 200, "v": 1308}, {"u": 206, "v": 1268}]}
+      ]
+    }
+  ],
+  "lake":
+    {
+      "id": "mar_da_aurora", "name": "Mar da Aurora", "sea": true, "beachWidth": 26, "maxDepth": 24, "ledgeDepth": 6, "floorDepth": 15, "shelfWidth": 16, "shelfDepth": 1.1, "shoreBand": 70, "shoreWarp": 5, "bed": [],
+      "shore": [
+        {"u": -60, "v": 1268}, {"u": 18, "v": 1257}, {"u": 62, "v": 1234}, {"u": 88, "v": 1190}, {"u": 104, "v": 1140}, {"u": 96, "v": 1080},
+        {"u": 78, "v": 1020}, {"u": 70, "v": 960}, {"u": 88, "v": 900}, {"u": 116, "v": 850}, {"u": 110, "v": 790}, {"u": 84, "v": 735},
+        {"u": 78, "v": 680}, {"u": 100, "v": 620}, {"u": 124, "v": 570}, {"u": 118, "v": 515}, {"u": 138, "v": 470}, {"u": 176, "v": 430},
+        {"u": 212, "v": 398}, {"u": 260, "v": 372}, {"u": 316, "v": 352}, {"u": 370, "v": 334}, {"u": 420, "v": 308}, {"u": 456, "v": 276},
+        {"u": 484, "v": 246}, {"u": 520, "v": 222}, {"u": 562, "v": 214}, {"u": 600, "v": 228}, {"u": 628, "v": 264}, {"u": 668, "v": 316},
+        {"u": 720, "v": 348}, {"u": 778, "v": 360}, {"u": 828, "v": 390}, {"u": 868, "v": 434}, {"u": 890, "v": 492}, {"u": 880, "v": 552},
+        {"u": 860, "v": 606}, {"u": 868, "v": 668}, {"u": 896, "v": 724}, {"u": 918, "v": 782}, {"u": 910, "v": 846}, {"u": 886, "v": 900},
+        {"u": 880, "v": 960}, {"u": 902, "v": 1020}, {"u": 922, "v": 1080}, {"u": 914, "v": 1140}, {"u": 930, "v": 1195}, {"u": 966, "v": 1232},
+        {"u": 1060, "v": 1252}, {"u": 1230, "v": 1252}, {"u": 1230, "v": -230}, {"u": -230, "v": -230}, {"u": -230, "v": 1268}
+      ],
+      "zones": [
+        {"kind": "rochosa", "u": 556, "v": 214, "radius": 72},
+        {"kind": "rochosa", "u": 18, "v": 1262, "radius": 95},
+        {"kind": "rochosa", "u": 975, "v": 1240, "radius": 85},
+        {"kind": "rochosa", "u": 118, "v": 540, "radius": 34},
+        {"kind": "rochosa", "u": 916, "v": 800, "radius": 44}
+      ]
+    },
+  "streams": [
+    {
+      "id": "rio_da_jucara", "name": "Rio da Juçara", "kind": "rio", "bankWidth": 6, "incision": 1.3, "cascadeStep": 1.4, "poolLength": 8, "leavesLake": false, "feedsLake": true, "mouth": "lago",
+      "points": [
+        {"u": 652, "v": 1352, "width": 4, "depth": 0.4, "fall": 0},
+        {"u": 650, "v": 1338, "width": 5, "depth": 0.5, "fall": 0},
+        {"u": 648, "v": 1325, "width": 6, "depth": 0.5, "fall": 18},
+        {"u": 647, "v": 1312, "width": 13, "depth": 1.3, "fall": 0},
+        {"u": 652, "v": 1286, "width": 7, "depth": 0.6, "fall": 0},
+        {"u": 676, "v": 1250, "width": 6.5, "depth": 0.6, "fall": 0},
+        {"u": 704, "v": 1205, "width": 6.5, "depth": 0.6, "fall": 0},
+        {"u": 708, "v": 1160, "width": 7, "depth": 0.6, "fall": 0},
+        {"u": 690, "v": 1112, "width": 7, "depth": 0.6, "fall": 0},
+        {"u": 694, "v": 1062, "width": 7.5, "depth": 0.7, "fall": 0},
+        {"u": 716, "v": 1012, "width": 8, "depth": 0.7, "fall": 3},
+        {"u": 722, "v": 1000, "width": 11, "depth": 1.1, "fall": 0},
+        {"u": 728, "v": 952, "width": 8, "depth": 0.7, "fall": 0},
+        {"u": 712, "v": 898, "width": 8.5, "depth": 0.7, "fall": 0},
+        {"u": 722, "v": 842, "width": 9, "depth": 0.8, "fall": 0},
+        {"u": 758, "v": 796, "width": 9, "depth": 0.8, "fall": 0},
+        {"u": 786, "v": 748, "width": 9.5, "depth": 0.8, "fall": 0},
+        {"u": 792, "v": 700, "width": 10, "depth": 0.9, "fall": 0},
+        {"u": 816, "v": 652, "width": 12, "depth": 0.9, "fall": 0},
+        {"u": 848, "v": 622, "width": 15, "depth": 0.9, "fall": 0},
+        {"u": 884, "v": 602, "width": 19, "depth": 0.9, "fall": 0},
+        {"u": 910, "v": 592, "width": 22, "depth": 0.9, "fall": 0}
+      ]
+    },
+    {
+      "id": "corrego_do_caipora", "name": "Córrego do Caipora", "kind": "riacho", "bankWidth": 4, "incision": 0.7, "cascadeStep": 1.1, "leavesLake": false, "feedsLake": true, "mouth": "lago",
+      "points": [
+        {"u": 163, "v": 1412, "width": 2, "depth": 0.25, "fall": 0},
+        {"u": 172, "v": 1391, "width": 2.2, "depth": 0.3, "fall": 0},
+        {"u": 190, "v": 1372, "width": 2.4, "depth": 0.3, "fall": 0},
+        {"u": 209, "v": 1344, "width": 2.6, "depth": 0.3, "fall": 0},
+        {"u": 201, "v": 1308, "width": 2.8, "depth": 0.35, "fall": 0},
+        {"u": 208, "v": 1262, "width": 3, "depth": 0.35, "fall": 0},
+        {"u": 232, "v": 1210, "width": 3, "depth": 0.4, "fall": 0},
+        {"u": 254, "v": 1168, "width": 3.2, "depth": 0.4, "fall": 0},
+        {"u": 240, "v": 1110, "width": 3.4, "depth": 0.4, "fall": 0},
+        {"u": 214, "v": 1064, "width": 3.6, "depth": 0.45, "fall": 0},
+        {"u": 168, "v": 1022, "width": 4, "depth": 0.45, "fall": 0},
+        {"u": 120, "v": 1004, "width": 5, "depth": 0.45, "fall": 0},
+        {"u": 76, "v": 1000, "width": 7, "depth": 0.45, "fall": 0},
+        {"u": 52, "v": 998, "width": 8, "depth": 0.45, "fall": 0}
+      ]
+    },
+    {
+      "id": "corrego_do_sul", "name": "Córrego do Sul", "kind": "riacho", "bankWidth": 4.5, "incision": 0.9, "cascadeStep": 1.2, "poolLength": 7, "leavesLake": false, "feedsLake": true, "mouth": "lago",
+      "points": [
+        {"u": 486, "v": 860, "width": 2.2, "depth": 0.3, "fall": 0},
+        {"u": 470, "v": 826, "width": 2.6, "depth": 0.35, "fall": 0},
+        {"u": 436, "v": 772, "width": 3, "depth": 0.4, "fall": 0},
+        {"u": 400, "v": 716, "width": 3.2, "depth": 0.4, "fall": 0},
+        {"u": 352, "v": 672, "width": 3.4, "depth": 0.4, "fall": 3},
+        {"u": 346, "v": 664, "width": 5.5, "depth": 0.8, "fall": 0},
+        {"u": 316, "v": 612, "width": 3.8, "depth": 0.45, "fall": 0},
+        {"u": 292, "v": 560, "width": 4, "depth": 0.45, "fall": 0},
+        {"u": 270, "v": 500, "width": 4.4, "depth": 0.45, "fall": 0},
+        {"u": 262, "v": 440, "width": 5, "depth": 0.45, "fall": 0},
+        {"u": 270, "v": 392, "width": 6.5, "depth": 0.45, "fall": 0},
+        {"u": 276, "v": 358, "width": 8, "depth": 0.45, "fall": 0},
+        {"u": 278, "v": 340, "width": 9, "depth": 0.45, "fall": 0}
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "id": "estrada_da_tropa", "meets": true, "name": "Estrada da Tropa", "kind": "principal", "width": 4, "maxGrade": 0.17,
+      "points": [
+        {"u": 470, "v": 1500}, {"u": 463, "v": 1466}, {"u": 480, "v": 1432}, {"u": 486, "v": 1398}, {"u": 464, "v": 1364}, {"u": 458, "v": 1330},
+        {"u": 476, "v": 1298}, {"u": 482, "v": 1262}, {"u": 462, "v": 1220}, {"u": 420, "v": 1184}, {"u": 384, "v": 1140}, {"u": 362, "v": 1088},
+        {"u": 340, "v": 1040}, {"u": 334, "v": 990}, {"u": 346, "v": 940}, {"u": 374, "v": 896}, {"u": 404, "v": 858}, {"u": 452, "v": 838},
+        {"u": 506, "v": 826}, {"u": 552, "v": 790}, {"u": 580, "v": 744}, {"u": 588, "v": 694}, {"u": 572, "v": 644}, {"u": 546, "v": 600},
+        {"u": 530, "v": 552}, {"u": 520, "v": 504}, {"u": 498, "v": 462}, {"u": 478, "v": 420}, {"u": 470, "v": 378}, {"u": 462, "v": 348}
+      ]
+    },
+    {
+      "id": "caminho_da_barra", "name": "Caminho da Barra", "kind": "secundaria", "width": 3, "maxGrade": 0.17,
+      "points": [
+        {"u": 588, "v": 694}, {"u": 636, "v": 690}, {"u": 688, "v": 704}, {"u": 734, "v": 706}, {"u": 778, "v": 702}, {"u": 806, "v": 698},
+        {"u": 836, "v": 712}, {"u": 862, "v": 732}
+      ]
+    },
+    {
+      "id": "caminho_do_sambaqui", "name": "Caminho do Sambaqui", "kind": "secundaria", "width": 2.8, "maxGrade": 0.17,
+      "points": [
+        {"u": 340, "v": 1040}, {"u": 298, "v": 1012}, {"u": 262, "v": 968}, {"u": 226, "v": 936}, {"u": 186, "v": 926}, {"u": 146, "v": 928},
+        {"u": 112, "v": 938}
+      ]
+    },
+    {
+      "id": "trilha_da_restinga", "name": "Trilha da Restinga", "kind": "acesso", "width": 1.6, "maxGrade": 0.17, "footOnly": true,
+      "points": [
+        {"u": 146, "v": 928}, {"u": 152, "v": 880}, {"u": 160, "v": 824}, {"u": 148, "v": 768}, {"u": 134, "v": 712}, {"u": 146, "v": 652},
+        {"u": 172, "v": 596}, {"u": 178, "v": 540}, {"u": 196, "v": 486}, {"u": 232, "v": 440}, {"u": 262, "v": 422}, {"u": 300, "v": 408},
+        {"u": 352, "v": 392}, {"u": 410, "v": 372}, {"u": 462, "v": 362}
+      ]
+    },
+    {
+      "id": "trilha_da_ponta", "name": "Trilha da Ponta", "kind": "acesso", "width": 1.6, "maxGrade": 0.17, "footOnly": true,
+      "points": [
+        {"u": 478, "v": 420}, {"u": 512, "v": 388}, {"u": 538, "v": 350}, {"u": 548, "v": 310}, {"u": 556, "v": 276}, {"u": 543, "v": 267}, {"u": 541, "v": 256}, {"u": 549, "v": 248}
+      ]
+    },
+    {
+      "id": "trilha_da_mata", "name": "Trilha da Mata", "kind": "acesso", "width": 1.6, "maxGrade": 0.17, "footOnly": true,
+      "points": [
+        {"u": 552, "v": 790}, {"u": 600, "v": 800}, {"u": 652, "v": 812}, {"u": 690, "v": 832}
+      ]
+    },
+    {
+      "id": "trilha_do_veu", "name": "Trilha do Véu", "kind": "acesso", "width": 1.6, "maxGrade": 0.17, "footOnly": true,
+      "points": [
+        {"u": 462, "v": 1220}, {"u": 512, "v": 1236}, {"u": 566, "v": 1262}, {"u": 606, "v": 1282}, {"u": 630, "v": 1290}
+      ]
+    },
+    {
+      "id": "trilha_do_jequitiba", "name": "Trilha do Jequitibá", "kind": "acesso", "width": 1.5, "maxGrade": 0.17, "footOnly": true,
+      "points": [
+        {"u": 374, "v": 896}, {"u": 330, "v": 880}, {"u": 290, "v": 888}, {"u": 258, "v": 872}
+      ]
+    },
+    {
+      "id": "trilha_da_capela", "name": "Trilha da Capela", "kind": "acesso", "width": 1.6, "maxGrade": 0.17, "footOnly": true,
+      "points": [
+        {"u": 538, "v": 350}, {"u": 566, "v": 357}, {"u": 594, "v": 353}, {"u": 626, "v": 351}, {"u": 660, "v": 360}, {"u": 684, "v": 374}, {"u": 706, "v": 389}, {"u": 738, "v": 394}, {"u": 766, "v": 401}, {"u": 782, "v": 408}
+      ]
+    }
+  ],
+  "bridges": [
+    {"id": "ponte_da_barra", "name": "Ponte da Barra", "u0": 780.5, "v0": 702, "u1": 803.5, "v1": 699, "width": 3.2, "clearance": 1.2},
+    {"id": "ponte_do_corrego", "name": "Ponte do Córrego", "u0": 467.2, "v0": 834.6, "u1": 479.6, "v1": 831.8, "width": 3.6, "clearance": 0.7},
+    {"id": "pinguela_da_restinga", "name": "Pinguela da Restinga", "u0": 258.8, "v0": 423.2, "u1": 271.6, "v1": 418.4, "width": 2.5, "clearance": 0.8}
+  ],
+  "areas": [
+    {"id": "mata_norte", "kind": "mata", "u": 330, "v": 1215, "ru": 260, "rv": 120, "angle": 0, "strength": 1, "falloff": 0.3},
+    {"id": "mata_nordeste", "kind": "mata", "u": 720, "v": 1160, "ru": 190, "rv": 150, "angle": 0, "strength": 1, "falloff": 0.3},
+    {"id": "mata_do_caipora", "kind": "mata", "u": 186, "v": 1370, "ru": 78, "rv": 150, "angle": 0, "strength": 1, "falloff": 0.25},
+    {"id": "mata_do_miolo", "kind": "mata", "u": 300, "v": 900, "ru": 170, "rv": 210, "angle": 0, "strength": 1, "falloff": 0.3},
+    {"id": "mata_do_centro", "kind": "mata", "u": 560, "v": 960, "ru": 190, "rv": 170, "angle": 0, "strength": 1, "falloff": 0.3},
+    {"id": "mata_do_nascente", "kind": "mata", "u": 820, "v": 960, "ru": 110, "rv": 230, "angle": 0, "strength": 1, "falloff": 0.3},
+    {"id": "mata_do_sul", "kind": "mata", "u": 330, "v": 620, "ru": 170, "rv": 150, "angle": 0, "strength": 1, "falloff": 0.3},
+    {"id": "mata_da_varzea", "kind": "mata", "u": 660, "v": 640, "ru": 170, "rv": 130, "angle": 0, "strength": 1, "falloff": 0.35},
+    {"id": "mata_da_encosta", "kind": "mata", "u": 690, "v": 470, "ru": 130, "rv": 90, "angle": 0, "strength": 0.95, "falloff": 0.3},
+    {"id": "mata_da_curva", "kind": "mata", "u": 520, "v": 740, "ru": 90, "rv": 80, "angle": 0, "strength": 1, "falloff": 0.35},
+    {"id": "mata_da_ponte", "kind": "mata", "u": 690, "v": 770, "ru": 80, "rv": 60, "angle": 0, "strength": 0.95, "falloff": 0.3},
+    {"id": "mata_da_lombada", "kind": "mata", "u": 250, "v": 1010, "ru": 90, "rv": 70, "angle": 0, "strength": 1, "falloff": 0.3},
+    {"id": "mata_do_descampado", "kind": "mata", "u": 430, "v": 690, "ru": 90, "rv": 120, "angle": 0, "strength": 1, "falloff": 0.35},
+    {"id": "bosque_do_caminho", "kind": "bosque", "u": 560, "v": 830, "ru": 170, "rv": 60, "angle": 0, "strength": 0.8, "falloff": 0.3},
+    {"id": "bosque_da_tropa", "kind": "bosque", "u": 470, "v": 1230, "ru": 130, "rv": 60, "angle": 0, "strength": 0.9, "falloff": 0.3},
+    {"id": "bosque_do_sul", "kind": "bosque", "u": 520, "v": 430, "ru": 140, "rv": 90, "angle": 0, "strength": 0.85, "falloff": 0.3},
+    {"id": "bosque_da_barra", "kind": "bosque", "u": 820, "v": 560, "ru": 90, "rv": 130, "angle": 0, "strength": 0.85, "falloff": 0.3},
+    {"id": "bosque_do_poente", "kind": "bosque", "u": 150, "v": 1080, "ru": 90, "rv": 170, "angle": 0, "strength": 0.8, "falloff": 0.3},
+    {"id": "bosque_de_dentro", "kind": "bosque", "u": 190, "v": 740, "ru": 90, "rv": 190, "angle": 0, "strength": 0.85, "falloff": 0.3},
+    {"id": "clareira_da_garganta", "kind": "clareira", "u": 470, "v": 1238, "ru": 30, "rv": 22, "angle": 0, "strength": 0.85, "falloff": 0.4},
+    {"id": "clareira_do_jequitiba", "kind": "clareira", "u": 246, "v": 868, "ru": 17, "rv": 15, "angle": 0, "strength": 0.7, "falloff": 0.4},
+    {"id": "clareira_do_rio", "kind": "clareira", "u": 690, "v": 846, "ru": 20, "rv": 16, "angle": 0, "strength": 0.8, "falloff": 0.4},
+    {"id": "clareira_do_rancho", "kind": "clareira", "u": 470, "v": 372, "ru": 34, "rv": 24, "angle": 0, "strength": 1, "falloff": 0.4},
+    {"id": "clareira_do_veu", "kind": "clareira", "u": 644, "v": 1300, "ru": 22, "rv": 18, "angle": 0, "strength": 0.9, "falloff": 0.4},
+    {"id": "clareira_do_terreiro", "kind": "clareira", "u": 330, "v": 740, "ru": 14, "rv": 13, "angle": 0, "strength": 0.7, "falloff": 0.4},
+    {"id": "clareira_do_bambu", "kind": "clareira", "u": 566, "v": 560, "ru": 18, "rv": 15, "angle": 0, "strength": 0.7, "falloff": 0.4},
+    {"id": "palmeiral_oeste", "kind": "palmeiral", "u": 100, "v": 900, "ru": 60, "rv": 150, "angle": 0, "strength": 0.9, "falloff": 0.3},
+    {"id": "palmeiral_sul", "kind": "palmeiral", "u": 380, "v": 350, "ru": 150, "rv": 45, "angle": 0, "strength": 1, "falloff": 0.3},
+    {"id": "palmeiral_leste", "kind": "palmeiral", "u": 880, "v": 660, "ru": 50, "rv": 150, "angle": 0, "strength": 0.9, "falloff": 0.3},
+    {"id": "palmeiral_da_barra", "kind": "palmeiral", "u": 820, "v": 420, "ru": 80, "rv": 50, "angle": 0, "strength": 0.9, "falloff": 0.3},
+    {"id": "capinzal_da_barra", "kind": "capinzal", "u": 800, "v": 640, "ru": 60, "rv": 40, "angle": 0, "strength": 0.8, "falloff": 0.3},
+    {"id": "capinzal_do_poente", "kind": "capinzal", "u": 150, "v": 960, "ru": 50, "rv": 40, "angle": 0, "strength": 0.8, "falloff": 0.3},
+    {"id": "capinzal_da_garganta", "kind": "capinzal", "u": 440, "v": 1200, "ru": 60, "rv": 40, "angle": 0, "strength": 0.7, "falloff": 0.3},
+    {"id": "capinzal_do_rancho", "kind": "capinzal", "u": 420, "v": 400, "ru": 90, "rv": 30, "angle": 0, "strength": 0.6, "falloff": 0.3},
+    {"id": "prado_da_garganta", "kind": "prado_florido", "u": 480, "v": 1235, "ru": 45, "rv": 30, "angle": 0, "strength": 0.6, "falloff": 0.3},
+    {"id": "prado_do_rancho", "kind": "prado_florido", "u": 430, "v": 385, "ru": 70, "rv": 24, "angle": 0, "strength": 0.6, "falloff": 0.3},
+    {"id": "rochedo_da_ponta", "kind": "rochedo", "u": 560, "v": 250, "ru": 70, "rv": 50, "angle": 0, "strength": 0.9, "falloff": 0.3},
+    {"id": "rochedo_da_pedra", "kind": "rochedo", "u": 475, "v": 1000, "ru": 60, "rv": 46, "angle": 0, "strength": 0.7, "falloff": 0.3},
+    {"id": "rochedo_do_nascente", "kind": "rochedo", "u": 828, "v": 1030, "ru": 46, "rv": 40, "angle": 0, "strength": 0.7, "falloff": 0.3}
+  ],
+  "pois": [
+    {"id": "mirante_da_garganta", "name": "Mirante da Garganta", "kind": "mirante", "u": 499, "v": 1240, "note": "Saída da serra: a mata inteira e o mar no fim dela"},
+    {"id": "veu_da_serra", "name": "Véu da Serra", "kind": "cachoeira", "u": 648, "v": 1322, "note": "A água da serra cai no poço onde nasce o Rio da Juçara"},
+    {"id": "mirante_da_ilha", "name": "Mirante da Ilha", "kind": "mirante", "u": 557, "v": 246, "note": "Ponta de pedra sobre o mar, virada para a Ilha da Aurora"},
+    {"id": "jequitiba_rei", "name": "Jequitibá-Rei", "kind": "clareira", "u": 246, "v": 868, "note": "A maior árvore da mata"},
+    {"id": "clareira_do_rio", "name": "Remanso", "kind": "clareira", "u": 690, "v": 846, "note": "Clareira na curva do rio"},
+    {"id": "ponte_da_barra", "name": "Ponte da Barra", "kind": "ponte", "u": 792, "v": 700.5, "note": "Ponte sobre o rio, perto do mar"},
+    {"id": "praia_do_sambaqui", "name": "Praia do Sambaqui", "kind": "praia", "u": 96, "v": 960, "note": "Praia do poente"},
+    {"id": "praia_da_amarra", "name": "Praia da Amarra", "kind": "praia", "u": 400, "v": 330, "note": "Praia do sul, onde os barcos se prendem nas raízes"},
+    {"id": "praia_da_restinga", "name": "Praia da Restinga", "kind": "praia", "u": 884, "v": 700, "note": "Praia do nascente"}
+  ],
+  "landmarks": [
+    {"id": "pouso_da_garganta", "name": "Pouso da Garganta", "kind": "acampamento", "u": 489.5, "v": 1246, "note": "Fogo e toldo de quem acaba de cruzar a serra"},
+    {"id": "rancho_da_amarra", "name": "Rancho da Amarra", "kind": "casarao", "u": 466, "v": 330, "note": "Casa dos pescadores, com trapiche no mar"},
+    {"id": "capela_da_mare", "name": "Capela da Maré", "kind": "ruinas", "u": 797, "v": 412, "note": "Ruína que a maré e a mata dividem"},
+    {"id": "sambaqui_grande", "name": "Sambaqui Grande", "kind": "sambaqui", "u": 169, "v": 900, "note": "Morro de conchas, juntadas por mãos muito antigas"},
+    {"id": "arvore_do_jequitiba_rei", "name": "Jequitibá-Rei", "kind": "arvore", "u": 251, "v": 867, "note": "A maior árvore da mata"},
+    {"id": "santuario_do_remanso", "name": "Santuário do Remanso", "kind": "ruinas", "u": 689, "v": 855, "note": "Rosto de pedra na clareira da curva do rio"}
+  ],
+  "connections": [
+    {"id": "garganta_da_tropa", "name": "Garganta da Tropa", "edge": "norte", "u": 470, "v": 1500, "direction": 90, "width": 4, "terrain": "garganta de pedra", "vegetation": "bosque", "material": "estrada de terra", "water": "nenhum", "restrictions": "sai no Vale dos Pomares"},
+    {"id": "grota_do_caipora", "name": "Grota do Caipora", "edge": "norte", "u": 176, "v": 1500, "direction": 90, "width": 0, "terrain": "grota de pedra", "vegetation": "mata fechada", "material": "terra e raízes", "water": "nenhum", "restrictions": "sem estrada, sem placa e sem nome no mapa"}
+  ],
+  "spawn": {"u": 476, "v": 1290, "yaw": 190},
+  "shots": [
+    {"id": "garganta", "name": "Garganta da Tropa", "u": 478, "v": 1440, "above": 2.4, "yaw": 190, "pitch": 2, "fov": 58},
+    {"id": "saida", "name": "Saída da garganta", "u": 478, "v": 1290, "above": 2.4, "yaw": 200, "pitch": 4, "fov": 58},
+    {"id": "miolo", "name": "Miolo da mata", "u": 340, "v": 900, "above": 2.2, "yaw": 200, "pitch": 3, "fov": 58},
+    {"id": "remanso", "name": "Remanso", "u": 690, "v": 846, "above": 2.2, "yaw": 330, "pitch": 3, "fov": 58},
+    {"id": "rancho", "name": "Praia da Amarra", "u": 430, "v": 350, "above": 2.2, "yaw": 215, "pitch": 3, "fov": 58},
+    {"id": "ponta", "name": "Mirante da Ilha", "u": 556, "v": 270, "above": 2.4, "yaw": 180, "pitch": 5, "fov": 58},
+    {"id": "sambaqui", "name": "Praia do Sambaqui", "u": 100, "v": 950, "above": 2.2, "yaw": 200, "pitch": 3, "fov": 58},
+    {"id": "restinga", "name": "Praia da Restinga", "u": 880, "v": 700, "above": 2.2, "yaw": 150, "pitch": 3, "fov": 58},
+    {"id": "caipora", "name": "Grota do Caipora", "u": 184, "v": 1470, "above": 2.2, "yaw": 190, "pitch": 2, "fov": 58}
+  ]
+}

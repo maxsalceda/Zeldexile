@@ -93,6 +93,7 @@ namespace Zeldexile.World.Atmosphere
                 Shader.SetGlobalVector(SkyTimeId, Vector4.zero);
                 Shader.SetGlobalVector(TravelId, Vector4.zero);
                 Shader.SetGlobalVector(WindId, Vector4.zero);
+                WindField.Stop();
                 Shader.SetGlobalFloat(WetId, 0f);
                 Shader.SetGlobalFloat(FlashId, 0f);
             }
@@ -280,6 +281,7 @@ namespace Zeldexile.World.Atmosphere
             var wind = new Vector2(Mathf.Cos(veer), Mathf.Sin(veer));
             float strength = Mathf.Lerp(0.22f + gust * 0.6f, 0.69f + gust * 0.37f, RainIntensity);
             if (!instant) _airTravel += wind * ((0.62f + strength * 0.81f) * dt);
+            WindField.Advance(wind, strength, instant ? 0f : dt);
             Shader.SetGlobalVector(TravelId, new Vector4(_airTravel.x, _airTravel.y, 0f, 0f));
             Shader.SetGlobalVector(WindId, new Vector4(wind.x, wind.y, strength, gust));
             Shader.SetGlobalFloat(WetId, Wetness);

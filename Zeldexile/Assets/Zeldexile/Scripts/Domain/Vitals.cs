@@ -3,7 +3,7 @@ using System;
 namespace Zeldexile.Domain
 {
     /// <summary>
-    /// Mana pays for the runes. It comes back by itself, slowly, and at once from the mana flask.
+    /// Mana pays for the power of an outfit (<see cref="WaveRun"/>). It comes back by itself, slowly, and at once from the mana flask.
     /// </summary>
     public sealed class ManaModel
     {
@@ -86,69 +86,6 @@ namespace Zeldexile.Domain
         {
             Current = Max;
             _sinceHit = RechargeDelay;
-        }
-    }
-
-    /// <summary>
-    /// A flask with a few charges. A sip gives back a share of the pool over a short time. Charges come
-    /// back from defeated creatures and whole at a statue or a cooking fire, never from a shop.
-    /// </summary>
-    public sealed class FlaskModel
-    {
-        public const int MaxCharges = 3;
-        /// <summary>Charge returned by one defeated creature.</summary>
-        public const float KillCharge = 0.5f;
-
-        /// <summary>Share of the pool one sip gives back.</summary>
-        public readonly float RestoreFraction;
-        public readonly float Duration;
-
-        /// <summary>Charges including the part of the next one already earned.</summary>
-        public float Stored { get; private set; } = MaxCharges;
-        public int Charges => (int)Math.Floor(Stored + 0.0001f);
-        public bool Active => _remaining > 0f;
-        /// <summary>1 right after a sip, 0 when its effect ends.</summary>
-        public float ActiveNormalized => Duration > 0f ? Math.Max(0f, _remaining) / Duration : 0f;
-
-        private float _remaining;
-
-        public FlaskModel(float restoreFraction, float duration)
-        {
-            RestoreFraction = restoreFraction;
-            Duration = Math.Max(0.01f, duration);
-        }
-
-        public bool CanUse => Charges >= 1 && !Active;
-
-        public bool Use()
-        {
-            if (!CanUse) return false;
-            Stored -= 1f;
-            _remaining = Duration;
-            return true;
-        }
-
-        /// <summary>Advances the sip and returns the share of the pool to give back now.</summary>
-        public float Tick(float dt)
-        {
-            if (_remaining <= 0f || dt <= 0f) return 0f;
-            var step = Math.Min(dt, _remaining);
-            _remaining -= step;
-            return RestoreFraction * step / Duration;
-        }
-
-        public void Gain(float charges)
-        {
-            if (charges > 0f) Stored = Math.Min(MaxCharges, Stored + charges);
-        }
-
-        public void Refill() => Stored = MaxCharges;
-
-        /// <summary>A saved flask, with what was left in it.</summary>
-        public void Set(float stored)
-        {
-            Stored = Math.Max(0f, Math.Min(MaxCharges, stored));
-            _remaining = 0f;
         }
     }
 }

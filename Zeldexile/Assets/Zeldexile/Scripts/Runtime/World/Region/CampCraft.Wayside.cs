@@ -16,6 +16,8 @@ namespace Zeldexile.World.Region
             public Quaternion Turn;
             /// <summary>Too thin to hide the hero: the camera looks past it.</summary>
             public bool Thin;
+            /// <summary>Bears a climber: a swimmer pulls himself out of the lake by it.</summary>
+            public bool Holds;
             /// <summary>Set when it is a thing of its own, to be stood there with its own shape and weight.</summary>
             public LooseThing Thing;
         }
@@ -48,7 +50,7 @@ namespace Zeldexile.World.Region
         /// <summary>Builds a piece around the origin and stands it at (x, z). lean: how much it follows the slope.</summary>
         internal void Put(float x, float z, float yaw, Action piece, float wear = 1.2f, float lean = 0f, float scale = 1f, float rise = 0f)
         {
-            int vertex = Solid.Vertices.Count, block = Blocks.Count, lamp = Lamps.Count, flame = Flames.Vertices.Count, halo = Halos.Vertices.Count, bouquet = Bouquets.Count;
+            int vertex = Solid.Vertices.Count, block = Blocks.Count, lamp = Lamps.Count, flame = Flames.Vertices.Count, halo = Halos.Vertices.Count, bouquet = Bouquets.Count, flue = Chimneys.Count;
             piece();
             var at = Spot(x, z, rise);
             var turn = _facing * Quaternion.Euler(0f, yaw, 0f);
@@ -69,6 +71,7 @@ namespace Zeldexile.World.Region
             }
             for (int i = halo; i < Halos.Vertices.Count; i++) Halos.Vertices[i] = at + turn * (Halos.Vertices[i] * scale);
             for (int i = bouquet; i < Bouquets.Count; i++) Bouquets[i] = at + turn * (Bouquets[i] * scale);
+            for (int i = flue; i < Chimneys.Count; i++) Chimneys[i] = at + turn * (Chimneys[i] * scale);
             for (int i = block; i < Blocks.Count; i++)
             {
                 var b = Blocks[i];
@@ -91,6 +94,38 @@ namespace Zeldexile.World.Region
             }
             Contact(at, wear * 0.9f, wear * 0.9f, 0.42f, 4);
             Wear?.Invoke(at, wear);
+        }
+
+        // Small things nobody can tell apart from far away: runs of triangles of the solid mesh.
+        private readonly List<(int from, int to)> _fine = new List<(int, int)>();
+        private bool _fining;
+
+        /// <summary>Builds a part that is only drawn from nearby.</summary>
+        private void Fine(Action part)
+        {
+            if (_fining) { part(); return; }
+            _fining = true;
+            int from = Solid.Triangles.Count;
+            part();
+            _fining = false;
+            if (Solid.Triangles.Count > from) _fine.Add((from, Solid.Triangles.Count));
+        }
+
+        /// <summary>Sorts what is seen from afar from what only matters up close.</summary>
+        internal (StylizedTree.Builder far, StylizedTree.Builder near) Sift()
+        {
+            if (_fine.Count == 0) return (Solid, new StylizedTree.Builder());
+            var made = new[] { new StylizedTree.Builder(), new StylizedTree.Builder() };
+            var moved = new[] { new int[Solid.Vertices.Count], new int[Solid.Vertices.Count] };
+            int run = 0;
+            for (int k = 0; k < Solid.Triangles.Count; k++)
+            {
+                while (run < _fine.Count && k >= _fine[run].to) run++;
+                int side = run < _fine.Count && k >= _fine[run].from ? 1 : 0, v = Solid.Triangles[k];
+                if (moved[side][v] == 0) moved[side][v] = 1 + made[side].Add(Solid.Vertices[v], Solid.Normals[v], Solid.Colors[v], Solid.Centers[v], Solid.Marks[v], Solid.Paint[v]);
+                made[side].Triangles.Add(moved[side][v] - 1);
+            }
+            return (made[0], made[1]);
         }
 
         /// <summary>The glow of the lanterns, drawn from far away.</summary>
@@ -161,7 +196,8 @@ namespace Zeldexile.World.Region
                 float u = (float)i / cols, v = (float)j / rows;
                 var du = sheet(Mathf.Min(1f, u + 0.009f), v) - sheet(Mathf.Max(0f, u - 0.009f), v);
                 var dv = sheet(u, Mathf.Min(1f, v + 0.009f)) - sheet(u, Mathf.Max(0f, v - 0.009f));
-                var normal = Vector3.Cross(dv, du).normalized * side;
+                // A narrow strip gives a product so small that Unity takes it for nothing: half the rings of a stump faced down.
+                var normal = Vector3.Cross(dv * 100f, du * 100f).normalized * side;
                 if (normal == Vector3.zero) normal = Y * side;
                 var c = dye(u, v);
                 int a = Solid.Add(sheet(u, v), normal, side > 0 ? c : Tint(c, 0.84f), new Vector4(wind?.Invoke(u, v) ?? 0f, 0f, 0f, 0f), new Vector2(u, v));
@@ -186,22 +222,6 @@ namespace Zeldexile.World.Region
             Bend(t => Vector3.LerpUnclamped(a, b, t) - Y * (4f * sag * t * (1f - t)), side, cord, Rope, steps, 4);
         }
 
-        /// <summary>The same orange and pear the orchard bears, cut for a heap: round body, dimple and stem, or belly and neck.</summary>
-        private void Fruit(Vector3 p, float r, Color colour)
-        {
-            var c = Tint(colour, Roll(0.90f, 1.08f));
-            if (colour.g < 0.65f)
-            {
-                Lump(p, V(r, r * 0.95f, r), c, Roll(0f, 360f), 0f, 12);
-                if (_rng.Next(2) == 0) Rod(p + Y * r * 0.88f, p + V(0.006f, r * 1.16f, 0.004f), 0.007f, Leafy, 0.004f, 5);
-                return;
-            }
-            var lie = (V(Roll(-1f, 1f), Roll(0.05f, 0.9f), Roll(-1f, 1f))).normalized;
-            Lump(p, V(r, r * 0.95f, r), c, 0f, 0f, 12);
-            Lump(p + lie * r * 0.78f, V(r * 0.64f, r * 0.62f, r * 0.64f), Tint(c, 1.03f), 0f, 0f, 10);
-            Rod(p + lie * r * 1.3f, p + lie * r * 1.62f, 0.006f, Walnut, 0.004f, 4);
-        }
-
         // ---------------------------------------------------------------- goods
 
         internal void Crate(Color fruit, float w = 0.62f, float d = 0.44f, float h = 0.30f, bool full = true)
@@ -223,7 +243,10 @@ namespace Zeldexile.World.Region
             for (int i = 0; i < 5; i++)
             for (int j = 0; j < 3; j++)
                 Fruit(V((i - 2) * w * 0.185f + Roll(-0.015f, 0.015f), h - 0.01f + Roll(-0.02f, 0.02f), (j - 1) * d * 0.28f + Roll(-0.015f, 0.015f)), 0.058f, fruit);
-            for (int i = 0; i < 3; i++) Fruit(V(Roll(-0.14f, 0.14f), h + 0.07f, Roll(-0.07f, 0.07f)), 0.058f, fruit);
+            // Three more in the hollows between the others, never two in the same one.
+            float side = _rng.Next(2) == 0 ? 0.5f : -0.5f;
+            for (int i = 0; i < 3; i++)
+                Fruit(V((i - 1 + (_rng.Next(2) == 0 ? 0.5f : -0.5f)) * w * 0.185f, h + 0.07f, (i == 1 ? -side : side) * d * 0.28f), 0.058f, fruit);
         }
 
         internal void Barrel(bool water = false)
@@ -252,7 +275,8 @@ namespace Zeldexile.World.Region
                 {
                     // The open one shows what it carries.
                     Ring(neck, Y, 0.165f, 0.034f, Tint(Sack, 1.12f), 12);
-                    for (int k = 0; k < 9; k++) Fruit(neck + Radial(k * 2.4f) * (0.036f * Mathf.Sqrt(k) * 1.2f) + Y * 0.005f, 0.044f, open);
+                    if (LoadOf(open) == "castanha") for (int k = 0; k < 9; k++) Fruit(neck + Radial(k * 2.4f) * (0.036f * Mathf.Sqrt(k) * 1.2f) + Y * 0.005f, 0.044f, open);
+                    else Stack(neck - Y * 0.035f, OrangeRadius, new[] { 3, 1 }, at => Fruit(at, OrangeRadius, open, at - neck), true);
                 }
                 else
                 {
@@ -270,7 +294,8 @@ namespace Zeldexile.World.Region
                 (0.28f, 0.235f, Tint(Wicker, 0.8f)), (0.16f, 0.21f, Tint(Wicker, 0.5f)), (0.16f, 0f, Tint(Wicker, 0.4f)));
             for (int k = 0; k < 5; k++) Ring(Y * (0.035f + k * 0.045f), Y, 0.213f + 0.010f * k, 0.008f, Tint(Wicker, k % 2 == 0 ? 0.8f : 1.08f), 26);
             Bend(t => V(Mathf.Cos(t * Mathf.PI) * 0.25f, 0.27f + Mathf.Sin(t * Mathf.PI) * 0.24f, 0f), Vector3.forward, 0.016f, Walnut, 12);
-            for (int k = 0; full && k < 12; k++) Fruit(Radial(k * 2.4f) * (0.052f * Mathf.Sqrt(k)) + Y * (0.275f - 0.006f * k), 0.055f, fruit);
+            if (full && LoadOf(fruit) == "castanha") for (int k = 0; k < 12; k++) Fruit(Radial(k * 2.4f) * (0.052f * Mathf.Sqrt(k)) + Y * (0.275f - 0.006f * k), 0.055f, fruit);
+            else if (full) Stack(Y * 0.16f, OrangeRadius, new[] { 7, 6, 3 }, at => Fruit(at, OrangeRadius, fruit, at));
             Hard(Y * 0.15f, V(0.46f, 0.32f, 0.46f));
         }
 
@@ -462,7 +487,7 @@ namespace Zeldexile.World.Region
         /// <summary>A part of a piece at its own place, before the piece is stood on the ground.</summary>
         private void Put0(Vector3 at, float yaw, Action part, Quaternion? tilt = null)
         {
-            int vertex = Solid.Vertices.Count, block = Blocks.Count, lamp = Lamps.Count, flame = Flames.Vertices.Count, halo = Halos.Vertices.Count;
+            int vertex = Solid.Vertices.Count, block = Blocks.Count, lamp = Lamps.Count, flame = Flames.Vertices.Count, halo = Halos.Vertices.Count, flue = Chimneys.Count;
             var held = _held;
             _held |= at.y > 0.02f || tilt.HasValue;
             part();
@@ -479,6 +504,7 @@ namespace Zeldexile.World.Region
                 Flames.Normals[i] = q * Flames.Normals[i];
             }
             for (int i = halo; i < Halos.Vertices.Count; i++) Halos.Vertices[i] = at + q * Halos.Vertices[i];
+            for (int i = flue; i < Chimneys.Count; i++) Chimneys[i] = at + q * Chimneys[i];
             for (int i = block; i < Blocks.Count; i++)
             {
                 var b = Blocks[i];
@@ -503,7 +529,7 @@ namespace Zeldexile.World.Region
             for (int i = 0; i < 26; i++)
             {
                 var p = V(-1.5f + Roll(-0.9f, 0.7f), 0.045f, Roll(-1.3f, 1.2f));
-                Fruit(p, 0.055f, i % 3 == 0 ? Pear : Orange);
+                Fruit(p, OrangeRadius, i % 3 == 0 ? Pear : Orange, default, true);
             }
             Plank(V(-0.9f, 0.03f, 1.6f), V(-1.6f, 0.04f, 1.9f), 0.13f, 0.03f, Grey, Y);
             Plank(V(-0.4f, 0.03f, -1.6f), V(-1.0f, 0.03f, -1.5f), 0.11f, 0.03f, Grey, Y);
@@ -597,7 +623,7 @@ namespace Zeldexile.World.Region
             {
                 float angle = door + 0.2f + i * (Tau - 2f * door - 0.4f) / 9f;
                 var dir = V(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
-                Line(dir * (r + 0.08f) + Y * wall, dir * (r + 0.95f) + Y * 0.05f, 0.015f, 0.008f, 4);
+                Line(dir * (r + 0.08f) + Y * wall, dir * (r + 0.95f) + Y * 0.05f, 0.015f, 0.014f, 4);
                 Rod(dir * (r + 0.93f) - Y * 0.13f, dir * (r + 0.99f) + Y * 0.11f, 0.022f, Timber, 0.018f, 5);
                 Hard(dir * r + Y * 0.75f, V(1.35f, 1.5f, 0.12f), false, angle * Mathf.Rad2Deg);
             }
@@ -609,7 +635,7 @@ namespace Zeldexile.World.Region
         }
 
         private void Pennant(Vector3 pin, Vector3 along, float length, float width, Color dye) =>
-            Cloth(8, 2, (u, v) => pin + along * (u * length) + Y * ((0.5f - v) * width * (1f - 0.75f * u)) + Vector3.Cross(along, Y) * (0.05f * Mathf.Sin(u * 7f) * u), (u, v) => dye, (u, v) => u * 1.1f);
+            Cloth(8, 2, (u, v) => pin + along * (u * length) + Y * ((0.5f - v) * width * (1f - 0.75f * u)) + Vector3.Cross(along, Y) * (0.05f * Mathf.Sin(u * 7f) * u + (0.5f - v) * width * 0.62f * Mathf.Sin(u * 5.2f + 0.5f)), (u, v) => dye, (u, v) => u * 1.1f);
 
         private void Chest()
         {
@@ -711,8 +737,12 @@ namespace Zeldexile.World.Region
         }
 
         /// <summary>Little flags of a June feast, from one point to another.</summary>
-        internal void Flags(Vector3 a, Vector3 b, float sag)
+        /// <param name="open">Out in the breeze. A cloth hanging dead straight turns its edge to a high sun and leaves no more
+        /// shadow than its string; filled by the wind, bowed and a little twisted, it always has some width to show.</param>
+        internal void Flags(Vector3 a, Vector3 b, float sag, bool open = true)
         {
+            var lee = Vector3.Cross(V(b.x - a.x, 0f, b.z - a.z).normalized, Y);
+            if (lee.x * 0.8f + lee.z * 0.6f < 0f) lee = -lee;
             Line(a, b, sag, 0.008f, 16);
             var dyes = new[] { Brick, Mustard, Teal, Cream, Leafy, Rose };
             int count = Mathf.RoundToInt((b - a).magnitude / 0.34f);
@@ -723,7 +753,17 @@ namespace Zeldexile.World.Region
                 var p = Vector3.Lerp(a, b, t) - Y * (4f * sag * t * (1f - t));
                 var dye = dyes[i % dyes.Length];
                 // The swallow tail of the bandeirinha.
-                Cloth(2, 3, (u, v) => p + along * ((u - 0.5f) * 0.20f) - Y * (v * (0.27f - 0.085f * (1f - Mathf.Abs(2f * u - 1f)))), (x, v) => dye, (u, v) => v * 0.5f);
+                float puff = open ? 1f + 0.30f * Mathf.Sin(i * 2.1f + a.x) : 0f, size = open ? 1.2f : 1f, twist = 0.5f * Mathf.Sin(i * 1.3f + a.z);
+                Vector3 Hang(float u, float v)
+                {
+                    float run = v * size * (0.27f - 0.085f * (1f - Mathf.Abs(2f * u - 1f)));
+                    var at = p + along * ((u - 0.5f) * 0.20f * size);
+                    if (puff <= 0f) return at - Y * run;
+                    // The cloth bends evenly from its string to its tail, so its fall and its reach are those of an arc.
+                    float first = 0.10f, bend = 5.4f * puff * (1f + twist * (2f * u - 1f)), last = first + bend * run;
+                    return at - Y * ((Mathf.Sin(last) - Mathf.Sin(first)) / bend) + lee * ((Mathf.Cos(first) - Mathf.Cos(last)) / bend);
+                }
+                Cloth(2, open ? 7 : 3, Hang, (x, v) => dye, (u, v) => v * 0.5f);
             }
         }
 
@@ -813,48 +853,6 @@ namespace Zeldexile.World.Region
             }
         }
 
-        internal void Scarecrow()
-        {
-            Rod(-Y * 0.3f, Y * 1.75f, 0.045f, Timber);
-            Rod(V(-0.82f, 1.38f, 0f), V(0.82f, 1.42f, 0f), 0.034f, Timber);
-            // A patched shirt stuffed with straw.
-            Cloth(14, 8, (u, v) =>
-            {
-                float a = u * Tau, r = Mathf.Lerp(0.20f, 0.33f, v) * (1f + 0.07f * Mathf.Sin(a * 5f) * v);
-                return V(Mathf.Cos(a) * r * 1.15f, Mathf.Lerp(1.46f, 0.72f, v) + 0.03f * Mathf.Sin(a * 7f) * v, Mathf.Sin(a) * r * 0.72f);
-            }, (u, v) => Mathf.FloorToInt(u * 14f) % 2 == 0 ? Brick : Cream, (u, v) => v * 0.25f);
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Cloth(8, 5, (u, v) =>
-                {
-                    float a = u * Tau, r = Mathf.Lerp(0.13f, 0.11f, v);
-                    return V(s * Mathf.Lerp(0.14f, 0.66f, v), 1.39f + Mathf.Cos(a) * r - 0.04f * v, Mathf.Sin(a) * r);
-                }, (u, v) => v > 0.8f ? Mustard : Brick, (u, v) => v * 0.2f);
-                for (int i = 0; i < 10; i++)
-                {
-                    var p = V(s * 0.66f, 1.36f + Roll(-0.06f, 0.06f), Roll(-0.06f, 0.06f));
-                    Rod(p, p + V(s * Roll(0.10f, 0.22f), Roll(-0.10f, 0.05f), Roll(-0.07f, 0.07f)), 0.007f, Straw, 0.002f, 3);
-                }
-            }
-            for (int i = 0; i < 18; i++)
-            {
-                var d = Radial(i * Tau / 18f);
-                Rod(V(d.x * 0.24f, 0.76f, d.z * 0.16f), V(d.x * 0.32f, Roll(0.46f, 0.60f), d.z * 0.24f), 0.008f, Tint(Straw, Roll(0.8f, 1.15f)), 0.002f, 3);
-            }
-            Lump(Y * 1.70f, V(0.165f, 0.195f, 0.16f), Sack, 0f, 0.02f, 10);
-            Lash(Y * 1.52f, Y, 0.085f, 3, 0.012f);
-            for (int s = -1; s <= 1; s += 2) Lump(V(s * 0.06f, 1.74f, 0.142f), V(0.022f, 0.026f, 0.014f), Char, 0f, 0f, 6);
-            Bend(t => V(Mathf.Lerp(-0.065f, 0.065f, t), 1.645f - 0.022f * Mathf.Sin(t * Mathf.PI), 0.148f), Y, 0.006f, Char, 6, 3);
-            Hat(Y * 1.83f);
-            Hard(Y * 0.95f, V(0.4f, 1.9f, 0.3f), true);
-        }
-
-        private void Hat(Vector3 p)
-        {
-            Vessel(p, 16, (0.02f, 0.36f, Straw), (0.0f, 0.22f, Straw), (0.03f, 0.155f, Straw), (0.035f, 0.153f, Brick), (0.075f, 0.147f, Brick), (0.08f, 0.145f, Straw), (0.17f, 0.115f, Straw), (0.20f, 0f, Straw));
-            Vessel(p - Y * 0.012f, 16, (0.02f, 0f, Tint(Straw, 0.6f)), (0.0f, 0.22f, Tint(Straw, 0.7f)), (0.02f, 0.36f, Tint(Straw, 0.8f)));
-        }
-
         /// <summary>Boxes of stingless bees, each with its painted door.</summary>
         internal void Hives()
         {
@@ -879,22 +877,6 @@ namespace Zeldexile.World.Region
                 Ring(V(x, 0.53f, 0.212f), Vector3.forward, 0.038f, 0.012f, Straw, 10);
                 Hard(V(x, 0.6f, 0f), V(0.5f, 1.25f, 0.45f));
             }
-        }
-
-        internal void Ladder(float height)
-        {
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Rod(V(s * 0.24f, -0.05f, 0.55f), V(s * 0.16f, height, 0f), 0.030f, Timber, 0.024f);
-                Rod(V(s * 0.20f, -0.05f, -0.65f), V(s * 0.05f, height - 0.05f, -0.02f), 0.026f, Timber);
-            }
-            int rungs = Mathf.RoundToInt(height / 0.30f);
-            for (int i = 1; i < rungs; i++)
-            {
-                float t = (float)i / rungs, w = Mathf.Lerp(0.24f, 0.16f, t);
-                Rod(V(-w, t * height, 0.55f * (1f - t)), V(w, t * height, 0.55f * (1f - t)), 0.018f, Split);
-            }
-            Hard(V(0f, height * 0.45f, 0.05f), V(0.5f, height * 0.9f, 0.7f), true);
         }
 
         /// <summary>Clothes drying between two posts.</summary>
@@ -1062,7 +1044,7 @@ namespace Zeldexile.World.Region
             for (int s = -1; s <= 1; s += 2)
                 for (float z = 0.3f; z + 4.2f < length - 1.0f; z += 4.2f) Line(V(s * 0.80f, deck + 0.58f, z), V(s * 0.80f, deck + 0.58f, z + 4.2f), 0.18f, 0.018f, 8);
             Put0(V(0.80f, deck + 0.72f, length - 1.7f), 0f, LampBody);
-            Hard(V(0f, deck - 0.12f, length * 0.5f - 1.25f), V(1.66f, 0.28f, length));
+            Blocks.Add(new Block { Centre = V(0f, deck - 0.12f, length * 0.5f - 1.25f), Size = V(1.66f, 0.28f, length), Turn = Quaternion.identity, Holds = true });
             // A step from the sand.
             Plank(V(-0.7f, deck - 0.20f, -1.42f), V(0.7f, deck - 0.20f, -1.42f), 0.30f, 0.07f, Walnut, Y);
             Hard(V(0f, deck - 0.30f, -1.45f), V(1.5f, 0.22f, 0.4f));
@@ -1102,7 +1084,7 @@ namespace Zeldexile.World.Region
             {
                 var p = V(x, 0f, z);
                 Vessel(p, 12, (0f, 0f, Clay), (0f, 0.07f, Clay), (0.05f, 0.14f, Clay), (0.10f, 0.17f, Clay), (0.095f, 0.15f, Char), (0.05f, 0f, Char));
-                for (int k = 0; k < 5; k++) Fruit(p + Radial(k * 2.4f) * (0.045f * Mathf.Sqrt(k)) + Y * 0.115f, 0.045f, fruit);
+                Stack(p + Y * 0.065f, 0.048f, new[] { 3, 1 }, at => Fruit(at, 0.048f, fruit, at - p), true);
             }
             for (int i = 0; i < 9; i++)
             {

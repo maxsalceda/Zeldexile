@@ -37,7 +37,7 @@ namespace Zeldexile.Gameplay
         }
 
         /// <summary>Captures of the title and of the saved journey go through the menu, like a player.</summary>
-        internal static bool StartsAtTitle(string[] args) => Array.IndexOf(args, "-zxmenu") >= 0 || Array.IndexOf(args, "-zxsalvar") >= 0;
+        internal static bool StartsAtTitle(string[] args) => Array.IndexOf(args, "-zxmenu") >= 0 || Array.IndexOf(args, "-zxsalvar") >= 0 || Array.IndexOf(args, "-zxcarga") >= 0;
 
         /// <summary>"-zxheroi anahi" with any launch: who is played, above the journey's own hero. Null without it.</summary>
         internal static readonly string Hero = Asked("-zxheroi");
@@ -71,7 +71,7 @@ namespace Zeldexile.Gameplay
         public static void Register(string flag, Func<string, IEnumerator> run) => Extras.Add((flag, run));
 
         /// <summary>Captures that show him as he starts, or compare what he carries: his hands are left alone.</summary>
-        private static readonly string[] Unarmed = { "-zxkaya", "-zxcorpo", "-zxrosto", "-zxcorposet", "-zxmaos", "-zxsalvar", "-zxmenu", "-zxparte", "-zxlugares", "-zxmoradores", "-zxvale", "-zxlocal", "-zxponto", "-zxcds", "-zxnc" };
+        private static readonly string[] Unarmed = { "-zxkaya", "-zxcorpo", "-zxrosto", "-zxcorposet", "-zxmaos", "-zxsalvar", "-zxmenu", "-zxparte", "-zxlugares", "-zxmoradores", "-zxatores", "-zxvale", "-zxlocal", "-zxponto", "-zxcds", "-zxnc", "-zxjeito", "-zxsemjanela", "-zxonda", "-zxcarga", "-zxparadas", "-zxmarchas", "-zxcalcado", "-zxfolga", "-zxpente" };
 
         /// <summary>The hero starts with empty hands; the captures of combat, clips and HUD want the stick and the lid from his bag.</summary>
         private static IEnumerator Arm()
@@ -85,6 +85,14 @@ namespace Zeldexile.Gameplay
             }
 
             if (hero != null) hero.TakeUpArms();
+        }
+
+        /// <summary>"-zxsem Body,Legs" beside -zxroupa: these pieces of the set stay off (names of ArmorSlot).</summary>
+        private static bool Without(Zeldexile.Domain.ArmorSlot slot)
+        {
+            var args = Environment.GetCommandLineArgs();
+            var at = Array.IndexOf(args, "-zxsem");
+            return at >= 0 && at + 1 < args.Length && Array.IndexOf(args[at + 1].Split(','), slot.ToString()) >= 0;
         }
 
         /// <summary>"-zxroupa vaqueiro" with any capture: the hero wears that whole set of armour in it.</summary>
@@ -101,8 +109,8 @@ namespace Zeldexile.Gameplay
             }
 
             if (hero != null)
-                foreach (Zeldexile.Domain.ArmorSlot slot in Enum.GetValues(typeof(Zeldexile.Domain.ArmorSlot)))
-                    hero.GiveArmor(new Zeldexile.Domain.ArmorPiece(set, slot), wear: true);
+                foreach (var slot in Zeldexile.Domain.ArmorCatalog.SlotsOf(set))
+                    if (!Without(slot)) hero.GiveArmor(new Zeldexile.Domain.ArmorPiece(set, slot), wear: true);
         }
 
         // Whoever is at the computer must not steer a capture: only the devices its own script adds count.
@@ -155,7 +163,7 @@ namespace Zeldexile.Gameplay
                 : Array.IndexOf(args, "-zxchase") >= 0 ? Chase(args[index + 1])
                 : Array.IndexOf(args, "-zxsquall") >= 0 ? Squall(args[index + 1])
                 : Array.IndexOf(args, "-zxsky") >= 0 ? SkySequence(args[index + 1])
-                : Array.IndexOf(args, "-zxrunas") >= 0 ? Runes(args[index + 1])
+                : Array.IndexOf(args, "-zxrunas") >= 0 ? Reactions(args[index + 1])
                 : Array.IndexOf(args, "-zximpact") >= 0 ? JumpSequence(args[index + 1], impact: true)
                 : Array.IndexOf(args, "-zxorchard") >= 0 ? Orchard(args[index + 1])
                 : Array.IndexOf(args, "-zxloot") >= 0 ? IslandLoot(args[index + 1])
@@ -180,89 +188,206 @@ namespace Zeldexile.Gameplay
                 : Array.IndexOf(args, "-zxdev") >= 0 ? DevMenuShot(args[index + 1])
                 : Capture(args[index + 1]);
             var capture = go.AddComponent<BuildCapture>();
-            if (Array.Exists(args, a => a.StartsWith("-zx") && a != "-zxshot" && a != "-zxroupa" && a != "-zxheroi" && Array.IndexOf(Unarmed, a) < 0)) capture.StartCoroutine(Arm());
+            if (Array.Exists(args, a => a.StartsWith("-zx") && a != "-zxshot" && a != "-zxroupa" && a != "-zxsem" && a != "-zxcajado" && a != "-zxarma" && a != "-zxheroi" && a != "-zxpenteado" && Array.IndexOf(Unarmed, a) < 0)) capture.StartCoroutine(Arm());
             var clothes = Array.IndexOf(args, "-zxroupa");
             if (clothes >= 0 && clothes + 1 < args.Length) capture.StartCoroutine(Clothe(args[clothes + 1]));
+            if (Array.IndexOf(args, "-zxcajado") >= 0) capture.StartCoroutine(HoldStaff());
+            var arm = Array.IndexOf(args, "-zxarma");
+            if (arm >= 0 && arm + 1 < args.Length) capture.StartCoroutine(Wield(args[arm + 1]));
+            var hair = Array.IndexOf(args, "-zxpenteado");
+            if (hair >= 0) capture.StartCoroutine(Comb(hair + 1 < args.Length ? args[hair + 1] : ""));
             capture.StartCoroutine(routine);
         }
 
+        /// <summary>"-zxpenteado solto" with any capture: the hero wears that hairstyle in it (Hairstyles).</summary>
+        private static IEnumerator Comb(string id)
+        {
+            Zeldexile.Player.PlayerCharacter hero = null;
+            while (hero == null)
+            {
+                yield return null;
+                hero = FindAnyObjectByType<Zeldexile.Player.PlayerCharacter>();
+            }
+
+            var style = Hairstyles.Find(Heroes.Current, id);
+            if (style.Id != id) Debug.LogError("Captura: " + Heroes.Current.Name + " não tem o penteado \"" + id + "\". Há: " + string.Join(", ", Hairstyles.Of(Heroes.Current).Select(s => s.Id)) + ".");
+            hero.Comb(style);
+        }
+
+        /// <summary>"-zxarma jura_guaraci": that weapon, by the name it has for the console, in place of the usual ones in any capture.</summary>
+        private static IEnumerator Wield(string name)
+        {
+            Zeldexile.Player.PlayerCharacter hero = null;
+            while (hero == null)
+            {
+                yield return null;
+                hero = FindAnyObjectByType<Zeldexile.Player.PlayerCharacter>();
+            }
+
+            // After the arms every capture takes up.
+            for (var i = 0; i < 20; i++) yield return null;
+            var weapon = ItemDirectory.Find(name)?.Make()?.Weapon;
+            if (weapon == null || !hero.GiveWeapon(weapon, true, true)) Debug.LogError("Captura: não há a arma " + name + ", ou ela não coube na bolsa.");
+        }
+
+        /// <summary>"-zxcajado": the magic staff in any capture, on the back until something brings it to the hand ("-zxcajado mao" keeps it there).</summary>
+        private static IEnumerator HoldStaff()
+        {
+            var args = Environment.GetCommandLineArgs();
+            var at = Array.IndexOf(args, "-zxcajado");
+            var inHand = at + 1 < args.Length && args[at + 1] == "mao";
+            Zeldexile.Player.PlayerCharacter hero = null;
+            while (hero == null)
+            {
+                yield return null;
+                hero = FindAnyObjectByType<Zeldexile.Player.PlayerCharacter>();
+            }
+
+            // After the arms every capture takes up.
+            for (var i = 0; i < 20; i++) yield return null;
+            var staff = new Zeldexile.Domain.WeaponInstance(Zeldexile.Domain.WeaponCatalog.MacawStaff);
+            if (!hero.GiveWeapon(staff, true, true)) Debug.LogError("Captura: o cajado não coube na bolsa.");
+            var combat = hero.GetComponent<Zeldexile.Player.PlayerCombat>();
+            while (inHand && combat != null)
+            {
+                combat.KeepStance();
+                yield return null;
+            }
+        }
+
         /// <summary>
-        /// "-zxshot path.png -zxwalk": six frames of the heavy attack seen from the side (path-pesado-1..6), then the
-        /// hero walks sideways to the camera by itself: six frames of the walk (path-andar-1..6), two standing still a
-        /// half-breath apart (path-parado-1..2), six sprinting (path-correr-1..6); then the game quits.
+        /// "-zxshot path.png -zxwalk": on an open stretch of road, with the game's own camera square to it, six frames of the
+        /// heavy attack (path-pesado-1..6), six of the walk (path-andar-1..6) and of the trot (path-trotar-1..6), the braking (path-frear-01..12), two standing
+        /// still a half-breath apart, from the side (path-parado-1..2) and from the front (path-parado-frente-1..2), and six
+        /// sprinting (path-correr-1..6); then the game quits. The step is fixed and the view is set by heading, so neither the
+        /// speed of the machine nor the size of the screen changes the course. Exits with code 1 if the hero leaves the
+        /// ground, is not whole and in profile in the picture, is hidden, or if the legs do not move.
         /// </summary>
         private static IEnumerator WalkSequence(string path)
         {
-            var stem = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path) ?? "", System.IO.Path.GetFileNameWithoutExtension(path));
-            yield return new WaitForSecondsRealtime(4f);
-
-            // Heavy attack first, standing in the open at the spawn, seen from the side: one press,
-            // then six frames over its duration.
-            Zeldexile.Player.PlayerInputReader.ScriptedLook = new Vector2(1.6f, 0f);
-            yield return new WaitForSecondsRealtime(0.5f);
-            Zeldexile.Player.PlayerInputReader.ScriptedLook = Vector2.zero;
-            yield return new WaitForSecondsRealtime(0.5f);
-            Zeldexile.Player.PlayerInputReader.ScriptedHeavyPress = true;
-            yield return null;
-            for (var i = 1; i <= 6; i++)
+            var stem = System.IO.Path.ChangeExtension(path, null);
+            const int Rate = 30;
+            Time.captureFramerate = Rate;
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 0; i < 4 * Rate; i++) yield return null;
+            var world = RegionWorld.Current;
+            var motor = world != null ? world.Motor : null;
+            var rig = motor != null ? motor.GetComponent<CharacterAnimator>()?.Rig : null;
+            var cam = Camera.main;
+            if (rig == null || cam == null || motor.CameraRig == null)
             {
-                yield return new WaitForSecondsRealtime(0.3f);
-                ScreenCapture.CaptureScreenshot(stem + "-pesado-" + i + ".png");
+                Debug.LogError("Caminhada: a captura precisa do herói e da câmera do vale.");
+                Application.Quit(1);
+                yield break;
             }
 
-            yield return new WaitForSecondsRealtime(1f);
-            Zeldexile.Player.PlayerInputReader.ScriptedLook = new Vector2(-1.6f, 0f);
-            yield return new WaitForSecondsRealtime(0.5f);
-            Zeldexile.Player.PlayerInputReader.ScriptedLook = Vector2.zero;
-            // Sideways (camera-relative), so the camera sees the gait in profile.
-            Zeldexile.Player.PlayerInputReader.ScriptedMove = new Vector2(1f, 0f);
-            yield return new WaitForSecondsRealtime(2.5f);
-            for (var i = 1; i <= 6; i++)
+            foreach (var other in EnemyBrain.Active.ToArray()) other.enabled = false;
+            World.Atmosphere.AtmosphereController.Current?.Set(10f, WeatherKind.Clear);
+            // The list of keys would cover the trailing foot.
+            var hud = FindAnyObjectByType<UI.GameHud>();
+            if (hud != null) hud.enabled = false;
+            // The main road east of the first camp: a straight stretch with nothing standing on it or beside it.
+            var from = new Vector2(574f, 164.7f);
+            var to = new Vector2(598f, 184.4f);
+            var course = Mathf.Atan2(to.x - from.x, to.y - from.y) * Mathf.Rad2Deg;
+            var ahead = Quaternion.Euler(0f, course, 0f) * Vector3.forward;
+            var faults = 0;
+            var strides = new System.Collections.Generic.List<float>();
+            var end = new WaitForEndOfFrame();
+
+            void Fault(string what)
             {
-                ScreenCapture.CaptureScreenshot(stem + "-andar-" + i + ".png");
-                yield return new WaitForSecondsRealtime(0.15f);
+                faults++;
+                Debug.LogError("Caminhada: " + what);
             }
 
-            Zeldexile.Player.PlayerInputReader.ScriptedMove = Vector2.zero;
+            // At the start of the stretch, looking along it, with the view square to it.
+            IEnumerator Stand()
+            {
+                Pilot.ScriptedMove = Vector2.zero;
+                Pilot.ScriptedSprint = false;
+                motor.StandAt(world.WorldAt(from.x, from.y), course);
+                motor.CameraRig.Face(course - 90f);
+                for (var i = 0; i < Rate; i++) yield return null;
+            }
+
+            IEnumerator Shot(string name, bool profile = true)
+            {
+                ScreenCapture.CaptureScreenshot(stem + "-" + name + ".png");
+                yield return end;
+                var feet = motor.Feet;
+                var eye = cam.transform.position;
+                var low = cam.WorldToViewportPoint(feet);
+                var high = cam.WorldToViewportPoint(rig.Head.position + Vector3.up * 0.3f);
+                var side = Vector3.Dot(motor.transform.forward, cam.transform.right);
+                var stride = Vector3.Dot(rig.AnkleL.position - rig.AnkleR.position, ahead);
+                if (name.StartsWith("andar")) strides.Add(stride);
+                Debug.Log(FormattableString.Invariant($"Caminhada {name}: {motor.Current}, {motor.Velocity.magnitude:F2} m/s, lente a {Vector3.Distance(eye, feet + Vector3.up):F2} m, perfil {side:F2}, passada {stride:F2} m, em {feet.x - world.Origin.x:F1} {feet.z - world.Origin.z:F1}"));
+                if (!motor.IsGrounded) Fault($"{name}: o herói saiu do chão ({motor.Current}).");
+                if (low.z <= 0f || high.z <= 0f || low.y < 0f || high.y > 1f || Mathf.Min(low.x, high.x) < 0.05f || Mathf.Max(low.x, high.x) > 0.95f)
+                    Fault($"{name}: o herói não está inteiro no quadro.");
+                if (profile && side < 0.9f) Fault($"{name}: o herói não está de lado ({side:F2}).");
+                foreach (var at in new[] { feet + Vector3.up * 0.35f, rig.Hips.position, rig.Head.position })
+                    if (Physics.Linecast(eye, at, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        Fault($"{name}: {hit.collider.name} tapa o herói.");
+            }
+
+            IEnumerator Shots(string name, int count, int every, bool profile = true)
+            {
+                for (var i = 1; i <= count; i++)
+                {
+                    yield return Shot(name + "-" + i, profile);
+                    for (var k = 0; k < every; k++) yield return null;
+                }
+            }
+
+            yield return Stand();
+            Pilot.ScriptedHeavyPress = true;
+            for (var i = 0; i < 9; i++) yield return null;
+            yield return Shots("pesado", 6, 9);
+            for (var i = 0; i < Rate; i++) yield return null;
+
+            // Sideways to the view, so the camera sees the gait in profile.
+            yield return Stand();
+            Pilot.ScriptedMove = Vector2.right * 0.5f;
+            for (var i = 0; i < 2 * Rate; i++) yield return null;
+            yield return Shots("andar", 6, 5);
+            Pilot.ScriptedMove = Vector2.right;
+            for (var i = 0; i < Rate; i++) yield return null;
+            yield return Shots("trotar", 6, 4);
             // Hold the profile through deceleration and the trailing foot's last step.
-            Time.captureFramerate = 30;
-            for (int i = 1; i <= 12; i++)
+            Pilot.ScriptedMove = Vector2.zero;
+            for (var i = 1; i <= 12; i++)
             {
+                yield return Shot("frear-" + i.ToString("D2"));
                 yield return null;
-                ScreenCapture.CaptureScreenshot(stem + "-frear-" + i.ToString("D2") + ".png");
-                yield return null;
-            }
-            Time.captureFramerate = 0;
-            yield return new WaitForSecondsRealtime(0.35f);
-            // Standing: swing the camera round to the hero's front, so stance and breathing show.
-            Zeldexile.Player.PlayerInputReader.ScriptedLook = new Vector2(1.6f, 0f);
-            yield return new WaitForSecondsRealtime(0.5f);
-            Zeldexile.Player.PlayerInputReader.ScriptedLook = Vector2.zero;
-            yield return new WaitForSecondsRealtime(1.5f);
-            ScreenCapture.CaptureScreenshot(stem + "-parado-1.png");
-            yield return new WaitForSecondsRealtime(1.4f); // half a breath later
-            ScreenCapture.CaptureScreenshot(stem + "-parado-2.png");
-            yield return new WaitForSecondsRealtime(0.5f);
-            Zeldexile.Player.PlayerInputReader.ScriptedLook = new Vector2(-1.6f, 0f);
-            yield return new WaitForSecondsRealtime(0.5f);
-            Zeldexile.Player.PlayerInputReader.ScriptedLook = Vector2.zero;
-            Zeldexile.Player.PlayerInputReader.ScriptedMove = new Vector2(1f, 0f);
-            Zeldexile.Player.PlayerInputReader.ScriptedSprint = true;
-            yield return new WaitForSecondsRealtime(1.5f);
-            for (var i = 1; i <= 6; i++)
-            {
-                ScreenCapture.CaptureScreenshot(stem + "-correr-" + i + ".png");
-                yield return new WaitForSecondsRealtime(0.1f);
             }
 
-            yield return new WaitForSecondsRealtime(1f);
-            Application.Quit();
+            for (var i = 0; i < 2 * Rate; i++) yield return null;
+            yield return Shots("parado", 2, 42);
+            motor.CameraRig.Face(motor.transform.eulerAngles.y + 180f);
+            for (var i = 0; i < Rate; i++) yield return null;
+            yield return Shots("parado-frente", 2, 42, false);
+
+            yield return Stand();
+            Pilot.ScriptedMove = Vector2.right;
+            Pilot.ScriptedSprint = true;
+            for (var i = 0; i < Rate; i++) yield return null;
+            yield return Shots("correr", 6, 3);
+
+            Pilot.ScriptedMove = null;
+            Pilot.ScriptedSprint = false;
+            Time.captureFramerate = 0;
+            if (strides.Max() - strides.Min() < 0.25f) Fault("as pernas não mudam de posição entre os quadros de andar.");
+            Debug.Log($"Caminhada: {faults} falhas.");
+            yield return new WaitForSecondsRealtime(0.7f);
+            Application.Quit(faults == 0 ? 0 : 1);
         }
 
         /// <summary>
         /// "-zxshot path.png -zxclips": the bone-for-bone clips seen from the side. The left button draws the sword from
         /// the waist (path-sacar-1..6) and the first basic swing follows (path-ataque1-1..6); a second press chains the
-        /// second swing (path-ataque2-1..6); the sheathe button puts the sword back (path-guardar-1..6); then the hero
+        /// second swing (path-ataque2-1..6), and a third the last one (path-ataque3-1..6); the sheathe button puts the sword back (path-guardar-1..6); then the hero
         /// sprints sideways to the camera (path-correr-1..6) and the game quits.
         /// </summary>
         private static IEnumerator ClipSequence(string path)
@@ -287,7 +412,11 @@ namespace Zeldexile.Gameplay
             yield return Frames(stem + "-ataque1-", first * 0.5f, 3);
             Zeldexile.Player.PlayerInputReader.ScriptedAttackPress = true;
             yield return Frames(stem + "-ataque1-", first * 0.5f, 3, 4);
-            yield return Frames(stem + "-ataque2-", Length(rig?.BasicAttack2));
+            var second = Length(rig?.BasicAttack2);
+            yield return Frames(stem + "-ataque2-", second * 0.5f, 3);
+            Zeldexile.Player.PlayerInputReader.ScriptedAttackPress = true;
+            yield return Frames(stem + "-ataque2-", second * 0.5f, 3, 4);
+            yield return Frames(stem + "-ataque3-", Length(rig?.BasicAttack3));
             yield return new WaitForSecondsRealtime(0.6f);
             Zeldexile.Player.PlayerInputReader.ScriptedSheathePress = true;
             yield return Frames(stem + "-guardar-", Length(rig?.SheatheSword));
@@ -987,7 +1116,7 @@ namespace Zeldexile.Gameplay
             Application.Quit(failed ? 1 : 0);
         }
 
-        // "-zxswim": walk in from the beach, swim, tread water, dash and return.
+        // "-zxswim": walk in from the beach, swim, tread water, hurry for a second and return.
         // Measure the actual skinned pose relative to the same plane used by the motor.
         private static IEnumerator SwimSequence(string path)
         {
@@ -1027,7 +1156,7 @@ namespace Zeldexile.Gameplay
                 // Tread twice to recover stamina just as in ordinary gameplay.
                 Pilot.ScriptedMove = i < 0 ? Vector2.zero : i < 108 ? stick :
                     i < 168 || (i >= 274 && i < 342) ? Vector2.zero : -stick;
-                Pilot.ScriptedSprint = i == 190;
+                Pilot.ScriptedSprint = i is >= 190 and < 214;
                 yield return null;
                 var root = motor.transform.position;
                 var focus = new Vector3(root.x, Mathf.Max(root.y + 0.75f, lake + 0.04f), root.z);
@@ -1439,7 +1568,7 @@ namespace Zeldexile.Gameplay
 
         // Island route. Trigger the actual gate and fire reactions, then fly through
         // the rising air using the same controller as the player.
-        private static IEnumerator Runes(string path)
+        private static IEnumerator Reactions(string path)
         {
             Time.captureFramerate = 24;
             Pilot.ScriptedMove = Vector2.zero;
@@ -1552,7 +1681,7 @@ namespace Zeldexile.Gameplay
             System.IO.File.WriteAllText(stem + ".csv", log.ToString());
             InputSystem.RemoveDevice(keyboard);
             bool opened = chest != null && chest.Opened;
-            Debug.Log($"Rune gate={gate.IsOpen} burn={maxBurn} liftFrames={rising} climbed={highest:F2}m deaths={deaths} summit={summit} opened={opened} latch={nearest:F3}m.");
+            Debug.Log($"Reactions: gate={gate.IsOpen} burn={maxBurn} liftFrames={rising} climbed={highest:F2}m deaths={deaths} summit={summit} opened={opened} latch={nearest:F3}m.");
             yield return new WaitForSecondsRealtime(0.5f);
             Application.Quit(gate.IsOpen && maxBurn > 5 && rising > 0 && deaths == 0 && summit && opened ? 0 : 1);
         }
@@ -2430,7 +2559,7 @@ namespace Zeldexile.Gameplay
             csv.AppendLine("i,crouch,height,speed,x,y,z,yaw,hips,head,tilt,lx,ly,lz,rx,ry,rz,ltx,lty,ltz,rtx,rty,rtz,handL,handR,kneeL,kneeR");
             var end = new WaitForEndOfFrame();
             using var tri = TriView.Open();
-            // "-zxgolpes espada|galho|duas|grande|lanca|maos": crouched on the spot he draws, strikes, strikes hard and puts it
+            // "-zxgolpes espada|galho|duas|grande|tronco|machado|jura|lanca|maos": crouched on the spot he draws, strikes, strikes hard and puts it
             // away; with "-zxempe" he does it on his feet.
             var args = Environment.GetCommandLineArgs();
             var with = Array.IndexOf(args, "-zxgolpes") is var at && at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
@@ -2438,8 +2567,8 @@ namespace Zeldexile.Gameplay
             var combat = motor.GetComponent<Player.PlayerCombat>();
             if (with != null && with != "maos")
             {
-                var kind = with == "grande" ? WeaponClass.TwoHanded : with == "lanca" ? WeaponClass.Spear : WeaponClass.OneHanded;
-                motor.Character.GiveWeapon(new WeaponInstance(WeaponCatalog.ForTier(kind, with == "galho" ? 0 : kind == WeaponClass.Spear ? 1 : 2)), true, true);
+                var kind = with is "grande" or "tronco" or "machado" or "jura" ? WeaponClass.TwoHanded : with == "lanca" ? WeaponClass.Spear : WeaponClass.OneHanded;
+                motor.Character.GiveWeapon(with == "jura" ? Uniques.Find(SwordInStone.Id).Forge().Weapon : new WeaponInstance(WeaponCatalog.ForTier(kind, with is "galho" or "tronco" ? 0 : kind == WeaponClass.Spear || with == "machado" ? 1 : 2)), true, true);
                 if (with == "duas")
                 {
                     var other = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 1));
@@ -2493,8 +2622,29 @@ namespace Zeldexile.Gameplay
             yield return new WaitForSecondsRealtime(6f);
             // On a slow start the six seconds end in the very first frame: let the camera and the plants settle.
             for (var i = 0; i < 30; i++) yield return null;
-            ScreenCapture.CaptureScreenshot(path);
-            yield return new WaitForSecondsRealtime(1.5f);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-zxsemjanela") >= 0)
+            {
+                // The hidden Windows player has no back buffer to photograph.
+                var camera = Camera.main;
+                var target = RenderTexture.GetTemporary(Screen.width, Screen.height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                var previous = camera.targetTexture;
+                var active = RenderTexture.active;
+                camera.targetTexture = target;
+                for (var i = 0; i < 8; i++) { yield return new WaitForEndOfFrame(); camera.Render(); }
+                RenderTexture.active = target;
+                var image = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+                image.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+                camera.targetTexture = previous;
+                RenderTexture.active = active;
+                RenderTexture.ReleaseTemporary(target);
+                System.IO.File.WriteAllBytes(path, image.EncodeToPNG());
+                Destroy(image);
+            }
+            else
+            {
+                ScreenCapture.CaptureScreenshot(path);
+                yield return new WaitForSecondsRealtime(1.5f);
+            }
             Application.Quit();
         }
     }

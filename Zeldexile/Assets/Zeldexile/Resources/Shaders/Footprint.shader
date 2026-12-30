@@ -39,7 +39,7 @@ Shader "Zeldexile/Footprint"
                 float4 pos : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float3 world : TEXCOORD1;
-                float fresh : TEXCOORD2;
+                float2 fresh : TEXCOORD2;   // how fresh, how much of it is earth (0 = sand of the sea)
             };
 
             v2f vert (appdata v)
@@ -48,7 +48,7 @@ Shader "Zeldexile/Footprint"
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.pos = UnityWorldToClipPos(o.world);
                 o.uv = v.uv;
-                o.fresh = v.color.a;
+                o.fresh = float2(v.color.a, v.color.r);
                 return o;
             }
 
@@ -66,7 +66,18 @@ Shader "Zeldexile/Footprint"
                 float press = max(sole, heel * 0.9);
                 // The toes press a little deeper than the arch.
                 press *= lerp(0.8, 1.0, smoothstep(0.35, 0.8, i.uv.y) + heel * 0.5);
-                float alpha = press * _Strength * i.fresh * (1.0 - ZxFogAmount(i.world));
+                float seen = i.fresh.x * (1.0 - ZxFogAmount(i.world));
+                UNITY_BRANCH
+                if (i.fresh.y < 0.5)
+                {
+                    // Sand: the hollow keeps the colour of the beach in shade, and what was pushed out stands around it in the light.
+                    float around = max(1.0 - smoothstep(0.92, 1.22, length((i.uv - float2(0.5, 0.66)) / float2(0.4, 0.33))),
+                                       1.0 - smoothstep(0.92, 1.22, length((i.uv - float2(0.5, 0.2)) / float2(0.32, 0.2))));
+                    float lip = around * (1.0 - smoothstep(0.0, 0.5, press));
+                    fixed3 tone = lerp(fixed3(1.0, 0.95, 0.80), fixed3(0.52, 0.42, 0.34), smoothstep(0.05, 0.6, press));
+                    return fixed4(tone * ZxAmbient(), max(press * 0.46, lip * 0.24) * seen);
+                }
+                float alpha = press * _Strength * seen;
                 return fixed4(_Color.rgb * ZxAmbient(), alpha);
             }
             ENDCG

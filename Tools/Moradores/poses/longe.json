@@ -1,0 +1,125 @@
+{
+"n": 4,
+"fotos": [
+{
+"leg": "média frente",
+"pose": "repouso",
+"dir": [
+-30,
+0
+],
+"alvo": [
+0,
+0,
+1.15
+],
+"larg": 1.2,
+"lod": 1
+},
+{
+"leg": "média captura",
+"pose": "captura",
+"dir": [
+30,
+0
+],
+"alvo": [
+0,
+0,
+1.1
+],
+"larg": 1.3,
+"lod": 1
+},
+{
+"leg": "média costas",
+"pose": "repouso",
+"dir": [
+150,
+0
+],
+"alvo": [
+0,
+0,
+1.15
+],
+"larg": 1.2,
+"lod": 1
+},
+{
+"leg": "média 60",
+"pose": "ergue60",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.2
+],
+"larg": 1.4,
+"lod": 1
+},
+{
+"leg": "longe frente",
+"pose": "repouso",
+"dir": [
+-30,
+0
+],
+"alvo": [
+0,
+0,
+1.15
+],
+"larg": 1.2,
+"lod": 2
+},
+{
+"leg": "longe captura",
+"pose": "captura",
+"dir": [
+30,
+0
+],
+"alvo": [
+0,
+0,
+1.1
+],
+"larg": 1.3,
+"lod": 2
+},
+{
+"leg": "longe costas",
+"pose": "repouso",
+"dir": [
+150,
+0
+],
+"alvo": [
+0,
+0,
+1.15
+],
+"larg": 1.2,
+"lod": 2
+},
+{
+"leg": "longe 60",
+"pose": "ergue60",
+"dir": [
+0,
+0
+],
+"alvo": [
+0,
+0,
+1.2
+],
+"larg": 1.4,
+"lod": 2
+}
+]
+}

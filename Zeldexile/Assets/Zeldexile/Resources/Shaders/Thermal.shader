@@ -62,7 +62,7 @@ Shader "Zeldexile/Thermal"
                 float phase = frac(seed + tile);
                 float noise = frac(seed * 7.81 + tile * 3.37);
                 float wave = 6.28318 * phase + time * (6.8 + 3.5 * noise);
-                float2 breeze = _ZxWind.xy * (0.09 + 0.28 * _ZxWind.z);
+                float2 breeze = _ZxWind.xy * (0.09 + 0.28 * ZxWindAt(origin.xz));
                 float visibility = smoothstep(0.0, 0.13, time);
                 float3 tint = 1.0;
                 o.uv = float4(side, h, kind, 0.0);

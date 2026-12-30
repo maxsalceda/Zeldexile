@@ -1,10 +1,12 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using Zeldexile.Domain;
 using Zeldexile.Domain.Regions;
 using Zeldexile.Gameplay;
 using Zeldexile.World.Region;
@@ -47,6 +49,103 @@ namespace Zeldexile.Tests
             foreach (var (stage, ms) in _world.Timings) TestContext.WriteLine($"{stage}: {ms} ms");
         }
 
+        /// <summary>No modelled stone runs through a house, a cart, a sign, a fence, a tree or a creature.</summary>
+        [UnityTest]
+        public IEnumerator OutcropsRunThroughNothing()
+        {
+            yield return new WaitForFixedUpdate();
+            Physics.SyncTransforms();
+            var near = new Collider[64];
+            var wrong = new List<string>();
+            var stones = _world.GetComponentsInChildren<MeshCollider>().Concat(Object.FindObjectsByType<MeshCollider>()).Distinct()
+                .Where(c => c.name.Contains("/" + ScatterCatalog.Outcrop + "/")).ToList();
+            Assert.That(stones.Count, Is.GreaterThan(900));
+            foreach (var stone in stones)
+            {
+                var box = stone.bounds;
+                var n = Physics.OverlapBoxNonAlloc(box.center, box.extents * 0.8f, near, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore);
+                for (var i = 0; i < n; i++)
+                {
+                    var other = near[i];
+                    if (other == stone || other is TerrainCollider || other.name == "Terra da estrada" || other.name.StartsWith("Setor") || other.name.Contains("/rocha") || other.name.Contains("/penedo") || other.name.Contains("/pedra/")) continue;
+                    // Rounded and boxed shapes tell for sure; other meshes count by their box below.
+                    if (!(other is MeshCollider))
+                    {
+                        if (Physics.ComputePenetration(other, other.transform.position, other.transform.rotation, stone, stone.transform.position, stone.transform.rotation, out _, out var deep) && deep > 0.02f)
+                            wrong.Add($"{stone.name} ({box.center.x - _world.Origin.x:0},{box.center.z - _world.Origin.z:0}) x {other.name} [{other.GetType().Name}] {deep:0.00} m");
+                        continue;
+                    }
+
+                    // Closest point of a convex shape; other meshes count by their box.
+                    var hit = other is MeshCollider m && !m.convex ? m.bounds.ClosestPoint(box.center) : other.ClosestPoint(box.center);
+                    if (!stone.bounds.Contains(hit) || other.bounds.size.x > 60f) continue;
+                    wrong.Add($"{stone.name} ({box.center.x - _world.Origin.x:0},{box.center.z - _world.Origin.z:0}) x {other.name} [{other.GetType().Name}]");
+                }
+            }
+
+            foreach (var w in wrong) TestContext.WriteLine(w);
+            Assert.That(wrong.Count, Is.LessThanOrEqualTo(0), string.Join("; ", wrong.Take(12)));
+        }
+
+        /// <summary>The trees in flower shed petals, and each one falls from the crown to the ground or to what stands in its way.</summary>
+        [UnityTest]
+        public IEnumerator TreesInFlowerShedPetalsThatLandOnSomething()
+        {
+            var petals = _world.Petals;
+            Assert.That(petals.Trees, Is.GreaterThan(100), "Few trees in flower.");
+            var grove = _world.WorldAt(586f, 108f, 1.7f);
+            petals.enabled = false;
+            petals.Ways = new List<(Vector3 From, Vector3 To)>();
+            try
+            {
+                var spent = petals.Spent;
+                var frames = 0;
+                for (; frames < 900 && petals.Around(grove); frames++) yield return null;
+                Assert.That(petals.Around(grove), Is.False, "The squares around the grove were never ready.");
+                TestContext.WriteLine($"{petals.Trees} trees in flower; {petals.Petals} petals in {petals.Squares} squares around the grove; {petals.Ways.Count} ways found in {petals.Spent - spent:0.0} ms over {frames} frames");
+                Assert.That(petals.Petals, Is.InRange(40, 800), "Petals around the grove.");
+                // The squares that were already standing around the hero kept no record of theirs.
+                Assert.That(petals.Ways.Count, Is.InRange(40, petals.Petals), "Ways found around the grove.");
+                foreach (var (from, to) in petals.Ways)
+                {
+                    var ground = Mathf.Max(_world.Origin.y, _world.GroundY(to));
+                    Assert.That(to.y, Is.GreaterThan(ground - 0.3f), $"A petal ends under the ground at {to}");
+                    Assert.That(from.y - to.y, Is.GreaterThan(0.8f), $"A petal hardly falls from {from}");
+                    Assert.That(new Vector2(to.x - from.x, to.z - from.z).magnitude, Is.LessThan(20f), $"A petal is blown too far from {from}");
+                    // In the open it reaches the ground: only a roof, a rock or a trunk holds it above.
+                    if (to.y > ground + 0.4f) Assert.That(Physics.CheckSphere(to, 0.4f), $"A petal stops in the air at {to}");
+                }
+            }
+            finally
+            {
+                petals.Ways = null;
+                petals.enabled = true;
+            }
+        }
+
+        /// <summary>In the wood a leaf comes down now and then, and never a rain of them.</summary>
+        [UnityTest]
+        public IEnumerator TheWoodLosesALeafNowAndThen()
+        {
+            var petals = _world.Petals;
+            var wood = _world.WorldAt(180f, 540f, 1.7f);
+            petals.enabled = false;
+            petals.Ways = new List<(Vector3 From, Vector3 To)>();
+            try
+            {
+                var frames = 0;
+                for (; frames < 1500 && petals.Around(wood); frames++) yield return null;
+                var near = petals.Ways.FindAll(w => (w.From - wood).magnitude < 25f).Count;
+                TestContext.WriteLine($"{petals.Petals} petals and leaves in {petals.Squares} squares of the wood, {near} within 25 m, {petals.Ways.Count} ways, {frames} frames");
+                Assert.That(near, Is.InRange(12, 260), "Leaves around the wood.");
+            }
+            finally
+            {
+                petals.Ways = null;
+                petals.enabled = true;
+            }
+        }
+
         /// <summary>The cave opens only at its mouth and at the well of light in the roof.</summary>
         [Test]
         public void TheHillIsOpenOnlyAtTheCaveMouthAndWell()
@@ -87,6 +186,9 @@ namespace Zeldexile.Tests
             Assert.That(ruins, Is.Not.Null);
             Assert.That(ruins.GetComponentsInChildren<TrialChest>(true).Length, Is.EqualTo(2));
             Assert.That(GameObject.Find(LapaSite.Name), Is.Not.Null);
+            // Every kind of flask that the hero does not start with waits in some chest.
+            var flasks = Object.FindObjectsByType<TrialChest>(FindObjectsInactive.Include).Where(c => c.Item?.Flask != null).Select(c => c.Item.Flask.Definition);
+            Assert.That(flasks, Is.EquivalentTo(FlaskCatalog.All.Where(f => f != FlaskCatalog.Life && f != FlaskCatalog.Mana)));
         }
 
         [UnityTest]
@@ -125,8 +227,8 @@ namespace Zeldexile.Tests
                 _world.Water.LakeSurface.GetComponent<MeshFilter>().sharedMesh,
                 // Static batching can replace the renderer's mesh. Only the
                 // original sector mesh on the collider belongs to the region.
-                GameObject.Find("Terreno").GetComponentInChildren<MeshCollider>().sharedMesh,
-                GameObject.Find("Trilhas").GetComponentInChildren<MeshFilter>().sharedMesh,
+                _world.Root.Find("Terreno").GetComponentInChildren<MeshCollider>().sharedMesh,
+                _world.Root.Find("Trilhas").GetComponentInChildren<MeshFilter>().sharedMesh,
                 GameObject.Find("Astrolábio do Vigia").GetComponent<MeshCollider>().sharedMesh,
                 GameObject.Find("Nenúfares").GetComponent<MeshFilter>().sharedMesh
             };
@@ -264,9 +366,24 @@ namespace Zeldexile.Tests
         [Test]
         public void TreesStepDownWithDistanceAndKeepTheirSize()
         {
-            foreach (var model in new[] { "arvore_copa_0", "arvore_copa_1", "arvore_copa_2", "laranjeira_1", "pereira_1", "cipreste_0", "cipreste_1" })
+            var models = TreeSpecies.Models().ToList();
+            Assert.That(models.Count, Is.GreaterThan(45));
+            foreach (var model in models)
             {
                 var kind = _world.Kind(model);
+                var species = TreeSpecies.OfModel(model);
+                Assert.That(species, Is.Not.Null, model);
+                var reach = _world.ReachOf(model);
+                foreach (var level in new[] { kind.Close, kind.Near, kind.Mid, kind.Far, kind.Horizon })
+                {
+                    Assert.That(reach * 2f, Is.GreaterThanOrEqualTo(level.bounds.max.y), model + " is taller than the box it is culled by");
+                    var b = level.bounds;
+                    Assert.That(Mathf.Max(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), Mathf.Max(Mathf.Abs(b.min.z), Mathf.Abs(b.max.z))),
+                        Is.LessThanOrEqualTo(reach), model + " is wider than the box it is culled by");
+                }
+                Assert.That(reach, Is.InRange(1.5f, 16f), model + " reach");
+                Assert.That(reach, Is.LessThan(Mathf.Max(kind.Near.bounds.max.y * 0.5f, kind.Near.bounds.extents.magnitude) * 1.3f), model + " is culled by a box much larger than itself");
+                Assert.That(kind.Paint != null, Is.EqualTo(species.Leaves != null), model + " leaves");
                 var levels = new[] { kind.Close, kind.Near, kind.Mid, kind.Far, kind.Horizon };
                 for (var i = 0; i < levels.Length; i++)
                 {
@@ -292,15 +409,10 @@ namespace Zeldexile.Tests
         {
             var poi = System.Array.Find(_world.Data.pois, p => p.kind == "arvore_ancia");
             var foot = _world.WorldAt(poi.u, poi.v);
-            var top = 0f;
-            var wide = 0f;
-            foreach (var head in StylizedTree.ElderHeads())
-            {
-                top = Mathf.Max(top, head.Foot.y + 5f * head.Scale);
-                wide = Mathf.Max(wide, new Vector2(head.Foot.x, head.Foot.z).magnitude + 5f * head.Scale);
-            }
-            Assert.That(top, Is.InRange(56f, 72f));
-            Assert.That(wide * 2f, Is.InRange(68f, 88f));
+            var crown = System.Array.Find(Resources.FindObjectsOfTypeAll<Mesh>(), m => m.name == "Árvore Anciã, copa 0").bounds;
+            Assert.That(crown.max.y, Is.InRange(56f, 72f));
+            Assert.That(Mathf.Max(crown.size.x, crown.size.z), Is.InRange(68f, 88f));
+            Assert.That(crown.min.y, Is.GreaterThan(20f), "the crown hangs over the heads of those who arrive");
 
             Assert.That(Physics.Raycast(foot + new Vector3(30f, 12f, 0f), Vector3.left, out var hit, 40f), Is.True);
             Assert.That(hit.collider.name, Is.EqualTo("arvore_ancia"));
@@ -309,6 +421,35 @@ namespace Zeldexile.Tests
             var path = System.Array.Find(_world.Data.paths, p => p.id == "acesso_arvore_ancia");
             var end = path.points[path.points.Length - 1];
             Assert.That(Physics.CheckSphere(_world.WorldAt(end.u, end.v, 1.2f), 0.5f), Is.False, "the path ends inside the tree");
+        }
+
+        /// <summary>The roots push up a soft bank of earth: low enough to walk over, gone before the path, never a step.</summary>
+        [Test]
+        public void TheRootsOfTheAncientTreePushUpSoftEarth()
+        {
+            var poi = System.Array.Find(_world.Data.pois, p => p.kind == "arvore_ancia");
+            var bank = System.Array.Find(Object.FindObjectsByType<MeshCollider>(FindObjectsSortMode.None), c => c.name == "arvore_ancia_solo");
+            Assert.That(bank, Is.Not.Null);
+            int found = 0, steep = 0;
+            float tallest = 0f;
+            for (var x = -22f; x <= 22f; x += 0.5f)
+            for (var z = -22f; z <= 22f; z += 0.5f)
+            {
+                var ground = _world.WorldAt(poi.u + x, poi.v + z);
+                if (!bank.Raycast(new Ray(ground + Vector3.up * 3f, Vector3.down), out var hit, 3f)) continue;
+                found++;
+                tallest = Mathf.Max(tallest, hit.point.y - ground.y);
+                if (hit.normal.y < 0.7f) steep++;
+            }
+            Assert.That(found, Is.GreaterThan(300));
+            Assert.That(tallest, Is.InRange(0.15f, 0.75f));
+            Assert.That(steep, Is.LessThan(found / 20), "the bank is a wall");
+
+            var path = System.Array.Find(_world.Data.paths, p => p.id == "acesso_arvore_ancia");
+            var end = path.points[path.points.Length - 1];
+            var last = _world.WorldAt(end.u, end.v);
+            var over = bank.Raycast(new Ray(last + Vector3.up * 3f, Vector3.down), out var top, 3f) ? top.point.y - last.y : 0f;
+            Assert.That(over, Is.LessThan(0.12f), "earth lies across the end of the path");
         }
 
         /// <summary>Joining the distant cells draws the same props, seen from the entrance, in far fewer calls.</summary>
@@ -385,7 +526,7 @@ namespace Zeldexile.Tests
         [Test]
         public void TerrainSpansTheWholeEnvelope()
         {
-            var sectors = GameObject.Find("Terreno").transform;
+            var sectors = _world.Root.Find("Terreno");
             Assert.That(sectors.childCount, Is.EqualTo(25));
             var bounds = new Bounds();
             var first = true;
@@ -408,7 +549,7 @@ namespace Zeldexile.Tests
         {
             var meshes = new Dictionary<string, Mesh>();
             // The collider's mesh: the render one may be merged into a static batch, the ground walked on never is.
-            foreach (Transform s in GameObject.Find("Terreno").transform) meshes[s.name.Replace("Setor ", "")] = s.GetComponent<MeshCollider>().sharedMesh;
+            foreach (Transform s in _world.Root.Find("Terreno")) meshes[s.name.Replace("Setor ", "")] = s.GetComponent<MeshCollider>().sharedMesh;
             var mismatches = 0;
             foreach (var pair in meshes)
             {

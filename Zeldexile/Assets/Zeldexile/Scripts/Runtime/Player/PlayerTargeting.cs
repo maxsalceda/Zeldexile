@@ -35,8 +35,9 @@ namespace Zeldexile.Player
         public EnemyBrain Target { get; private set; }
         /// <summary>
         /// The hero can turn to the target. One that clings to him turns with him: following it, he and the view would spin.
+        /// One that goes under the ground is lost from sight, and passes right below him: the lock waits for it to come out.
         /// </summary>
-        public bool Faced => Target != null && !Target.IsLatched;
+        public bool Faced => Target != null && !Target.IsLatched && !Target.IsBuried;
         /// <summary>The target has just fallen and the lock is about to move on: the hero is still in the fight.</summary>
         internal bool Passing => _next >= 0f && (_motor == null || !_motor.BowAiming);
         /// <summary>Who the button would lock right now.</summary>
@@ -56,7 +57,7 @@ namespace Zeldexile.Player
         private int _shift;
         private float _hidden, _away, _beat, _next = -1f;
 
-        /// <summary>Where the eyes, the runes and the first aim of the bow go: the middle of the body.</summary>
+        /// <summary>Where the eyes and the first aim of the bow go: the middle of the body.</summary>
         public static Vector3 Chest(EnemyBrain e) => e.transform.position + Vector3.up * (e.BarHeight * 0.55f);
 
         private Vector3 Eyes => transform.position + Vector3.up * 1.5f;
@@ -177,7 +178,7 @@ namespace Zeldexile.Player
                 var distance = to.magnitude;
                 if (distance > (enemy.IsAware && !fighting ? Mathf.Max(range, FightRange) : range)) continue;
                 // Whatever clings to the hero is shaken off, not faced.
-                if (enemy.IsLatched) continue;
+                if (enemy.IsLatched || enemy.IsBuried) continue;
                 to.y = 0f;
                 var angle = Vector3.Angle(forward, to);
                 if (angle > angleLimit && !(enemy.IsAware && distance < Beset)) continue;
@@ -202,7 +203,7 @@ namespace Zeldexile.Player
             {
                 if (enemy == Target || enemy.Health.IsDead) continue;
                 var distance = (enemy.transform.position - transform.position).magnitude;
-                if (distance > (enemy.IsAware ? Mathf.Max(acquireRange, FightRange) : acquireRange) || enemy.IsLatched) continue;
+                if (distance > (enemy.IsAware ? Mathf.Max(acquireRange, FightRange) : acquireRange) || enemy.IsLatched || enemy.IsBuried) continue;
                 var to = enemy.transform.position - eye;
                 to.y = 0f;
                 var angle = Vector3.SignedAngle(axis, to, Vector3.up) * side;

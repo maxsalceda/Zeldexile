@@ -34,6 +34,89 @@ namespace Zeldexile.Domain.Regions
                 for (var i = 0; i < CountU; i++)
                     Samples[j * CountU + i] = terrain.Sample(i * Cell, j * Cell);
             });
+            SinkStreams(terrain);
+        }
+
+        /// <summary>
+        /// The channel is carved at the grid corners only, and a narrow brook may pass between them, or drop a step
+        /// inside one cell: the triangles would then stand above the water as a bar of sand. Lower their corners
+        /// until the middle of every channel is under its own surface. The region's edge is a contract and stays.
+        /// </summary>
+        private void SinkStreams(RegionTerrain terrain)
+        {
+            const float under = 0.07f;
+            for (var pass = 0; pass < 4; pass++)
+            for (var k = 0; k < terrain.StreamCount; k++)
+            {
+                var line = terrain.StreamLineOf(k);
+                for (var s = 0f; s <= line.Length; s += 0.5f)
+                {
+                    var p = line.At(s, out var dir);
+                    if (!Contains(p.u, p.v) || Nearest(p.u, p.v).LakeDistance < 1f) continue;
+                    var ws = terrain.StreamSurface(k, s, out var width, out _);
+                    for (var lane = -3; lane <= 3; lane++)
+                    {
+                        var q = p + dir.Left * (width * 0.5f * 0.22f * lane);
+                        if (!Contains(q.u, q.v)) continue;
+                        var ford = Nearest(q.u, q.v).PathDistance < 4f && !Bridged(terrain, q);
+                        var over = Bare(q.u, q.v) - (ws - (ford ? 0f : under));
+                        if (over <= 0f) continue;
+                        Press(q.u, q.v, over, ws);
+                        if (ford) Ramp(q.u, q.v);
+                    }
+                }
+            }
+        }
+
+        private static bool Bridged(RegionTerrain terrain, P2 q)
+        {
+            foreach (var bridge in terrain.Bridges)
+                if (RegionMath.SegmentDistance(q, bridge.A, bridge.B, out _) < 5f) return true;
+            return false;
+        }
+
+        /// <summary>A path fords the brook ankle-deep: its banks come down to the water in a slope that can be walked.</summary>
+        private void Ramp(float u, float v)
+        {
+            const float grade = 0.3f;
+            var ci = (int)Math.Round(u / Cell);
+            var cj = (int)Math.Round(v / Cell);
+            for (var j = Math.Max(1, cj - 3); j <= Math.Min(CountV - 2, cj + 3); j++)
+            for (var i = Math.Max(1, ci - 3); i <= Math.Min(CountU - 2, ci + 3); i++)
+            {
+                ref var bank = ref At(i, j);
+                if (bank.PathDistance > 3f || bank.StreamDistance < 0f || bank.LakeDistance < 1f) continue;
+                for (var y = -1; y <= 1; y++)
+                for (var x = -1; x <= 1; x++)
+                {
+                    var most = At(i + x, j + y).H + grade * Cell * (x != 0 && y != 0 ? 1.414f : 1f);
+                    if (bank.H > most) bank.H = most;
+                }
+            }
+        }
+
+        /// <summary>Lowers the triangle under (u, v) by a depth at that point, most at the corners nearest to it.</summary>
+        private void Press(float u, float v, float by, float surface)
+        {
+            Locate(u, v, out var i, out var j, out var fx, out var fz);
+            float a, b, c, d;
+            if (MainDiagonal(i, j)) (a, b, c, d) = fz > fx ? (1f - fz, fz - fx, fx, 0f) : (1f - fx, 0f, fz, fx - fz);
+            else (a, b, c, d) = fx + fz < 1f ? (1f - fx - fz, fz, 0f, fx) : (0f, 1f - fx, fx + fz - 1f, 1f - fz);
+            var share = a * a + b * b + c * c + d * d;
+            void Lower(int x, int y, float weight)
+            {
+                if (weight <= 0f || x <= 0 || y <= 0 || x >= CountU - 1 || y >= CountV - 1) return;
+                ref var corner = ref At(x, y);
+                corner.H -= by * weight / share;
+                if (corner.Water != WaterKind.None || corner.H > surface - 0.02f || corner.StreamDistance > 0f) return;
+                corner.Water = WaterKind.Stream;
+                corner.WaterSurface = surface;
+            }
+
+            Lower(i, j, a);
+            Lower(i, j + 1, b);
+            Lower(i + 1, j + 1, c);
+            Lower(i + 1, j, d);
         }
 
         public ref TerrainSample At(int i, int j) => ref Samples[Clamp(j, CountV) * CountU + Clamp(i, CountU)];

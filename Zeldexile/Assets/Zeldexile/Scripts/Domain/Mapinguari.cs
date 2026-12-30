@@ -53,6 +53,12 @@ namespace Zeldexile.Domain
         /// <summary>The ray is a channel: life it takes for each second it stays on him, in small sips.</summary>
         public const float RayPerSecond = 30f, RaySip = 3f;
 
+        /// <summary>
+        /// Whoever pulls at the sword while it lives gets one ray, from the eye straight to him: it always finds him and nothing he
+        /// has holds it. Seconds the eye takes to fill, the ray takes to end him, and the light takes to go.
+        /// </summary>
+        public const float DoomWarning = 0.55f, DoomBurn = 0.22f, DoomFade = 0.4f;
+
         public static bool IsSword(GiantMove move) => move != GiantMove.Bash && move != GiantMove.Stomp;
 
         /// <summary>The attack that leaves at least SwordLeast after the armor, for the blows of the blade.</summary>
@@ -94,6 +100,7 @@ namespace Zeldexile.Domain
 
         public const string Furious = "Chega! Agora o meu olho vai te ver por inteiro!";
         public const string Fled = "Fugiu. Todos fogem.";
+        public const string Theft = "Larga! Ela só sai daí por cima do meu corpo!";
         public const string Won = "Virou adubo de capim.";
         public const string Fallen = "A pedra... enfim... descansa.";
 

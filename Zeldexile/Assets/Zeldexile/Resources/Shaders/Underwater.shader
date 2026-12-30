@@ -135,7 +135,7 @@ Shader "Zeldexile/Underwater"
                 float cloud = ZxClouds(r.xz / (r.y + 0.35) * 1.7 - _ZxAirTravel.xy * 0.002 + 5.0);
                 sky = lerp(sky, lerp(_ZxSkyHorizon.rgb, 1.0, 0.55) * (0.35 + 0.65 * _ZxSunDir.w), smoothstep(0.50, 0.72, cloud) * 0.55 * smoothstep(0.05, 0.3, r.y));
                 float2 round = r.xz / max(length(r.xz), 0.001);
-                float woods = 0.10 + 0.09 * ZxNoise(round * 9.0 + 3.0) + 0.05 * ZxNoise(round * 31.0);
+                float woods = (0.10 + 0.09 * ZxNoise(round * 9.0 + 3.0) + 0.05 * ZxNoise(round * 31.0)) * (1.0 - _ZxOpenSea) - 0.1 * _ZxOpenSea;
                 sky = lerp(float3(0.13, 0.25, 0.17) * lerp(0.12, 1.0, _ZxSunDir.w), sky, smoothstep(woods - 0.02, woods + 0.03, r.y));
                 float glow = saturate(dot(r, _ZxSunDir.xyz));
                 sky += _ZxSunColor.rgb * day * (1.6 * smoothstep(0.9965, 0.9995, glow) + 0.42 * pow(glow, 42.0) + 0.16 * pow(glow, 7.0));
@@ -149,7 +149,7 @@ Shader "Zeldexile/Underwater"
             {
                 float deep = max(0.0, _ZxWater.x - at.y);
                 float2 q = at.xz + sun.xz / sun.y * deep;
-                float net = ZxCaustics(q, 1.0 / (1.0 + deep * 0.05));
+                float net = ZxCaustics(q * (1.0 + 0.45 * _ZxOpenSea), 1.0 / (1.0 + deep * 0.05)) * (1.0 - 0.42 * _ZxOpenSea);
                 float falls = saturate(abs(face.y) * 1.25 - 0.1) * smoothstep(0.0, 0.5, deep) * exp(-deep * 0.075) * exp(-dist * 0.045);
                 keeps += net * falls * day * float3(1.05, 1.30, 1.18);
                 // Colours leave with depth: red first, blue last.

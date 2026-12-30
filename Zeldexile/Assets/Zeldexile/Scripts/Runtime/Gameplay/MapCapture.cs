@@ -7,7 +7,7 @@ using Zeldexile.Player;
 
 namespace Zeldexile.Gameplay
 {
-    /// <summary>"-zxshot path.png -zxmapa": opens the map with its key, hovers a place, looks closer and closes it with the key.</summary>
+    /// <summary>"-zxshot path.png -zxmapa": opens the map with its key, hovers a place, looks closer, goes over to the mata and closes it with the key.</summary>
     internal static class MapCapture
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -63,6 +63,22 @@ namespace Zeldexile.Gameplay
                 yield return Shot("perto");
                 yield return Tap(Key.Space);
                 yield return Shot("heroi");
+                // The sheet of the neighbour, as whoever stands on it opens the map, and the line where both meet.
+                hud.Map.Open(new Vector3(500f, 0f, -750f));
+                yield return new WaitForSecondsRealtime(0.4f);
+                yield return Shot("mata");
+                var line = hud.Map.ToScreen(new Vector2(470f, -20f));
+                at = new Vector2(line.x, Screen.height - line.y);
+                for (var i = 0; i < 5; i++)
+                {
+                    Point(at, 1f);
+                    yield return null;
+                    Point(at);
+                    yield return null;
+                }
+
+                yield return new WaitForSecondsRealtime(0.9f);
+                yield return Shot("divisa");
             }
 
             yield return Tap(Key.M);

@@ -3,7 +3,9 @@ using UnityEngine;
 
 namespace Zeldexile.World.Region
 {
-    internal enum LooseKind { Barrel, Pot, Crate, Basket }
+    internal enum LooseKind { Barrel, Pot, Crate, Basket, Jar }
+    /// <summary>What stands on its own and answers a blow in its own way instead of rolling about.</summary>
+    internal enum LooseStand { None, Scarecrow, Ladder }
 
     /// <summary>A thing nobody nailed down: what it is, how heavy, what it carries and what it takes to break it.</summary>
     internal sealed class LooseThing
@@ -14,12 +16,21 @@ namespace Zeldexile.World.Region
         internal string Load = "";
         internal bool Full;
         internal int Look;
+        internal LooseStand Standing;
 
-        internal bool Brittle => Kind == LooseKind.Pot;
+        internal bool Brittle => Kind == LooseKind.Pot || Kind == LooseKind.Jar;
+        /// <summary>Round enough to roll once it lies.</summary>
+        internal bool Rolls => Kind == LooseKind.Barrel || Brittle;
+        /// <summary>Speed of a knock that breaks it (m/s): the thick jar outlives its own fall and goes on rolling.</summary>
+        internal float Frailty => Kind == LooseKind.Jar ? 9f : 4.4f;
         /// <summary>How many blows of a weapon it stands.</summary>
-        internal int Blows => Kind == LooseKind.Pot ? 1 : Kind == LooseKind.Basket ? int.MaxValue : 3;
+        internal int Blows => Brittle ? 1 : Kind == LooseKind.Basket ? int.MaxValue : 3;
         /// <summary>Low enough for feet to run into it instead of stopping at it.</summary>
         internal bool Low => Size.y < 0.45f;
+        /// <summary>Feet never stop at it, standing or lying: a run goes through a group of them as through skittles.</summary>
+        internal bool Yields => Low || Kind == LooseKind.Jar;
+        /// <summary>How soon the ground takes its spin away.</summary>
+        internal float Drag => Kind == LooseKind.Jar ? 0.6f : 0.25f;
         /// <summary>Lying on its side it loses what it holds.</summary>
         internal bool Spills => Full && Load != "castanha";
         internal string Key => $"{Kind}/{Load}/{Full}/{Look}/{Size.x:F2}/{Size.y:F2}/{Size.z:F2}";
@@ -30,12 +41,13 @@ namespace Zeldexile.World.Region
             {
                 case LooseKind.Barrel: return full ? 40f : 15f;
                 case LooseKind.Pot: return 1.5f + 26f * Size.x * Size.y * Size.z;
+                case LooseKind.Jar: return 2f + 60f * Size.x * Size.y * Size.z;
                 case LooseKind.Crate: return full ? 11f : 4f;
                 default: return full ? 5f : 1.5f;
             }
         }
 
-        internal string Name => Kind == LooseKind.Barrel ? "Barril" : Kind == LooseKind.Pot ? "Vaso de barro" : Kind == LooseKind.Crate ? "Caixote" : "Cesto";
+        internal string Name => Kind == LooseKind.Barrel ? "Barril" : Kind == LooseKind.Pot ? "Vaso de barro" : Kind == LooseKind.Jar ? "Jarro de cerâmica" : Kind == LooseKind.Crate ? "Caixote" : "Cesto";
     }
 
     internal sealed partial class CampCraft
@@ -81,6 +93,9 @@ namespace Zeldexile.World.Region
             {
                 case LooseKind.Barrel: return new[] { (0f, 0.232f), (0.14f, 0.267f), (0.40f, 0.298f), (0.66f, 0.267f), (0.80f, 0.232f) };
                 case LooseKind.Pot: return new[] { (0f, 0.11f * s), (0.09f * s, 0.17f * s), (0.24f * s, 0.215f * s), (0.33f * s, 0.18f * s), (0.49f * s, 0.125f * s) };
+                case LooseKind.Jar:
+                    if (!JarModels.TryFind(thing.Load, out var jar)) return null;
+                    return jar.Outline;
                 case LooseKind.Basket: return new[] { (0f, 0.19f), (0.10f, 0.237f), (0.22f, 0.264f), (0.31f, 0.25f) };
                 default: return null;
             }
@@ -92,6 +107,12 @@ namespace Zeldexile.World.Region
         {
             Vessel(p, 14, (0f, 0f, Clay), (0f, 0.11f * s, Clay), (0.09f * s, 0.17f * s, Clay), (0.22f * s, 0.215f * s, glaze), (0.30f * s, 0.20f * s, glaze),
                 (0.33f * s, 0.18f * s, Clay), (0.42f * s, 0.10f * s, Clay), (0.46f * s, 0.10f * s, Clay), (0.49f * s, 0.125f * s, Clay), (0.48f * s, 0.10f * s, Char), (0.40f * s, 0f, Char));
+        }
+
+        /// <summary>One of the four jars of JarModels ("laranja", "branco", "azul", "escuro"), always a thing of its own.</summary>
+        internal void Jar(string model)
+        {
+            if (JarModels.TryFind(model, out var jar)) Loosen(new LooseThing { Kind = LooseKind.Jar, Size = jar.Size, Tint = jar.Glaze, Load = model }, Vector3.zero);
         }
 
         // ---------------------------------------------------------------- what is left of it
@@ -124,6 +145,23 @@ namespace Zeldexile.World.Region
                     for (int k = 0; k < count; k++) Piece().Shell(rows, from + k * Tau / count, from + (k + 1) * Tau / count, 0.014f * s, 0.16f, inside, fresh);
                 }
                 Piece().Vessel(Vector3.zero, 12, (0f, 0f, Clay), (0f, 0.11f * s, fresh), (0.016f * s, 0.10f * s, fresh), (0.016f * s, 0f, inside));
+            }
+            else if (thing.Kind == LooseKind.Jar && JarModels.TryFind(thing.Load, out var jar))
+            {
+                // Foot, belly and shoulders in shards; the lid comes off whole.
+                var glaze = thing.Tint;
+                Color inside = Tint(glaze, 0.62f), fresh = Tint(Color.Lerp(glaze, Clay, 0.65f), 1.2f);
+                fresh.a = glaze.a;
+                foreach (var (low, high, count, from) in new[] { (0, 3, 4, 0.2f), (3, 6, 6, 0.9f), (6, 10, 4, 1.7f) })
+                {
+                    var rows = new (float, float, Color)[high - low + 1];
+                    for (int i = 0; i < rows.Length; i++) rows[i] = (jar.Rings[low + i].height, jar.Rings[low + i].wall, glaze);
+                    for (int k = 0; k < count; k++) Piece().Shell(rows, from + k * Tau / count, from + (k + 1) * Tau / count, 0.016f, 0.16f, inside, fresh);
+                }
+                Piece().Vessel(Vector3.zero, 14, (0f, 0f, glaze), (0f, jar.Rings[0].wall, fresh), (0.018f, jar.Rings[0].wall * 0.92f, fresh), (0.018f, 0f, inside));
+                var (rim, dome, knob) = (jar.Rings[10], jar.Rings[11], jar.Rings[12]);
+                Piece().Vessel(Vector3.zero, 16, (rim.height, 0f, inside), (rim.height, rim.wall * 0.94f, glaze), (rim.height + 0.014f, rim.wall * 0.92f, glaze), (dome.height, dome.wall, glaze),
+                    (Mathf.Lerp(dome.height, knob.height, 0.4f), knob.wall * 0.8f, glaze), (Mathf.Lerp(dome.height, knob.height, 0.75f), knob.wall * 1.4f, glaze), (knob.height, 0f, glaze));
             }
             else if (thing.Kind == LooseKind.Barrel)
             {

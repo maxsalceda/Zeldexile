@@ -20,10 +20,11 @@ namespace Zeldexile.Gameplay
         /// <summary>The dice of the item drops; a capture or a test may bring its own.</summary>
         public ItemDropTable Items { get => _items ??= new ItemDropTable(_random); set => _items = value; }
 
-        /// <summary>Leaves an item in the world: weapons as weapons, clothes as clothes.</summary>
+        /// <summary>Leaves an item in the world: weapons as weapons, clothes as clothes, flasks as flasks.</summary>
         public static void Place(DroppedItem item, Vector3 at)
         {
             if (item.Weapon != null) WeaponPickup.Spawn(item.Weapon, at);
+            else if (item.Flask != null) FlaskPickup.Spawn(item.Flask, at);
             else ArmorPickup.Spawn(item.Armor, at);
         }
 
@@ -40,11 +41,17 @@ namespace Zeldexile.Gameplay
             var item = Items.Roll(enemy.Family, enemy.Tier);
             // The guardian never falls for nothing: what it leaves is good and rare at least.
             if (enemy.Family == EnemyFamily.Mapinguari) item = Items.Create(2, -1, ItemRarity.Rare);
-            if (item != null)
+            // Nor does the terror of the beach.
+            if (enemy.Family == EnemyFamily.Ipupiara) item = Items.Create(1, -1, ItemRarity.Rare);
+            void Drop(Vector3 where)
             {
-                Place(item, at - Vector3.right * 0.8f);
+                if (item == null) return;
+                Place(item, where - Vector3.right * 0.8f);
                 Player.AddLog($"Caiu um item {ItemTraits.RarityName(item.Rarity).ToLowerInvariant()}: {item.Name}.");
             }
+
+            // A body that keeps what it leaves until it is gone lays the item with the rest, then and there.
+            if (enemy.Spoils == null) Drop(at);
 
             // An archer leaves what was left in its quiver.
             if (enemy.Weapon != null && enemy.Weapon.Class == WeaponClass.Bow) Player.AddArrows(_random.Next(3, 6));
@@ -57,8 +64,23 @@ namespace Zeldexile.Gameplay
                 enemy.Weapon = null;
             }
 
-            foreach (var part in PartsFor(enemy.Family, enemy.Tier))
-                MaterialPickup.Spawn(part, at + new Vector3((float)_random.NextDouble() - 0.5f, 0f, (float)_random.NextDouble() - 0.5f));
+            // The dice are thrown now, whatever happens to the body afterwards.
+            var parts = new System.Collections.Generic.List<MaterialDefinition>(PartsFor(enemy.Family, enemy.Tier));
+            void Lay(Vector3 where)
+            {
+                foreach (var part in parts)
+                    MaterialPickup.Spawn(part, where + new Vector3((float)_random.NextDouble() - 0.5f, 0f, (float)_random.NextDouble() - 0.5f));
+            }
+
+            // A body that keeps what it leaves until it is gone (the Troll da Lapa) says when and where; the others
+            // leave it where they died, as they die.
+            if (enemy.Spoils != null)
+                enemy.Spoils(where =>
+                {
+                    Lay(where);
+                    Drop(where);
+                });
+            else Lay(at);
         }
 
         private System.Collections.Generic.IEnumerable<MaterialDefinition> PartsFor(EnemyFamily family, EnemyTier tier)
@@ -83,6 +105,18 @@ namespace Zeldexile.Gameplay
                     yield return MaterialCatalog.Find("gota_de_geleca");
                     if (tier >= EnemyTier.Blue || _random.NextDouble() < 0.35) yield return MaterialCatalog.Find("flor_de_aguape");
                     break;
+                case EnemyFamily.Flamirubu:
+                    yield return MaterialCatalog.Find("pena_de_flamirubu");
+                    if (_random.NextDouble() < 0.4) yield return MaterialCatalog.Find("pena_de_flamirubu");
+                    if (tier >= EnemyTier.Blue || _random.NextDouble() < 0.25) yield return MaterialCatalog.Find("bico_de_gancho");
+                    break;
+                case EnemyFamily.Troll:
+                    // Always a tusk. It keeps a fire going in its den: half the time the flint is left too; the older
+                    // ones carry amber from the deep rock.
+                    yield return MaterialCatalog.Find("presa_de_troll");
+                    if (_random.NextDouble() < 0.5) yield return MaterialCatalog.Find("pederneira");
+                    if (tier >= EnemyTier.Blue || _random.NextDouble() < 0.2) yield return MaterialCatalog.Find("ambar");
+                    break;
                 case EnemyFamily.Brute:
                     yield return MaterialCatalog.Find("chifre_brutamontes");
                     if (tier >= EnemyTier.Blue) yield return MaterialCatalog.Find("chifre_brutamontes");
@@ -97,6 +131,10 @@ namespace Zeldexile.Gameplay
                 case EnemyFamily.Mapinguari:
                     for (var i = 0; i < 4; i++) yield return MaterialCatalog.Find("ambar");
                     yield return MaterialCatalog.Find("nucleo_ancestral");
+                    break;
+                case EnemyFamily.Ipupiara:
+                    for (var i = 0; i < 3; i++) yield return MaterialCatalog.Find("garra_de_ipupiara");
+                    yield return MaterialCatalog.Find("ambar");
                     break;
                 case EnemyFamily.Sentinel:
                 case EnemyFamily.Scout:
@@ -132,6 +170,13 @@ namespace Zeldexile.Gameplay
         private TrialCoffer _art;
         private const float Squash = 0.4f;
 
+        /// <summary>The valley's chests that hold a flask, by name: one of each kind that the hero does not start with.</summary>
+        internal static readonly System.Collections.Generic.IReadOnlyDictionary<string, string> Flasks = new System.Collections.Generic.Dictionary<string, string>
+        {
+            { "Casão da Fazenda", "cabaca_mel" }, { "Casão dos Barqueiros", "cabaca_jenipapo" }, { "Paiol da Fazenda", "garrafada_raizes" },
+            { "Torreão dos sinos", "garrafada_luar" }, { "Lapa da Mãe-d'Água", "frasco_guarana" }
+        };
+
         /// <summary>Raised when the hero opens one.</summary>
         internal static event System.Action<TrialChest> Emptied;
 
@@ -164,6 +209,7 @@ namespace Zeldexile.Gameplay
             chest.WeaponTier = tier;
             chest.MaterialId = material;
             chest.Orb = orb;
+            if (item == null && Flasks.TryGetValue(name, out var flask)) item = new DroppedItem { Flask = new FlaskItem(FlaskCatalog.Find(flask), 1) };
             chest.Item = item;
             return chest;
         }
@@ -187,10 +233,17 @@ namespace Zeldexile.Gameplay
             var weapon = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass, WeaponTier));
             if (!player.GiveWeapon(weapon)) WeaponPickup.Spawn(weapon, transform.position + Vector3.forward * 1.2f);
             var material = MaterialCatalog.Find(MaterialId);
-            if (material != null) player.AddMaterial(material, 2);
+            if (material != null && !player.AddMaterial(material, 2)) player.LeaveAhead(material, 2, 0.6f);
             if (Item != null)
             {
-                if (Item.Armor != null) player.GiveArmor(Item.Armor);
+                if (Item.Armor != null)
+                {
+                    if (!player.GiveArmor(Item.Armor)) player.LeaveAhead(Item.Armor, 1, -0.6f);
+                }
+                else if (Item.Flask != null)
+                {
+                    if (!player.GiveFlask(Item.Flask)) player.LeaveAhead(Item.Flask, 1, -0.6f);
+                }
                 else if (!player.GiveWeapon(Item.Weapon)) WeaponPickup.Spawn(Item.Weapon, transform.position - transform.forward * 1.2f);
                 player.AddLog($"No fundo do baú: {Item.Name} ({ItemTraits.RarityName(Item.Rarity).ToLowerInvariant()}).");
             }

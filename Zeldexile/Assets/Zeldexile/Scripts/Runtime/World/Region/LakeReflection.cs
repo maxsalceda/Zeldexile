@@ -24,11 +24,13 @@ namespace Zeldexile.World.Region
         private bool _bound;
         private int _originalLayer;
 
-        public static void Attach(GameObject lakeSurface)
+        public static void Attach(GameObject lakeSurface, RegionWorld world)
         {
             if (lakeSurface == null || lakeSurface.TryGetComponent<LakeReflection>(out _)) return;
-            lakeSurface.AddComponent<LakeReflection>();
+            lakeSurface.AddComponent<LakeReflection>()._world = world;
         }
+
+        private RegionWorld _world;
 
         private void OnEnable()
         {
@@ -108,8 +110,7 @@ namespace Zeldexile.World.Region
             // The build's manual vista camera is a disabled clone of MainCamera.
             if (_rendering || source == null || source == _camera || source.cameraType != CameraType.Game ||
                 !source.CompareTag("MainCamera") || _surface == null || !_surface.enabled) return;
-            var world = RegionWorld.Current;
-            var weight = Visibility(source, world);
+            var weight = Visibility(source, _world);
             var now = Time.unscaledTime;
             if (weight <= 0f)
             {
@@ -118,7 +119,7 @@ namespace Zeldexile.World.Region
                 return;
             }
 
-            var scale = Mathf.Min(1f / 3f, 768f / Mathf.Max(1, source.pixelWidth));
+            var scale = Mathf.Min(1f / 3f, Mathf.Max(768f, source.pixelHeight * 0.593f) / Mathf.Max(1, source.pixelWidth));
             var w = Mathf.Max(1, Mathf.RoundToInt(source.pixelWidth * scale));
             var h = Mathf.Max(1, Mathf.RoundToInt(source.pixelHeight * scale));
             if (_target != null && (_target.width != w || _target.height != h || !_target.IsCreated()))
@@ -149,7 +150,7 @@ namespace Zeldexile.World.Region
             var capture = !source.enabled && source.targetTexture != null;
             if (capture || !_bound || source != _lastSource || now - _lastTime >= 1f / 34f)
             {
-                RenderMirror(source, capture ? world : null);
+                RenderMirror(source, capture ? _world : null);
                 _lastTime = now;
                 _lastSource = source;
             }

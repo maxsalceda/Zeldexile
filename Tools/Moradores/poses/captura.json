@@ -1,0 +1,68 @@
+{
+"n": 4,
+"fotos": [
+{
+"leg": "corpo",
+"pose": "captura",
+"dir": [
+-25,
+8
+],
+"alvo": [
+0.1,
+-0.1,
+1.05
+],
+"larg": 1.5
+},
+{
+"leg": "como na captura",
+"pose": "captura",
+"dir": [
+8,
+-3
+],
+"alvo": [
+0.14,
+-0.1,
+1.42
+],
+"larg": 0.8,
+"sol": [
+-0.6,
+-0.3,
+0.5
+]
+},
+{
+"leg": "3/4",
+"pose": "captura",
+"dir": [
+45,
+0
+],
+"alvo": [
+0.14,
+-0.1,
+1.35
+],
+"larg": 0.8
+},
+{
+"leg": "braço",
+"pose": "captura",
+"dir": [
+10,
+5
+],
+"alvo": "LeftHand",
+"mais": [
+-0.05,
+0,
+0.02
+],
+"larg": 0.4
+}
+],
+"px": 700
+}

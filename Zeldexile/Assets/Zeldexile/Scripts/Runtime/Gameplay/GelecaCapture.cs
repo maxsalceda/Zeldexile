@@ -27,7 +27,7 @@ namespace Zeldexile.Gameplay
             yield return new WaitForSecondsRealtime(5f);
             var world = RegionWorld.Current;
             var cam = Camera.main;
-            var all = EnemyBrain.Active.FindAll(e => e.Family == EnemyFamily.Slime);
+            var all = EnemyBrain.Active.FindAll(e => e.Family == EnemyFamily.Slime && RegionWorld.At(e.transform.position) == world);
             if (world == null || world.Motor == null || cam == null || all.Count == 0)
             {
                 Debug.LogError("Geleca capture requires the valley, the hero and at least one Geleca do Aguapé.");

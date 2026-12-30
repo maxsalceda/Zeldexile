@@ -15,7 +15,8 @@ namespace Zeldexile.World.Region
         public static void Build(RegionWorld world)
         {
             var lake = world.Water?.LakeSurface;
-            if (lake == null) return;
+            // Cattails and water lilies want fresh water.
+            if (lake == null || world.Data.lake.sea) return;
             var cattails = world.Nature.AddKind(new InstancedNature.Kind
             {
                 Name = "taboa", Near = Cattail(false), Far = Cattail(true),

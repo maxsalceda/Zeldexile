@@ -11,7 +11,6 @@ namespace Zeldexile.Characters
         private const int Rows = 15;
         private const int Columns = 5;
         private static readonly int Wet = Shader.PropertyToID("_ZxWetness");
-        private static readonly int Wind = Shader.PropertyToID("_ZxWind");
         private const int Side = Rows * Columns;
         private readonly Vector3[] _vertices = new Vector3[Side * 2];
         private readonly Vector4[] _hull = new Vector4[Side * 2];
@@ -94,7 +93,7 @@ namespace Zeldexile.Characters
             var delta = _root.position - _previous;
             _previous = _root.position;
             if (!_renderer.enabled) return;
-            var wind = Shader.GetGlobalVector(Wind);
+            var wind = World.Atmosphere.WindField.At(_root.position);
             var air = new Vector3(wind.x, 0f, wind.y) * wind.z;
             if (dt > 0f) air -= Vector3.ClampMagnitude(delta / dt, 8f);
             float wet = Shader.GetGlobalFloat(Wet);

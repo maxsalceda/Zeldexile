@@ -93,13 +93,39 @@ namespace Zeldexile.World.Region
         // from the road and the place where the cook walks around the pot.
         internal static float CampEdge(HeightField field, P2 p)
         {
+            // Only the valley has the camp of the entrance and the corral beside it.
+            if (field.Data.id != "vale_inicial") return 4f;
             var d = p - Hearth(field);
-            if (Mathf.Abs(d.u) > 10f || Mathf.Abs(d.v) > 9f) return 4f;
+            var corral = Corral.GroundEdge(p);
+            if (d.u < CampWest || d.u > CampEast || d.v < CampSouth || d.v > CampNorth) return corral;
             var hearth = new P2(d.u * 0.90f, d.v).Length - 3.22f;
             var shelter = ShelterEdge(d) - 0.26f;
             var entry = RegionMath.SegmentDistance(d, new P2(-5.72f, -5.15f), new P2(-1.8f, -0.8f), out _) - 1.25f;
             var stores = RegionMath.SegmentDistance(d, new P2(-1.22f, 2.95f), new P2(2.15f, 2.55f), out _) - 1.07f;
-            return Mathf.Min(Mathf.Min(hearth, shelter), Mathf.Min(entry, stores));
+            var edge = Mathf.Min(Mathf.Min(hearth, shelter), Mathf.Min(entry, stores));
+            return Mathf.Min(corral, Mathf.Min(edge, YardEdge(d)));
+        }
+
+        /// <summary>The reach of the camp around its fire (m).</summary>
+        internal const float CampWest = -13.4f, CampEast = 13.1f, CampSouth = -15.4f, CampNorth = 18.4f;
+
+        // The paths between the pieces of the camp and the ground worn around each.
+        private static float YardEdge(P2 d)
+        {
+            var edge = 4f;
+            foreach (var (e0, n0, e1, n1, half) in Encampment.Trodden)
+                edge = Mathf.Min(edge, RegionMath.SegmentDistance(d, new P2(e0, n0), new P2(e1, n1), out _) - half);
+            foreach (var (piece, right, front, halfX, halfZ) in Encampment.Yards)
+            {
+                var (east, north) = piece.Out(right, front);
+                var a = piece.Yaw * Mathf.Deg2Rad;
+                float x = d.u - east, z = d.v - north, c = Mathf.Cos(a), s = Mathf.Sin(a);
+                // Rounded: nothing trodden by feet has corners.
+                float along = Mathf.Abs(c * x - s * z) - halfX * 0.45f, deep = Mathf.Abs(s * x + c * z) - halfZ * 0.45f;
+                float out1 = Mathf.Sqrt(Mathf.Max(0f, along) * Mathf.Max(0f, along) + Mathf.Max(0f, deep) * Mathf.Max(0f, deep)) + Mathf.Min(0f, Mathf.Max(along, deep));
+                edge = Mathf.Min(edge, out1 - Mathf.Min(halfX, halfZ) * 0.55f);
+            }
+            return edge;
         }
 
         private static float ShelterEdge(P2 d)

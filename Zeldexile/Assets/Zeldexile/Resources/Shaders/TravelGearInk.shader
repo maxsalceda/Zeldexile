@@ -1,7 +1,7 @@
 // Zeldexile/TravelGear with the contour of the hero's body: what he carries is drawn by the same hand. The hull is
 // pushed along the tangent, where TravelGear.Hull bakes one welded normal per place, so it never opens at an edge;
-// tangent.w weighs the line (0 on stitches, cords and cut stones). Same width, limits and colour as the body's line
-// in ToonOutlineTextured.
+// tangent.w weighs the line (0 on stitches, cords and cut stones). Same width (HeroLine.cginc) and colour as the body's
+// line in ToonOutlineTextured.
 Shader "Zeldexile/TravelGearInk"
 {
     Properties
@@ -14,9 +14,7 @@ Shader "Zeldexile/TravelGearInk"
         _Revealed ("Length outside the scabbard", Float) = 2
         _Grain ("Tool marks (0 on cloth, whose points move)", Range(0,1)) = 1
         _OutlineColor ("Outline Color", Color) = (0.07,0.05,0.06,1)
-        _OutlineWidth ("Outline Width (m)", Range(0,0.05)) = 0.008
-        _OutlineMinPx ("Outline Min (px)", Range(0,4)) = 1.2
-        _OutlineMaxPx ("Outline Max (px)", Range(0,8)) = 3
+        _OutlineWidth ("Outline Width at Play Distance (m, HeroLine.cginc)", Range(0,0.05)) = 0.0052
         _OutlineDepth ("Outline Depth Push (m)", Range(0,0.1)) = 0.008
     }
     SubShader
@@ -35,9 +33,10 @@ Shader "Zeldexile/TravelGearInk"
             #pragma target 3.0
             #include "UnityCG.cginc"
             #include "Atmosphere.cginc"
+            #include "HeroLine.cginc"
 
             fixed4 _OutlineColor;
-            float _OutlineWidth, _OutlineMinPx, _OutlineMaxPx, _OutlineDepth, _Revealed;
+            float _OutlineWidth, _OutlineDepth, _Revealed;
 
             struct v2f
             {
@@ -65,7 +64,7 @@ Shader "Zeldexile/TravelGearInk"
                 float2 onScreen = side.xy * float2(UNITY_MATRIX_P[0][0], UNITY_MATRIX_P[1][1]) * _ScreenParams.xy;
                 float reach = length(onScreen);
                 float2 across = reach > 1e-6 ? onScreen / reach : float2(0, 0);
-                float px = clamp(_OutlineWidth * _ScreenParams.y * abs(UNITY_MATRIX_P[1][1]) * 0.5 / pos.w, _OutlineMinPx, _OutlineMaxPx);
+                float px = ZxHeroLine(_OutlineWidth, pos.w);
                 pos.xy += across * px * weight * 2.0 / _ScreenParams.xy * pos.w;
                 o.pos = pos;
                 return o;

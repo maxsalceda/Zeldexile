@@ -111,6 +111,18 @@ namespace Zeldexile.Tests
         }
 
         [Test]
+        public void TheSwordWaitsBehindHimAndIsLikeNoOther()
+        {
+            double du = SwordInStone.U - MapinguariFight.HomeU, dv = SwordInStone.V - MapinguariFight.HomeV;
+            Assert.That(Math.Sqrt(du * du + dv * dv), Is.InRange(8.0, MapinguariFight.Clearing - 1.0));
+            Assert.That(SwordInStone.V, Is.InRange(MapinguariFight.HomeV, MapinguariFight.NorthV - 5f));
+            var one = Uniques.Find(SwordInStone.Id);
+            Assert.That((one.Placed, one.Weapon.Class, one.Forge().Rarity), Is.EqualTo((true, WeaponClass.TwoHanded, ItemRarity.Unique)));
+            Assert.That(WeaponCatalog.All, Has.No.Member(one.Weapon), "nobody sells or drops a plain one");
+            Assert.That(MapinguariFight.DoomWarning + MapinguariFight.DoomBurn, Is.LessThan(1f), "no time to walk away");
+        }
+
+        [Test]
         public void ItsHomeIsOnTheMesa()
         {
             Assert.That(MapinguariFight.HomeU, Is.InRange(MapinguariFight.WestU + 5f, MapinguariFight.EastU - 5f));

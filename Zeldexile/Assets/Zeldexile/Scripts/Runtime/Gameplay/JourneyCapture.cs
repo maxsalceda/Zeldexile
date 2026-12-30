@@ -12,6 +12,7 @@ using Zeldexile.Player;
 using Zeldexile.UI;
 using Zeldexile.World;
 using Zeldexile.World.Atmosphere;
+using Zeldexile.World.Region;
 
 namespace Zeldexile.Gameplay
 {
@@ -151,6 +152,7 @@ namespace Zeldexile.Gameplay
                 if (after.fallen.Count > 0) wrong.Add($"{after.fallen.Count} criatura(s) não voltaram na Lua de Sangue");
                 if (after.gathered.Count > 0) wrong.Add($"{after.gathered.Count} coleta(s) não renasceram na Lua de Sangue");
                 if (after.chests.Count != before.chests.Count || after.bells.Count != before.bells.Count) wrong.Add("baús ou guizos mudaram na Lua de Sangue");
+                if (after.hidden.Count != before.hidden.Count || before.hidden.Count == 0) wrong.Add("as peças escondidas mudaram na Lua de Sangue");
                 var fruit = MaterialPickup.Active.Where(p => p != null && before.gathered.Contains(p.name)).OrderBy(p => p.name, StringComparer.Ordinal).FirstOrDefault();
                 if (fruit != null)
                 {
@@ -195,17 +197,26 @@ namespace Zeldexile.Gameplay
             hero.GiveWeapon(spear, equip: true);
             spear.Worn(spear.MaxDurability * 0.43f, 0f);
             // One weapon in each hand.
-            hero.GiveWeapon(Uniques.Find("lingua_do_boitata").Forge().Weapon, equip: true);
+            var sword = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 3));
+            ItemForge.Raise(sword, ItemRarity.Magic, dice, 3);
+            hero.GiveWeapon(sword, equip: true);
+            hero.GiveArmor(Uniques.Find("gibao_do_misterioso").Forge().Armor);
             var second = new WeaponInstance(WeaponCatalog.ForTier(WeaponClass.OneHanded, 1));
             hero.GiveWeapon(second);
             hero.Equip(second, true);
             foreach (var slot in new[] { ArmorSlot.Head, ArmorSlot.Body, ArmorSlot.Hands, ArmorSlot.Feet })
             {
-                var set = ArmorCatalog.All.First(s => s != ArmorCatalog.OldClothes);
-                var piece = new ArmorPiece(set, slot, 1);
+                var piece = new ArmorPiece(ArmorCatalog.Cowhand, slot, 1);
                 ItemForge.Raise(piece, slot == ArmorSlot.Head ? ItemRarity.Magic : ItemRarity.Rare, dice, 2);
                 hero.GiveArmor(piece, wear: slot != ArmorSlot.Body);
             }
+            // In one garment, with the place of the legs closed.
+            if (Heroes.Current == Heroes.Anahi) hero.GiveArmor(new ArmorPiece(ArmorCatalog.BlueMacaw, ArmorSlot.Legs, 1), wear: true);
+            // One flask of another kind in use, the other place empty, and one left on the ground.
+            var gourd = new FlaskItem(FlaskCatalog.Find("cabaca_mel"), 2);
+            ItemForge.Raise(gourd, ItemRarity.Rare, dice, 2);
+            hero.GiveFlask(gourd);
+            hero.Fasten(gourd, 0);
             hero.Cook(new[] { MaterialCatalog.Find("maca"), MaterialCatalog.Find("cogumelo") }, true);
             hero.Food.Add(new CookedDish { Name = "Paçoca do tropeiro", Kind = DishKind.Food, HealPoints = 8, Effect = FoodEffect.Mighty, Level = 2, DurationSeconds = 300 });
             hero.Eat(hero.Food[hero.Food.Count - 1]);
@@ -230,6 +241,27 @@ namespace Zeldexile.Gameplay
                 village.Bells.RemoveAt(1);
             }
 
+            // Two of the hidden pieces.
+            if (HiddenOutfit.Current != null)
+                foreach (var id in new[] { HiddenSites.OnRock, HiddenSites.InHand })
+                {
+                    var piece = HiddenOutfit.Current.Pieces.First(p => p.Site.Id == id);
+                    motor.StandAt(piece.transform.position + Vector3.up * 0.2f, 0f);
+                    piece.Interact(hero);
+                    yield return null;
+                }
+
+            // The guardian falls and the sword leaves its stone.
+            if (StoneSword.Current != null && StoneSword.Current.Blade != null)
+            {
+                var oath = StoneSword.Current;
+                oath.Guardian.Health.TakeDamage(999999f, Element.None, true);
+                motor.StandAt(oath.transform.position + Vector3.up * 0.1f, oath.transform.eulerAngles.y);
+                yield return null;
+                oath.Interact(hero);
+                for (var t = 0f; t < 8f && oath.Busy; t += Time.deltaTime) yield return null;
+            }
+
             // Two creatures fall and leave things behind.
             foreach (var family in new[] { EnemyFamily.Goblin, EnemyFamily.Slime })
             {
@@ -239,6 +271,12 @@ namespace Zeldexile.Gameplay
                 yield return null;
             }
             LootDropper.Place(items.Create(2, 3, ItemRarity.Rare), motor.Feet + Vector3.up * 0.4f);
+            LootDropper.Place(items.Create(1, ItemDropTable.FlaskPlace, ItemRarity.Magic), motor.Feet + new Vector3(0.8f, 0.4f, 0f));
+
+            // One scarecrow in pieces, and another that has just let go of its moon rust.
+            var figures = Scarecrow.All.OrderBy(f => f.State.Seed).ToArray();
+            figures[0].Struck(Vector3.forward, figures[0].transform.position + Vector3.up, true, true, 1f);
+            figures[1].Struck(Vector3.forward, figures[1].transform.position + Vector3.up, true, false, 1f);
 
             // A chest, and a rest until the evening.
             var house = world.Houses.First(h => h.Chests.Count > 0 && h.Beds.Count > 0);
@@ -248,7 +286,11 @@ namespace Zeldexile.Gameplay
             AtmosphereController.Current.Sleep(8.6f);
 
             hero.Health.TakeDamage(9f, Element.None, true);
-            hero.LifeFlask.Use();
+            hero.Drink(0);
+            hero.Loosen(1);
+            // Out of order and with holes, as a player leaves them.
+            hero.MoveInBag(MaterialCatalog.Find("lenha"), 47);
+            hero.MoveInBag(hero.Wardrobe[0], 30);
             // By the bed, on whatever floor it stands.
             var bed = house.Beds[0].transform.position;
             var feet = bed;
@@ -276,7 +318,7 @@ namespace Zeldexile.Gameplay
         /// <summary>What the body recovers and the clock spends between the two readings may differ by this much.</summary>
         private static readonly Dictionary<string, double> Slack = new Dictionary<string, double>
         {
-            { "playedSeconds", 60 }, { "totalHours", 1 }, { "wetness", 1 }, { "effectSeconds", 60 }, { "life", 40 }, { "mana", 40 },
+            { "playedSeconds", 60 }, { "totalHours", 1 }, { "wetness", 1 }, { "effectSeconds", 60 }, { "life", 40 }, { "mana", 40 }, { "stored", 0.6 },
             { "x", 0.15 }, { "y", 0.15 }, { "z", 0.15 }, { "heading", 1 }
         };
 

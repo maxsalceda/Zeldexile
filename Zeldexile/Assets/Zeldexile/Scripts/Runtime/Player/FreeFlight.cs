@@ -137,8 +137,9 @@ namespace Zeldexile.Player
             var world = RegionWorld.Current;
             if (world == null) return eye;
             const float edge = 1f;
-            eye.x = Mathf.Clamp(eye.x, world.Origin.x + edge, world.Origin.x + world.Data.sizeU - edge);
-            eye.z = Mathf.Clamp(eye.z, world.Origin.z + edge, world.Origin.z + world.Data.sizeV - edge);
+            var land = RegionWorld.Extent;
+            eye.x = Mathf.Clamp(eye.x, land.xMin + edge, land.xMax - edge);
+            eye.z = Mathf.Clamp(eye.z, land.yMin + edge, land.yMax - edge);
             var cave = World.Region.CaveWorld.Current;
             if (cave != null)
             {

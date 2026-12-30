@@ -7,6 +7,9 @@ Shader "Zeldexile/Smoke"
     {
         // 1: out in the open, lit by the hour of now rather than by the one it was born in. 0: lit by the fire under it.
         _Sky ("Follows The Sun", Range(0,1)) = 0
+        // Metres: gone at x from the lens, whole at y; z is how softly it meets a surface. A breath from a pipe needs centimetres.
+        // w: 1 for a breath seen from as near as a face: a haze without borders.
+        _Close ("Near, Whole, Meeting", Vector) = (0.38, 2.0, 0.30, 0)
     }
     SubShader
     {
@@ -26,6 +29,7 @@ Shader "Zeldexile/Smoke"
             #include "Fire.cginc"
 
             float _Sky;
+            float4 _Close;
 
             struct Puff
             {
@@ -65,8 +69,8 @@ Shader "Zeldexile/Smoke"
                 float n = ZxNoise(at * 1.25 - float2(0, climb)) * 0.50 + ZxNoise(at * 2.7 - float2(0.3, climb * 1.6)) * 0.31
                         + ZxNoise(at * 5.9 - float2(0, climb * 2.3)) * 0.19;
                 float r = length(p + curl * 0.55);
-                float mass = (1.0 - r) * 1.25 + (n - 0.5) * lerp(1.35, 2.30, age) - 0.42 * age;
-                float cover = smoothstep(0.05, lerp(0.55, 0.85, age), mass) * rim;
+                float mass = (1.0 - r) * 1.25 + (n - 0.5) * lerp(1.35, 2.30, age) * (1.0 - 0.45 * _Close.w) - 0.42 * age;
+                float cover = smoothstep(lerp(0.05, -0.12, _Close.w), lerp(0.55, 0.85, age) + 0.55 * _Close.w, mass) * rim;
 
                 // The lit side of each roll.
                 float3 sun = mul((float3x3)UNITY_MATRIX_V, _ZxSunDir.xyz);
@@ -77,8 +81,8 @@ Shader "Zeldexile/Smoke"
                 float day = lerp(0.20, 1.0, saturate((_ZxSunDir.y + 0.20) / 0.40));
                 color *= lerp(1.0, float3(day * lerp(0.86, 1.0, day), day * lerp(1.08, 1.0, day), day * lerp(1.62, 1.0, day)), _Sky);
                 color = ZxApplyAtmosphere(color, i.world);
-                float near = smoothstep(0.38, 2.0, distance(i.world, _WorldSpaceCameraPos));
-                return fixed4(color, saturate(cover * i.color.a * near * ZxSoftMeeting(i.pos, 0.30)));
+                float near = smoothstep(_Close.x, _Close.y, distance(i.world, _WorldSpaceCameraPos));
+                return fixed4(color, saturate(cover * i.color.a * near * ZxSoftMeeting(i.pos, _Close.z)));
             }
             ENDCG
         }

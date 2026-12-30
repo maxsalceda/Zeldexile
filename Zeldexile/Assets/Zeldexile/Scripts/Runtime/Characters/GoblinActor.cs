@@ -84,6 +84,8 @@ namespace Zeldexile.Characters
             _visual = visual;
             _model = model;
             _skin = new Material(Shader.Find("Zeldexile/Goblin")) { name = "Goblin", mainTexture = Resources.Load<Texture2D>("Models/Skinned/goblin_cor") };
+            // The skin is drawn in cut shapes (Tools/Goblin/gob_tinta.py): the light must end in an edge as sharp as theirs.
+            _skin.SetFloat("_BandSoftness", 0.035f);
             Renderer near = null, far = null;
             foreach (var r in model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
@@ -98,7 +100,8 @@ namespace Zeldexile.Characters
             if (near != null && far != null)
             {
                 var lod = model.gameObject.AddComponent<LODGroup>();
-                lod.SetLODs(new[] { new LOD(0.11f, new[] { near }), new LOD(0.006f, new[] { far }) });
+                // The box above is almost three times the goblin, so 0.45 of it is about 16 m away, 70 pixels of goblin.
+                lod.SetLODs(new[] { new LOD(0.45f, new[] { near }), new LOD(0.006f, new[] { far }) });
                 lod.RecalculateBounds();
             }
 
@@ -139,6 +142,8 @@ namespace Zeldexile.Characters
             var seed = Mathf.Abs(brain.transform.position.x * 1.7f + brain.transform.position.z * 0.9f);
             _times[0] = seed % Clips[0].length;
             _nextFidget = 3f + seed % 5f;
+            // A band never sets off all on the same foot.
+            _phase = seed * 0.61f % 1f;
             _voice = new GoblinVoice(gameObject, 0.94f + seed % 1f * 0.16f);
 
             brain.CorpseSeconds = RestSeconds + DustSeconds;

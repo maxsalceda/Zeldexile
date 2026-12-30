@@ -1,0 +1,79 @@
+# Cabelo contra a luz: sol atrás do herói, visto do lado oposto ao sol (C4).
+# Roteiro pronto da skill salceda-stylized-rendering-director, gerado por "roteiro.py prontos".
+# Não edite à mão: mude scripts/roteiro.py e refaça. Para outro ponto, hora ou clima, gere um novo:
+# python .claude/skills/salceda-stylized-rendering-director/scripts/roteiro.py contraluz ... --saida Builds/vis/<assunto>/<nome>.txt
+# Hora 17: sol a 300 graus de azimute e 15 graus de altura.
+# Poses: frente = rosto para a câmera (rosto na sombra, cabelo recortado pela luz); tres-quartos = meio de
+# lado; costas = nuca para a câmera; controle = o mesmo enquadramento do outro lado, com o sol de frente.
+# Plano perto: a 1.9 m, câmera na altura da cabeça. O fundo é o que estiver atrás do herói, não o céu.
+# Plano 5m: corpo inteiro a 5.35 m, campo de visão 60. Não é a câmera do jogo.
+# Plano ceu: a 1.9 m, câmera a 1.04 m do chão olhando 15 graus para cima, para a cabeça
+# ficar contra o céu, com o sol atrás dela.
+# O plano ceu é novo, de 23/12/2026, e ainda não foi fotografado: confira o enquadramento na primeira rodada
+# (o capim pode tapar a lente; serra, árvore ou casa podem aparecer atrás da cabeça).
+# Procure: o cabelo vira mancha chapada sem leitura de mecha? o brilho do cabelo acompanha a luz ou fica
+# colado na câmera? Só as fotos ceu respondem se o contorno da cabeça some contra o céu. Rode com os dois heróis.
+# São fotos paradas. Contraluz em movimento ainda não tem captura: -zxcabelo, -zxrosto e -zxkaya prendem a
+# luz à lente e não servem para isto.
+# Medida: compare a faixa y05 / y50 / y95 do cabelo entre a contraluz e o controle, com
+# python .claude/skills/salceda-stylized-rendering-director/scripts/paleta.py --regiao cabelo=<caixa> --regiao fundo=0.35,0.356,0.4125,0.467 <foto>
+# Caixas do cabelo marcadas nas fotos de Builds/vis/base (23/12/2026), só no plano perto; confira olhando:
+#   Kaya:  perto-costas 0.45,0.322,0.55,0.533 | perto-frente 0.4625,0.32,0.55,0.40 | perto-controle 0.4625,0.31,0.5625,0.40
+#   Anahí: perto-costas 0.45,0.378,0.5375,0.711 | perto-frente 0.4625,0.361,0.55,0.444 | perto-controle 0.456,0.35,0.5625,0.439
+# Em perto-tres-quartos e nos planos 5m e ceu, marque a caixa olhando a foto.
+# Em Builds/vis/base e base-2 as fotos têm os nomes antigos: o plano 5m se chama contraluz-jogo-<pose>, não
+# existe plano ceu e a hora não era reaplicada a cada foto. O plano perto tem o mesmo nome e enquadramento.
+# Uma ordem por linha, separada por espaço, número com ponto. Gramática: references/bancada.md, seção 4.
+# O relógio do jogo anda durante a captura (1 minuto de jogo por segundo): a linha "tempo" antes de uma
+# foto faz o jogo reaplicar a hora do nome.
+# Os comandos citados rodam da raiz do repositório.
+
+heroi 503 ~0 116 120
+espera 0.5
+foto contraluz-perto-frente 17 504.65 ~1.6 115.05 503 ~1.55 116 26
+heroi 503 ~0 116 165
+espera 0.5
+tempo Clear
+foto contraluz-perto-tres-quartos 17 504.65 ~1.6 115.05 503 ~1.55 116 26
+heroi 503 ~0 116 300
+espera 0.5
+tempo Clear
+foto contraluz-perto-costas 17 504.65 ~1.6 115.05 503 ~1.55 116 26
+heroi 503 ~0 116 300
+espera 0.5
+tempo Clear
+foto contraluz-perto-controle 17 501.35 ~1.6 116.95 503 ~1.55 116 26
+
+heroi 503 ~0 116 120
+espera 0.5
+tempo Clear
+foto contraluz-5m-frente 17 507.63 ~1.15 113.33 503 ~1.1 116 60
+heroi 503 ~0 116 165
+espera 0.5
+tempo Clear
+foto contraluz-5m-tres-quartos 17 507.63 ~1.15 113.33 503 ~1.1 116 60
+heroi 503 ~0 116 300
+espera 0.5
+tempo Clear
+foto contraluz-5m-costas 17 507.63 ~1.15 113.33 503 ~1.1 116 60
+heroi 503 ~0 116 300
+espera 0.5
+tempo Clear
+foto contraluz-5m-controle 17 498.37 ~1.15 118.67 503 ~1.1 116 60
+
+heroi 503 ~0 116 120
+espera 0.5
+tempo Clear
+foto contraluz-ceu-frente 17 504.65 ~1.04 115.05 503 ~1.55 116 26
+heroi 503 ~0 116 165
+espera 0.5
+tempo Clear
+foto contraluz-ceu-tres-quartos 17 504.65 ~1.04 115.05 503 ~1.55 116 26
+heroi 503 ~0 116 300
+espera 0.5
+tempo Clear
+foto contraluz-ceu-costas 17 504.65 ~1.04 115.05 503 ~1.55 116 26
+heroi 503 ~0 116 300
+espera 0.5
+tempo Clear
+foto contraluz-ceu-controle 17 501.35 ~1.04 116.95 503 ~1.55 116 26

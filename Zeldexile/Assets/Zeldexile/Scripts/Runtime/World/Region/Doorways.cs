@@ -6,6 +6,10 @@ namespace Zeldexile.World.Region
     /// <summary>Marks a leaf, a shutter or a sash: a thing that swings, where no climber finds a hold.</summary>
     internal sealed class ClosedToHands : MonoBehaviour { }
 
+    /// <summary>Marks what a camp is made of: canvas, poles, carts and stalls, too weak or too smooth to bear a climber.
+    /// He neither takes hold of it from the ground nor slides onto it from a rock beside it.</summary>
+    internal sealed class NoHolds : MonoBehaviour { }
+
     /// <summary>The stretches of wall taken by doors and gates. Nobody climbs there: the walls around them stay climbable.</summary>
     internal static class Doorways
     {
