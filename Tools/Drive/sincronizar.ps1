@@ -6,7 +6,8 @@ param(
     [string]$Pasta = 'D:\19 - Zeldexile',
     [string]$Drive = '',
     [string]$Memoria = '',
-    [string]$Mensagem = ''
+    [string]$Mensagem = '',
+    [switch]$UsarHead
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
@@ -134,7 +135,13 @@ function Trazer($e, $base) {
     foreach ($p in $e.pacotes.Keys) {
         if ($base.pacotes[$p] -eq $e.pacotes[$p] -and (Test-Path -LiteralPath (Caminho $p))) { continue }
         Dizer "   abrindo o pacote $p"
-        & "$env:SystemRoot\System32\tar.exe" -xf (Pacote-No-Drive $p) -C $Pasta
+        if (Test-Path -LiteralPath $tarGit) {
+            # O tar do Windows troca caracteres UTF-8 nos nomes dos arquivos.
+            $arquivoTar = (Pacote-No-Drive $p).Replace('\','/')
+            & $tarGit --force-local -xf $arquivoTar -C $Pasta.Replace('\','/')
+        } else {
+            & "$env:SystemRoot\System32\tar.exe" -xf (Pacote-No-Drive $p) -C $Pasta
+        }
         if ($LASTEXITCODE -ne 0) { Parar "nao consegui abrir o pacote $p" }
         $n++
     }
@@ -227,17 +234,21 @@ if ($Acao -eq 'receber') {
 # enviar
 if ($la.n -ne $aqui.n) { Parar "o outro computador ($($la.pc)) enviou uma versao que este ainda nao tem. Use Receber antes, para nao apagar o trabalho dele." }
 Dizer '1/4 Salvando no historico...'
-Separar-Grandes
-for ($i = 1; ; $i++) {      # um arquivo sendo gravado nesse instante derruba o add; tenta de novo
-    $ErrorActionPreference = 'Continue'; & git.exe -c core.longpaths=true -c core.safecrlf=false add -A; $ok = $LASTEXITCODE -eq 0; $ErrorActionPreference = 'Stop'
-    if ($ok) { break }
-    if ($i -ge 4) { Parar 'o git nao conseguiu ler todos os arquivos. Feche os programas que estao gravando no projeto e tente de novo.' }
-    Start-Sleep 5
-}
-& git.exe diff --cached --quiet
-if ($LASTEXITCODE -ne 0) {
-    if (-not $Mensagem) { $Mensagem = "Envio do computador $env:COMPUTERNAME em $(Get-Date -Format 'dd/MM/yyyy HH:mm')" }
-    Git commit --quiet -m $Mensagem
+if ($UsarHead) {
+    Dizer '   usando o commit atual sem incluir edicoes locais do git'
+} else {
+    Separar-Grandes
+    for ($i = 1; ; $i++) {      # um arquivo sendo gravado nesse instante derruba o add; tenta de novo
+        $ErrorActionPreference = 'Continue'; & git.exe -c core.longpaths=true -c core.safecrlf=false add -A; $ok = $LASTEXITCODE -eq 0; $ErrorActionPreference = 'Stop'
+        if ($ok) { break }
+        if ($i -ge 4) { Parar 'o git nao conseguiu ler todos os arquivos. Feche os programas que estao gravando no projeto e tente de novo.' }
+        Start-Sleep 5
+    }
+    & git.exe diff --cached --quiet
+    if ($LASTEXITCODE -ne 0) {
+        if (-not $Mensagem) { $Mensagem = "Envio do computador $env:COMPUTERNAME em $(Get-Date -Format 'dd/MM/yyyy HH:mm')" }
+        Git commit --quiet -m $Mensagem
+    }
 }
 $commit = & git.exe rev-parse HEAD
 Dizer '2/4 Enviando o historico para o Drive...'

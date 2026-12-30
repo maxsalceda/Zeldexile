@@ -32,4 +32,6 @@ Não abra nem edite o projeto dentro da pasta do Drive. O botão não envia nada
 
 Por dentro: `Tools/Drive/sincronizar.ps1` (`enviar`, `receber`, `instalar`, `conferir`).
 
-Para criar os pacotes auxiliares, o envio prefere o GNU tar do Git for Windows. Se ele estiver ausente, usa o tar do Windows. O envio só está completo quando o instalador, o sincronizador e o arquivo de estado estão presentes e o commit em `estado.json` coincide com a versão da main no Drive. No segundo computador, abra o Exzel Editor pela pasta da raiz e selecione a raiz do projeto e o Blender 3.6 se solicitado.
+Para criar e abrir os pacotes auxiliares, o sincronizador prefere o GNU tar do Git for Windows para preservar nomes em UTF-8. Se ele estiver ausente, usa o tar do Windows. O envio só está completo quando o instalador, o sincronizador e o arquivo de estado estão presentes e o commit em `estado.json` coincide com a versão da main no Drive. No segundo computador, abra o Exzel Editor pela pasta da raiz e selecione a raiz do projeto e o Blender 3.6 se solicitado.
+
+Para enviar o commit atual sem incorporar edições em andamento, use `Tools/Drive/sincronizar.ps1 enviar -UsarHead`. Esse modo ainda inclui os arquivos de fora do Git. O botão normal continua salvando todas as edições.
