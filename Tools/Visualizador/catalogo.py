@@ -2,7 +2,7 @@
 
 Peça nova: crie fichas/<id>.json. Basta {"titulo": "...", "blend": "Builds/assunto/peca.blend"}; o resto (grupo, pecas, materiais, tambem, mascaras, formas, expressoes, mexe) é opcional."""
 import json, os, re, unicodedata
-AQUI = os.path.dirname(os.path.abspath(__file__)).replace('\\', '/'); RAIZ = os.path.dirname(os.path.dirname(AQUI)); JOGO = RAIZ + '/Zeldexile/Assets/Zeldexile'; REC = JOGO + '/Resources'; PELE = REC + '/Models/Skinned/'; NAT = REC + '/Models/Nature/'; PROP = REC + '/Models/Props/'; TEX = REC + '/Textures/'
+AQUI = os.environ.get('EXZEL_VIS_DIR', os.path.dirname(os.path.abspath(__file__))).replace('\\', '/'); RAIZ = os.path.dirname(os.path.dirname(AQUI)); JOGO = RAIZ + '/Zeldexile/Assets/Zeldexile'; REC = JOGO + '/Resources'; PELE = REC + '/Models/Skinned/'; NAT = REC + '/Models/Nature/'; PROP = REC + '/Models/Props/'; TEX = REC + '/Textures/'
 ROUPAS = [('Cabelos', '^Cabelo'), ('Roupas: chapéus, elmos e diademas', '^(Chapéu|Elmo|Diadema|Boné|Faixa|Touca|Capuz)'), ('Roupas: camisas, peitorais e jaquetas', '^(Camisa|Blusa|Gibão|Peitoral|Jaqueta|Couraça|Colete|Capa)'), ('Roupas: macacões e vestidos', '^(Macacão|Vestido)'), ('Roupas: calças e saias', '^(Calça|Perneira|Saia|Bermuda)'), ('Roupas: luvas', '^(Luva|Braçadeira)'), ('Roupas: botas e calçados', '^(Bota|Alpercata|Sandália|Sapato|Tamanco)'), ('Roupas: correias e adornos', '')]
 GRUPOS = ['Em aprovação'] + [g for g, _ in ROUPAS] + ['Heróis', 'Moradores', 'Criaturas', 'Objetos', 'Árvores', 'Plantas e pedras', 'Esculturas e ruínas', 'Peixes']
 cam = lambda p: p.replace('JOGO', PELE[:-1], 1) if p.startswith('JOGO') else p if ':' in p else RAIZ + '/' + p
@@ -43,6 +43,32 @@ CONJUNTOS = {'': ('de linho', 'Camisa Calça Alpercatas Correia Cabelo'), '_vaqu
     '_exbasico': ('simples', 'Luvas Botas'), '_exfrio': ('de frio', 'Luvas Botas'), '_exvaqueiro': ('de vaqueiro', 'Luvas Botas'), '_araraazul': ('da Arara-azul', 'Macacão|Jaqueta|Luvas|Botas|Correia do macacão|Correia da jaqueta'), '_solto': ('', 'Cabelo')}
 FIOS = {'kaya': 'Cabelo, Kaya', 'anahi': 'Rabo de cavalo, Anahí', 'anahi_solto': 'Cabelo solto, Anahí', '_vaqueiro': 'Cabelo com chapéu de vaqueiro, ', '_jacaranda': 'Cabelo com chapéu do Jacarandá, '}
 def _sem(s): return re.sub('[^a-z]+', '_', unicodedata.normalize('NFD', s.lower()).encode('ascii', 'ignore').decode())
+def armario(item):
+    """Um corpo, uma tabela de ossos e todas as máscaras do mesmo herói."""
+    hero = item['heroi']
+    outfits = [x for x in lista().values() if x.get('heroi') == hero]
+    files, parts, sets, sources = {}, {}, {}, {}
+    for outfit in outfits:
+        active = sets[outfit['id']] = []
+        for f, path in zip(outfit['fbx'], outfit['jsons']):
+            if not os.path.isfile(path): continue
+            if path not in files:
+                files[path] = dict(arq=f['arq'], so=[])
+                with open(path, encoding='utf-8') as stream:
+                    sources[path] = json.load(stream)['pecas']
+            for row in sources[path]:
+                ob = row['malha']
+                if f['so'] and ob not in f['so']: continue
+                if not f['so'] and ob.endswith(tuple(outfit['tira'])): continue
+                if ob not in files[path]['so']: files[path]['so'].append(ob)
+                name = parte(ob, hero)
+                key = name if f['arq'] == PELE + hero + '.fbx' else ob
+                parts.setdefault(key, dict(nome=key, objetos=[ob], fixo=row['lugar'] in ('corpo','rosto','olhos'),
+                                           lugar=row['lugar'], parte=name, conjunto=outfit['id']))
+                if ob not in outfit['apaga']: active.append(key)
+    return dict(item, id='armario_' + hero, fbx=list(files.values()), jsons=list(files),
+                armario=dict(partes=parts, trajes=sets, heroi=hero))
+
 def _parte(pai, nome, titulo): return dict(id=pai['id'] + '-' + _sem(nome), titulo=titulo, grupo=next(g for g, r in ROUPAS if re.match(r, nome)), como='parte', pai=pai, foco=[nome])
 def partes(L):
     r = []; P = {x['id']: x for x in L}
@@ -95,3 +121,48 @@ def fontes(x):                                                 # os arquivos de 
     F = x['F']; r = [x['ficha']] + [cam(F[k]) for k in ('blend', 'fbx', 'colar_nos') if isinstance(F.get(k), str)] + [cam(t['fbx']) for t in F.get('tambem', [])] + [cam(m['tex']) for m in F.get('materiais', {}).values() if 'tex' in m] + [cam(m['cabelo']) for m in F.get('materiais', {}).values() if isinstance(m.get('cabelo'), str)]
     if 'mascaras' in F: r.append(cam(F['mascaras']['json']))
     return r
+
+
+def navigation(item):
+    # The same package can be reached as an outfit or as a single piece.
+    parent = item.get('pai', item)
+    hero = parent.get('heroi')
+    owner = parent['titulo'].split(',')[0]
+    group = item['grupo']
+    meta = dict(categoria='Roupas' if group.startswith('Roupas:') else group)
+    if 'pai' in item or hero:
+        meta.update(dono=owner, conjunto=parent['id'], parte=item.get('foco', [''])[0])
+        if hero:
+            title = parent['titulo'].split(', ', 1)[-1]
+            meta['traje'] = title[:1].upper() + title[1:]
+        else:
+            meta['traje'] = 'Em aprovação' if parent['como']=='ficha' else parent['titulo']
+    if group == 'Cabelos':
+        meta['penteado'] = FIOS.get(parent['id'], FIOS.get(hero, item['titulo'])).split(',')[0]
+        meta['variacao'] = item['titulo'].split(',')[0].replace('Cabelo com chapéu', 'Chapéu') if ' com ' in item['titulo'] else 'Sem chapéu'
+    elif group.startswith('Roupas:'):
+        meta['tipo'] = group.split(': ',1)[1].capitalize()
+    elif group == 'Plantas e pedras':
+        key = parent['id'].split('_')[0]
+        meta['tipo'] = {'pedra':'Pedras', 'flor':'Flores', 'ponte':'Partes de ponte', 'galho':'Madeira', 'toco':'Madeira', 'tronco':'Madeira'}.get(key,'Folhas e juncos')
+        if key == 'pedra':
+            meta['familia'] = re.sub(r' [0-9]+$', '', item['titulo'])
+    elif group in ('Criaturas', 'Objetos', 'Esculturas e ruínas'):
+        types = {
+            'Animais domésticos': ('cachorro','cavalo','vaca'),
+            'Criaturas voadoras': ('flamirubu','andira'),
+            'Chefes': ('ipupiara','mapinguari'),
+            'Outras criaturas': ('bugio','goblin','troll'),
+            'Armas e equipamentos': ('cajado_arara','jura_de_guaraci','sela_boiadeiro'),
+            'Frutas e oferendas': ('frutas','frutas_monte','oferenda'),
+            'Objetos de cenário': ('atabaque','bau_do_heroi','jarros','tenda_trancadeira'),
+            'Esculturas': ('cabeca','capivara','coruja','guardia','mao','onca'),
+            'Arcos e colunas': ('arcada','arco','arcos','coluna'),
+            'Construções e ruínas': ('escadaria','fachada','lajes','muralha','muro','poco','torre','torreao')
+        }
+        meta['tipo'] = next((name for name, ids in types.items() if parent['id'] in ids), 'Outros')
+    elif group == 'Moradores':
+        meta['tipo'] = 'Corpos base' if parent['id'].startswith('base_') else 'À noite' if parent['id'].endswith('_noite') else 'Moradores'
+    elif group == 'Árvores':
+        meta['tipo'] = 'Floridas' if 'flor' in parent else 'Outras árvores'
+    return meta

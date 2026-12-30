@@ -66,8 +66,14 @@ Regras do dono, 30/12/2026. Valem para **toda modelagem nova** (gente, bicho, ro
 
 1. **Por código.** A forma nasce de um roteiro em `Tools/`, que a refaz do zero. Nada de gerar modelo no Meshy ou no Tripo. O que já está no jogo fica como está.
 2. **Como em barro.** Comece por uma massa única e puxe, afunde, junte, corte e alise até a forma aparecer. Não monte a peça com blocos encostados.
-3. **Visualizador 3D antes do jogo.** É um programa só, `Visualizador.cmd`, com todas as peças: ponha a nova em `Tools/Visualizador/fichas/<nome>.json`. O dono gira, vê em cor de barro, marca o que quer mudar; leia com `python Tools/Visualizador/pedidos.py`. Refaça e mostre de novo, quantas vezes ele pedir.
+3. **Visualizador 3D antes do jogo.** Abra `Exzel Editor/Exzel Editor.exe` ou `Visualizador.cmd` na raiz. Ambos abrem o mesmo programa com todas as peças. Ponha a nova em `Tools/Visualizador/fichas/<nome>.json`. O dono gira, vê em cor de barro, marca o que quer mudar; leia com `python Tools/Visualizador/pedidos.py`. Refaça e mostre de novo, quantas vezes ele pedir.
 4. **Só entra no jogo depois do sim dele.** Até lá, nada em `Zeldexile/Assets` nem em `Builds/Windows`.
+
+## Animações temporárias do Exzel Editor
+
+- Antes de trabalhar em um clipe, consulte `python Tools/Visualizador/temporarias.py listar` e a ficha de movimento e animação. As cópias em `Anim_Temp-EXZELEDIT` na raiz são pendentes. Salvar ou ter o maior número de versão nunca significa aprovar.
+- Use a decisão explícita do dono para o FBX exato, incluindo o sufixo de versão. Se ele aprovar, execute `python Tools/Visualizador/temporarias.py aprovar NOME.fbx`. Se reprovar, execute `python Tools/Visualizador/temporarias.py reprovar NOME.fbx` para excluir só o par FBX e JSON daquela versão. Preserve as outras e o contador.
+- A aprovação substitui o original no mesmo caminho. Confira os demais movimentos se o FBX for compartilhado, atualize a receita de origem para preservar a correção em futuras gerações, faça o build Windows e rode as capturas do assunto. Se o original mudou, não force a troca. Reaplique e valide a correção sobre a base atual antes de solicitar nova aprovação.
 
 ## Regras que valem sempre
 

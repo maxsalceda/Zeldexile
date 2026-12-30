@@ -207,3 +207,12 @@ Mude só os números de `HeroBearing` e confira com `-zxjeito`. Movimento difere
 - Há dois caminhos de clipe. `DirectClip` é o mais novo; o andar do Kaya, o pulo e a escalada continuam em `MotionClip`, sem decisão de migrar.
 - O andar tem duas velocidades: 1,6 m/s e, na Anahí de mãos livres, 1,3. O dono ainda não comentou a dela.
 - Os números do motor, do combate e da câmera são `[SerializeField]` que ninguém preenche; nos sistemas novos eles ficam em constante ou no domínio.
+
+## Revisão de animação pelo dono
+
+Consulte `python Tools/Visualizador/temporarias.py listar` antes de alterar um clipe. O Exzel Editor grava na raiz em Anim_Temp-EXZELEDIT com o padrão EDIT_AAAAMMDD_HHMM_nome_original_v01.fbx. O contador em .versoes.sqlite avança por clipe, inclusive depois de descartes. O JSON do mesmo nome identifica o personagem, a ação, o FBX original, os quadros a partir de 1, giros e hashes. Em clipes_moradores o nome é o da ação e o FBX contém todas as ações.
+
+1. Aguarde aprovação ou reprovação explícita da versão pelo dono. Enquanto pendente, mantenha a cópia fora de Assets.
+2. Reprovada, execute `python Tools/Visualizador/temporarias.py reprovar NOME_DO_FBX`. Confira a lista. Não apague versões irmãs.
+3. Aprovada, execute `python Tools/Visualizador/temporarias.py aprovar NOME_DO_FBX`. O comando preserva o anterior em Builds/visualizador/originais, troca o conteúdo no caminho original e mantém o .meta. Se o hash mudou, interrompa a troca para preservar outras correções, inclusive ações do mesmo FBX.
+4. Preserve a alteração na receita que gera o clipe. Confira duração, eventos, contato, roupa e o restante das ações compartilhadas. Gere o executável do jogo e valide as capturas correspondentes. A prévia do editor não aplica todas as correções em tempo de execução da Unity.
